@@ -2300,6 +2300,31 @@ export function wslKillArgv(pid: number): string[] {
   if (!Number.isSafeInteger(pid) || pid < 2 || pid > 4_194_304) refuse(`W3: no process group of a WSL start: ${String(pid)}`)
   return ['-d', WSL_DISTRO, '--exec', 'kill', '-TERM', '--', `-${pid}`]
 }
+/**
+ * W3 (T11.6 fix 6b): wsl.exe's arguments that end every process of the run's Linux starts still running in WSL, and
+ * nothing else: those whose environment holds exactly `HOME=<wslHome(run)>/home` (the start's `env -i` gives it; every
+ * child inherits it, and only a start of this run has it). The apply's restart of vB runs in a session of its own
+ * (round 5's MS-K: the start's group ended, vB ran on for two hours and kept WSL up). TERM, up to 10 s, then KILL;
+ * prints `swept=<n> left=<m>`. Pure.
+ */
+export function wslSweepArgv(run: string): string[] {
+  const home = `HOME=${wslHome(run)}/home`
+  const script = [
+    `h='${home}'`,
+    `list() { for e in /proc/[0-9]*/environ; do p=\${e#/proc/}; p=\${p%/environ}; [ "$p" = "$$" ] && continue; { tr '\\0' '\\n' < "$e"; } 2>/dev/null | grep -qxF "$h" && echo "$p"; done; }`,
+    'first=$(list); set -- $first; n=$#',
+    '[ -n "$first" ] && kill -TERM $first 2>/dev/null',
+    'for i in $(seq 20); do [ -z "$(list)" ] && break; sleep 0.5; done',
+    'left=$(list); [ -n "$left" ] && kill -KILL $left 2>/dev/null && sleep 1',
+    'set -- $(list); echo "swept=$n left=$#"'
+  ].join('\n')
+  return ['-d', WSL_DISTRO, '--exec', 'bash', '-c', script]
+}
+/** `wslSweepArgv`'s answer: the processes found and those left after KILL; null when it printed no such line. */
+export function wslSweepCounts(out: string): { swept: number; left: number } | null {
+  const m = /(?:^|\n)swept=(\d+) left=(\d+)\s*$/.exec(out.trim())
+  return m === null ? null : { swept: Number(m[1]), left: Number(m[2]) }
+}
 /** Every file under `dir` by its '/'-separated relative path, with its sha256 (a folder as `dir`); a link is refused. */
 export function treeHashes(dir: string): Map<string, string> {
   const out = new Map<string, string>()
@@ -3640,6 +3665,8 @@ export class Row {
   readonly mustGo: string[] = []
   /** The race rows' PowerShell servers (`raceServer`), each ended by CLEAN first. */
   private readonly races: PsServer[] = []
+  /** W3: the row started Linux in WSL (`wslStart`): CLEAN then sweeps the run's Linux processes (`wslSweep`). */
+  private wslStarted = false
   private readonly until: number | null
   /** The real %TEMP%'s per-start folders when the row began (the guard of `escapedTemp`). */
   private readonly realTempBefore: Set<string>
@@ -3865,13 +3892,25 @@ export class Row {
       })
     })
     this.note(`W3: the Linux start of ${redact(copy)} in WSL (${WSL_DISTRO}): process group ${pid}, home ${wslHome(this.run.id)}`)
+    this.wslStarted = true
     return { pid, child }
   }
-  /** W3: ends the WSL start's process group `pid` (`wslKillArgv`) and nothing else; bounded at 60 s, noted. */
+  /** W3: ends the WSL start's process group `pid` (`wslKillArgv`), then every other process of the run's starts
+   *  (`wslSweep`: the apply's restart of vB runs in a session of its own); each bounded at 60 s, noted. */
   wslKill(pid: number, reason: string): void {
     const r = spawnSync(join(SYSTEM32(), 'wsl.exe'), wslKillArgv(pid), { encoding: 'utf8', windowsHide: true, timeout: 60_000 })
     const said = String(r.stderr ?? '').trim()
     this.note(`W3: kill -TERM of the WSL process group ${pid} (${reason}): exit ${String(r.status)}${said === '' ? '' : `, ${said.slice(0, 200)}`}`)
+    this.wslSweep(reason)
+  }
+  /** W3 (T11.6 fix 6b): `wslSweepArgv` run once, noted; answers its problem (a process of the run left, or no answer),
+   *  or null. CLEAN runs it again for a row that started Linux and counts what it answers. */
+  wslSweep(reason: string): string | null {
+    const r = spawnSync(join(SYSTEM32(), 'wsl.exe'), wslSweepArgv(this.run.id), { encoding: 'utf8', windowsHide: true, timeout: 60_000 })
+    const counts = wslSweepCounts(String(r.stdout ?? ''))
+    this.note(`W3: the sweep of the run's Linux processes (${reason}): ${counts === null ? `no answer (exit ${String(r.status)})` : `${counts.swept} found, ${counts.left} left`}`)
+    if (counts === null) return `W3: the sweep of the run's Linux processes gave no answer (exit ${String(r.status)})`
+    return counts.left > 0 ? `W3: ${counts.left} Linux process(es) of the run left in WSL after KILL` : null
   }
 
   /** A start-file start (SF), as a double-click runs it: `cmd.exe /d /c ""<root>\Start HilbertRaum.cmd""`, stdin
@@ -4674,6 +4713,13 @@ export class Row {
       if (left.length > 0) problems.push(`processes left: ${left.map((p) => `${p.pid} ${redact(p.path)}`).join('; ')}`)
     } catch (err) {
       problems.push(String(err))
+    }
+    // W3 (T11.6 fix 6b): no Linux process of the run may outlive a row that started Linux (round 5's MS-K left vB
+    // running in WSL, and the next part's slot check found WSL busy).
+    if (this.wslStarted) {
+      this.wslStarted = false
+      const left = this.wslSweep('CLEAN')
+      if (left !== null) problems.push(left)
     }
     const lockUntil = Date.now() + 30_000
     while (fs.existsSync(join(walkProfile(), 'lockfile')) && Date.now() < lockUntil) await nap(200)

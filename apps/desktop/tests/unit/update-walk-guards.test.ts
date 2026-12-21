@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { spawn, spawnSync } from 'node:child_process'
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
@@ -39,6 +40,8 @@ import {
   VB,
   writeMultiKey,
   wslKillArgv,
+  wslSweepArgv,
+  wslSweepCounts,
   wslPath,
   wslStartArgv,
   yamlProblems,
@@ -540,6 +543,56 @@ describe('W3: the WSL start of a multi-system root (app-update P11b T11.6, rulin
   it('ends only the start\u{2019}s own process group, and refuses a pid that names none (0 and -1 would end every process)', () => {
     expect(wslKillArgv(4242)).toEqual(['-d', 'Ubuntu-24.04', '--exec', 'kill', '-TERM', '--', '-4242'])
     for (const pid of [0, 1, -1, -4242, 1.5, Number.NaN, 4_194_305]) expect(() => wslKillArgv(pid), String(pid)).toThrow(GuardRefusal)
+  })
+
+  it('sweeps only the run\u{2019}s Linux processes, by their exact scratch HOME, and refuses a run id that names none (T11.6 fix 6b)', () => {
+    const argv = wslSweepArgv('0123456789ab')
+    expect(argv.slice(0, 5)).toEqual(['-d', 'Ubuntu-24.04', '--exec', 'bash', '-c'])
+    expect(argv).toHaveLength(6)
+    expect(argv[5]!.split('\n')[0]).toBe("h='HOME=/tmp/hr-walk-0123456789ab/home'")
+    for (const run of ['', 'not-a-run', '0123456789a', "0123456789ab' ; kill -9 -1 ; '"]) expect(() => wslSweepArgv(run), run).toThrow(GuardRefusal)
+    expect(wslSweepCounts('swept=2 left=0\n')).toEqual({ swept: 2, left: 0 })
+    expect(wslSweepCounts('kill: (12) - No such process\nswept=1 left=1')).toEqual({ swept: 1, left: 1 })
+    expect(wslSweepCounts('')).toBeNull()
+  })
+
+  // Round 5's MS-K: the apply's restart of vB ran in a session of its own and outlived the start's group kill. The sweep
+  // must end a process with the run's HOME in any session, and leave one whose HOME only starts the same.
+  it.runIf(process.platform === 'linux')('the sweep ends a process of the run in a session of its own and leaves a near-namesake (Linux)', async () => {
+    const run = randomBytes(6).toString('hex')
+    const home = `/tmp/hr-walk-${run}/home`
+    const start = (h: string): number => {
+      const c = spawn('sleep', ['120'], { env: { HOME: h, PATH: '/usr/bin:/bin' }, detached: true, stdio: 'ignore' })
+      c.unref()
+      return c.pid!
+    }
+    const target = start(home)
+    const decoy = start(`${home}2`)
+    const until = Date.now() + 5000
+    const envOf = (pid: number): string => {
+      try {
+        return readFileSync(`/proc/${pid}/environ`, 'latin1')
+      } catch {
+        return ''
+      }
+    }
+    while (Date.now() < until && !(envOf(target).includes(`HOME=${home}\0`) && envOf(decoy).includes(`HOME=${home}2\0`))) await new Promise((r) => setTimeout(r, 50))
+    const alive = (pid: number): boolean => {
+      try {
+        process.kill(pid, 0)
+        return true
+      } catch {
+        return false
+      }
+    }
+    try {
+      const r = spawnSync('bash', ['-c', wslSweepArgv(run)[5]!], { encoding: 'utf8', timeout: 30_000 })
+      expect(wslSweepCounts(r.stdout)).toEqual({ swept: 1, left: 0 })
+      expect(alive(target), 'the run\u{2019}s process ended').toBe(false)
+      expect(alive(decoy), 'the near-namesake left alone').toBe(true)
+    } finally {
+      for (const pid of [target, decoy]) if (alive(pid)) process.kill(pid, 'SIGKILL')
+    }
   })
 
   /** A root as W3 copies it: a file at the top, one in a folder, an empty folder. */
