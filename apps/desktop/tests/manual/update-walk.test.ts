@@ -10794,10 +10794,28 @@ async function pfAv(r: Row): Promise<void> {
 }
 
 /**
+ * A case-only rename of the entry `from` to `to` in `dir` (T11.6 fix 6c, PF-CASE), through a temporary name in the same
+ * folder (`<to>.tmp-case`): on exFAT a one-step case-only rename of a folder succeeds and leaves the old name (measured on
+ * the box, 2026-12-21; NTFS takes either way). Then the listing must hold the name once, spelled `to`, and no temporary
+ * name. Noted, so the record can name the way.
+ */
+function renameCase(r: Row, dir: string, from: string, to: string, what: string): void {
+  if (from === to || from.toLowerCase() !== to.toLowerCase()) throw new Error(`${what}: ${from} to ${to} is no case-only rename`)
+  const tmp = `${to}.tmp-case`
+  expect(fs.existsSync(join(dir, tmp)), `${what}: no ${tmp} before the rename`).toBe(false)
+  fs.renameSync(join(dir, from), join(dir, tmp))
+  fs.renameSync(join(dir, tmp), join(dir, to))
+  const names = fs.readdirSync(dir)
+  expect([names.filter((n) => n.toLowerCase() === to.toLowerCase()), names.includes(tmp)], `${what}: ${to} is the name on the disk (through ${tmp})`).toEqual([[to], false])
+  r.note(`${what}: ${from} renamed ${to} through the temporary name ${tmp} (two renames: on exFAT a one-step case-only rename succeeds and leaves the old name)`)
+}
+
+/**
  * PF-CASE (draft §4; T8.8 r3 :129 r3-P5's Windows half, r1 :152-153 r1-4's other case): the pin folder renamed `Win@<P>`
  * (its case only): it reads inside under either spelling; vB's start keeps it (no prune, no clean-up: every engine folder
  * byte-identical), its status names the pin current with no offer, no verdict and no notice on the AI Model screen, and
- * the chat server runs from it; the name put back.
+ * the chat server runs from it; the name put back. Both renames go through a temporary name (`renameCase`, T11.6 fix 6c):
+ * the root is on the USB 3 stick's exFAT, where a one-step case-only rename keeps the old name.
  */
 async function pfCase(r: Row): Promise<void> {
   const ready = await pfRoot(r)
@@ -10807,7 +10825,7 @@ async function pfCase(r: Row): Promise<void> {
   const upper = pinName(pin, 'Win')
   const files = await planArchives(r, ready.app)
   await r.quit(await pfInstall(r, root, ready.app, files, 'PF-CASE: the install'))
-  fs.renameSync(join(llamaDir(root), name), join(llamaDir(root), upper))
+  renameCase(r, llamaDir(root), name, upper, 'PF-CASE: the rename')
   const renamed = engineFolders(llamaDir(root))
   expect(renamed.has(upper), `PF-CASE: ${upper} is the name on the disk`).toBe(true)
   pinInside(r, root, upper)
@@ -10832,7 +10850,7 @@ async function pfCase(r: Row): Promise<void> {
   expect(engineFolders(llamaDir(root)), 'PF-CASE: the start kept every engine folder (no prune, no clean-up)').toEqual(renamed)
   await appLog(r, app, 'pf-case')
   await r.quit(app)
-  fs.renameSync(join(llamaDir(root), upper), join(llamaDir(root), name))
+  renameCase(r, llamaDir(root), upper, name, 'PF-CASE: the name put back')
   r.step(4)
   await pfEnd(r, root, (await engineStart(r, root, VB, 'pf-case-end')).app)
 }
@@ -10857,6 +10875,13 @@ function snapshot(r: Row, root: Root, label: string): DiskSnapshot {
  * offer's install by the download (C39; the network window for the job only) and one answer (spike A step 11); a second
  * start to the unlocked app. Each run's update.log is saved and the security program read (K-O6: recorded, never worked
  * around). Without U-F: TC-E NOT WALKED with MS's reason.
+ *
+ * T11.6 fix 6c: the AP (the apply's start of vB) has no DevTools page, so the first start is read in its window by UI
+ * Automation (the unlock screen's title, as the timing leg reads it; not read within its bound: null, noted, the row goes
+ * on). After the hook (and its snapshot) the AP is quit, and the unlock, the document, the offer, the AI Model screen, the
+ * engine install and the answer run in a walk start of vB with DevTools (as TB-E and MS reach their offer after the
+ * update), not in the AP's own session; the second start (`secondStart`) is the start after that one. The snapshot names
+ * stay.
  */
 async function tcE(r: Row): Promise<void> {
   const m = walk.manifest
@@ -10868,10 +10893,11 @@ async function tcE(r: Row): Promise<void> {
   const uF = m.uF
   r.note(`K-O6: the owner\u{2019}s Norton exception for the walk\u{2019}s folders: ${avException()} (${AV_EXCEPTION_VARIABLE})`)
   if (!modelHere()) r.note(`TC-E: ${MODEL_VARIABLE} is unset: spike A step 11\u{2019}s answer is NOT WALKED (the install is)`)
+  r.note('TC-E (T11.6 fix 6c): the AP has no DevTools page: its first start is read by UI Automation; after the hook the AP is quit, and the checks after the hook and the engine install run in a walk start of vB, not in the AP\u{2019}s own session; secondStart is the start after that one')
   const pin = toPins().pin
   for (const n of [1, 2, 3]) {
     const t0Run = Date.now()
-    const t: Record<string, number> = {}
+    const t: Record<string, number | null> = {}
     const root = msRoot(r, uF, `-${n}`)
     for (const os of ['linux', 'mac']) {
       fs.mkdirSync(join(llamaDir(root), os), { recursive: true })
@@ -10893,8 +10919,10 @@ async function tcE(r: Row): Promise<void> {
     const ap = await confAp(r, p)
     t.restart = ap.windowAt - p.at
     snapshot(r, root, 'A after restart')
-    const unlockAt = await page(ap).run<number>("await w.until(() => document.querySelectorAll('.gate-card input[type=\"password\"]').length === 1, 'the unlock screen', 300000); return Date.now()", 330_000)
-    t.firstStart = unlockAt - ap.windowAt
+    // The AP has no DevTools page (fix 6c): the unlock screen's title read in its window by UI Automation.
+    const unlockAt = await uiaShown(r, ap.mainPid, en['gate.unlock.title'], testBudgetMs(5 * MIN))
+    t.firstStart = unlockAt === null ? null : unlockAt - ap.windowAt
+    if (unlockAt === null) r.note(`TC-E run ${n}: firstStart null: UI Automation did not read "${en['gate.unlock.title']}" in the AP\u{2019}s window within its bound`)
     const last = await hookEnd(r, root, p.f.offset, 'release-written', testBudgetMs(5 * MIN))
     // The hook's end by its release-written line's own time (to the second), else when the walk read it.
     t.hook = (lineTime(last) ?? Date.now()) - ap.windowAt
@@ -10903,24 +10931,25 @@ async function tcE(r: Row): Promise<void> {
     expect(hook[0] ?? '', `TC-E run ${n}: Windows\u{2019} (2a), every app verified`).toMatch(new RegExp(` apps=${uF.systems.length} .*damaged=0 envelope=verified$`))
     expect(hook.at(-1), `TC-E run ${n}: the hook\u{2019}s (6)`).toBe(hookLine('win32', 'release-written', `seen=${VB} by=hook result=written`))
     snapshot(r, root, 'A after the hook')
-    await english(ap)
-    await toShell(r, ap)
-    await setNetwork(page(ap), false)
-    expect(await docListed(ap), `TC-E run ${n}: the document is in Documents`).toBe(true)
-    await expectOffer(r, ap)
-    await modelsBody(r, ap, [en['models.lead']])
+    // Fix 6c: the AP quit; the rest of the first start in a walk start of vB (English, the shell, the network off), as
+    // TB-E's and MS's after the update.
+    await r.quit(ap)
+    const vb = (await engineStart(r, root, VB, `tc-e-${n}-vb`)).app
+    expect(await docListed(vb), `TC-E run ${n}: the document is in Documents`).toBe(true)
+    await expectOffer(r, vb)
+    await modelsBody(r, vb, [en['models.lead']])
     snapshot(r, root, 'A after first start')
     const before = engineFolders(llamaDir(root))
-    noteDownload(r, await enginePlan(ap, UPDATE), toPins())
+    noteDownload(r, await enginePlan(vb, UPDATE), toPins())
     t0 = Date.now()
-    const job = await netWindow(r, root, ap, `TC-E run ${n}: the engine offer\u{2019}s install`, async () => jobEnd(r, ap, started(await jobStart(r, ap, UPDATE)).jobId, testBudgetMs(30 * MIN)))
+    const job = await netWindow(r, root, vb, `TC-E run ${n}: the engine offer\u{2019}s install`, async () => jobEnd(r, vb, started(await jobStart(r, vb, UPDATE)).jobId, testBudgetMs(30 * MIN)))
     t.engine = Date.now() - t0
     await avJob(r, job, `TC-E run ${n}: the engine offer\u{2019}s install`)
     expect([job.status, job.unverified ?? false], `TC-E run ${n}: the engine installed, its archives\u{2019} sha256 the pins\u{2019}`).toEqual(['done', false])
     await avStop(r, [join(llamaDir(root), pinName(pin))], `TC-E run ${n}: the engine offer\u{2019}s install`)
-    if (modelHere()) await modelOk(r, ap, `TC-E run ${n}: the model after the engine`)
+    if (modelHere()) await modelOk(r, vb, `TC-E run ${n}: the model after the engine`)
     snapshot(r, root, 'A after engine')
-    await r.quit(ap)
+    await r.quit(vb)
     t0 = Date.now()
     const second = await engineStart(r, root, VB, `tc-e-${n}-second`)
     t.secondStart = Date.now() - t0
@@ -10929,7 +10958,7 @@ async function tcE(r: Row): Promise<void> {
     await engineOwn(second.app, pin, `TC-E run ${n}: check 4`)
     await r.quit(second.app)
     snapshot(r, root, 'A after second start')
-    for (const [k, ms] of Object.entries(t)) r.run.time(`TC-E: ${k}`, ms, root.leg)
+    for (const [k, ms] of Object.entries(t)) if (ms !== null) r.run.time(`TC-E: ${k}`, ms, root.leg)
     r.note(`TC-E run ${n} (ms): ${JSON.stringify(t)}`)
     r.run.fact(`part 8 TC-E run ${n} (ms): ${JSON.stringify(t)}`)
     evidence(r, `run${n}-update-log`, logLines(root))
