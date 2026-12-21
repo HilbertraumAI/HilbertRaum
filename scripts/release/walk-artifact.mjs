@@ -19,6 +19,12 @@
 // re-run never meets the first attempt's name; review S3-11 (c)), and, from the U-B file's own payload, that the
 // vB carries `start-hilbertraum.command` (installed as `Start HilbertRaum.command`: the macOS apply opens it, spike 3),
 // `start-hilbertraum.sh` and this system's vB app, each member's bytes as its payload lists them.
+// P11b T11.0b (the visit kit, A1; lists.md §3 day 3 and §5): on macOS the tar also holds `test-drive-vAp-<vAp>/`, a
+// Kit-shaped drive of vAp (the older engine's version, which part 0 builds since round 4) beside vA's: the start files,
+// vAp's app, `config/drive.json` `{}`, vAp's model manifests (`manifestsAp`: the checkout's with VAP_YAML_REV's
+// runtime-sources.yaml), an empty `models/`. The same checks as vA's (inside the run's builds folder by their real paths,
+// vAp's sha256 part 0's), and SHA256SUMS.txt lists its files too. vB's U-B file updates vAp as well (part 0 checks that).
+// The Linux visit has no step on vAp, so the Linux tar stays as it was.
 //
 // `builds` (P11b T11.6 round 4; MS-C, rulings 3 T6-O4) reads the same run's builds.json, which round 4's bash part 0 also
 // fills with `vAp` and the box key line (`multiKey`, the box part 0's public key its builds embed, or null when the
@@ -56,6 +62,10 @@ const USAGE = `${TOOL}: usage: node scripts/release/walk-artifact.mjs pack|build
 const RUN_FOLDER = /^hr-walk-[0-9a-f]{12}$/
 export const START_FILES = Object.freeze(['Start HilbertRaum.cmd', 'Start HilbertRaum.command', 'start-hilbertraum.sh', 'READ ME FIRST.txt'])
 const EXECUTABLE_START = new Set(['Start HilbertRaum.command', 'start-hilbertraum.sh'])
+/** P11b T11.0b (A1): the systems whose tar also holds vAp's test drive (the Mac's day 3 runs on vAp; Linux has no vAp step). */
+const VAP_DRIVE_SYSTEMS = new Set(['darwin'])
+/** vAp's test drive folder in the tar: its name says vAp and its version. */
+export const vapDriveName = (version) => `test-drive-vAp-${version}`
 const VERSION = /^[0-9A-Za-z.+-]{1,64}$/
 const KEY_NAME = /\.(pem|key|p8|p12|pfx|jwk|der)$|^id_(rsa|dsa|ecdsa|ed25519)/i
 /** PKCS#8's version 0 and algorithm identifier, per key type (DER). */
@@ -261,6 +271,33 @@ function outFolder(out) {
   return target
 }
 
+/** A Kit-shaped test drive below `drive` in the tar: the start files (the two bash ones executable), the app `exe` (the
+ *  AppImage executable), `config/drive.json` `{}`, the model manifests `manifests`, an empty `models/`; no `updates/`. */
+function driveEntries(drive, m, exe, manifests) {
+  return [
+    { name: drive, type: '5', mode: 0o755 },
+    ...START_FILES.map((n) => ({ name: `${drive}/${n}`, type: '0', mode: EXECUTABLE_START.has(n) ? 0o755 : 0o644, path: join(m.launchers, n) })),
+    { name: `${drive}/${basename(exe)}`, type: '0', mode: m.os === 'linux' ? 0o755 : 0o644, path: exe },
+    { name: `${drive}/config`, type: '5', mode: 0o755 },
+    { name: `${drive}/config/drive.json`, type: '0', mode: 0o644, data: Buffer.from('{}') },
+    ...treeEntries(manifests, `${drive}/model-manifests`),
+    { name: `${drive}/models`, type: '5', mode: 0o755 }
+  ]
+}
+
+/** P11b T11.0b (A1): vAp's app and its model manifests as builds.json names them, with vA's checks: named for vAp's
+ *  version, inside the run's builds folder by their real paths, the app's sha256 part 0's. Answers `{ version, exe }`. */
+async function checkedVap(m, builds) {
+  const v = m.vAp
+  if (!VERSION.test(v?.version ?? '') || typeof m.manifestsAp !== 'string') refuse("the run's builds.json names no vAp or no vAp model manifests (manifestsAp)")
+  if (typeof v.exe !== 'string' || basename(v.exe) !== appName(m.os, v.version)) refuse(`the vAp app is not named ${appName(m.os, v.version)}`)
+  for (const [path, what] of [[v.exe, 'the vAp app'], [m.manifestsAp, "vAp's model manifests"]]) {
+    if (!insideReal(builds, path)) refuse(`builds.json names ${what} outside the run's builds folder`)
+  }
+  if ((await fileSha(v.exe)) !== v.sha256) refuse('the vAp app is not the one part 0 built')
+  return { version: v.version, exe: v.exe }
+}
+
 async function pack({ temp, out, name }) {
   const { m, builds } = runBuilds(temp, name, (b) => `walk-${b.os === 'darwin' ? 'macos' : 'linux'}-${b.arch}-vA-${b.vA.version}-vB-${b.vB.version}-run-`)
   const ub = m.updates?.['U-B']
@@ -279,24 +316,21 @@ async function pack({ temp, out, name }) {
   if ((await fileSha(m.vA.exe)) !== m.vA.sha256) refuse('the vA app is not the one part 0 built')
   if (typeof ub?.file !== 'string' || (await fileSha(ub.file)) !== ub.sha256) refuse('the vB file is not the one part 0 signed')
   const carries = provePayload(readFileSync(ub.file), m.os, m.vB.version)
+  // P11b T11.0b (A1): vAp's drive beside vA's, checked as vA's is.
+  const vap = VAP_DRIVE_SYSTEMS.has(m.os) ? await checkedVap(m, builds) : null
 
   const target = outFolder(out)
-  const drive = 'test-drive'
   const entries = [
-    { name: drive, type: '5', mode: 0o755 },
-    ...START_FILES.map((n) => ({ name: `${drive}/${n}`, type: '0', mode: EXECUTABLE_START.has(n) ? 0o755 : 0o644, path: join(m.launchers, n) })),
-    { name: `${drive}/${basename(m.vA.exe)}`, type: '0', mode: m.os === 'linux' ? 0o755 : 0o644, path: m.vA.exe },
-    { name: `${drive}/config`, type: '5', mode: 0o755 },
-    { name: `${drive}/config/drive.json`, type: '0', mode: 0o644, data: Buffer.from('{}') },
-    ...treeEntries(m.manifests, `${drive}/model-manifests`),
-    { name: `${drive}/models`, type: '5', mode: 0o755 },
-    { name: basename(ub.file), type: '0', mode: 0o644, path: ub.file }
+    ...driveEntries('test-drive', m, m.vA.exe, m.manifests),
+    { name: basename(ub.file), type: '0', mode: 0o644, path: ub.file },
+    ...(vap === null ? [] : driveEntries(vapDriveName(vap.version), m, vap.exe, m.manifestsAp))
   ]
   const tarName = `${name}.tar.gz`
   const { sums, gz } = await writeTarGz(join(target, tarName), entries)
   const lines = [...sums.map(([s, n]) => `${s}  ${n}`), `${gz}  ${tarName}`]
   writeFileSync(join(target, 'SHA256SUMS.txt'), `${lines.join('\n')}\n`, { flag: 'wx' })
   say(`${TOOL}: ${carries}`)
+  if (vap !== null) say(`${TOOL}: the tar also holds ${vapDriveName(vap.version)}/, vAp ${vap.version}'s test drive (the older engine's version), with vAp's model manifests`)
   say(`${TOOL}: ${tarName}: ${statSync(join(target, tarName)).size} bytes; SHA256SUMS.txt:`)
   for (const line of lines) say(line)
 }

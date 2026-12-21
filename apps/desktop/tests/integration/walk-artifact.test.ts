@@ -24,6 +24,8 @@ import { readMultiInput } from '../helpers/update-walk'
 // walk-artifact.mjs checks each new artifact"): `builds` puts part 0's vB and vAp apps and a builds.json of their names,
 // hashes and the box key they embed into a folder the box part 0 reads as one system's input for U-F (update-walk.ts's
 // `readMultiInput`, read here on the folder itself), with SHA256SUMS.txt; uploaded after part 0, before any row.
+// App-update P11b T11.0b (the visit kit, A1; lists.md §3 day 3, §5): the macOS tar also holds vAp's Kit-shaped drive,
+// `test-drive-vAp-<vAp>/` (vAp's app and model manifests), checked as vA's is; the Linux tar stays as it was.
 
 const SCRIPT = join(REPO_ROOT, 'scripts', 'release', 'walk-artifact.mjs')
 const START_FILES = ['Start HilbertRaum.cmd', 'Start HilbertRaum.command', 'start-hilbertraum.sh', 'READ ME FIRST.txt']
@@ -60,8 +62,8 @@ function updateFile(members: Array<{ name: string; data: Buffer; group?: string;
 }
 
 /** What builds.json may name outside the run's builds folder (review S2-2: pack checks that each lies inside it; round 4:
- *  `builds` the same for vB's and vAp's apps). */
-type Outside = 'vA' | 'U-B' | 'launchers' | 'manifests' | 'vB' | 'vAp'
+ *  `builds` the same for vB's and vAp's apps; T11.0b: pack on macOS the same for vAp's app and model manifests). */
+type Outside = 'vA' | 'U-B' | 'launchers' | 'manifests' | 'vB' | 'vAp' | 'manifestsAp'
 
 /** The box part 0's public key as a bash part 0 records it (`multiKey`: the SPKI DER's base64). */
 const BOX_KEY = (generateKeyPairSync('ed25519').publicKey.export({ format: 'der', type: 'spki' }) as Buffer).toString('base64')
@@ -93,6 +95,10 @@ function fakeRun(
   for (const n of START_FILES) copyFileSync(join(REPO_ROOT, 'launchers', n), join(builds, 'launchers', n))
   mkdirSync(join(builds, 'model-manifests', 'chat'), { recursive: true })
   writeFileSync(join(builds, 'model-manifests', 'chat', 'one.json'), '{"id":"one"}\n')
+  // vAp's model manifests: the checkout's, with VAP_YAML_REV's runtime-sources.yaml (a stand-in here).
+  mkdirSync(join(builds, 'model-manifests-vAp', 'chat'), { recursive: true })
+  writeFileSync(join(builds, 'model-manifests-vAp', 'chat', 'one.json'), '{"id":"one"}\n')
+  writeFileSync(join(builds, 'model-manifests-vAp', 'runtime-sources.yaml'), 'stand-in: b9849\n')
   const start = (n: string): Buffer => readFileSync(join(REPO_ROOT, 'launchers', n))
   const members = [
     { name: vbApp, data: Buffer.from(`stand-in vB app for ${os}\n`), group: os, role: 'app' },
@@ -111,7 +117,8 @@ function fakeRun(
     launchers: join(builds, 'launchers'),
     manifests: join(builds, 'model-manifests'),
     vB: join(builds, 'vB', vbApp),
-    vAp: join(builds, 'vAp', vapApp)
+    vAp: join(builds, 'vAp', vapApp),
+    manifestsAp: join(builds, 'model-manifests-vAp')
   }
   if (opts.outside !== undefined) {
     const moved = join(temp, 'elsewhere', opts.outside, basename(paths[opts.outside]))
@@ -132,6 +139,7 @@ function fakeRun(
       ? {}
       : {
           vAp: { version: '0.1.65-e2e', exe: paths.vAp, sha256: sha(vapBytes) },
+          manifestsAp: paths.manifestsAp,
           multiKey: opts.multiKey === undefined ? BOX_KEY : opts.multiKey,
           multi: opts.multiKey === null ? 'MS NOT WALKED: no multi-key file in this checkout' : 'the box part 0\u{2019}s key trusted'
         })
@@ -145,7 +153,9 @@ function fakeRun(
 }
 
 describe('walk-artifact.mjs pack: the owner’s test drive and the vB file, ready to copy (A3, row 23)', () => {
-  it.each(['darwin', 'linux'] as const)('%s: one .tar.gz holding the Kit-shaped vA drive (start files executable, no updates/) and the vB file, its SHA256SUMS.txt printed', (os) => {
+  // T11.0b (A1): on macOS vAp's drive `test-drive-vAp-0.1.65-e2e/` beside vA's, the same shape with vAp's app and model
+  // manifests; on Linux none.
+  it.each(['darwin', 'linux'] as const)('%s: one .tar.gz holding the Kit-shaped vA drive (start files executable, no updates/), the vB file and on macOS vAp’s drive, its SHA256SUMS.txt printed', (os) => {
     const f = fakeRun(os)
     const out = join(f.temp, 'artifact')
     const res = run(['pack', '--temp', f.temp, '--out', out, '--name', f.name])
@@ -155,17 +165,30 @@ describe('walk-artifact.mjs pack: the owner’s test drive and the vB file, read
     const gz = readFileSync(join(out, `${f.name}.tar.gz`))
     const members = readTar(gunzipSync(gz))
     const files = members.filter((m) => m.type === '0')
+    const vapDrive = 'test-drive-vAp-0.1.65-e2e'
+    const vapFiles = os === 'darwin' ? [...START_FILES.map((n) => `${vapDrive}/${n}`), `${vapDrive}/${f.vapApp}`, `${vapDrive}/config/drive.json`, `${vapDrive}/model-manifests/chat/one.json`, `${vapDrive}/model-manifests/runtime-sources.yaml`] : []
     expect(files.map((m) => m.name).sort()).toEqual(
-      [...START_FILES.map((n) => `test-drive/${n}`), `test-drive/${f.app}`, 'test-drive/config/drive.json', 'test-drive/model-manifests/chat/one.json', 'HilbertRaum_Update_0.1.67-e2e.hrupdate'].sort()
+      [...START_FILES.map((n) => `test-drive/${n}`), `test-drive/${f.app}`, 'test-drive/config/drive.json', 'test-drive/model-manifests/chat/one.json', 'HilbertRaum_Update_0.1.67-e2e.hrupdate', ...vapFiles].sort()
     )
-    expect(members.some((m) => m.type === '5' && m.name.replace(/\/$/, '') === 'test-drive/models')).toBe(true)
+    const drives = os === 'darwin' ? ['test-drive', vapDrive] : ['test-drive']
+    expect(members.filter((m) => m.type === '5' && !m.name.replace(/\/$/, '').includes('/')).map((m) => m.name.replace(/\/$/, ''))).toEqual(drives)
+    for (const d of drives) expect(members.some((m) => m.type === '5' && m.name.replace(/\/$/, '') === `${d}/models`), d).toBe(true)
     expect(members.some((m) => m.name.includes('updates'))).toBe(false)
     const mode = (n: string): number => members.find((m) => m.name === n)!.mode & 0o777
-    expect(mode('test-drive/Start HilbertRaum.command')).toBe(0o755)
-    expect(mode('test-drive/start-hilbertraum.sh')).toBe(0o755)
+    const data = (n: string): Buffer => files.find((m) => m.name === n)!.data
+    for (const d of drives) {
+      expect(mode(`${d}/Start HilbertRaum.command`), d).toBe(0o755)
+      expect(mode(`${d}/start-hilbertraum.sh`), d).toBe(0o755)
+      expect(data(`${d}/config/drive.json`).toString(), d).toBe('{}')
+      expect(data(`${d}/Start HilbertRaum.command`).equals(readFileSync(join(REPO_ROOT, 'launchers', 'Start HilbertRaum.command'))), d).toBe(true)
+    }
     expect(mode(`test-drive/${f.app}`)).toBe(os === 'linux' ? 0o755 : 0o644)
-    expect(files.find((m) => m.name === 'test-drive/config/drive.json')!.data.toString()).toBe('{}')
-    expect(files.find((m) => m.name === 'test-drive/Start HilbertRaum.command')!.data.equals(readFileSync(join(REPO_ROOT, 'launchers', 'Start HilbertRaum.command')))).toBe(true)
+    if (os === 'darwin') {
+      // vAp's own app and model manifests (VAP_YAML_REV's runtime-sources.yaml), never vA's.
+      expect(data(`${vapDrive}/${f.vapApp}`).toString()).toBe('stand-in vAp app for darwin\n')
+      expect(data(`${vapDrive}/model-manifests/runtime-sources.yaml`).toString()).toBe('stand-in: b9849\n')
+      expect(res.out).toContain(`the tar also holds ${vapDrive}/, vAp 0.1.65-e2e's test drive`)
+    } else expect(res.out).not.toContain('vAp')
     // SHA256SUMS.txt: every file of the tar and the tar.gz itself, in sha256sum's form, and the same lines in the log.
     const sums = readFileSync(join(out, 'SHA256SUMS.txt'), 'utf8').trim().split('\n')
     expect(sums.sort()).toEqual([...files.map((m) => `${sha(m.data)}  ${m.name}`), `${sha(gz)}  ${f.name}.tar.gz`].sort())
@@ -206,6 +229,30 @@ describe('walk-artifact.mjs pack: the owner’s test drive and the vB file, read
     const res = run(['pack', '--temp', f.temp, '--out', out, '--name', f.name])
     expect(res.code).toBe(1)
     expect(res.err).toContain(`walk-artifact: builds.json names ${what} outside the run's builds folder`)
+    expect(existsSync(out)).toBe(false)
+  })
+
+  // T11.0b (A1): vAp's drive is checked as vA's: its app part 0's, it and its model manifests in the run's builds folder;
+  // a builds.json from a part 0 that made no vAp is refused on macOS.
+  it.each([
+    ['a builds.json without vAp (a part 0 before P11b T11.6)', () => fakeRun('darwin', { noVap: true }), "walk-artifact: the run's builds.json names no vAp or no vAp model manifests (manifestsAp)"],
+    [
+      'a vAp changed since part 0',
+      () => {
+        const f = fakeRun('darwin')
+        writeFileSync(join(f.temp, 'hr-walk-0123456789ab', 'builds', 'vAp', f.vapApp), 'changed')
+        return f
+      },
+      'walk-artifact: the vAp app is not the one part 0 built'
+    ],
+    ['vAp’s app outside the run’s builds folder', () => fakeRun('darwin', { outside: 'vAp' }), "walk-artifact: builds.json names the vAp app outside the run's builds folder"],
+    ['vAp’s model manifests outside the run’s builds folder', () => fakeRun('darwin', { outside: 'manifestsAp' }), "walk-artifact: builds.json names vAp's model manifests outside the run's builds folder"]
+  ] as const)('macOS: refuses %s, packing nothing', (_label, make, said) => {
+    const f = make()
+    const out = join(f.temp, 'artifact')
+    const res = run(['pack', '--temp', f.temp, '--out', out, '--name', f.name])
+    expect(res.code).toBe(1)
+    expect(res.err).toContain(said)
     expect(existsSync(out)).toBe(false)
   })
 

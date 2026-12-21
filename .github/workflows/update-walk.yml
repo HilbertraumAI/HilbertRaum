@@ -58,14 +58,15 @@
 #
 # What it may touch: the repository, read only. The Windows jobs upload nothing (G-4 (d)); no job uses an Actions cache
 # or an npm cache. The macOS and Linux jobs each upload one run artifact (A3), kept one day: a tar.gz of the Kit-shaped
-# vA drive (the start files, the vA app, config/drive.json, the model manifests; no updates/) and U-B's update file,
-# with SHA256SUMS.txt (also printed in the log); walk-artifact.mjs checks the folder for private-key material, links and
-# anything of the walk's run folder before the upload. The update files are signed by a key made in part 0's process and
-# never written: only public keys and signed files leave the runner. On a failure only, the macOS and Linux jobs also
-# upload the walk's logs folders (walk-diag-<system>-run-<id>-<attempt>, kept one day: the walk log, the timing, each
-# start's output and, on Linux, the pictures of the display), copied out of the temp folder and checked by
-# walk-artifact.mjs first; the upload runs only when that check passed. While a part runs the walk owns the runner's
-# desktop, focus and clipboard. P11b T11.6: the bash jobs' second upload, right after part 0, is part 0's vB and vAp
+# vA drive (the start files, the vA app, config/drive.json, the model manifests; no updates/) and U-B's update file
+# (P11b T11.0b: on macOS also vAp's drive of the same shape, test-drive-vAp-0.1.65-e2e/, for the Mac visit's day on the
+# older engine), with SHA256SUMS.txt (also printed in the log); walk-artifact.mjs checks the folder for private-key
+# material, links and anything of the walk's run folder before the upload. The update files are signed by a key made
+# in part 0's process and never written: only public keys and signed files leave the runner. On a failure only, the
+# macOS and Linux jobs also upload the walk's logs folders (walk-diag-<system>-run-<id>-<attempt>, kept one day: the
+# walk log, the timing, each start's output and, on Linux, the pictures of the display), copied out of the temp folder
+# and checked by walk-artifact.mjs first; the upload runs only when that check passed. While a part runs the walk owns
+# the runner's desktop, focus and clipboard. P11b T11.6: the bash jobs' second upload, right after part 0, is part 0's vB and vAp
 # with a builds.json that names each by its file name only and SHA256SUMS.txt (walk-builds-<system>-vB-<vB>-vAp-<vAp>-
 # run-<id>-<attempt>, kept one day, the same check first). Part 8 downloads only the pinned llama.cpp assets the committed
 # runtime-sources.yaml names, from github.com/ggml-org/llama.cpp (b12110; b9849 for vAp; C39, and C41 for the Windows
@@ -691,7 +692,7 @@ jobs:
         env:
           WALK_ROWS: '1:W1 1:H1 1:GB1 1:K1 1:H4-mac 3:F-E 8:RN 8:EF 8:ED 8:XF-PIN 8:XF-R5 8:XF-RM'
         run: node scripts/release/walk-row-check.mjs "$WALK_ROWS"
-      - name: Pack the Kit-shaped vA drive and the vB file (A3)
+      - name: Pack the Kit-shaped vA drive, the vB file and vAp's drive (A3; P11b T11.0b)
         timeout-minutes: 10
         run: node scripts/release/walk-artifact.mjs pack --out "$RUNNER_TEMP/walk-artifact" --name "walk-macos-arm64-vA-0.1.66-e2e-vB-0.1.67-e2e-run-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
       - name: No private-key material, link or run-folder file in the artifact (A3; C8, C15)

@@ -1781,8 +1781,11 @@ renamed row, from turning a job green. It reads rows of parts 0 to 7.
   owner's walk on real hardware: `walk-<macos-arm64|linux-x64>-vA-0.1.66-e2e-vB-0.1.67-e2e-run-<run
   id>-<attempt>`. It holds a `tar.gz` of a Kit-shaped test drive of the old test version (the start
   files, the app, `config/drive.json`, the model manifests; no `updates/`), the new version's update
-  file, and `SHA256SUMS.txt` (also printed in the log). `scripts/release/walk-artifact.mjs pack` makes
-  it and `walk-artifact.mjs check` must pass before the upload.
+  file, and `SHA256SUMS.txt` (also printed in the log). On macOS the `tar.gz` also holds
+  `test-drive-vAp-0.1.65-e2e/`, the same kind of drive for vAp, the version with the older AI engine,
+  with vAp's model manifests (P11b T11.0b: the Mac visit's day on the older engine).
+  `scripts/release/walk-artifact.mjs pack` makes it and `walk-artifact.mjs check` must pass before the
+  upload.
 - On a failure only, those two jobs also upload the walk's logs folders, kept one day
   (`walk-diag-<system>-run-<run id>-<attempt>`: the walk log, the timing, each start's output and, on
   Linux, pictures of the display), after the same check. Every job prints the walk log, the timing and
