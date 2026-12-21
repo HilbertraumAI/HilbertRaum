@@ -126,11 +126,49 @@
         "appEnv": {},
         "present": [],
         "program": "tar"
+      },
+      {
+        "name": "p10",
+        "why": "6.7 \"What stays, recorded\" (d) (ruling R-3; the order: T8.5a ruling A2, r2 n1, written by T8.Db): \"`<SystemRoot>\\System32\\tar.exe` by the app's `SystemRoot`, else `windir`, else the fixed `C:\\Windows`\": both names set and different, `SystemRoot`'s root",
+        "platform": "win32",
+        "appEnv": {
+          "SystemRoot": "C:\\Windows",
+          "windir": "D:\\Windows"
+        },
+        "present": [
+          "C:\\Windows\\System32\\tar.exe",
+          "D:\\Windows\\System32\\tar.exe"
+        ],
+        "program": "C:\\Windows\\System32\\tar.exe"
+      },
+      {
+        "name": "p11",
+        "why": "6.7 \"What stays, recorded\" (d) (ruling R-3): \"`<SystemRoot>\\System32\\tar.exe` by the app's `SystemRoot`, else `windir`, else the fixed `C:\\Windows` (never a lookup; only when neither name is set; ...)\", \"where none exists the bare `tar` is run\": `SystemRoot` set and its file absent; neither `windir`'s root nor `C:\\Windows` is tried",
+        "platform": "win32",
+        "appEnv": {
+          "SystemRoot": "D:\\Windows",
+          "windir": "E:\\Windows"
+        },
+        "present": [
+          "E:\\Windows\\System32\\tar.exe",
+          "C:\\Windows\\System32\\tar.exe"
+        ],
+        "program": "tar"
+      },
+      {
+        "name": "p12",
+        "why": "6.7 \"The two tar children\" (ruling R-3): \"on macOS and Linux `/usr/bin/tar`, else `/bin/tar`, when present\": both present, `/usr/bin/tar`",
+        "platform": "linux",
+        "appEnv": {},
+        "present": [
+          "/bin/tar",
+          "/usr/bin/tar"
+        ],
+        "program": "/usr/bin/tar"
       }
     ],
     "notAsserted": [
-      "both `/usr/bin/tar` and `/bin/tar` present (which is taken first)",
-      "`SystemRoot` and `windir` both set and different",
+      "an empty `SystemRoot` or `windir` (whether a name held with an empty value is \"set\" for (d): the record does not say)",
       "where Windows looks up the bare `tar` (recorded (d): the stage folder before `PATH` unless `NoDefaultCurrentDirectoryInExePath`)"
     ]
   },
