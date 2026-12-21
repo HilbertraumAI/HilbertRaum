@@ -8782,11 +8782,14 @@ async function apEngine(r: Row, root: Root): Promise<AppRun> {
 }
 
 /** vAp's update to vB on an engine root (U-B; MS: U-F), as H1's: the import in Settings → Updates, the press, H, T,
- *  CONF-AP, the hook to its end; previous\ holds vAp and the root's runtime-sources.yaml is still vAp's: the reconcile never
- *  writes it (record §6.3, RECONCILE_NEVER_WRITES), only §6.5's refresh after an engine job does (fourChecks reads that;
- *  walk/p11b-2, run 50772301208, found the first wording wrong). Answers the press and the AP (vB). */
+ *  CONF-AP, the hook to its end; previous\ holds vAp and the root's runtime-sources.yaml is as it was before the update:
+ *  the reconcile never writes it (record §6.3, RECONCILE_NEVER_WRITES), only §6.5's refresh after an engine job does
+ *  (fourChecks reads that). Walk/p11b-2 (run 50772301208) found "vB's" wrong; walk/p11b-3 (run 50782042545) found
+ *  "vAp's" wrong for EG's forward re-import, whose root an earlier install had already refreshed. Answers the press and
+ *  the AP (vB). */
 async function apUpdate(r: Row, root: Root, app: AppRun, uF = false): Promise<{ p: Pressed; ap: AppRun }> {
   const m = walk.manifest
+  const yamlBefore = yamlOf(r, root, 'before the update')
   await page(app).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
   await importUpdate(r, root, app, 'U-B', uF && m.uF !== null ? { file: m.uF.file } : {})
   const p = await pressRestart(r, root, app, 'U-B', { from: 'vAp', uF })
@@ -8799,8 +8802,16 @@ async function apUpdate(r: Row, root: Root, app: AppRun, uF = false): Promise<{ 
   expect(hook[0] ?? '', 'the hook\u{2019}s (2a)').toMatch(/ reverified version=\S+ apps=\d starts=\d damaged=0 envelope=verified$/)
   expect(hook.at(-1), 'the hook\u{2019}s (6)').toBe(hookLine('win32', 'release-written', `seen=${VB} by=hook result=written`))
   expect(fileSha(at(root, 'updates', 'previous', exeName(VAP))), 'previous\\ holds vAp').toBe(m.vAp.sha256)
-  expect(fileSha(at(root, ...RUNTIME_YAML.split('/'))), 'the root\u{2019}s runtime-sources.yaml is still vAp\u{2019}s (the reconcile never writes it, record \u{a7}6.3)').toBe(VAP_YAML_SHA256)
+  expect(yamlOf(r, root, 'after the update'), 'the root\u{2019}s runtime-sources.yaml as before the update (the reconcile never writes it, record \u{a7}6.3)').toBe(yamlBefore)
   return { p, ap }
+}
+/** The root's runtime-sources.yaml's sha256, noted as vAp's (VAP_YAML_REV's), vB's (this checkout's, an earlier
+ *  install's refresh, record §6.5) or neither. */
+function yamlOf(r: Row | bash.BashRow, root: Root, when: string): string | null {
+  const sha = fileSha(at(root, ...RUNTIME_YAML.split('/')))
+  const vb = fileSha(join((r instanceof bash.BashRow ? bwalk.manifest() : walk.manifest).manifests, 'runtime-sources.yaml'))
+  r.note(`the root\u{2019}s runtime-sources.yaml ${when}: ${sha === VAP_YAML_SHA256 ? 'vAp\u{2019}s' : sha === vb ? 'vB\u{2019}s' : `neither (${String(sha)})`}`)
+  return sha
 }
 
 /** A part 8 root (vAp, its b9849) updated to vB, and vB started again with the offer standing (record §6.5 "When the
@@ -9021,10 +9032,11 @@ async function bashApEngine(r: bash.BashRow, root: Root): Promise<AppRun> {
 }
 
 /** vAp's update to vB on a bash engine root (U-B), as H1-bash's: the import, the press, H, T, CONF-AP, the hook to its end
- *  ((2a) and (6) read); previous/ holds vAp and the root's runtime-sources.yaml is still vAp's (apUpdate's note). Answers
- *  the AP (vB). */
+ *  ((2a) and (6) read); previous/ holds vAp and the root's runtime-sources.yaml is as before the update (apUpdate's note).
+ *  Answers the AP (vB). */
 async function bashApUpdate(r: bash.BashRow, root: Root, app: AppRun): Promise<AppRun> {
   const m = bwalk.manifest()
+  const yamlBefore = yamlOf(r, root, 'before the update')
   await page(app).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
   await bashImport(r, root, app, 'U-B')
   const p = await bashPress(r, root, app, 'U-B', { from: 'vAp' })
@@ -9037,7 +9049,7 @@ async function bashApUpdate(r: bash.BashRow, root: Root, app: AppRun): Promise<A
   expect(hook[0] ?? '', 'the hook\u{2019}s (2a)').toMatch(/ reverified version=\S+ apps=\d starts=\d damaged=0 envelope=verified$/)
   expect(hook.at(-1), 'the hook\u{2019}s (6)').toBe(hookLine(r.os, 'release-written', `seen=${VB} by=hook result=written`))
   expect(fileSha(at(root, 'updates', 'previous', bash.appName(r.os, VAP))), 'previous/ holds vAp').toBe(m.vAp.sha256)
-  expect(fileSha(at(root, ...RUNTIME_YAML.split('/'))), 'the root\u{2019}s runtime-sources.yaml is still vAp\u{2019}s (the reconcile never writes it, record \u{a7}6.3)').toBe(VAP_YAML_SHA256)
+  expect(yamlOf(r, root, 'after the update'), 'the root\u{2019}s runtime-sources.yaml as before the update (the reconcile never writes it, record \u{a7}6.3)').toBe(yamlBefore)
   return ap
 }
 
