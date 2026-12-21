@@ -26,6 +26,7 @@ import {
   scriptChecked,
   setNetwork,
   stickParent,
+  stillRunning,
   stoppedRows,
   SYSTEM_FLOORS,
   timingParent,
@@ -42,7 +43,8 @@ import {
   wslStartArgv,
   yamlProblems,
   type PageEval,
-  type RowResult
+  type RowResult,
+  type WinProc
 } from '../helpers/update-walk'
 import { driverRefusal, gtkBookmarksFile, imageArgv, imagePlace, mountTypeAt, type BashOs, type ImagePlace } from '../helpers/update-walk-bash'
 
@@ -82,6 +84,8 @@ import { driverRefusal, gtkBookmarksFile, imageArgv, imagePlace, mountTypeAt, ty
 // T11.6 walk/p11b-6: the Linux many-file pick reaches its folder by GTK's bookmark 1, which the walk writes into GTK's
 // bookmarks file; that file is written only on a GitHub-hosted Linux runner, never on a person's computer
 // (`gtkBookmarksFile`).
+// T11.6 fix 6: a quit counts a process of the app's tree only under its id and its creation time (`stillRunning`), so
+// an id another process took since (round 5's conhost.exe) is never killed, nor refused as the app's.
 
 const rows = (entries: Array<[string, RowResult['result']]>): ReadonlyMap<string, RowResult['result']> => new Map(entries)
 
@@ -715,5 +719,24 @@ describe('GTK\u{2019}s bookmarks for the Linux many-file pick: written only on a
     const ask = (): string => gtkBookmarksFile({ os: o.os, env: o.env, home: o.home ?? HOME })
     expect(ask).toThrow(GuardRefusal)
     expect(ask).toThrow(said)
+  })
+})
+
+describe('stillRunning: Row.quit counts a process of the app only by its id and its creation time (P11b T11.6 fix 6)', () => {
+  // Round 5's PF-AV: 60 s after a quit an id of the quit-start tree answered `process.kill(pid, 0)` again, as conhost.exe
+  // 24160 (Windows hands an ended process's id to a new process soon), and the forced kill met the kill rules' guard,
+  // which stopped part 6. `quit` and its forced kills now read the tree through this match.
+  const proc = (pid: number, name: string, created: number): WinProc => ({ pid, parent: 4, name, path: `C:\\x\\${name}`, command: name, created })
+
+  it('keeps a process listed under its id with its creation time, names one listed with another as reused, and leaves out one not listed', () => {
+    const tree = [proc(10, 'HilbertRaum.exe', 1_000), proc(11, 'HilbertRaum.exe', 1_100), proc(12, 'llama-server.exe', 1_200)]
+    const now = [proc(10, 'HilbertRaum.exe', 1_000), proc(11, 'conhost.exe', 9_000), proc(99, 'other.exe', 50)]
+    expect(stillRunning(tree, now)).toEqual({ running: [now[0]], reused: [now[1]] })
+  })
+
+  it('without a creation time on either side, matches by the id and the name', () => {
+    const tree = [proc(20, 'tar.exe', 0), proc(21, 'cmd.exe', 2_000)]
+    const now = [proc(20, 'TAR.EXE', 3_000), proc(21, 'conhost.exe', 0)]
+    expect(stillRunning(tree, now)).toEqual({ running: [now[0]], reused: [now[1]] })
   })
 })

@@ -247,6 +247,7 @@ import {
   removeAtSize,
   rmHolders,
   rmRefusal,
+  rootSystemsOf,
   scriptChecked,
   securityState,
   setClipboardText,
@@ -265,6 +266,7 @@ import {
   uiaNames,
   uiaUnlock,
   uncLocal,
+  unconfirmedVersion,
   untimed,
   vhdParent,
   walkProfile,
@@ -716,7 +718,8 @@ async function confAp(r: Row, p: Pressed, applySeen: ReadonlySet<number> = new S
 }
 /** F13: "window to confirmed" is the confirmed file's creation time less the window's time (this machine's clock, both),
  *  read without the 1000 ms nap below (that nap only lets the log lines land before CONF's check). At or below 0: the
- *  app confirms at or before its window. */
+ *  app confirms at or before its window. CONF reads the root's systems (T11.6 fix 6): on a root that also carries another
+ *  system's app (U-F's: TC-E, MS) unconfirmed.txt stays, naming vB (record §5.7), which is noted. */
 async function confirmed(r: Row, p: Pressed, app: AppRun): Promise<void> {
   const file = at(p.f.root, 'updates', 'confirmed', `${VB}_win32`)
   const until = Date.now() + 90_000
@@ -732,6 +735,8 @@ async function confirmed(r: Row, p: Pressed, app: AppRun): Promise<void> {
     r.note(`${app.kind}: confirmed/${VB}_win32 made ${made - app.windowAt} ms after the window (its creation time; negative: before)`)
   }
   await nap(1000)
+  const systems = rootSystemsOf(p.f.root) ?? []
+  if (systems.some((s) => s !== 'win32')) r.note(`${app.kind}: the root carries apps of ${systems.join(', ')}: unconfirmed.txt names ${String(unconfirmedVersion(p.f.root))} after Windows confirmed (it stays until each system confirms)`)
   expect(checkConf(p.f, lines(r, p)), `CONF-${app.kind}`).toEqual([])
 }
 async function confBx(r: Row, p: Pressed, app: AppRun): Promise<void> {
@@ -5837,6 +5842,8 @@ interface RunSeen {
   healthy: boolean
   modelId: string | null
   startingModelId?: string | null
+  /** #599: a start requested and not settled (its weight check included). */
+  startRequested?: boolean
   backend?: string
   message?: string
 }
@@ -9968,6 +9975,13 @@ async function msK(r: Row): Promise<void> {
     }
     const linux = uF.others.find((o) => o.system === 'linux')!
     expect(fileSha(join(copy, OTHER_APP_NAME.linux(VB))), 'MS-K: the copy\u{2019}s Linux app is U-F\u{2019}s').toBe(linux.vB.sha256)
+    // T11.6 fix 6, record §5.7 on the copy: Linux's confirmation keeps unconfirmed.txt (naming vB) while a system with an
+    // app at the copy's top lacks its confirmed/<vB>_<os> (Windows and macOS never started vB there). Only that way is
+    // asserted: the start was ended right after its confirmed line, so a delete that was due may not have run yet.
+    expect(fs.existsSync(at(cr, 'updates', 'confirmed', `${VB}_linux`)), 'MS-K: confirmed/<vB>_linux on the copy').toBe(true)
+    const unconfirmedOn = (rootSystemsOf(cr) ?? []).filter((s) => !fs.existsSync(at(cr, 'updates', 'confirmed', `${VB}_${s}`)))
+    r.note(`MS-K: on the copy, the systems without confirmed/<vB>_<os>: ${unconfirmedOn.join(', ') || 'none'}; unconfirmed.txt names ${String(unconfirmedVersion(cr))}`)
+    if (unconfirmedOn.length > 0) expect(unconfirmedVersion(cr), `MS-K: unconfirmed.txt stays on the copy, naming vB (${unconfirmedOn.join(', ')} unconfirmed)`).toBe(VB)
     evidence(r, 'linux-log', logLines(cr).slice(off))
     r.note(`MS-K: the copy\u{2019}s Windows app after the Linux resume: ${fileSha(join(copy, exeName(VB))) === m.vB.sha256 ? 'vB' : 'not vB'} (recorded)`)
     r.note('MS-K: a named limit: Linux resumed on the C: copy through /mnt/c, not on the stick\u{2019}s exFAT (W3)')
@@ -10059,21 +10073,46 @@ const netJob = (r: Row, root: Root, app: AppRun, request: object, what: string):
     return 'refused' in said ? said : jobEnd(r, app, said.jobId, testBudgetMs(30 * MIN))
   })
 /** The pin folder's "files damaged" verdict (T8.8 E13): LIB moved out of `win@<P>\` (within the root), the engine status
- *  read (readEngineStatus reports it, `pinFolder`), LIB moved back. The session keeps the verdict, so **Install the AI
- *  engine again** of the pin folder is admitted (registerEngineIpc `repairable`). */
-async function pinVerdict(r: Row, root: Root, app: AppRun, label: string): Promise<void> {
+ *  read (readEngineStatus reports it, `pinFolder`), LIB moved back; with `keep`, LIB stays away and the answer moves it
+ *  back (call it in a `finally`; a pin folder that holds a LIB again, or is gone, keeps the moved one in the aside
+ *  folder, noted). The session keeps the verdict until a program it is about runs (a healthy start or the device probe:
+ *  engine-load.ts clearEngineProblemFor, #530/#655), so **Install the AI engine again** of the pin folder is admitted
+ *  (registerEngineIpc `repairable`) while it stands. */
+async function pinVerdict(r: Row, root: Root, app: AppRun, label: string, keep = false): Promise<() => void> {
   const dir = join(llamaDir(root), pinName(toPins().pin))
   const away = join(root.dir, 'hr-walk-aside', label, LIB)
   fs.mkdirSync(dirname(away), { recursive: true })
   fs.renameSync(join(dir, LIB), away)
+  const back = (): void => {
+    if (!fs.existsSync(away)) return
+    if (fs.existsSync(dir) && !fs.existsSync(join(dir, LIB))) fs.renameSync(away, join(dir, LIB))
+    else r.note(`${label}: ${LIB} stays in hr-walk-aside\\${label} (${basename(dir)}\\ ${fs.existsSync(dir) ? 'holds one again' : 'is gone'})`)
+  }
   try {
     await engineState(app)
     const problems = await problemsOf(app)
-    r.note(`${label}: the pin folder\u{2019}s verdict (${LIB} moved away): ${JSON.stringify(problems)}`)
+    r.note(`${label}: the pin folder\u{2019}s verdict (${LIB} moved away${keep ? ', kept away until the request has run' : ''}): ${JSON.stringify(problems)}`)
     expect(problems.some((p) => p.family === 'llama_cpp' && p.reason === 'files-damaged' && p.pinFolder === true && p.afterInstall !== true), `${label}: the pin folder\u{2019}s "files damaged" verdict`).toBe(true)
-  } finally {
-    fs.renameSync(away, join(dir, LIB))
+  } catch (err) {
+    back()
+    throw err
   }
+  if (keep) return back
+  back()
+  return () => undefined
+}
+/** P11b T11.6 fix 6 (round 5's PF-HOLD (ii)): no model start of the app in flight, then the runtime stopped, before a
+ *  pin-folder verdict. A workspace that has used a model starts it again at every unlock (`autoStartActiveModel`, on by
+ *  default: src/shared/types.ts:750; registerModelIpc.ts maybeAutoStartActiveModel), from the folder the lookup picks;
+ *  its healthy start drops a verdict about its own program (sidecar.ts:924 → engine-load.ts:458
+ *  clearEngineProblemFor), which then refuses the reinstall ("There is nothing to repair"). */
+async function runtimeStopped(r: Row, app: AppRun, label: string, ms = 5 * MIN): Promise<void> {
+  const s = await page(app).run<RunSeen>(
+    `const t0 = Date.now(); for (;;) { const s = await window.api.getRuntimeStatus(); if ((s.startingModelId == null && s.startRequested !== true) || Date.now() - t0 > ${ms}) return s; await w.sleep(250) }`,
+    ms + MIN
+  )
+  r.note(`${label}: the runtime before the verdict: ${s.running ? `running ${String(s.modelId)}` : 'not running'}${s.healthy ? ', healthy' : ''} on ${String(s.backend)}${s.startingModelId != null || s.startRequested === true ? ' (a start still in flight at the bound)' : ''}; stopped`)
+  await page(app).eval("window.api.stopRuntime().then(() => 'ok')", 120_000)
 }
 /** The counts an update.log line carries (`removed=`, `failed=`, `written=`, `kept=`); null for no line. */
 const countsOf = (line: string | null): Record<string, number> | null =>
@@ -10105,11 +10144,13 @@ async function pfEnd(r: Row, root: Root, app: AppRun): Promise<void> {
  * pin folder (`pinVerdict`; the download in a network window, C39): the removal's 12 s of retries (engine-pins.ts
  * removePinFolderTree), then `filesInUse`; `.new` and `.download` gone, `win@<P>` left without its marker (m4: the marker
  * goes first), `win\` byte-identical; the offer stands again and the Kit's chat server then runs from `win\` (b9849, to
- * health only); the server ended, the file way heals it (the four checks). (ii) The same with a share-None hold on
- * `ggml-base.dll` in `win@<P>\`. (iii) Step (5a): a share-None hold in an older pin folder `win@b9849\` (the walk's copy
- * of `win\`) at vB's start: `engines-pruned removed=0 failed=1`; the next start without the hold `removed=1 failed=0`.
- * On a walk root W's envelope (`updates\applied\<vAp>.dsse.json`) is never kept, so the prune keeps every pin folder
- * (engine-pins.ts previousEnginePins); vAp is set aside from `updates\previous\` for (iii) (W none: no limit) and put back.
+ * health only); the server ended, the file way heals it (the four checks). (ii) The same with a share-None hold on a
+ * library in `win@<P>\` (`ggml.dll` where the build has one), `ggml-base.dll` kept away until the request has run (T11.6
+ * fix 6: the verdict stands; before each verdict the runtime is stopped, `runtimeStopped`). (iii) Step (5a): a share-None
+ * hold in an older pin folder `win@b9849\` (the walk's copy of `win\`) at vB's start: `engines-pruned removed=0
+ * failed=1`; the next start without the hold `removed=1 failed=0`. On a walk root W's envelope
+ * (`updates\applied\<vAp>.dsse.json`) is never kept, so the prune keeps every pin folder (engine-pins.ts
+ * previousEnginePins); vAp is set aside from `updates\previous\` for (iii) (W none: no limit) and put back.
  */
 async function pfHold(r: Row): Promise<void> {
   const ready = await pfRoot(r)
@@ -10121,19 +10162,37 @@ async function pfHold(r: Row): Promise<void> {
   r.step(3)
   for (const variant of ['server', 'held DLL'] as const) {
     const label = `PF-HOLD (${variant})`
-    await pinVerdict(r, root, app, `pf-hold-${variant === 'server' ? 'server' : 'dll'}`)
-    noteDownload(r, await enginePlan(app, REINSTALL), toPins())
+    const dll = variant === 'held DLL'
+    // T11.6 fix 6: round 5's (ii) was refused "There is nothing to repair". The server half's oldEngineStarts had selected
+    // the model, so this session's unlock started it again from the whole pin folder, and its healthy start dropped the
+    // verdict before the request (`runtimeStopped`). Now no start runs while the verdict stands, and in (ii) LIB stays
+    // away until the request has run, so a later status read reports the folder again and no start runs from it; the
+    // share-None hold is then on another library inside win@<P>\, which step (c) meets as it met LIB.
+    const libs = fs.readdirSync(pinDir).filter((n) => /\.dll$/i.test(n) && n !== LIB).sort()
+    const heldFile = join(pinDir, dll ? (libs.includes('ggml.dll') ? 'ggml.dll' : (libs[0] ?? LIB)) : SERVER)
+    if (dll && basename(heldFile) === LIB) throw new Error(`${label}: ${name}\\ holds no library but ${LIB} to hold`)
+    await runtimeStopped(r, app, label)
+    const back = await pinVerdict(r, root, app, `pf-hold-${dll ? 'dll' : 'server'}`, dll)
     const win = engineFolders(llamaDir(root)).get('win')
-    const heldFile = join(pinDir, variant === 'server' ? SERVER : LIB)
-    const pid = variant === 'server' ? await serverFrom(r, root, pinDir) : 0
-    if (variant === 'held DLL') await r.hold(heldFile, 'None')
-    const server = await r.raceServer()
-    const seen = r.firstSeen(server, [join(llamaDir(root), `${name}.new`, MARKER)], MOMENT_MS)
-    const t0 = Date.now()
-    const job = await netJob(r, root, app, REINSTALL, `${label}: ${name} installed again`)
-    const end = Date.now()
-    const marked = (await seen.end).times[0] ?? null
-    server.stop((line) => r.note(line))
+    let pid = 0
+    let job: EngineJob | { refused: string }
+    let t0 = 0
+    let end = 0
+    let marked: number | null = null
+    try {
+      noteDownload(r, await enginePlan(app, REINSTALL), toPins())
+      if (dll) await r.hold(heldFile, 'None')
+      else pid = await serverFrom(r, root, pinDir)
+      const server = await r.raceServer()
+      const seen = r.firstSeen(server, [join(llamaDir(root), `${name}.new`, MARKER)], MOMENT_MS)
+      t0 = Date.now()
+      job = await netJob(r, root, app, REINSTALL, `${label}: ${name} installed again`)
+      end = Date.now()
+      marked = (await seen.end).times[0] ?? null
+      server.stop((line) => r.note(line))
+    } finally {
+      back()
+    }
     r.note(`${label}: the job ended ${end - t0} ms after its start; ${marked === null ? 'the staged marker never seen' : `${end - marked} ms after the staged marker (the hang)`}`)
     if (marked !== null && marked > 0) r.run.time(`${label}: the staged marker to the job\u{2019}s end`, end - marked, root.leg)
     failedWith(r, job, en['main.engine.filesInUse'], `${label}: (c) could not remove the standing ${name}`)

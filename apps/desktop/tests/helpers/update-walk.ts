@@ -59,6 +59,7 @@ import { release, tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep, win32 } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parse as parseYaml } from 'yaml'
+import { rootApps, rootSystems, type DriveSystem } from '../../src/main/services/updates/drive-release'
 import { de } from '../../src/shared/i18n/de'
 import { en } from '../../src/shared/i18n/en'
 import { validateRuntimeSources, type RuntimeOs } from '../../src/shared/runtime-sources'
@@ -856,6 +857,28 @@ export const alive = (pid: number): boolean => {
     return false
   }
 }
+/**
+ * Which processes of `tree` (one `processes` read) still run in `now` (a later one): listed under the same id with the
+ * same creation time (`running`, as listed now). `alive` reads the id alone, and Windows hands an ended process's id to
+ * a new process soon after (a conhost.exe most often: T11.6 round 5's PF-AV, whose quit then met conhost.exe 24160 under
+ * an id of the app's tree); one listed under the id with another creation time is that other process (`reused`). With
+ * no creation time on either side (0: Windows gave none) the name decides.
+ */
+export function stillRunning(tree: readonly WinProc[], now: readonly WinProc[]): { running: WinProc[]; reused: WinProc[] } {
+  const running: WinProc[] = []
+  const reused: WinProc[] = []
+  for (const p of tree) {
+    const q = now.find((x) => x.pid === p.pid)
+    if (q === undefined) continue
+    const same = p.created !== 0 && q.created !== 0 ? q.created === p.created : q.name.toLowerCase() === p.name.toLowerCase()
+    if (same) running.push(q)
+    else reused.push(q)
+  }
+  return { running, reused }
+}
+/** A process as a note names it: its name, id, parent, creation time and path. */
+export const procText = (p: WinProc): string =>
+  `${p.name} ${p.pid} parent ${p.parent} created ${p.created === 0 ? 'unknown' : new Date(p.created).toISOString()} ${p.path === '' ? '(no path)' : redact(p.path)}`
 
 /**
  * A file call of the walk's own clean-up right after a process of the walk ended (P11a walk run 3, K5's OD-1: the unlink
@@ -4236,29 +4259,82 @@ export class Row {
   }
 
   /** Ends an app gracefully (`close`: window.close() over DevTools; `taskkill`: taskkill /PID main, no /F), waits for its
-   *  tree and the lockfile to go; forces the tree by id when it does not within `ms` (60 s; part 5's large workspace
-   *  locks for longer) (noted). */
+   *  tree and the lockfile to go; forces the tree when it does not within `ms` (60 s; part 5's large workspace locks for
+   *  longer) (noted, `forceTree`). The tree is the one read at the quit's start, each process with its creation time
+   *  (T11.6 fix 6): one counts as running only while `processes` lists it under its id with that time (`stillRunning`);
+   *  `alive` (the id alone) is read only for "gone", and a listing every 2 s tells a reused id. A process of the tree that
+   *  outlives the forced kills outside the kill rules fails the row naming it (a plain error: a possible app finding). */
   async quit(app: AppRun, how: 'close' | 'taskkill' = 'taskkill', ms = 60_000): Promise<void> {
     const t0 = Date.now()
-    const pids = treeOf(app.stubPid, await processes(this.ps)).map((p) => p.pid)
-    if (pids.length === 0) return
+    const tree = treeOf(app.stubPid, await processes(this.ps))
+    if (tree.length === 0) return
+    const pids = tree.map((p) => p.pid)
     if (how === 'close' && app.page) {
       app.page.eval('window.close()', 5000).catch(() => undefined)
     } else {
       await this.kill(app.mainPid, 'graceful quit', true)
     }
     const until = Date.now() + ms
-    while (pids.some(alive) && Date.now() < until) await nap(250)
-    if (pids.some(alive)) {
-      this.note(`${app.kind} ${basename(app.exe)} did not end within ${Math.round(ms / 1000)} s of its quit: forced`)
-      for (const pid of pids.filter(alive)) await this.kill(pid, 'quit did not end the app')
+    let running = tree.length
+    let read = 0
+    while (Date.now() < until) {
+      if (!pids.some(alive)) {
+        running = 0
+        break
+      }
+      if (Date.now() - read >= 2000) {
+        read = Date.now()
+        const seen = stillRunning(tree, await processes(this.ps))
+        running = seen.running.length
+        if (running === 0) {
+          this.noteReused(seen.reused)
+          break
+        }
+      }
+      await nap(250)
     }
+    const outlived = running === 0 ? [] : await this.forceTree(app, tree, ms)
     const lock = join(walkProfile(), 'lockfile')
     const lockUntil = Date.now() + 30_000
     while (fs.existsSync(lock) && Date.now() < lockUntil) await nap(200)
     app.page?.close()
     app.page = null
     this.run.time(`${app.kind} ${basename(app.exe)} quit`, Date.now() - t0)
+    if (outlived.length > 0) {
+      throw new Error(`${app.kind} ${basename(app.exe)}: ${outlived.length} process(es) of its tree outlived its quit and the forced kills, outside the kill rules (B6, never widened; a possible app finding): ${outlived.map(procText).join('; ')}`)
+    }
+  }
+  /** Notes each id of a quit-start tree that another process holds now (`stillRunning`'s `reused`): left alone. */
+  private noteReused(reused: readonly WinProc[]): void {
+    for (const q of reused) this.note(`pid ${q.pid} reused by ${q.name}: not the app\u{2019}s (${procText(q)})`)
+  }
+  /** `quit` past its bound (T11.6 fix 6): the quit-start tree read again; a reused id noted and left alone; every process
+   *  still running (same id and creation time) noted, then killed by the kill rules with its creation time (`kill`). One
+   *  the rules refuse (B6, C4's `engineTar`; never widened, owner rule) is noted and waited for hangBudgetMs(10 s);
+   *  answers those still running then. */
+  private async forceTree(app: AppRun, tree: readonly WinProc[], ms: number): Promise<WinProc[]> {
+    const { running, reused } = stillRunning(tree, await processes(this.ps))
+    this.noteReused(reused)
+    if (running.length === 0) return []
+    this.note(`${app.kind} ${basename(app.exe)} did not end within ${Math.round(ms / 1000)} s of its quit: forced; still running: ${running.map(procText).join('; ')}`)
+    const refused: WinProc[] = []
+    for (const q of running) {
+      try {
+        await this.kill(q.pid, 'quit did not end the app', false, false, q.created)
+      } catch (err) {
+        // kill() refuses before any taskkill: here the refusal is the row's finding, not a stop of the part.
+        if (!(err instanceof GuardRefusal)) throw err
+        this.note(`${procText(q)}: ${err.message}; waiting for it to end (hang budget)`)
+        refused.push(q)
+      }
+    }
+    const until = Date.now() + hangBudgetMs(10_000)
+    let still = refused
+    while (still.length > 0 && Date.now() < until) {
+      await nap(500)
+      still = stillRunning(still, await processes(this.ps)).running
+    }
+    return still
   }
 
   /** The Q2 rule: the apply's cmd.exe by its command line, its parent and its creation time. */
@@ -4281,10 +4357,15 @@ export class Row {
    *  before. A process listed again under its id with another creation time is another process: the one asked for is
    *  gone. The taskkill is bounded (`taskkill`, T11.8's H1): one that did not return is noted by the pid, and CLEAN then
    *  names the processes left. `alone` (C4, R4): `/F` without `/T`, so the process's children stay (a killed app's
-   *  engine server left running). */
-  async kill(pid: number, reason: string, graceful = false, alone = false): Promise<'killed' | 'gone'> {
+   *  engine server left running). `created` (T11.6 fix 6, `quit`): the creation time of the process meant; one listed
+   *  under the id with another is another process (the id reused): no kill, `gone` (logged). */
+  async kill(pid: number, reason: string, graceful = false, alone = false, created = 0): Promise<'killed' | 'gone'> {
     let p = (await processes(this.ps)).find((x) => x.pid === pid)
     if (!p) return 'gone'
+    if (created !== 0 && p.created !== 0 && p.created !== created) {
+      this.run.log(`kill ${pid}: the id is ${p.name}\u{2019}s now (created ${new Date(p.created).toISOString()}, not ${new Date(created).toISOString()}): no kill (${reason})`)
+      return 'gone'
+    }
     const child = this.walk.spawned.get(pid)
     const ours = child !== undefined && child.exitCode === null && pid !== this.walk.decoyPid && pid !== this.walk.decoyCmdPid
     if (!ours && p.path === '') {
@@ -4879,6 +4960,25 @@ export function checkT(f: Facts, lines: string[], o: CheckTOptions = {}): string
   }
   return p
 }
+/** The systems whose apps sit at the root's top, by the app's own root globs (drive-release.ts `rootApps` and
+ *  `rootSystems`, which the confirmation reads: record §5.7 "Which systems 'have a root artifact'"), sorted; null when
+ *  the root cannot be listed. */
+export function rootSystemsOf(root: Root): DriveSystem[] | null {
+  try {
+    return rootSystems(rootApps(root.path))
+  } catch {
+    return null
+  }
+}
+/** The version `updates/unconfirmed.txt` names: the first field of its first non-empty line (record §5.3; '' for a file
+ *  with none); null when there is no file to read. */
+export function unconfirmedVersion(root: Root): string | null {
+  try {
+    return fs.readFileSync(at(root, 'updates', 'unconfirmed.txt'), 'latin1').trim().split(/\s+/)[0] ?? ''
+  } catch {
+    return null
+  }
+}
 export function checkConf(f: Facts, lines: string[]): string[] {
   const p: string[] = []
   const confirmed = at(f.root, 'updates', 'confirmed', `${f.to}_win32`)
@@ -4888,7 +4988,17 @@ export function checkConf(f: Facts, lines: string[]): string[] {
     p.push('CONF: no confirmed/<vB>_win32')
   }
   if (has(lines, appWriter, 'confirmed', `version=${f.to}`) !== 1) p.push(`CONF: ${has(lines, appWriter, 'confirmed', `version=${f.to}`)} confirmed lines`)
-  if (exists(at(f.root, 'updates', 'unconfirmed.txt'))) p.push('CONF: unconfirmed.txt is still there')
+  // Record §5.7: unconfirmed.txt goes once every system with a root artifact has its confirmed/<vB>_<os>. A Windows row
+  // confirms Windows only, so on a root that also carries another system's app (U-F's roots: TC-E, MS) the file stays and
+  // still names vB (T11.6 fix 6: round 5 read it there as a fault). A Windows-only root: gone, as before.
+  const systems = rootSystemsOf(f.root)
+  const others = (systems ?? []).filter((s) => s !== 'win32')
+  if (systems === null) p.push('CONF: the root cannot be listed')
+  else if (others.length > 0) {
+    const named = unconfirmedVersion(f.root)
+    if (named === null) p.push(`CONF: unconfirmed.txt is gone on a root that also carries ${others.join(', ')} (it stays until each confirms)`)
+    else if (named !== f.to) p.push(`CONF: unconfirmed.txt names ${named === '' ? 'nothing' : named}, not vB`)
+  } else if (exists(at(f.root, 'updates', 'unconfirmed.txt'))) p.push('CONF: unconfirmed.txt is still there')
   if (exists(at(f.root, 'updates')) && fs.readdirSync(at(f.root, 'updates')).some((n) => /^launch-count/.test(n))) p.push('CONF: a launch-count file is left')
   return p
 }
