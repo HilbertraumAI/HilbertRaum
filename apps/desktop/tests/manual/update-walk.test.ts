@@ -44,13 +44,22 @@
 //   7  (P11a T11.8 C4, Windows only, with the owner at the box) G0, RM-1e and R2 (the owner pulls the pull stick
 //      HILBERTRAUM_UPDATE_WALK_PULL = <letter>:\HR-P11a\T11.8 at a beep), D61-14 and D61-15 (re-plugs, the network off),
 //      R8, D61-16 on the pull stick (its bus read by HILBERTRAUM_UPDATE_WALK_USB_SCRIPT on
-//      HILBERTRAUM_UPDATE_WALK_USB_PORT, never refused), R7-W (a virtual disk HILBERTRAUM_UPDATE_WALK_VHD =
+//      HILBERTRAUM_UPDATE_WALK_USB_PORT, never refused), (P11b T11.6 round 4b-2, Δ-145) S5-P2 and S5-P3 (pulls with the
+//      apply parked after its out-move, and right after the update), S5-E1 to S5-E5 (spike 5 Part E: pulls 1, 3 and 6 s
+//      after vAp's restart to vB, at vB's window, 60 s after it), M2D6 and PF-U1 to PF-U4 (pulls in vB's pin-folder job:
+//      `.new` standing, around the switch's rename, in the drive definitions' refresh, and in vAp's own install after Go
+//      back), D61-11 and D61-12 (a pull at the model's start after the unlock; one with the app open), FL-U (the owner
+//      kit's fat-lock-probe.cmd, HILBERTRAUM_UPDATE_WALK_FAT_PROBE, on the stick; a pull while its holder holds the
+//      lock), VF and RO (virtual disks in HILBERTRAUM_UPDATE_WALK_VHD's folder: FAT32 with two admin prompts; exFAT
+//      attached read-only three times, eight prompts), R7-W (a virtual disk HILBERTRAUM_UPDATE_WALK_VHD =
 //      <letter>:\HR-P11a\T11.8 through the owner's four admin prompts) and Q14 (the owner starts PC D's stick,
 //      HILBERTRAUM_UPDATE_WALK_PCD = <letter>:, once, the walk profile removed first; the walk only watches, and lists
-//      the stick's updates\, config\ and workspace\ before and after, read only). The walk beeps in a window of its own
+//      the stick's updates\, config\ and workspace\ before and after, read only). The new rows record
+//      HILBERTRAUM_UPDATE_WALK_AV_EXCEPTION (K-O6); the PF rows and S5-E need HILBERTRAUM_UPDATE_WALK_MODEL and
+//      HILBERTRAUM_UPDATE_WALK_OLD_ENGINE as part 8 does. The walk beeps in a window of its own
 //      and waits, with a bound, for each step of the owner's; it clicks nothing while it waits. A missed pull beep is a
 //      try not reached (a moment missed in every try, or R2's one, stops the row); a re-plug waits up to 30 min, CLEAN's
-//      too (T11.R S2-3, S2-4). About 3 h;
+//      too (T11.R S2-3, S2-4). About 3 h before round 4b-2's rows, about 10 h with them (three sittings by `-t`);
 //   8  (P11b T11.6, design.md §2 and §3 as ruled) the engines after an update: G0, EF, ED, EI, EG on roots in the run
 //      folder (vAp with b9849 in runtime\llama.cpp\win, updated by U-B to vB, whose job writes win@b12110 and never
 //      win\), then on the USB 3 stick (HILBERTRAUM_UPDATE_WALK_STICK = <letter>:\HR-P11b\T11.6) EP (a model answers on
@@ -131,8 +140,10 @@ import {
   type RaceEnd,
   type RaceTarget,
   type StartsWatch,
+  type WinProc,
   GuardRefusal,
   type Hold,
+  FAT_PROBE_VARIABLE,
   L,
   L_DE,
   LAST_VARIABLE,
@@ -195,6 +206,7 @@ import {
   diskSnapshot,
   engineFolders,
   exeName,
+  fatProbe,
   fetchEngineArchives,
   fileSha,
   filesIn,
@@ -217,6 +229,7 @@ import {
   minimize,
   nap,
   nsFolders,
+  orphanTmps,
   ownedHashLines,
   pinFolderProblems,
   postClose,
@@ -282,7 +295,9 @@ const PART_ROWS: Record<string, readonly string[]> = {
   // P11b T11.6 round 4b-1 (draft §4): the pin-folder rows (PF-*) on the USB 3 stick go before R3, which reads the
   // security program's events since the part's first engine root.
   '6': ['G0', 'RM-1a', 'RM-1b', 'RM-1c', 'RM-1d', 'R1', 'D-1', 'R6', 'RM-2a', 'RM-2b', 'RM-2c', 'RM-2d', 'RM-2e', 'RM-3a', 'RM-3b', 'R4', 'D61-1', 'D61-2', 'D61-3', 'D61-4', 'D61-16', 'D61-9', 'PF-HOLD', 'PF-NEW', 'PF-NOTICE', 'PF-KILL', 'PF-AV', 'PF-CASE', 'R3'],
-  '7': ['G0', 'RM-1e', 'R2', 'D61-14', 'D61-15', 'R8', 'D61-16', 'R7-W', 'Q14'],
+  // P11b T11.6 round 4b-2 (draft §4 "Box, part 7"; ledger Δ-145): the owner-round rows on the pull stick and on two
+  // virtual disks go between D61-16 and R7-W.
+  '7': ['G0', 'RM-1e', 'R2', 'D61-14', 'D61-15', 'R8', 'D61-16', 'S5-P2', 'S5-P3', 'S5-E1', 'S5-E2', 'S5-E3', 'S5-E4', 'S5-E5', 'M2D6', 'PF-U1', 'PF-U2', 'PF-U3', 'PF-U4', 'D61-11', 'D61-12', 'FL-U', 'VF', 'RO', 'R7-W', 'Q14'],
   // P11b T11.6 (design §2 as ruled): the engines after an update. The rows on the USB 3 stick (EP, MS, MS-K) come last
   // (rulings 3, K-O6: a scanned-E: engine row runs last).
   '8': ['G0', 'EF', 'ED', 'EI', 'EG', 'EP', 'MS', 'MS-K', 'TC-E', 'TB-E']
@@ -1065,6 +1080,11 @@ async function g0(r: Row): Promise<void> {
     r.note(`the pull stick\u{2019}s bus: ${busOf((line) => r.note(line), 'G0')}`)
     // T11.R S3-8: the stick's quick-removal policy before any pull (read only), as R2 reads it after RM-1e's pulls.
     await removalPolicy(r, 'G0')
+    // P11b T11.6 round 4b-2: K-O6 (the new rows record the owner's Norton exception; a value neither in nor out stops
+    // G0) and the kit's probe FL-U and VF start (its sha256 the kit MANIFEST's, else a refusal stops G0).
+    r.note(`K-O6: the owner\u{2019}s Norton exception for the walk\u{2019}s folders: ${avException()} (${AV_EXCEPTION_VARIABLE})`)
+    const probe = process.env[FAT_PROBE_VARIABLE] ?? ''
+    r.note(probe === '' ? `${FAT_PROBE_VARIABLE} is unset: FL-U and VF stop at their probe` : `the kit\u{2019}s probe for FL-U and VF: ${redact(fatProbe(probe))}`)
   }
   if (walk.part === '8') {
     // Part 8 (P11b T11.6, W3): a WSL start only from a copy on C: (E: is never mounted), and a kill of no group but the
@@ -7150,20 +7170,20 @@ async function r8(r: Row): Promise<void> {
  * after it the gate's own state must not be `unlocked`, no app shell may show, and the gate must show a failed unlock's
  * text from the catalog (the gate's own table, UNLOCK_FAILURE_KEYS; the wrong-password text is left out: the password is
  * right, so it would mislead). A start that failed (`start_failed`) offers no unlock: the gate must show the catalog's
- * text for its cause (`startFailureKey`).
+ * text for its cause (`startFailureKey`). `name` (P11b T11.6 round 4b-2: RO's read-only disk too) labels its lines.
  */
-async function protectedWorkspace(r: Row, app: AppRun): Promise<void> {
+async function protectedWorkspace(r: Row, app: AppRun, name = 'R7-W'): Promise<void> {
   // A catalog text as the gate draws it up to its first parameter (`{version}`, `{address}`), at most 60 characters.
   const lead = (key: MessageKey): string => en[key].split('{')[0]!.slice(0, 60)
   const before = await page(app).eval<WorkspaceStateInfo>('window.api.getWorkspaceState()', 30_000)
   if (before.state === 'start_failed') {
     const want = lead(startFailureKey(before.startFailure))
     const shown = await bodyHolding(r, app, [want], 60_000)
-    r.note(`R7-W protected: the start failed (${JSON.stringify(before.startFailure ?? null)}), no unlock offered; the gate reads: ${bodyNote(shown)}`)
-    expect(shown, 'R7-W protected: the gate words the failed start (the catalog\u{2019}s text for its cause)').toContain(want)
+    r.note(`${name} protected: the start failed (${JSON.stringify(before.startFailure ?? null)}), no unlock offered; the gate reads: ${bodyNote(shown)}`)
+    expect(shown, `${name} protected: the gate words the failed start (the catalog\u{2019}s text for its cause)`).toContain(want)
     return
   }
-  expect(before.state, 'R7-W protected: the workspace is locked before the unlock try').toBe('locked')
+  expect(before.state, `${name} protected: the workspace is locked before the unlock try`).toBe('locked')
   const reasons = Object.entries(UNLOCK_FAILURE_KEYS).flatMap(([reason, key]) => (key === null || reason === 'wrong_password' ? [] : [[reason, lead(key)] as const]))
   const texts = [...new Set(reasons.map(([, text]) => text))]
   const tried = await page(app).run<{ said: string; shown: string | null; shell: boolean; state: string }>(
@@ -7174,10 +7194,10 @@ async function protectedWorkspace(r: Row, app: AppRun): Promise<void> {
   // main.workspace.openFailed), so the note names the text shown, and its reason only when no other reason has it.
   const sharing = reasons.filter(([, text]) => text === tried.shown).map(([reason]) => reason)
   const why = tried.shown === null ? 'none' : `"${tried.shown}" (${sharing.length === 1 ? `the reason ${sharing[0]}` : `a text ${sharing.length} reasons share, so no reason is named`})`
-  r.note(`R7-W protected: the unlock try: ${tried.said}; the gate\u{2019}s state after it: ${tried.state}; ${tried.shell ? 'THE APP SHELL SHOWS' : 'no app shell'}; the failed unlock\u{2019}s text shown: ${why}; the window reads: ${bodyNote(await body(app))}`)
-  expect(tried.state, 'R7-W protected: the workspace does not open').not.toBe('unlocked')
-  expect(tried.shell, 'R7-W protected: no app shell').toBe(false)
-  expect(tried.shown, 'R7-W protected: the gate shows a failed unlock\u{2019}s text from the catalog').not.toBeNull()
+  r.note(`${name} protected: the unlock try: ${tried.said}; the gate\u{2019}s state after it: ${tried.state}; ${tried.shell ? 'THE APP SHELL SHOWS' : 'no app shell'}; the failed unlock\u{2019}s text shown: ${why}; the window reads: ${bodyNote(await body(app))}`)
+  expect(tried.state, `${name} protected: the workspace does not open`).not.toBe('unlocked')
+  expect(tried.shell, `${name} protected: no app shell`).toBe(false)
+  expect(tried.shown, `${name} protected: the gate shows a failed unlock\u{2019}s text from the catalog`).not.toBeNull()
 }
 
 /** The elevated launcher's code when the admin prompt was declined or could not be shown (ERROR_CANCELLED): its catch
@@ -7186,39 +7206,44 @@ const DECLINED = 1223
 /** R7-W's virtual disk's volume label (prompt 1's format), read on its letter before the row's first write there. */
 const VHD_LABEL = 'HRWALK7W'
 
-/**
- * R7-W (rulings A11): write protection after RM-1c's layout, on a virtual disk the owner's four admin prompts make
- * (diskpart: made and attached; attached read-only; attached writable; detached). Protected: no engine and no workspace
- * this session (T11.R S2-8); writable: the next start heals. The disk is a file in the run folder, removed by the row
- * after its detach. T11.R S2-9: every undo step runs on its own, so prompt 4 is always asked; prompt 4 is asked a second
- * time before the walk gives up and writes the hand step to the log; a disk file an earlier try left is detached and
- * deleted at the row's start. T11.R S3-9: the letter's volume label must read VHD_LABEL before the row's first write
- * there, else a guard's refusal.
- */
-async function r7w(r: Row): Promise<void> {
-  const folder = process.env[VHD_VARIABLE] ?? ''
-  vhdParent(folder)
-  const letter = folder[0]!.toUpperCase()
-  const dir = join(walk.run.dir, 'r7w')
-  const vhd = join(dir, 'r7w.vhdx')
-  const select = `select vdisk file="${vhd}"`
-  const steps: Record<1 | 2 | 3 | 4, string[]> = {
-    1: [`create vdisk file="${vhd}" maximum=8192 type=expandable`, select, 'attach vdisk', 'create partition primary', `format fs=exfat quick label=${VHD_LABEL}`, `assign letter=${letter}`],
-    2: [select, 'detach vdisk', 'attach vdisk readonly', 'select partition 1', `assign letter=${letter} noerr`],
-    3: [select, 'detach vdisk', 'attach vdisk', 'select partition 1', `assign letter=${letter} noerr`],
-    4: [select, 'detach vdisk']
+/** Whether the walk can write a probe file in the root's folder (R7-W, RO: the disk attached read-only or writable). */
+function writableRoot(root: Root): boolean {
+  const probe = join(root.dir, 'hr-walk-write-probe.txt')
+  try {
+    fs.writeFileSync(probe, 'x', { flag: 'wx' })
+    fs.rmSync(probe)
+    return true
+  } catch {
+    return false
   }
+}
+
+/** A virtual disk row's DiskPart means (R7-W's; P11b T11.6 round 4b-2: shared with VF and RO, R7-W's texts and order
+ *  kept): the disk file `<run>\<folder>\<file>`, the admin prompts `name, admin prompt n of total`. */
+interface VhdSteps {
+  dir: string
+  vhd: string
+  /** DiskPart's `select vdisk` line for the disk. */
+  select: string
+  prompt(n: number, lines: readonly string[], what: string, ask?: number): Promise<number>
+  admin(n: number, lines: readonly string[], what: string, done: () => boolean): Promise<void>
+  detach(n: number, why: string): Promise<void>
+}
+function vhdSteps(r: Row, name: string, total: number, folder: string, file: string): VhdSteps {
+  const dir = join(walk.run.dir, folder)
+  const vhd = join(dir, file)
+  const select = `select vdisk file="${vhd}"`
   /** One admin prompt: the owner's window, diskpart started elevated with the step's script (`-ErrorAction Stop`: a
    *  declined prompt is caught and answered as DECLINED), its end waited for (PLUG_MS; not answered: the launcher ended
    *  by its pid and the row stopped). Answers the launcher's exit code. */
-  const prompt = async (n: 1 | 2 | 3 | 4, what: string, ask = 1): Promise<number> => {
+  const prompt = async (n: number, lines: readonly string[], what: string, ask = 1): Promise<number> => {
     fs.mkdirSync(dir, { recursive: true })
     const script = join(dir, `diskpart-${n}.txt`)
-    const text = `${steps[n].join('\r\n')}\r\n`
+    const text = `${lines.join('\r\n')}\r\n`
     fs.writeFileSync(script, text)
     const again = ask > 1 ? ', asked again' : ''
     const w = await r.ownerWindow(
-      `R7-W, admin prompt ${n} of 4 (${what}${again}): a Windows prompt for DiskPart (publisher Microsoft Windows) comes now. Choose Yes. Any other prompt: No. If Windows says "You need to format the disk", choose Cancel. The walk goes on by itself.`
+      `${name}, admin prompt ${n} of ${total} (${what}${again}): a Windows prompt for DiskPart (publisher Microsoft Windows) comes now. Choose Yes. Any other prompt: No. If Windows says "You need to format the disk", choose Cancel. The walk goes on by itself.`
     )
     // T11.R blast-radius Q7: the script DiskPart runs elevated is the walk's own text right before the start, else a
     // guard's refusal and no start (the owner's window closed first).
@@ -7238,25 +7263,26 @@ async function r7w(r: Row): Promise<void> {
       await r.ownerWait(`answer admin prompt ${n}${again}`, () => child.exitCode !== null, PLUG_MS)
     } finally {
       await w.close()
-      if (child.exitCode === null && child.pid !== undefined) await r.kill(child.pid, `R7-W: admin prompt ${n} not answered`)
+      if (child.exitCode === null && child.pid !== undefined) await r.kill(child.pid, `${name}: admin prompt ${n} not answered`)
     }
     const code = child.exitCode ?? -1
-    r.note(`R7-W: admin prompt ${n} (${what}${again}): ${code === DECLINED ? `declined, or the prompt could not be shown (the launcher\u{2019}s ${DECLINED})` : `diskpart ended ${code}`}`)
+    r.note(`${name}: admin prompt ${n} (${what}${again}): ${code === DECLINED ? `declined, or the prompt could not be shown (the launcher\u{2019}s ${DECLINED})` : `diskpart ended ${code}`}`)
     return code
   }
-  const admin = async (n: 1 | 2 | 3, what: string, done: () => boolean): Promise<void> => {
-    const code = await prompt(n, what)
-    if (code === DECLINED) throw new StopAfter(`R7-W: admin prompt ${n} (${what}) was declined; the row is stopped, not passed`)
+  const admin = async (n: number, lines: readonly string[], what: string, done: () => boolean): Promise<void> => {
+    const code = await prompt(n, lines, what)
+    if (code === DECLINED) throw new StopAfter(`${name}: admin prompt ${n} (${what}) was declined; the row is stopped, not passed`)
     const until = Date.now() + 60_000
     while (!done() && Date.now() < until) await nap(500)
-    if (!done()) throw new Error(`R7-W: after admin prompt ${n} (${what}) the disk is not as asked (diskpart ended ${code})`)
+    if (!done()) throw new Error(`${name}: after admin prompt ${n} (${what}) the disk is not as asked (diskpart ended ${code})`)
   }
-  /** Step 4: prompt 4, asked a second time before giving up; done once the disk's file is deleted (Windows holds an
-   *  attached disk's file); then the row's folder `r7w\` goes. Given up: the hand step in the log, and an error. */
-  const detach = async (why: string): Promise<void> => {
+  /** The last step: prompt `n` (`select`, `detach vdisk`), asked a second time before giving up; done once the disk's
+   *  file is deleted (Windows holds an attached disk's file); then the row's folder goes. Given up: the hand step in the
+   *  log, and an error. */
+  const detach = async (n: number, why: string): Promise<void> => {
     for (const ask of [1, 2]) {
       try {
-        await prompt(4, `detach the disk${why}`, ask)
+        await prompt(n, [select, 'detach vdisk'], `detach the disk${why}`, ask)
       } catch (err) {
         if (!(err instanceof StopAfter)) throw err
         r.note(err.message)
@@ -7273,38 +7299,90 @@ async function r7w(r: Row): Promise<void> {
       }
       if (!fs.existsSync(vhd)) {
         fs.rmSync(dir, { recursive: true, force: true })
-        r.note(`R7-W: the virtual disk detached and its file removed${why}`)
+        r.note(`${name}: the virtual disk detached and its file removed${why}`)
         return
       }
     }
-    const hand = `R7-W HAND STEP (the disk is still attached after prompt 4 was asked twice): Disk Management -> the 8 GB disk -> Detach VHD, or restart Windows; then delete ${redact(dir)}`
+    const hand = `${name} HAND STEP (the disk is still attached after prompt ${n} was asked twice): Disk Management -> the 8 GB disk -> Detach VHD, or restart Windows; then delete ${redact(dir)}`
     r.note(hand)
     throw new Error(hand)
   }
-  if (fs.existsSync(vhd)) {
-    r.note('R7-W: a virtual disk file an earlier try left is there: step 4 first, then it is deleted')
-    await detach(' (left by an earlier try)')
+  return { dir, vhd, select, prompt, admin, detach }
+}
+/** Before a virtual disk row's first prompt (T11.R S2-9): a disk file an earlier try left is detached (prompt `last`) and
+ *  deleted; the disk's letter must be free. */
+async function vhdFresh(r: Row, v: VhdSteps, letter: string, last: number): Promise<void> {
+  if (fs.existsSync(v.vhd)) {
+    r.note(`${r.name}: a virtual disk file an earlier try left is there: step ${last} first, then it is deleted`)
+    await v.detach(last, ' (left by an earlier try)')
   }
-  if (fs.existsSync(`${letter}:\\`)) throw new GuardRefusal(`R7-W: ${letter}: is taken; the virtual disk needs a free letter`)
-  const writable = (root: Root): boolean => {
-    const probe = join(root.dir, 'hr-walk-write-probe.txt')
+  if (fs.existsSync(`${letter}:\\`)) throw new GuardRefusal(`${r.name}: ${letter}: is taken; the virtual disk needs a free letter`)
+}
+/** T11.R S3-9: the letter must be the virtual disk's (its label from the first prompt) before anything is written there. */
+async function vhdLabel(r: Row, letter: string, want: string): Promise<void> {
+  const label = (await r.ps.run(`[string]([System.IO.DriveInfo]::new('${letter}').VolumeLabel)`, 60_000).catch(() => '')).trim()
+  r.note(`${r.name}: ${letter}: reads the volume label ${label === '' ? '(none, or not read)' : label}`)
+  if (label !== want) throw new GuardRefusal(`${r.name}: ${letter}: is not the virtual disk (its label reads ${label === '' ? 'empty or not read' : label}, not ${want}); nothing is written there`)
+}
+/**
+ * A virtual disk row's undo (R7-W's): the roots leave with the disk, their letters removed and the roots taken off the
+ * row's list before the detach, so CLEAN finds nothing of them. T11.R S2-9: each step on its own, so the detach (prompt
+ * `last`) is always asked; a guard's refusal among them still stops the part, and an undo that failed after a passing
+ * body fails the row.
+ */
+async function vhdUndo(r: Row, v: VhdSteps, last: number, attached: boolean, bodyError: unknown): Promise<void> {
+  const undo: unknown[] = []
+  const step = async (what: string, f: () => void | Promise<void>): Promise<void> => {
     try {
-      fs.writeFileSync(probe, 'x', { flag: 'wx' })
-      fs.rmSync(probe)
-      return true
-    } catch {
-      return false
+      await f()
+    } catch (err) {
+      undo.push(err)
+      r.note(`${r.name}\u{2019}s undo: ${what} failed: ${String(err).slice(0, 300)}`)
     }
   }
+  await step('the row\u{2019}s processes ended', async () => {
+    for (const p of await r.rowProcesses()) await r.kill(p.pid, `${r.name}: before the detach`)
+  })
+  for (const root of r.roots.filter((x) => x.leg === 'V')) {
+    await step(`the letter ${String(root.letter)}: removed`, () => {
+      if (root.letter === null) return
+      checkSubst(root.letter, root.dir)
+      if (!substRemove(root.letter)) r.note(`${r.name}: the letter ${root.letter}: could not be removed`)
+    })
+    r.roots.splice(r.roots.indexOf(root), 1)
+  }
+  if (attached || fs.existsSync(v.vhd)) await step(`the virtual disk detached (prompt ${last})`, () => v.detach(last, ''))
+  const guard = undo.find((e) => e instanceof GuardRefusal)
+  if (guard !== undefined) throw guard
+  if (undo.length > 0 && bodyError === null) throw undo[0]
+}
+
+/**
+ * R7-W (rulings A11): write protection after RM-1c's layout, on a virtual disk the owner's four admin prompts make
+ * (diskpart: made and attached; attached read-only; attached writable; detached). Protected: no engine and no workspace
+ * this session (T11.R S2-8); writable: the next start heals. The disk is a file in the run folder, removed by the row
+ * after its detach. T11.R S2-9: every undo step runs on its own, so prompt 4 is always asked; prompt 4 is asked a second
+ * time before the walk gives up and writes the hand step to the log; a disk file an earlier try left is detached and
+ * deleted at the row's start. T11.R S3-9: the letter's volume label must read VHD_LABEL before the row's first write
+ * there, else a guard's refusal.
+ */
+async function r7w(r: Row): Promise<void> {
+  const folder = process.env[VHD_VARIABLE] ?? ''
+  vhdParent(folder)
+  const letter = folder[0]!.toUpperCase()
+  const v = vhdSteps(r, 'R7-W', 4, 'r7w', 'r7w.vhdx')
+  const steps: Record<1 | 2 | 3, string[]> = {
+    1: [`create vdisk file="${v.vhd}" maximum=8192 type=expandable`, v.select, 'attach vdisk', 'create partition primary', `format fs=exfat quick label=${VHD_LABEL}`, `assign letter=${letter}`],
+    2: [v.select, 'detach vdisk', 'attach vdisk readonly', 'select partition 1', `assign letter=${letter} noerr`],
+    3: [v.select, 'detach vdisk', 'attach vdisk', 'select partition 1', `assign letter=${letter} noerr`]
+  }
+  await vhdFresh(r, v, letter, 4)
   let attached = false
   let bodyError: unknown = null
   try {
-    await admin(1, 'make and attach the disk', () => fs.existsSync(`${letter}:\\`))
+    await v.admin(1, steps[1], 'make and attach the disk', () => fs.existsSync(`${letter}:\\`))
     attached = true
-    // T11.R S3-9: the letter must be the virtual disk's (its label from prompt 1) before anything is written there.
-    const label = (await r.ps.run(`[string]([System.IO.DriveInfo]::new('${letter}').VolumeLabel)`, 60_000).catch(() => '')).trim()
-    r.note(`R7-W: ${letter}: reads the volume label ${label === '' ? '(none, or not read)' : label}`)
-    if (label !== VHD_LABEL) throw new GuardRefusal(`R7-W: ${letter}: is not the virtual disk (its label reads ${label === '' ? 'empty or not read' : label}, not ${VHD_LABEL}); nothing is written there`)
+    await vhdLabel(r, letter, VHD_LABEL)
     const made = await engineRoot(r, 'V')
     const root = made.root
     await r.quit(made.app)
@@ -7313,7 +7391,7 @@ async function r7w(r: Row): Promise<void> {
     listing(r, root, 'RM-1c\u{2019}s layout by hand')
     const l = layoutOf(root)
     r.step(1)
-    await admin(2, 'attach it read-only', () => fs.existsSync(root.dir) && !writable(root))
+    await v.admin(2, steps[2], 'attach it read-only', () => fs.existsSync(root.dir) && !writableRoot(root))
     const s = await settled(r.bare(root, at(root, exeName(VA))))
     // T11.R S2-8: the protected half needs the start's window (the engine and the workspace are read there).
     if (!s.ok) throw new Error(`R7-W: the start on the protected disk showed no window: ${String(s.error).slice(0, 300)}`)
@@ -7327,7 +7405,7 @@ async function r7w(r: Row): Promise<void> {
     // T11.R S2-8: nothing of the row runs when prompt 3 detaches the disk under it.
     for (const p of await r.rowProcesses()) await r.kill(p.pid, 'R7-W: before prompt 3')
     r.step(2)
-    await admin(3, 'attach it writable', () => fs.existsSync(root.dir) && writable(root))
+    await v.admin(3, steps[3], 'attach it writable', () => fs.existsSync(root.dir) && writableRoot(root))
     const heal = await nextStart(r, root, 'r7w-heal', recoveryOf(l).line)
     await rowEnd(r, root, heal)
     await r.quit(heal)
@@ -7336,33 +7414,8 @@ async function r7w(r: Row): Promise<void> {
     bodyError = err
     throw err
   } finally {
-    // The root leaves with the disk: its letter removed and the root taken off the row's list before the detach, so
-    // CLEAN finds nothing of it. T11.R S2-9: each step on its own, so prompt 4 is always asked; a guard's refusal among
-    // them still stops the part, and an undo that failed after a passing body fails the row.
-    const undo: unknown[] = []
-    const step = async (what: string, f: () => void | Promise<void>): Promise<void> => {
-      try {
-        await f()
-      } catch (err) {
-        undo.push(err)
-        r.note(`R7-W\u{2019}s undo: ${what} failed: ${String(err).slice(0, 300)}`)
-      }
-    }
-    await step('the row\u{2019}s processes ended', async () => {
-      for (const p of await r.rowProcesses()) await r.kill(p.pid, 'R7-W: before the detach')
-    })
-    for (const root of r.roots.filter((x) => x.leg === 'V')) {
-      await step(`the letter ${String(root.letter)}: removed`, () => {
-        if (root.letter === null) return
-        checkSubst(root.letter, root.dir)
-        if (!substRemove(root.letter)) r.note(`R7-W: the letter ${root.letter}: could not be removed`)
-      })
-      r.roots.splice(r.roots.indexOf(root), 1)
-    }
-    if (attached || fs.existsSync(vhd)) await step('the virtual disk detached (prompt 4)', () => detach(''))
-    const guard = undo.find((e) => e instanceof GuardRefusal)
-    if (guard !== undefined) throw guard
-    if (undo.length > 0 && bodyError === null) throw undo[0]
+    // The root leaves with the disk (vhdUndo: T11.R S2-9, prompt 4 always asked).
+    await vhdUndo(r, v, 4, attached, bodyError)
   }
 }
 
@@ -7466,6 +7519,1091 @@ async function q14(r: Row): Promise<void> {
   stickListing(r, letter, 'after the app ended')
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// P11b T11.6 round 4b-2 (T11.0b draft section 4 "Box, part 7"; ledger Delta-145): the owner-round visit steps that become
+// part 7 rows on this box. Every pull is asked in a window that is up before its moment (C7: the walk clicks nothing
+// while it waits) and turns red at the moment (`pullSeen`); a missed beep is a try not reached, three tries, and a row
+// whose every try was missed is stopped, never passed (T11.R S2-3). Every row records the owner's Norton exception
+// (K-O6, `avStart`); a quarantine or a block stops it (`avStop`, `avJob`), never worked around. A virtual disk is made,
+// attached, detached and deleted only through R7-W's DiskPart means (`vhdSteps`) in the folder VHD_VARIABLE names.
+
+type OwnerWin = Awaited<ReturnType<Row['ownerWindow']>>
+
+/**
+ * A pull asked in `w` (its window up since before the moment, `pullText`): the beep (`go`), the wait for the stick's
+ * letter to go (PULL_MS), then a quiet window, which stays until the caller closes it (`told`). Answers when the walk
+ * saw the letter gone (null: the beep was missed, T11.R S2-3). `settle`: every row process ended after it, as
+ * `pullStrike` does (`settleMiss`); without it the open app is left as the pull left it (D61-11, D61-12, FL-U).
+ */
+async function pullSeen(r: Row, w: OwnerWin, what: string, settle: boolean): Promise<{ at: number | null; told: OwnerWin }> {
+  w.go()
+  const t0 = Date.now()
+  let at: number | null = null
+  try {
+    at = t0 + (await r.ownerWait(`pull the stick ${pullLetter()}: (${what})`, () => !stickThere(), PULL_MS))
+  } catch (err) {
+    if (!(err instanceof StopAfter)) throw err
+    r.note(`${what}: the beep was missed (no pull within ${PULL_MS / 1000} s); the try is not reached`)
+  }
+  await w.close()
+  const told = await r.ownerWindow(
+    at !== null ? `Pulled. Keep the stick ${pullLetter()}: out until a window asks for it.` : 'The walk saw no pull this time (the beep was missed). Do not pull now: the walk goes on by itself.',
+    undefined,
+    { quiet: true }
+  )
+  if (settle) {
+    try {
+      await settleMiss(r, what)
+    } catch (err) {
+      await told.close()
+      throw err
+    }
+  }
+  return { at, told }
+}
+/** D61-12's re-plug with the app left open (`replug` would end it): the letter waited for (`replugWait`), the root's
+ *  letter checked before anything is written through it (S3-1), the drive's policy closed again. */
+async function replugOpen(r: Row, root: Root): Promise<void> {
+  await replugWait(r, root, replugText(pullLetter(), `Part 7, ${r.name} (the app stays open)`), `plug the stick ${pullLetter()}: back in`)
+  await nap(3000)
+  if (root.letter !== null) checkSubst(root.letter, root.dir)
+  closePolicy(r, root)
+  r.note(`the stick is back, the app left open; its bus: ${busOf((line) => r.note(line), `re-plug ${r.name}`)}`)
+}
+/** A row's end when no try reached its moment: stopped, never a pass (the brief's rule for the owner's rows). */
+function stopUnreached(r: Row, why: string): never {
+  r.note(`STOPPED: ${why}`)
+  throw new StopAfter(`${r.name}: ${why}; the row is stopped, not passed`)
+}
+
+/** Start HilbertRaum.cmd's fall-through lines (:63-64): the update in progress could not go on from this start. */
+const FALLTHROUGH = ['The update in progress could not continue from here.', 'Your workspace is unchanged. See READ ME FIRST.txt on the drive.'] as const
+/** The start file run as a double-click runs it (`Row.startFile`'s way), with `args` (`/check`) and its output kept (RO,
+ *  S5-E): its exit code (-1: still running at `ms`, then ended by its id), its output and its time. */
+async function startFileOut(r: Row, root: Root, args: string, ms: number): Promise<{ code: number | null; out: string; at: number; ms: number }> {
+  if (root.letter !== null) checkSubst(root.letter, root.dir)
+  const t0 = Date.now()
+  const child = spawn(join(SYSTEM32_DIR, 'cmd.exe'), ['/d', '/c', `""${at(root, 'Start HilbertRaum.cmd')}"${args === '' ? '' : ` ${args}`}"`], {
+    cwd: root.path,
+    env: walk.appEnv({ NoDefaultCurrentDirectoryInExePath: '1' }),
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsVerbatimArguments: true,
+    windowsHide: true
+  })
+  const pid = child.pid ?? -1
+  walk.spawned.set(pid, child)
+  r.sfCmds.push(pid)
+  let out = ''
+  child.stdout?.on('data', (d: Buffer) => {
+    out += d.toString('latin1')
+  })
+  child.stderr?.on('data', (d: Buffer) => {
+    out += d.toString('latin1')
+  })
+  const code = await new Promise<number | null>((done) => {
+    const timer = setTimeout(() => done(-1), ms)
+    child.once('exit', (c) => {
+      clearTimeout(timer)
+      done(c)
+    })
+  })
+  if (code === -1 && pid > 0) await r.kill(pid, `${r.name}: the start file did not end within ${ms} ms`)
+  r.note(`start file${args === '' ? '' : ` ${args}`} ended with ${String(code)} after ${Date.now() - t0} ms (cmd ${pid}); it said: ${out.replace(/\s+/g, ' ').trim().slice(0, 600) || 'nothing'}`)
+  return { code, out, at: t0, ms: Date.now() - t0 }
+}
+/** The app a start started from either of the root's exes `names` (S5-E: vB, or vAp after a cut update), created at or
+ *  after `since` (Row.stubFrom's read), followed to its window; null when none came within `ms`. */
+async function eitherFrom(r: Row, root: Root, names: readonly string[], since: number, kind: AppRun['kind'], ms: number): Promise<AppRun | null> {
+  const until = Date.now() + ms
+  for (;;) {
+    const all = await processes(r.ps)
+    for (const name of names) {
+      const want = [comparable(at(root, name)), comparable(join(root.dir, name))]
+      const p = all.find((x) => want.includes(comparable(x.path)) && x.created >= since - 2000)
+      if (p !== undefined) return r.follow(kind, root, at(root, name), p.pid, Math.max(p.created, since), null)
+    }
+    if (Date.now() > until) return null
+    await nap(100)
+  }
+}
+/** RO 3.4 and 4.10 (list 2 Part C): `Start HilbertRaum.cmd /check` on the read-only disk ends by itself within 10 s and
+ *  reports (Start HilbertRaum.cmd:294-301), never the fall-through (:55: /check skips it). Its output saved. */
+async function launcherCheck(r: Row, root: Root, what: string): Promise<void> {
+  const said = await startFileOut(r, root, '/check', 60_000)
+  evidence(r, `launcher-check-${what}`, said.out.split(/\r?\n/))
+  r.run.time(`${r.name} ${what}: Start HilbertRaum.cmd /check on the read-only disk`, said.ms, root.leg)
+  expect([said.code, said.ms <= 10_000], `${what}: /check ends by itself within 10 s`).toEqual([0, true])
+  for (const t of ['HilbertRaum launcher check', 'Drive root :', 'Nothing was started.']) expect(said.out, `${what}: /check says ${t}`).toContain(t)
+  expect(said.out, `${what}: /check never says the update could not continue`).not.toContain(FALLTHROUGH[0])
+}
+/** A catalog text up to its first parameter, at most 60 characters (protectedWorkspace's `lead`). */
+const leadOf = (key: MessageKey): string => en[key].split('{')[0]!.slice(0, 60)
+/**
+ * RO's refusals on the read-only disk (list 2 Part C 3.3, 4.4, 4.8b): `label`'s button (after `open`, the gate's sheet
+ * link) clicked as a user clicks it; within 20 s the window shows the read-only text (`updates.drive.readOnly.text`, or
+ * the import's `updates.import.cantWriteDrive.text`), no restart dialog and no file window open, and the app stays. A
+ * button not offered must leave the read-only text on screen in its place (the drive's state says why). Answers the
+ * lead text shown.
+ */
+async function refusedHere(r: Row, app: AppRun, label: string, what: string, open?: string): Promise<string> {
+  const leads = [leadOf('updates.drive.readOnly.text'), leadOf('updates.import.cantWriteDrive.text')]
+  if (open !== undefined) r.note(`${what}: ${await page(app).run<string>(`try { await w.until(() => w.buttons(${JSON.stringify(open)}).length > 0, 'the link', 30000); return w.click(${JSON.stringify(open)}) } catch (e) { return 'no link: ' + String(e) }`, 40_000)}`)
+  const there = await page(app).run<boolean>(`try { await w.until(() => w.buttons(${JSON.stringify(label)}).length > 0, 'the button', 30000); return true } catch { return false }`, 40_000)
+  if (!there) {
+    const text = await bodyHolding(r, app, [leads[0]!], 20_000)
+    r.note(`${what}: "${label}" is not offered; the window reads: ${bodyNote(text)}`)
+    r.run.fact(`part 7 ${r.name} ${what}: "${label}" not offered on the read-only disk`)
+    expect(text, `${what}: the read-only text stands where "${label}" is not offered`).toContain(leads[0]!)
+    return leads[0]!
+  }
+  r.note(`${what}: ${await page(app).run<string>(`return w.click(${JSON.stringify(label)})`, 30_000)}`)
+  const until = Date.now() + hangBudgetMs(20_000)
+  let text = ''
+  let dialog = false
+  let boxes: string[] = []
+  for (;;) {
+    text = await body(app)
+    dialog = await page(app).run<boolean>('return !!w.restartDialog()', 10_000)
+    boxes = (await windowsOf(r.ps, treeOf(app.stubPid, await processes(r.ps)).map((p) => p.pid))).filter((x) => x.visible && x.cls === '#32770').map((x) => `${x.hwnd} "${x.title}"`)
+    if (leads.some((l) => text.includes(l)) || dialog || boxes.length > 0 || Date.now() > until) break
+    await nap(250)
+  }
+  for (const b of boxes) await postClose(r.ps, Number(b.split(' ')[0]), 'close')
+  const shown = leads.find((l) => text.includes(l)) ?? null
+  r.note(`${what}: the window says ${shown === null ? 'NO read-only text' : `"${shown}"`}; the restart dialog ${dialog ? 'OPENED' : 'not opened'}; file windows ${boxes.join(', ') || 'none'}; it reads: ${bodyNote(text)}`)
+  if (shown === leads[0]) r.note(`${what}: references ${(await references(app)).replace(/\s+/g, ' ')}`)
+  expect([shown !== null, dialog, boxes, alive(app.mainPid)], `${what}: refused with the read-only text, no dialog, no file window, the app stays`).toEqual([true, false, [], true])
+  return shown!
+}
+
+/**
+ * S5-P2 (draft section 4; T11.3a M-A2, list 2 W-0 to W-15 and P-2): the stick pulled while the apply is parked after the
+ * out-move (J3, K3's means: the staged vB held, `moved dir=out`, the park read, the apply ended by its id, the hold let
+ * go). The parked state stands until a start resumes it, so up to three pulls ask on the same root. After the re-plug
+ * J3 still holds; the start file resumes it (T), the AP vB confirms (CONF-AP), and vB's bare start lists the document.
+ */
+async function s5p2(r: Row): Promise<void> {
+  avStart(r)
+  const root = r.root('P')
+  const va = await vaReady(r, root, 'shell')
+  await page(va).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
+  await importUpdate(r, root, va, 'U-B')
+  await lockNow(va)
+  const hold = await r.hold(at(root, 'updates', 'staging', VB, 'files', exeName(VB)), 'ReadWrite')
+  const p = await pressRestart(r, root, va, 'U-B')
+  assertH(r, p)
+  const cmd = await applyCmd(r)
+  await line(r, root, p.f.offset, (l) => isLine(l, applyWriter(VB), 'moved', `os=win32 dir=out version=${VA}`), 'moved dir=out', 200_000)
+  await quiet(r, root, 2000, 'J3')
+  expect(checkJ3(p.f, lines(r, p)), 'S5-P2: J3').toEqual([])
+  await endApply(r, cmd, 'S5-P2: the park after the out-move')
+  await hold.release()
+  // The applying\ watch ends with the park: a pull is no change of the apply's (T and CONF read the root, not the watch).
+  p.stop()
+  r.step(1)
+  let pulled = false
+  for (let k = 1; k <= TRIES && !pulled; k++) {
+    const what = `S5-P2, the stick parked after the out-move, try ${k} of ${TRIES}`
+    const w = await r.ownerWindow(pullText(what), pullNow())
+    const { at: t, told } = await pullSeen(r, w, what, true)
+    await told.close()
+    pulled = t !== null
+    if (pulled || !stickThere()) await replug(r, root)
+  }
+  if (!pulled) stopUnreached(r, `the pull beep was missed in ${TRIES} tries`)
+  listing(r, root, 'S5-P2: after the re-plug')
+  expect(checkJ3(p.f, lines(r, p)), 'S5-P2: J3 after the pull and the re-plug').toEqual([])
+  r.step(2)
+  const t0 = Date.now()
+  await r.startFile(root)
+  const ap = await r.appFrom(root, exeName(VB), t0, 'AP')
+  const until = Date.now() + 60_000
+  while (fs.existsSync(at(root, 'updates', 'applying')) && Date.now() < until) await nap(200)
+  expect(checkT(p.f, lines(r, p)), 'S5-P2: T after the resume').toEqual([])
+  await confirmed(r, p, ap)
+  await r.quit(ap)
+  const vb = await r.bare(root, at(root, exeName(VB)))
+  await english(vb)
+  await toShell(r, vb)
+  expect(await docListed(vb), 'S5-P2: the document is listed after the pull and the resume').toBe(true)
+  await r.quit(vb)
+  r.step(3)
+}
+
+/**
+ * S5-P3 (M-A2, P-3): the stick pulled right after the apply's end (T: `applying\` came and went, then 2 s; the AP vB may
+ * be starting), each try on a new root. After the re-plug the start file starts vB, the update stands confirmed once
+ * (CONF), and vB's bare start lists the document.
+ */
+async function s5p3(r: Row): Promise<void> {
+  avStart(r)
+  for (let k = 1; k <= TRIES; k++) {
+    const what = `S5-P3, the pull right after the update, try ${k} of ${TRIES}`
+    const root = r.root('P', { suffix: `-t${k}` })
+    const va = await vaReady(r, root, 'shell')
+    await page(va).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
+    await importUpdate(r, root, va, 'U-B')
+    const w = await r.ownerWindow(pullText(what), pullNow())
+    let p: Pressed
+    try {
+      p = await pressRestart(r, root, va, 'U-B')
+      assertH(r, p)
+      expect(await waitT(r, p), 'S5-P3: T').toEqual([])
+      await nap(2000)
+    } catch (err) {
+      await w.close()
+      throw err
+    }
+    const { at: t, told } = await pullSeen(r, w, what, true)
+    await told.close()
+    if (t !== null || !stickThere()) await replug(r, root)
+    if (t === null) continue
+    r.note(`${what}: pulled ${t - p.at} ms after the press`)
+    listing(r, root, `${what}: after the re-plug`)
+    const t0 = Date.now()
+    await r.startFile(root)
+    const sf = await r.appFrom(root, exeName(VB), t0, 'SF')
+    await confirmed(r, p, sf)
+    await r.quit(sf)
+    const vb = await r.bare(root, at(root, exeName(VB)))
+    await english(vb)
+    await confBx(r, p, vb)
+    await toShell(r, vb)
+    expect(await docListed(vb), 'S5-P3: the document is listed after the pull').toBe(true)
+    await r.quit(vb)
+    r.step(1)
+    return
+  }
+  stopUnreached(r, `the pull beep was missed in ${TRIES} tries`)
+}
+
+/** S5-E1 to S5-E3's lead after the restart's confirm (spike 5 Part E runs 1 to 3). */
+const S5E_LEAD_MS: Readonly<Record<number, number>> = { 1: 1000, 2: 3000, 3: 6000 }
+/**
+ * S5-E1 to S5-E5 (spike 5 Part E, impl\p1\spike-5-steps.md:270-288): vAp's update to vB on the pull stick (vAp's b9849 in
+ * `win\`, the document), the stick pulled 1, 3 or 6 s after the restart's confirm (runs 1 to 3; the flash at that lead,
+ * the owner's reaction on top, the real delay recorded), at vB's new window (4), or 60 s after it (5). After the re-plug
+ * (steps 11 to 15): the start file up to three times until an app opens, vB or vAp (fail: none, or "More than one
+ * HilbertRaum app was found"); its workspace unlocks and lists the document; its engine reads normal for the version that
+ * runs; every engine folder byte-identical (the update and its hook never write one, and no engine job ran). The drive's
+ * runtime-sources.yaml stays vAp's and DRIVE-NOTICES.md absent: their only writer is the refresh after a done pin-folder
+ * job (runtime-download.ts:1189, drive-definitions.ts:115-135), never the reconcile (reconcile.ts:48). a-r1-6 (record
+ * only): every `X.tmp` without its `X` under the root (`orphanTmps`). Each try a new root.
+ */
+async function s5e(r: Row, n: number): Promise<void> {
+  avStart(r)
+  const moment = n <= 3 ? `${S5E_LEAD_MS[n]! / 1000} s after the restart's confirm` : n === 4 ? `at vB's new window` : `60 s after vB's window`
+  for (let k = 1; k <= TRIES; k++) {
+    const what = `S5-E${n}, the pull ${moment}, try ${k} of ${TRIES}`
+    const root = r.root('P', { exe: 'vAp', suffix: `-t${k}` })
+    const vap = await apEngine(r, root)
+    await addDoc(r, vap)
+    await page(vap).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
+    await importUpdate(r, root, vap, 'U-B')
+    const before = engineFolders(llamaDir(root))
+    const w = await r.ownerWindow(pullText(what), pullNow())
+    let clickAt = 0
+    try {
+      r.pressedAt ??= Date.now()
+      const said = await untilQuit(
+        r,
+        `"${L.restart}"`,
+        () => page(vap).run<RestartSaid>(`return await w.restart(${JSON.stringify(L.restart)}, 'confirm')`, 240_000),
+        (s, err) => ({ ...(s.data as RestartSaid), answered: `${String((s.data as { answered?: unknown }).answered)} (the page closed after it: ${err.why})` })
+      )
+      if (said.answered === undefined || !said.answered.startsWith('clicked')) throw new Error(`${what}: the restart was not confirmed: ${JSON.stringify(said)}`)
+      clickAt = said.pressedAt ?? Date.now()
+      vap.page?.close()
+      vap.page = null
+      if (n <= 3) await nap(Math.max(0, clickAt + S5E_LEAD_MS[n]! - Date.now()))
+      else {
+        const ap = await r.appFrom(root, exeName(VB), clickAt, 'AP')
+        r.note(`${what}: vB\u{2019}s window ${ap.windowAt - clickAt} ms after the confirm\u{2019}s click`)
+        if (n === 5) {
+          await nap(60_000)
+          const shown = await windowsOf(r.ps, treeOf(ap.stubPid, await processes(r.ps)).map((x) => x.pid))
+          r.note(`${what}: 60 s on, vB\u{2019}s visible windows: ${shown.filter((x) => x.visible).map((x) => `${x.cls} "${x.title}"`).join(', ') || 'none'}`)
+        }
+      }
+    } catch (err) {
+      await w.close()
+      throw err
+    }
+    const { at: t, told } = await pullSeen(r, w, what, true)
+    await told.close()
+    if (t !== null || !stickThere()) await replug(r, root)
+    if (t === null) continue
+    r.note(`${what}: pulled ${t - clickAt} ms after the confirm\u{2019}s click`)
+    r.run.time(`S5-E${n}: the confirm\u{2019}s click to the pull`, t - clickAt, root.leg)
+    listing(r, root, `${what}: after the re-plug`)
+    r.note(`${what}: applying\\ ${namesNote(applyingNames(root))}; the root\u{2019}s apps ${rootApps(root).join(', ') || 'none'}; the last result lines ${JSON.stringify(lastResultLines(root))}`)
+    const orphans = orphanTmps(root.dir)
+    r.note(`a-r1-6 (record only): X.tmp without X under the root: ${orphans.join(', ') || 'none'}`)
+    r.run.fact(`part 7 S5-E${n}: pulled ${t - clickAt} ms after the confirm; a-r1-6: ${orphans.length} X.tmp without X${orphans.length === 0 ? '' : ` (${orphans.join(', ')})`}`)
+    r.step(1)
+    let app: AppRun | null = null
+    for (let s = 1; s <= 3 && app === null; s++) {
+      const sf = await startFileOut(r, root, '', 120_000)
+      expect(sf.out, `S5-E${n}: the start file never finds two apps (spike 5 step 13)`).not.toContain('More than one HilbertRaum app was found')
+      app = await eitherFrom(r, root, [exeName(VB), exeName(VAP)], sf.at, 'SF', 300_000)
+      r.note(`${what}: the start file\u{2019}s start ${s}: ${app === null ? 'no app opened' : basename(app.exe)}`)
+    }
+    if (app === null) throw new Error(`S5-E${n}: no app opened after three starts of the start file (spike 5 step 13)`)
+    const version = basename(app.exe) === exeName(VB) ? VB : VAP
+    r.run.fact(`part 7 S5-E${n}: the next start opened ${version}`)
+    await r.quit(app)
+    r.step(2)
+    const { app: next } = await engineStart(r, root, version, `s5e${n}-next`)
+    expect(await docListed(next), `S5-E${n}: the document is listed`).toBe(true)
+    const s = await engineState(next)
+    const v = llamaOf(s)
+    r.note(`S5-E${n}: ${version}\u{2019}s engine status ${JSON.stringify({ missing: s.missingFamilies, llama: v ?? null })}`)
+    expect([v?.relation, v?.installed, s.missingFamilies.includes('llama_cpp')], `S5-E${n}: the engine reads normal for ${version}`).toEqual([version === VB ? 'older' : 'current', fromPins().pin, false])
+    expect(engineFolders(llamaDir(root)), `S5-E${n}: every engine folder byte-identical (no engine job ran)`).toEqual(before)
+    const definitions = definitionsState(root)
+    r.note(`S5-E${n}: the drive definitions ${JSON.stringify(definitions)}`)
+    expect(definitions, `S5-E${n}: the yaml still vAp\u{2019}s, no DRIVE-NOTICES.md (only a done pin-folder job writes them)`).toEqual({ 'DRIVE-NOTICES.md': 'absent', 'DRIVE-NOTICES.md.tmp': 'absent', [RUNTIME_YAML]: VAP_YAML_SHA256, [`${RUNTIME_YAML}.tmp`]: 'absent' })
+    await avStop(r, [winDir(root)], `S5-E${n}: win\\ after the pull`)
+    await appLog(r, next, 'end')
+    await r.quit(next)
+    r.step(3)
+    return
+  }
+  stopUnreached(r, `the pull beep was missed in ${TRIES} tries`)
+}
+
+/**
+ * M2D6 (plan :1347, M2's DoD 6): the stick pulled while vB's pin-folder job stands at `win@<P>.new` (the file way, the
+ * network off; 20 ms polls), on part 8's updated root on the pull stick. After the re-plug the next start removes the
+ * work folders (engine-pins.ts:572-596): no `.new`, no `.download`, no pin folder, `interrupted`, the offer stands again,
+ * every engine folder as before the job (`win\` byte-identical). Then the file way installs the pin folder (the four
+ * checks). Each try not reached is reset as EI's (`resetPin`).
+ */
+async function m2d6(r: Row): Promise<void> {
+  avStart(r)
+  const ready = await updatedRoot(r, 'P')
+  const root = ready.root
+  let app = ready.app
+  const name = pinName(toPins().pin)
+  const pinDir = join(llamaDir(root), name)
+  const stage = `${pinDir}.new`
+  const download = `${pinDir}.download`
+  const files = await planArchives(r, app)
+  let reached = false
+  for (let k = 1; k <= TRIES && !reached; k++) {
+    const what = `M2D6, the pull while ${name}.new stands, try ${k} of ${TRIES}`
+    const before = engineFolders(llamaDir(root))
+    const w = await r.ownerWindow(pullText(what), pullNow())
+    let seenAt: number | null = null
+    let jobAt = 0
+    try {
+      const said = await filesJob(r, app, files)
+      if (said.answer !== 'started') throw new Error(`${what}: the file way did not start: ${JSON.stringify(said)}`)
+      jobAt = Date.now()
+      const until = Date.now() + testBudgetMs(15 * MIN)
+      while (seenAt === null && !fs.existsSync(pinDir) && Date.now() < until) {
+        if (fs.existsSync(stage)) seenAt = Date.now()
+        else await nap(20)
+      }
+    } catch (err) {
+      await w.close()
+      throw err
+    }
+    if (seenAt === null) {
+      await w.close()
+      r.note(`${what}: ${name}.new was never seen (the job ran past it): not reached`)
+      await r.quit(app)
+      resetPin(r, root, `${what} not reached`)
+      app = (await engineStart(r, root, VB, `m2d6-again-${k}`)).app
+      continue
+    }
+    r.note(`${what}: ${name}.new seen ${seenAt - jobAt} ms after the job began`)
+    const { at: t, told } = await pullSeen(r, w, what, true)
+    await told.close()
+    if (t !== null || !stickThere()) await replug(r, root)
+    const l = [fs.existsSync(stage), fs.existsSync(download), fs.existsSync(pinDir)]
+    listing(r, root, `${what}: after the ${t === null ? 'missed beep' : 're-plug'}`)
+    reached = t !== null && (l[0]! || (l[1]! && !l[2]!))
+    r.note(`${what}: ${t === null ? 'no pull' : `pulled ${t - seenAt} ms after ${name}.new was seen`}; .new ${l[0]}, .download ${l[1]}, the pin folder ${l[2]}: ${reached ? 'the moment is reached' : 'not reached'}`)
+    app = (await engineStart(r, root, VB, `m2d6-next-${k}`)).app
+    if (!reached) {
+      await r.quit(app)
+      resetPin(r, root, `${what} not reached`)
+      app = (await engineStart(r, root, VB, `m2d6-again-${k}`)).app
+      continue
+    }
+    const until = Date.now() + 60_000
+    while ((fs.existsSync(stage) || fs.existsSync(download)) && Date.now() < until) await nap(500)
+    const s = await engineState(app)
+    r.note(`M2D6: the next start\u{2019}s engine status ${JSON.stringify({ interrupted: s.interrupted, llama: llamaOf(s) ?? null })}`)
+    expect([fs.existsSync(stage), fs.existsSync(download), fs.existsSync(pinDir)], 'M2D6: the next start removes .new and .download; no pin folder').toEqual([false, false, false])
+    expect([s.interrupted, llamaOf(s)?.relation], 'M2D6: interrupted, and the offer stands again').toEqual([true, 'older'])
+    expect(engineFolders(llamaDir(root)), 'M2D6: every engine folder as before the job').toEqual(before)
+    await avStop(r, [winDir(root)], 'M2D6: win\\ after the pull')
+  }
+  if (!reached) stopUnreached(r, `the moment (${name}.new standing at the pull) was not reached in ${TRIES} tries`)
+  r.step(3)
+  const before = new Map([...engineFolders(llamaDir(root))].filter(([n]) => n !== name))
+  await fileInstall(r, app, files)
+  app = await fourChecks(r, root, app, before, 'M2D6: the install after the re-plug')
+  pinInside(r, root)
+  await r.quit(app)
+}
+
+/** A PF pull row's root on the pull stick (leg P): part 8's updated root with the model on it (`pfRoot`'s, there on E:). */
+async function pfPullRoot(r: Row): Promise<{ root: Root; app: AppRun }> {
+  if (!modelHere()) throw new Error(`${r.name} needs ${MODEL_VARIABLE} (a PF row ends on the model\u{2019}s answer)`)
+  avStart(r)
+  return updatedRoot(r, 'P', { model: true })
+}
+/**
+ * PF-U1 and PF-U2 (draft section 4; T8.8 r1 :151 r1-3, its unplug halves): a pull inside the pin-folder switch
+ * (runtime-download.ts:1829-1847). PF-U1, between (c) and (d): a standing complete `win@<P>` (`pfInstall`), its "files
+ * damaged" verdict (`pinVerdict`), then the file way repairs it; PF-NEW's hold (share Read on
+ * `win@<P>.new\llama-server.exe`, taken at the stage's marker) keeps (d)'s rename in its 12 s of retries
+ * (engine-pins.ts:446-460) after (c) removed the standing folder; the pull once no pin folder and only `.new` stands.
+ * The next start removes `.new` and `.download` (engine-pins.ts:572-596, `interrupted`), the offer stands again, every
+ * other folder as before; the file way installs again. PF-U2, right after (d): a hold (share Read) on the archive in
+ * `win@<P>.download\`, taken at the stage's marker, keeps step (4)'s removal of `.download` in its 12 s of retries
+ * (engine-pins.ts:413-428; that removal's end is not the job's, runtime-download.ts:1846); the pull once `win@<P>`
+ * stands. The next start removes `.download` (not `interrupted`: the pin folder is complete) and the pin folder passes
+ * checks 1 to 3 and the app's own check 4. The drive's two definition files are written only by the refresh after a done
+ * pin-folder job (runtime-download.ts:1189; drive-definitions.ts:115-135; never the reconcile, reconcile.ts:48): a pull
+ * before it leaves them as they stood, which the next start does not change (recorded, then asserted unchanged).
+ */
+async function pfU(r: Row, which: 'U1' | 'U2'): Promise<void> {
+  const ready = await pfPullRoot(r)
+  const root = ready.root
+  let app = ready.app
+  const name = pinName(toPins().pin)
+  const pinDir = join(llamaDir(root), name)
+  const stage = `${pinDir}.new`
+  const download = `${pinDir}.download`
+  const files = await planArchives(r, app)
+  if (which === 'U1') app = await pfInstall(r, root, app, files, 'PF-U1: the standing pin folder')
+  let reached = false
+  let stands: Record<string, string> = {}
+  let before: ReadonlyMap<string, ReadonlyMap<string, string>> = new Map()
+  for (let k = 1; k <= TRIES && !reached; k++) {
+    const what = `PF-${which}, the pull ${which === 'U1' ? 'between (c) and (d)' : 'right after (d)'}, try ${k} of ${TRIES}`
+    if (which === 'U1') await pinVerdict(r, root, app, `pf-u1-${k}`)
+    before = new Map([...engineFolders(llamaDir(root))].filter(([n]) => n !== name))
+    const held = which === 'U1' ? join(stage, SERVER) : join(download, basename(files[0]!))
+    await r.holdWhen(held, 'Read', [{ path: join(stage, MARKER) }], testBudgetMs(15 * MIN))
+    const off = r.logCount(root)
+    const w = await r.ownerWindow(pullText(what), pullNow())
+    let seenAt: number | null = null
+    let over = false
+    try {
+      const said = await filesJob(r, app, files)
+      if (said.answer !== 'started') throw new Error(`${what}: the file way did not start: ${JSON.stringify(said)}`)
+      void jobEnd(r, app, said.job.jobId, testBudgetMs(15 * MIN)).then(
+        () => {
+          over = true
+        },
+        () => {
+          over = true
+        }
+      )
+      const until = Date.now() + testBudgetMs(15 * MIN)
+      while (seenAt === null && !over && Date.now() < until) {
+        const s = fs.existsSync(stage)
+        const p = fs.existsSync(pinDir)
+        if (which === 'U1' ? s && !p : p && !s) seenAt = Date.now()
+        else await nap(20)
+      }
+    } catch (err) {
+      await w.close()
+      throw err
+    }
+    let t: number | null = null
+    if (seenAt === null) {
+      await w.close()
+      r.note(`${what}: the moment never stood (the job ${over ? 'ended first' : 'ran past the bound'}): not reached`)
+    } else {
+      const pulled = await pullSeen(r, w, what, true)
+      t = pulled.at
+      await pulled.told.close()
+    }
+    await releaseHolds(r)
+    if (t !== null || !stickThere()) await replug(r, root)
+    listing(r, root, `${what}: after the ${t === null ? 'try' : 're-plug'}`)
+    const refreshed = r.since(root, off).find((x) => isLine(x, appWriter, 'drive-definitions')) ?? null
+    reached = t !== null && seenAt !== null && t - seenAt < 11_000 && (which === 'U1' || refreshed === null)
+    r.note(`${what}: ${t === null || seenAt === null ? 'no pull' : `pulled ${t - seenAt} ms after the moment was seen`}; the drive-definitions line ${refreshed === null ? 'not written' : untimed(refreshed)}: ${reached ? 'the moment is reached' : 'not reached'}`)
+    if (reached && which === 'U2') {
+      stands = definitionsState(root)
+      r.note(`PF-U2: at the paths after the re-plug ${JSON.stringify(stands)}`)
+      r.run.fact(`part 7 PF-U2: after a pull right after (d) the drive definitions read ${JSON.stringify(stands)}`)
+    }
+    if (seenAt !== null || t !== null) app = (await engineStart(r, root, VB, `pf-${which.toLowerCase()}-next-${k}`)).app
+    if (reached) break
+    await r.quit(app)
+    resetPin(r, root, `${what} not reached`)
+    app = (await engineStart(r, root, VB, `pf-${which.toLowerCase()}-again-${k}`)).app
+    if (which === 'U1') app = await pfInstall(r, root, app, files, `PF-U1: the standing pin folder again (try ${k + 1})`)
+  }
+  if (!reached) stopUnreached(r, `the moment was not reached in ${TRIES} tries`)
+  r.step(3)
+  const until = Date.now() + 60_000
+  while ((fs.existsSync(stage) || fs.existsSync(download)) && Date.now() < until) await nap(500)
+  const s = await engineState(app)
+  r.note(`PF-${which}: the next start\u{2019}s engine status ${JSON.stringify({ interrupted: s.interrupted, llama: llamaOf(s) ?? null })}`)
+  if (which === 'U1') {
+    expect([fs.existsSync(stage), fs.existsSync(download), fs.existsSync(pinDir)], 'PF-U1: the next start removes .new and .download; no pin folder').toEqual([false, false, false])
+    expect([s.interrupted, llamaOf(s)?.relation], 'PF-U1: interrupted, and the offer stands again').toEqual([true, 'older'])
+    expect(engineFolders(llamaDir(root)), 'PF-U1: every other engine folder as before the job').toEqual(before)
+    app = await pfInstall(r, root, app, files, 'PF-U1: the re-install')
+  } else {
+    expect([fs.existsSync(stage), fs.existsSync(download), s.interrupted === true], 'PF-U2: the next start removes .download, not interrupted (the pin folder is complete)').toEqual([false, false, false])
+    expect(pinFolderProblems(llamaDir(root), 'win', toPins().pin, before), 'PF-U2: checks 1 to 3').toEqual([])
+    await engineOwn(app, toPins().pin, 'PF-U2: check 4 after the pull')
+    expect(definitionsState(root), 'PF-U2: the next start changes neither definition file (reconcile.ts:48; no job ran)').toEqual(stands)
+    await avStop(r, [winDir(root), pinDir], 'PF-U2: after the pull')
+    pinInside(r, root)
+  }
+  r.step(4)
+  await pfEnd(r, root, app)
+}
+
+/**
+ * PF-U3 (draft section 4; T8.8 r2 :98-99 r2-2, its unplug half; PF-KILL (i)'s means): `DRIVE-NOTICES.md` holds
+ * VAP_YAML_REV's bytes (which the refresh replaces) and is held (share Read), so the refresh after the done job
+ * (runtime-download.ts:1189; drive-definitions.ts:115-135, its paths in order, DRIVE-NOTICES.md first, each by a
+ * retrying rename) is in its rename's retries; the pull once the job reads done (the page polls it every 10 ms). After
+ * the re-plug what stands at the two paths and their `.tmp` names is recorded (no `drive-definitions` line: the refresh
+ * did not end); the next start changes none of them (the reconcile never writes them, reconcile.ts:48, and no job runs);
+ * the pin folder passes checks 1 to 3 and the app's own check 4.
+ */
+async function pfU3(r: Row): Promise<void> {
+  const ready = await pfPullRoot(r)
+  const root = ready.root
+  let app = ready.app
+  const name = pinName(toPins().pin)
+  const files = await planArchives(r, app)
+  const { older } = noticeBytes()
+  const notices = join(root.dir, 'DRIVE-NOTICES.md')
+  let reached = false
+  for (let k = 1; k <= TRIES && !reached; k++) {
+    const what = `PF-U3, the pull in the refresh's retries, try ${k} of ${TRIES}`
+    if (k > 1) {
+      await r.quit(app)
+      resetPin(r, root, `before ${what}`)
+      app = (await engineStart(r, root, VB, `pf-u3-${k}`)).app
+    }
+    const before = new Map([...engineFolders(llamaDir(root))].filter(([n]) => n !== name))
+    fs.writeFileSync(notices, older)
+    await r.hold(notices, 'Read')
+    const off = r.logCount(root)
+    const w = await r.ownerWindow(pullText(what), pullNow())
+    let job: EngineJob
+    try {
+      const said = await filesJob(r, app, files)
+      if (said.answer !== 'started') throw new Error(`${what}: the file way did not start: ${JSON.stringify(said)}`)
+      const end = await page(app).run<string>(`for (;;) { const s = await window.api.getEngineJob(${JSON.stringify(said.job.jobId)}); if (['done', 'failed', 'cancelled'].includes(s.status)) return s.status; await w.sleep(10) }`, testBudgetMs(15 * MIN))
+      job = await page(app).eval<EngineJob>(`window.api.getEngineJob(${JSON.stringify(said.job.jobId)})`, 30_000)
+      r.note(`${what}: the job ${end}`)
+    } catch (err) {
+      await w.close()
+      throw err
+    }
+    if (job.status !== 'done') {
+      await w.close()
+      await releaseHolds(r)
+      await avJob(r, job, what)
+      expect(job.status, `${what}: the install`).toBe('done')
+    }
+    const doneAt = Date.now()
+    const { at: t, told } = await pullSeen(r, w, what, true)
+    await told.close()
+    await releaseHolds(r)
+    if (t !== null || !stickThere()) await replug(r, root)
+    const refreshed = r.since(root, off).find((x) => isLine(x, appWriter, 'drive-definitions')) ?? null
+    const stands = definitionsState(root)
+    listing(r, root, `${what}: after the ${t === null ? 'missed beep' : 're-plug'}`)
+    reached = t !== null && refreshed === null
+    r.note(`${what}: ${t === null ? 'no pull' : `pulled ${t - doneAt} ms after done was read`}; the drive-definitions line ${refreshed === null ? 'not written' : untimed(refreshed)}; at the paths ${JSON.stringify(stands)}: ${reached ? 'the moment is reached' : 'not reached'}`)
+    app = (await engineStart(r, root, VB, `pf-u3-next-${k}`)).app
+    if (!reached) continue
+    r.run.fact(`part 7 PF-U3: a pull in the refresh's retries left ${JSON.stringify(stands)}`)
+    await engineState(app)
+    expect(definitionsState(root), 'PF-U3: the next start changes none of them (reconcile.ts:48; no job ran)').toEqual(stands)
+    expect(pinFolderProblems(llamaDir(root), 'win', toPins().pin, before), 'PF-U3: checks 1 to 3').toEqual([])
+    await engineOwn(app, toPins().pin, 'PF-U3: check 4 after the pull')
+  }
+  if (!reached) stopUnreached(r, `the moment was not reached in ${TRIES} tries`)
+  r.step(3)
+  pinInside(r, root)
+  await pfEnd(r, root, app)
+}
+
+/**
+ * PF-U4 (draft section 4; T8.8 r3 :120-122 r3-P1, its unplug half; PF-KILL (ii)'s means): vB's pin folder installed,
+ * then Go back to vAp (EG's way); the later version's `win@<P2>\` (installed), `.new` and `.download` (the walk's
+ * copies) beside; vAp's own pin-folder install (its verdict on `win\`, Install the AI engine again, the download of b9849
+ * by vAp in a network window, C39) with a hold (share Read) on `win@b9849.new\llama-server.exe` taken at its marker, which
+ * keeps (d)'s rename in its 12 s of retries; the pull while `win@b9849.new` stands. vAp's next start: the three later
+ * folders byte-identical, its own work folders gone, its engine runs (b9849, to health only).
+ */
+async function pfU4(r: Row): Promise<void> {
+  const ready = await pfPullRoot(r)
+  const root = ready.root
+  const name = pinName(toPins().pin)
+  const files = await planArchives(r, ready.app)
+  const vb = await pfInstall(r, root, ready.app, files, 'PF-U4: the later version\u{2019}s pin folder')
+  await engineOwn(vb, toPins().pin, 'PF-U4: before Go back')
+  await goBackToVap(r, root, vb, engineFolders(llamaDir(root)))
+  const p2 = join(llamaDir(root), name)
+  fs.cpSync(p2, `${p2}.new`, { recursive: true, errorOnExist: true, force: false })
+  fs.mkdirSync(`${p2}.download`)
+  fs.copyFileSync(files[0]!, join(`${p2}.download`, basename(files[0]!)), fs.constants.COPYFILE_EXCL)
+  const later = new Map([...engineFolders(llamaDir(root))].filter(([n]) => n === name || n === `${name}.new` || n === `${name}.download`))
+  const own = pinName(fromPins().pin)
+  const ownDir = join(llamaDir(root), own)
+  const ownStage = `${ownDir}.new`
+  r.step(3)
+  let reached = false
+  for (let k = 1; k <= TRIES && !reached; k++) {
+    const what = `PF-U4, the pull while ${own}.new stands, try ${k} of ${TRIES}`
+    const { app: vap } = await engineStart(r, root, VAP, `pf-u4-vap-${k}`)
+    await verdict(r, root, vap)
+    noteDownload(r, await enginePlan(vap, REINSTALL), fromPins())
+    const hold = await r.holdWhen(join(ownStage, SERVER), 'Read', [{ path: join(ownStage, MARKER) }], testBudgetMs(15 * MIN))
+    const w = await r.ownerWindow(pullText(what), pullNow())
+    let heldAt: number | null = null
+    try {
+      await netWindow(r, root, vap, `${what}: vAp\u{2019}s own install of ${own}`, async () => {
+        const job = started(await jobStart(r, vap, REINSTALL))
+        const ended = jobEnd(r, vap, job.jobId, testBudgetMs(15 * MIN)).then(
+          () => null,
+          () => null
+        )
+        heldAt = await Promise.race([hold.held, ended])
+      })
+    } catch (err) {
+      await w.close()
+      throw err
+    }
+    let t: number | null = null
+    if (heldAt === null) {
+      await w.close()
+      r.note(`${what}: the hold on ${own}.new was not taken before the job ended: not reached`)
+    } else {
+      const pulled = await pullSeen(r, w, what, true)
+      t = pulled.at
+      await pulled.told.close()
+    }
+    await releaseHolds(r)
+    if (t !== null || !stickThere()) await replug(r, root)
+    else if (vap.page !== null) await r.quit(vap)
+    listing(r, root, `${what}: after the ${t === null ? 'try' : 're-plug'}`)
+    const staged = fs.existsSync(ownStage)
+    reached = t !== null && heldAt !== null && t - heldAt < 11_000 && staged && !fs.existsSync(ownDir)
+    r.note(`${what}: ${t === null || heldAt === null ? 'no pull' : `pulled ${t - heldAt} ms after the hold was taken`}; ${own}.new ${staged ? 'stands' : 'gone'}, ${own} ${fs.existsSync(ownDir) ? 'stands' : 'absent'}: ${reached ? 'the moment is reached' : 'not reached'}`)
+    if (!reached) {
+      for (const n of [own, `${own}.new`, `${own}.download`]) {
+        const dir = join(llamaDir(root), n)
+        if (!fs.existsSync(dir)) continue
+        checkPlace(dir, 'delete')
+        fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+      }
+      r.note(`${what}: the walk removed vAp\u{2019}s ${own} and its work folders from its own root`)
+      continue
+    }
+    expect(new Map([...engineFolders(llamaDir(root))].filter(([n]) => later.has(n))), `${what}: the three later folders byte-identical after the pull`).toEqual(later)
+  }
+  if (!reached) stopUnreached(r, `the moment (${own}.new standing at the pull) was not reached in ${TRIES} tries`)
+  r.step(4)
+  const { app: next } = await engineStart(r, root, VAP, 'pf-u4-vap-next')
+  const until = Date.now() + 60_000
+  while ((fs.existsSync(ownStage) || fs.existsSync(join(llamaDir(root), `${own}.download`))) && Date.now() < until) await nap(500)
+  const s = await engineState(next)
+  r.note(`PF-U4: vAp\u{2019}s next start ${JSON.stringify({ interrupted: s.interrupted, llama: llamaOf(s) ?? null })}`)
+  expect([fs.existsSync(ownStage), fs.existsSync(join(llamaDir(root), `${own}.download`))], 'PF-U4: vAp\u{2019}s own work folders gone').toEqual([false, false])
+  expect(new Map([...engineFolders(llamaDir(root))].filter(([n]) => later.has(n))), 'PF-U4: the three later folders byte-identical').toEqual(later)
+  await oldEngineStarts(r, next)
+  const servers = await chatFrom(r, root, 'PF-U4: vAp\u{2019}s engine')
+  expect(servers.length > 0 && servers.every((x) => x === 'win' || x === 'win\\cpu' || x === own || x === `${own}\\cpu`), 'PF-U4: vAp\u{2019}s engine runs from its own pin\u{2019}s folders').toBe(true)
+  await page(next).eval("window.api.stopRuntime().then(() => 'ok')", 120_000)
+  listing(r, root, 'at the row\u{2019}s end')
+  await avStop(r, [winDir(root), p2], 'the row\u{2019}s end')
+  pinInside(r, root)
+  await appLog(r, next, 'end')
+  r.note(`PF-U4: the security program since the row began: ${(await avSeen(r)).state}`)
+  await r.quit(next)
+  r.step(5)
+}
+
+/**
+ * D61-11 (T11.3a D-C12, list 1 C-12; Delta-61 row 11): three tries, each one session: the stick pulled about 2 s after the
+ * unlock, while the active model starts by itself (registerModelIpc.ts:552-) and its engine's files are checked; what
+ * the window shows one minute on is recorded (its words, the runtime's status, the engine's problems, the app's visible
+ * windows: a race, so any message is a result); the app closed (forced after 30 s), the stick plugged back in, and a
+ * fresh start answers a question (fail: the workspace does not open, or no answer). The flash leads the 2 s by the
+ * owner's reaction (1 s for try 1, then the last try's measured one).
+ */
+async function d61x11(r: Row): Promise<void> {
+  avStart(r)
+  const made = await engineRoot(r, 'P')
+  const root = made.root
+  await modelOk(r, made.app, 'D61-11: the active model set')
+  await r.quit(made.app)
+  r.step(1)
+  let reaction = 1000
+  let pulls = 0
+  for (let k = 1; k <= TRIES; k++) {
+    const what = `D61-11, the pull about 2 s after the unlock, try ${k} of ${TRIES}`
+    const cur = await r.bare(root, at(root, exeName(VA)))
+    await english(cur)
+    const w = await r.ownerWindow(pullText(what), pullNow())
+    const unlockAt = Date.now()
+    const unlocked = toShell(r, cur).then(
+      () => 'unlocked',
+      (err: unknown) => `the unlock did not end: ${String(err).slice(0, 200)}`
+    )
+    await nap(Math.max(0, 2000 - reaction))
+    const flashAt = Date.now()
+    const { at: t, told } = await pullSeen(r, w, what, false)
+    if (t !== null) {
+      pulls++
+      reaction = t - flashAt
+      r.note(`${what}: pulled ${t - unlockAt} ms after the unlock began (the owner\u{2019}s reaction ${reaction} ms)`)
+      r.run.fact(`part 7 D61-11 try ${k}: pulled ${t - unlockAt} ms after the unlock began`)
+    }
+    r.note(`${what}: ${await unlocked}`)
+    await nap(60_000)
+    const state = await page(cur)
+      .run<string>('const s = await window.api.getRuntimeStatus(); return JSON.stringify(s)', 30_000)
+      .catch((err: unknown) => `not read (${String(err).slice(0, 200)})`)
+    const problems = await problemsOf(cur).catch(() => [])
+    const shown = await windowsOf(r.ps, treeOf(cur.stubPid, await processes(r.ps)).map((x) => x.pid))
+    const text = await body(cur).catch((err: unknown) => `not read (${String(err).slice(0, 200)})`)
+    r.note(`${what}: one minute on: the runtime ${state.slice(0, 400)}; the engine\u{2019}s problems ${JSON.stringify(problems)}; visible windows ${shown.filter((x) => x.visible).map((x) => `${x.cls} "${x.title}"`).join(', ') || 'none'}; the window reads: ${bodyNote(text)}`)
+    await appLog(r, cur, `try${k}-pulled`).catch(() => [])
+    await told.close()
+    await r.quit(cur, 'close', 30_000)
+    if (t !== null || !stickThere()) await replug(r, root)
+    const next = await engineApp(r, root, `d61-11-next-${k}`)
+    await modelOk(r, next.app, `D61-11 try ${k}: the start after the re-plug`)
+    await r.quit(next.app)
+    r.step(k + 1)
+  }
+  if (pulls === 0) stopUnreached(r, `the pull beep was missed in ${TRIES} tries`)
+}
+
+/**
+ * D61-12 (T11.3a D-C13, list 1 C-13; Delta-61 row 12): with the model answering, the runtime stopped, the stick pulled
+ * and plugged back in after 10 s with the app open (`replugOpen`); Use this model again in the same session (recorded:
+ * the app does not check the files again until its next start) and a question (recorded: a message is a result); then
+ * the app closed and a fresh start's row end (a model answer).
+ */
+async function d61x12(r: Row): Promise<void> {
+  avStart(r)
+  const { root, app } = await engineRoot(r, 'P')
+  await modelOk(r, app, 'D61-12: the model answering before the pull')
+  await page(app).eval("window.api.stopRuntime().then(() => 'ok')", 120_000)
+  r.step(1)
+  let pulled = false
+  for (let k = 1; k <= TRIES && !pulled; k++) {
+    const what = `D61-12, the pull with the app open, try ${k} of ${TRIES}`
+    const w = await r.ownerWindow(pullText(what), pullNow())
+    const { at: t, told } = await pullSeen(r, w, what, false)
+    pulled = t !== null
+    if (pulled) await nap(10_000)
+    await told.close()
+    if (pulled || !stickThere()) await replugOpen(r, root)
+  }
+  if (!pulled) stopUnreached(r, `the pull beep was missed in ${TRIES} tries`)
+  r.step(2)
+  const s = await modelRun(r, app, 'D61-12: Use this model again in the same session').catch((err: unknown) => `refused: ${String(err).slice(0, 300)}`)
+  const answer = await page(app)
+    .run<string>("const c = await window.api.createConversation({ mode: 'chat' }); const m = await window.api.sendChatMessage(c.id, 'In one short sentence: what is a portable drive?'); return String(m.content || '')", testBudgetMs(10 * MIN))
+    .catch((err: unknown) => `NO ANSWER: ${String(err).slice(0, 300)}`)
+  r.note(`D61-12: after the re-plug in the same session: the model ${typeof s === 'string' ? s : JSON.stringify(s)}; the question: ${JSON.stringify(answer.slice(0, 200))}; the window reads: ${bodyNote(await body(app))}`)
+  r.run.fact(`part 7 D61-12: the same session after the re-plug: ${typeof s === 'string' ? s.slice(0, 120) : s.running && s.healthy ? 'the model runs' : 'the model does not run'}; ${answer.startsWith('NO ANSWER') ? 'no answer' : 'an answer'}`)
+  await appLog(r, app, 'after-replug')
+  await r.quit(app, 'close', 30_000)
+  r.step(3)
+  const next = await engineApp(r, root, 'd61-12-next')
+  await rowEnd(r, root, next.app)
+  await r.quit(next.app)
+}
+
+/** The fat-lock probe's lines that pass (the kit's fat-lock-probe.cmd:20-35; list 2 B-6 to B-8). */
+const PROBE_PASS = ['while held: LOCKFAIL - excluded, as on NTFS', 'holder ended by its process id: 1', 'after taskkill /T /F: ACQUIRED - no stale lock', 'rename while held: FAILED - sharing violation, as on NTFS', 'rename after close: SUCCEEDED', 'move: OK'] as const
+/** The kit's probe (FAT_PROBE_VARIABLE, checked by `fatProbe` right before the start) on `dir`, a new folder under a
+ *  row's root; its result.txt read and saved, each of PROBE_PASS among its lines and its last line "done.". */
+async function runProbe(r: Row, dir: string, what: string): Promise<void> {
+  const probe = fatProbe(process.env[FAT_PROBE_VARIABLE] ?? '')
+  const child = spawn(join(SYSTEM32_DIR, 'cmd.exe'), ['/d', '/c', `""${probe}" "${dir}""`], { cwd: dir, env: walk.appEnv(), stdio: 'ignore', windowsVerbatimArguments: true, windowsHide: true })
+  const pid = child.pid ?? -1
+  walk.spawned.set(pid, child)
+  const t0 = Date.now()
+  const code = await new Promise<number | null>((done) => {
+    const timer = setTimeout(() => done(-1), 3 * MIN)
+    child.once('exit', (c) => {
+      clearTimeout(timer)
+      done(c)
+    })
+  })
+  if (code === -1 && pid > 0) await r.kill(pid, `${what}: the probe did not end within 3 min`)
+  const out = fs.existsSync(join(dir, 'result.txt')) ? fs.readFileSync(join(dir, 'result.txt'), 'latin1') : ''
+  const said = out.split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== '')
+  evidence(r, `fat-lock-probe-${r.name}`, said)
+  r.note(`${what}: the probe ended ${String(code)} after ${Date.now() - t0} ms: ${said.join(' / ') || 'no result.txt'}`)
+  for (const l of PROBE_PASS) expect(said, `${what}: the probe says ${l}`).toContain(l)
+  expect(said.at(-1)?.startsWith('done.'), `${what}: the probe ran to its end`).toBe(true)
+}
+/** A volume's file system name as Windows reads it (DriveInfo.DriveFormat), or '' when not read. */
+async function driveFormat(r: Row, letter: string): Promise<string> {
+  return (await r.ps.run(`[string]([System.IO.DriveInfo]::new('${letter}').DriveFormat)`, 60_000).catch(() => '')).trim()
+}
+/** B-13's and B-14's read of the probe's lock: `cmd` takes `lock` as the apply does (a redirection handle on 9);
+ *  ACQUIRED or LOCKFAIL (fat-lock-probe.cmd:36's line). */
+function lockTry(r: Row, lock: string, what: string): string {
+  const said = spawnSync(join(SYSTEM32_DIR, 'cmd.exe'), ['/d', '/s', '/c', `"2>nul (9>>"${lock}" (call )) && echo ACQUIRED || echo LOCKFAIL"`], { encoding: 'latin1', windowsVerbatimArguments: true, windowsHide: true, timeout: 30_000 })
+  const out = String(said.stdout ?? '').trim()
+  r.note(`${what}: the lock reads ${out || `nothing (exit ${String(said.status)})`}`)
+  return out
+}
+
+/**
+ * FL-U (T11.3a M-B5, list 2 B-13 and B-14; B-8 on the real stick): the kit's fat-lock-probe.cmd on the pull stick (its
+ * file system recorded): its reads (the lock held excludes, the holder ended by its id leaves no stale lock, a held file's
+ * rename refused, a move), then its holder.cmd started alone (unchanged since the probe wrote it) and the stick pulled
+ * within the holder's 20 s; after the re-plug the lock can be taken: ACQUIRED, no stale lock after the unplug (read again
+ * once after 30 s).
+ */
+async function flU(r: Row): Promise<void> {
+  avStart(r)
+  if ((process.env[FAT_PROBE_VARIABLE] ?? '') === '') stopUnreached(r, `${FAT_PROBE_VARIABLE} is unset: the kit\u{2019}s fat-lock-probe.cmd is not named`)
+  fatProbe(process.env[FAT_PROBE_VARIABLE]!)
+  const root = r.root('P', { exe: 'none' })
+  const format = await driveFormat(r, pullLetter())
+  r.note(`FL-U: the pull stick\u{2019}s file system: ${format || 'not read'}`)
+  r.run.fact(`part 7 FL-U: the pull stick ${pullLetter()}: reads ${format || 'no file system'}`)
+  const dir = at(root, 'fl-probe')
+  fs.mkdirSync(dir)
+  await runProbe(r, dir, `FL-U B-8 (${format || '?'})`)
+  r.step(1)
+  const holder = join(dir, 'holder.cmd')
+  const holderText = fs.readFileSync(holder, 'latin1')
+  const lock = join(dir, 'updates', 'applying', 'apply.lock')
+  let reached = false
+  for (let k = 1; k <= TRIES && !reached; k++) {
+    const what = `FL-U, the pull while the probe's holder holds the lock, try ${k} of ${TRIES}`
+    const w = await r.ownerWindow(pullText(what), pullNow())
+    let child: ReturnType<typeof spawn>
+    let started = 0
+    try {
+      scriptChecked(holder, holderText)
+      started = Date.now()
+      child = spawn(join(SYSTEM32_DIR, 'cmd.exe'), ['/d', '/c', `""${holder}""`], { cwd: dir, env: walk.appEnv(), stdio: 'ignore', windowsVerbatimArguments: true, windowsHide: true })
+      if (child.pid !== undefined) walk.spawned.set(child.pid, child)
+      await nap(3000)
+      expect(lockTry(r, lock, `${what}: while held`), 'B-13: the lock excludes while the holder holds it').toBe('LOCKFAIL')
+    } catch (err) {
+      await w.close()
+      throw err
+    }
+    const { at: t, told } = await pullSeen(r, w, what, false)
+    const holding = child.exitCode === null
+    await told.close()
+    if (child.pid !== undefined && child.exitCode === null) await r.kill(child.pid, `${what}: the holder after the pull`)
+    if (t !== null || !stickThere()) await replug(r, root)
+    reached = t !== null && t - started < 19_000 && holding
+    r.note(`${what}: ${t === null ? 'no pull' : `pulled ${t - started} ms after the holder started`}; the holder ${holding ? 'still held' : 'had ended'}: ${reached ? 'the moment is reached' : 'not reached'}`)
+    if (!reached) continue
+    let after = lockTry(r, lock, `${what}: after the re-plug`)
+    if (after !== 'ACQUIRED') {
+      await nap(30_000)
+      after = lockTry(r, lock, `${what}: 30 s later`)
+    }
+    r.run.fact(`part 7 FL-U (${format || '?'}): after the unplug the lock reads ${after}`)
+    expect(after, 'B-14: no stale lock after the unplug').toBe('ACQUIRED')
+  }
+  if (!reached) stopUnreached(r, `the moment (the holder holding at the pull) was not reached in ${TRIES} tries`)
+  r.step(2)
+}
+
+/** VF's virtual disk's volume label (prompt 1's format). */
+const VF_LABEL = 'HRWALKVF'
+/**
+ * VF (T11.3a M-B1: list 2 B-1, B-4 to B-7, B-17 and B-18; M-B3: B-11; M-B4: B-12, Delta-61 row 5): a FAT32 virtual disk
+ * of 8 GB through R7-W's DiskPart means (two admin prompts: made and attached; detached), its label read before the first
+ * write (T11.R S3-9), its file system FAT32; the kit's probe there; an update imported onto it (the prepared update
+ * stands); RM-1a's kill while tar writes `win.new` there (`momentRow`, the model fitting FAT32's 4 GB); the disk
+ * detached and its file removed, its letter gone. M-B2's Norton half (B-9, scripts/release/run-hold.ps1) is not built:
+ * run-hold refuses while any HilbertRaum process runs (lib.ps1 Wait-NoApp), and the walk's decoy HilbertRaum.exe runs
+ * the whole part (a ruling is asked).
+ */
+async function vf(r: Row): Promise<void> {
+  avStart(r)
+  if ((process.env[FAT_PROBE_VARIABLE] ?? '') === '') stopUnreached(r, `${FAT_PROBE_VARIABLE} is unset: the kit\u{2019}s fat-lock-probe.cmd is not named`)
+  fatProbe(process.env[FAT_PROBE_VARIABLE]!)
+  const model = await modelSource(r)
+  if (model.size >= 4 * 1024 ** 3) stopUnreached(r, `the model (${model.size} bytes) does not fit FAT32`)
+  const folder = process.env[VHD_VARIABLE] ?? ''
+  vhdParent(folder)
+  const letter = folder[0]!.toUpperCase()
+  const v = vhdSteps(r, 'VF', 2, 'vf', 'vf.vhdx')
+  await vhdFresh(r, v, letter, 2)
+  r.note(`VF B-1: the security program now: ${await securityState(r.ps, r.started)}`)
+  let attached = false
+  let bodyError: unknown = null
+  try {
+    await v.admin(1, [`create vdisk file="${v.vhd}" maximum=8192 type=expandable`, v.select, 'attach vdisk', 'create partition primary', `format fs=fat32 quick label=${VF_LABEL}`, `assign letter=${letter}`], 'make a FAT32 disk and attach it', () => fs.existsSync(`${letter}:\\`))
+    attached = true
+    await vhdLabel(r, letter, VF_LABEL)
+    const format = await driveFormat(r, letter)
+    r.note(`VF B-5: ${letter}: reads ${format || 'no file system'}`)
+    expect(format, 'VF B-5: the disk is FAT32').toBe('FAT32')
+    r.step(1)
+    const probeRoot = r.root('V', { exe: 'none', suffix: '-probe' })
+    const dir = at(probeRoot, 'fl-probe')
+    fs.mkdirSync(dir)
+    await runProbe(r, dir, 'VF B-6/B-7 (FAT32)')
+    r.note('VF B-9: run-hold.ps1 NOT WALKED (it refuses while the walk\u{2019}s decoy HilbertRaum.exe runs; a ruling is asked)')
+    r.step(2)
+    const root = r.root('V')
+    const va = await vaReady(r, root, 'shell', { doc: false })
+    await page(va).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
+    // B-11: importUpdate throws unless the import ends idle with vB staged and the drive prepared (STAGED_POLL).
+    await importUpdate(r, root, va, 'U-B')
+    r.note('VF B-11: the prepared update stands on FAT32')
+    await r.quit(va)
+    r.step(3)
+    await momentRow(r, 'V', ['1a'], 'kill')
+    r.step(4)
+  } catch (err) {
+    bodyError = err
+    throw err
+  } finally {
+    await vhdUndo(r, v, 2, attached, bodyError)
+    r.note(`VF B-18: after the detach ${letter}: ${fs.existsSync(`${letter}:\\`) ? 'STILL THERE' : 'is gone'}, the disk file ${fs.existsSync(v.vhd) ? 'STILL THERE' : 'removed'}`)
+  }
+}
+
+/** RO's virtual disk's volume label (prompt 1's format). */
+const RO_LABEL = 'HRWALKRO'
+/**
+ * RO (T11.3a M-C, list 2 Part C 1.1 to 4.11, on a virtual disk as rulings 3 K-O2 rules): an exFAT virtual disk through
+ * R7-W's DiskPart means, attached read-only three times and writable in between (eight admin prompts). S0 (read-only):
+ * the start, the workspace not opened (`protectedWorkspace`), the import refused with the read-only text, /check reports
+ * and ends. S2: the update imported (writable); read-only, Restart and update refused. S4: the apply parked at its wait
+ * (writable; K1's means) and ended by its id, `applying\` left with vA alone at the top; read-only, three start files
+ * each print the fall-through's two lines (Start HilbertRaum.cmd:57-65: no launch marker can be made) and open vA,
+ * Continue refused, /check without the fall-through; writable again, the start file finishes the update (T, CONF), and
+ * vB lists the document and says it was updated. The disk is detached and its file removed at the end.
+ */
+async function ro(r: Row): Promise<void> {
+  avStart(r)
+  const folder = process.env[VHD_VARIABLE] ?? ''
+  vhdParent(folder)
+  const letter = folder[0]!.toUpperCase()
+  const v = vhdSteps(r, 'RO', 8, 'ro', 'ro.vhdx')
+  const readOnlyLines = [v.select, 'detach vdisk', 'attach vdisk readonly', 'select partition 1', `assign letter=${letter} noerr`]
+  const writableLines = [v.select, 'detach vdisk', 'attach vdisk', 'select partition 1', `assign letter=${letter} noerr`]
+  await vhdFresh(r, v, letter, 8)
+  let attached = false
+  let bodyError: unknown = null
+  try {
+    await v.admin(1, [`create vdisk file="${v.vhd}" maximum=8192 type=expandable`, v.select, 'attach vdisk', 'create partition primary', `format fs=exfat quick label=${RO_LABEL}`, `assign letter=${letter}`], 'make and attach the disk', () => fs.existsSync(`${letter}:\\`))
+    attached = true
+    await vhdLabel(r, letter, RO_LABEL)
+    const root = r.root('V')
+    // Nothing of the row runs when a prompt detaches the disk under it (T11.R S2-8, as R7-W).
+    const attach = async (n: number, readOnly: boolean, what: string): Promise<void> => {
+      for (const p of await r.rowProcesses()) await r.kill(p.pid, `RO: before prompt ${n}`)
+      await v.admin(n, readOnly ? readOnlyLines : writableLines, what, () => fs.existsSync(root.dir) && writableRoot(root) !== readOnly)
+      if (root.letter !== null) checkSubst(root.letter, root.dir)
+    }
+    const va = await vaReady(r, root, 'shell')
+    await r.quit(va)
+    r.step(1)
+    // S0 (3.1 to 3.4).
+    await attach(2, true, 'S0: attach it read-only')
+    const s0 = await settled(r.bare(root, at(root, exeName(VA))))
+    if (!s0.ok) throw new Error(`RO S0: the start on the read-only disk showed no window: ${String(s0.error).slice(0, 300)}`)
+    await english(s0.value)
+    const state = await page(s0.value).eval<WorkspaceStateInfo>('window.api.getWorkspaceState()', 30_000)
+    await protectedWorkspace(r, s0.value, 'RO S0')
+    if (state.state === 'start_failed') r.note('RO S0 3.3: the start failed, so no gate sheet: the import is not offered')
+    else await refusedHere(r, s0.value, L.importButton, 'RO S0 3.3: the import', L.gateUpdates)
+    await r.quit(s0.value)
+    await launcherCheck(r, root, 'S0')
+    r.step(2)
+    // S2 (4.2 to 4.4).
+    await attach(3, false, 'S2: attach it writable')
+    const va2 = await vaReady(r, root, 'shell', { doc: false })
+    await page(va2).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
+    await importUpdate(r, root, va2, 'U-B')
+    await r.quit(va2)
+    await attach(4, true, 'S2: attach it read-only')
+    const s2 = await r.bare(root, at(root, exeName(VA)))
+    await english(s2)
+    await refusedHere(r, s2, L.restart, 'RO S2 4.4: Restart and update', L.gateUpdates)
+    await r.quit(s2)
+    r.step(3)
+    // S4 (4.6): the apply parked at its wait and ended by its id.
+    await attach(5, false, 'S4: attach it writable')
+    const va4 = await vaReady(r, root, 'shell', { doc: false })
+    await page(va4).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
+    const hold = await r.hold(at(root, exeName(VA)), 'Read')
+    const p = await pressRestart(r, root, va4, 'U-B')
+    assertH(r, p)
+    const cmd = await applyCmd(r)
+    expect(checkJ1(p.f, lines(r, p)), 'RO S4: J1').toEqual([])
+    await endApply(r, cmd, 'RO S4: the park in the wait')
+    await hold.release()
+    // The applying\ watch ends with the park: the disk is detached under it below (T and CONF read the root).
+    p.stop()
+    const names = applyingNames(root)
+    r.note(`RO S4 4.6: applying\\ ${namesNote(names)} at the park`)
+    expect(['apply.cmd', 'handoff.txt', 'started'].filter((n) => !(names ?? []).includes(n)), 'RO S4: applying\\ holds the hand-off\u{2019}s files').toEqual([])
+    expect([applyingNames(root) !== null, rootApps(root)], 'RO S4: applying\\ stays, vA alone at the top').toEqual([true, [exeName(VA)]])
+    r.step(4)
+    // 4.8 to 4.10: read-only.
+    await attach(6, true, 'S4: attach it read-only')
+    for (const n of [1, 2, 3]) {
+      const sf = await startFileOut(r, root, '', 120_000)
+      for (const l of FALLTHROUGH) expect(sf.out, `RO S4 start ${n}: the start file says: ${l}`).toContain(l)
+      const app = await r.appFrom(root, exeName(VA), sf.at, 'SF', testBudgetMs(3 * MIN))
+      await r.quit(app)
+      if (n === 1) {
+        const back = await r.bare(root, at(root, exeName(VA)))
+        await english(back)
+        await refusedHere(r, back, L.continueUpdate, 'RO S4 4.8b: Continue the update', L.gateUpdates)
+        await r.quit(back)
+      }
+    }
+    expect(applyingNames(root), 'RO S4: applying\\ as the park left it').toEqual(names)
+    await launcherCheck(r, root, 'S4')
+    r.step(5)
+    // 4.11: writable, the start file finishes the update.
+    await attach(7, false, 'S4: attach it writable')
+    const t7 = Date.now()
+    await r.startFile(root)
+    const ap = await r.appFrom(root, exeName(VB), t7, 'AP')
+    const until = Date.now() + 6 * MIN
+    while (fs.existsSync(at(root, 'updates', 'applying')) && Date.now() < until) await nap(200)
+    expect(checkT(p.f, lines(r, p)), 'RO S4 4.11: T after the start file').toEqual([])
+    await r.quit(ap)
+    const vb = await r.bare(root, at(root, exeName(VB)))
+    await english(vb)
+    await confBx(r, p, vb)
+    await toShell(r, vb)
+    expect(await docListed(vb), 'RO S4 4.11: the document is listed').toBe(true)
+    await r.quit(vb)
+    r.step(6)
+  } catch (err) {
+    bodyError = err
+    throw err
+  } finally {
+    await vhdUndo(r, v, 8, attached, bodyError)
+  }
+}
+
 describe.runIf(part('6'))('update walk part 6: the engine rows on the USB 3 stick (Windows only)', () => {
   const track = finalTeardown('6')
   partHooks('6')
@@ -7521,6 +8659,26 @@ describe.runIf(part('7'))('update walk part 7: the pulls, the re-plugs and the w
   it('D61-15: the same with the network off', track('D61-15', d61x15), testBudgetMs(90 * MIN))
   it('R8: two whole leftovers beside an incomplete install folder on the stick', track('R8', r8), testBudgetMs(40 * MIN))
   it('D61-16: the kiwix-tools and whisper.cpp copies on the pull stick', track('D61-16', (r) => d61x16(r, 'P')), testBudgetMs(60 * MIN))
+  // P11b T11.6 round 4b-2 (draft §4 "Box, part 7"; ledger Δ-145): spike 5's pulls, the pin folder's pulls, D61-11/12, the
+  // probe on the stick, and two virtual disks (FAT32; exFAT attached read-only). Each budget: up to three tries and one
+  // REPLUG_MS wait beyond the measured time.
+  it('S5-P2: a pull with the apply parked after the out-move (J3); the start file resumes it', track('S5-P2', s5p2), testBudgetMs(50 * MIN))
+  it('S5-P3: a pull right after the update; vB starts, confirms and lists the document', track('S5-P3', s5p3), testBudgetMs(70 * MIN))
+  it('S5-E1: a pull 1 s after the restart\u{2019}s confirm (vAp to vB); the next start opens one app', track('S5-E1', (r) => s5e(r, 1)), testBudgetMs(70 * MIN))
+  it('S5-E2: a pull 3 s after the restart\u{2019}s confirm', track('S5-E2', (r) => s5e(r, 2)), testBudgetMs(70 * MIN))
+  it('S5-E3: a pull 6 s after the restart\u{2019}s confirm', track('S5-E3', (r) => s5e(r, 3)), testBudgetMs(70 * MIN))
+  it('S5-E4: a pull at vB\u{2019}s new window', track('S5-E4', (r) => s5e(r, 4)), testBudgetMs(70 * MIN))
+  it('S5-E5: a pull 60 s after vB\u{2019}s window', track('S5-E5', (r) => s5e(r, 5)), testBudgetMs(75 * MIN))
+  it('M2D6: a pull while win@<P>.new stands; the next start removes it, the file way installs', track('M2D6', m2d6), testBudgetMs(80 * MIN))
+  it('PF-U1: a pull between the switch\u{2019}s (c) and (d)', track('PF-U1', (r) => pfU(r, 'U1')), testBudgetMs(110 * MIN))
+  it('PF-U2: a pull right after the switch\u{2019}s (d)', track('PF-U2', (r) => pfU(r, 'U2')), testBudgetMs(100 * MIN))
+  it('PF-U3: a pull in the drive definitions\u{2019} refresh (DRIVE-NOTICES.md held)', track('PF-U3', pfU3), testBudgetMs(90 * MIN))
+  it('PF-U4: a pull in vAp\u{2019}s own pin-folder install after Go back', track('PF-U4', pfU4), testBudgetMs(110 * MIN))
+  it('D61-11: a pull about 2 s after the unlock, three tries', track('D61-11', d61x11), testBudgetMs(80 * MIN))
+  it('D61-12: a pull and re-plug with the app open; the model again in the same session', track('D61-12', d61x12), testBudgetMs(55 * MIN))
+  it('FL-U: the kit\u{2019}s fat-lock probe on the stick; a pull while its holder holds the lock', track('FL-U', flU), testBudgetMs(50 * MIN))
+  it('VF: a FAT32 virtual disk: the probe, an import, a kill while tar writes (two admin prompts)', track('VF', vf), testBudgetMs(80 * MIN))
+  it('RO: a read-only virtual disk at S0, S2 and S4 (eight admin prompts)', track('RO', ro), testBudgetMs(100 * MIN))
   it('R7-W: write protection after RM-1c\u{2019}s layout on a virtual disk (four admin prompts)', track('R7-W', r7w), testBudgetMs(75 * MIN))
   it('Q14: the owner\u{2019}s PC D stick started once on this box', track('Q14', q14), testBudgetMs(45 * MIN))
 })
@@ -7647,7 +8805,7 @@ async function apUpdate(r: Row, root: Root, app: AppRun, uF = false): Promise<{ 
 
 /** A part 8 root (vAp, its b9849) updated to vB, and vB started again with the offer standing (record §6.5 "When the
  *  offer stands", §6.6): llama.cpp `older` from vAp's pin to vB's, written to the pin folder, after the update. */
-async function updatedRoot(r: Row, leg: 'A' | 'E' | 'TE', opts: { model?: boolean } = {}): Promise<{ root: Root; app: AppRun }> {
+async function updatedRoot(r: Row, leg: 'A' | 'E' | 'TE' | 'P', opts: { model?: boolean } = {}): Promise<{ root: Root; app: AppRun }> {
   const root = r.root(leg, { exe: 'vAp' })
   if (opts.model === true) await modelOnto(r, root)
   const vap = await apEngine(r, root)
@@ -8930,8 +10088,9 @@ function libraryAway(r: Row, root: Root, dir: string, label: string): () => void
  * (d) r5-1, after that file-way install: the library away at the next start; the screen and Check again read; the file
  *     way repairs the folder (T8.8 E13), the four checks.
  * (e) r3-P4 (D61-4's means): `win@<P>`'s marker held (share None) before a start: the folder chat runs from that session
- *     (recorded); without the hold, the next start runs it from `win@<P>`. Search and dictation are not walked (no
- *     embedding or speech engine on the root; a ruling is asked).
+ *     (recorded); without the hold, the next start runs it from `win@<P>`. As ruled (round 4b-2's brief): chat stands
+ *     in for search (chat, embeddings and the reranker all go through `resolveLlamaServerPath`), and dictation is out
+ *     of scope (whisper.cpp's pin is the same in vAp and vB).
  * (f) r6-3: the file way's `incoming-<n>` removed once whole, before its hash (`removeAtSize`): `fileMissing`, whose text
  *     names a security program; three tries; then the file way installs.
  */
@@ -9043,7 +10202,7 @@ async function pfAv(r: Row): Promise<void> {
   const run = await modelRun(r, heldApp, 'PF-AV (e): the marker held', 5 * MIN)
   r.note(`PF-AV (e): with ${name}\u{2019}s marker held: the status ${JSON.stringify({ llama: llamaOf(hs), missing: hs.missingFamilies })}; the verdict ${JSON.stringify(llama(await problemsOf(heldApp)))}; the model ${run.running ? `runs on ${String(run.backend)}` : 'does not run'}`)
   r.run.fact(`part 6 PF-AV (e): with ${name}\u{2019}s marker held chat runs from ${(await chatFrom(r, root, 'PF-AV (e): the marker held')).join(', ') || 'nowhere'}`)
-  r.note('PF-AV (e): search and dictation NOT WALKED (no embedding or speech engine on the root; a ruling is asked)')
+  r.note('PF-AV (e): chat stands in for search (chat, embeddings and the reranker all go through resolveLlamaServerPath); dictation is out of scope (whisper.cpp\u{2019}s pin is the same in vAp and vB)')
   await appLog(r, heldApp, 'pf-av-e-held')
   await releaseHolds(r)
   await r.quit(heldApp)

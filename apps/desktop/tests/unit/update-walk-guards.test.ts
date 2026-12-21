@@ -12,8 +12,11 @@ import {
   AV_EXCEPTION_VARIABLE,
   avException,
   copyForWsl,
+  FAT_PROBE_SHA256,
+  fatProbe,
   fetchEngineArchives,
   GuardRefusal,
+  orphanTmps,
   MULTI_KEY_FILE,
   OTHER_APP_NAME,
   P11B_FOLDER,
@@ -68,6 +71,8 @@ import {
 // - part 0's check that vAp bundles b9849's yaml and every other build the commit's.
 // T11.6 round 4b-1 (rulings 3 K-O6): the owner's Norton exception as each PF, TC-E and TB-E row records it, from
 // HILBERTRAUM_UPDATE_WALK_AV_EXCEPTION; a value the owner did not mean is refused at G0, never recorded as one.
+// T11.6 round 4b-2 (T11.0b draft §4, part 7's owner rows): FL-U and VF start the kit's fat-lock-probe.cmd only as the
+// kit's MANIFEST lists it (`fatProbe`), and a-r1-6's read after a pull lists each `X.tmp` whose `X` is gone (`orphanTmps`).
 
 const rows = (entries: Array<[string, RowResult['result']]>): ReadonlyMap<string, RowResult['result']> => new Map(entries)
 
@@ -147,6 +152,57 @@ describe('avException: the owner\u{2019}s Norton exception as the rows record it
 
   it.each(['yes', 'IN', 'in ', 'off'])('refuses %j: no row records a value the owner did not state', (value) => {
     expect(() => withAv(value, avException)).toThrow(GuardRefusal)
+  })
+})
+
+describe('fatProbe: FL-U and VF start only the kit\u{2019}s fat-lock-probe.cmd (P11b T11.6 round 4b-2)', () => {
+  const BYTES = '@echo off\r\nrem a stand-in for the probe\r\n'
+  const sha = (text: string): string => createHash('sha256').update(text).digest('hex')
+  function probe(name: string, text: string | null): string {
+    const path = join(tempRoot('walk-guards'), name)
+    if (text !== null) writeFileSync(path, text)
+    return path
+  }
+
+  it('answers the path of a file with the probe\u{2019}s name and the sha256 asked for', () => {
+    const path = probe('fat-lock-probe.cmd', BYTES)
+    expect(fatProbe(path, sha(BYTES))).toBe(path)
+    expect(readFileSync(path, 'utf8'), 'read only').toBe(BYTES)
+  })
+
+  it.each<[string, () => string]>([
+    ['a relative path', () => 'fat-lock-probe.cmd'],
+    ['another name', () => probe('fat-lock-probe-2.cmd', BYTES)],
+    ['one character changed', () => probe('fat-lock-probe.cmd', BYTES.replace('stand-in', 'stand-on'))],
+    ['the line ends rewritten (CRLF to LF)', () => probe('fat-lock-probe.cmd', BYTES.replace(/\r\n/g, '\n'))],
+    ['a file that is gone', () => probe('fat-lock-probe.cmd', null)]
+  ])('refuses %s, so it is never started', (_, path) => {
+    expect(() => fatProbe(path(), sha(BYTES))).toThrow(GuardRefusal)
+  })
+
+  it('asks for the kit MANIFEST\u{2019}s sha256 by default, so a file with other bytes is refused', () => {
+    expect(FAT_PROBE_SHA256).toMatch(/^[0-9a-f]{64}$/)
+    expect(FAT_PROBE_SHA256).not.toBe(sha(BYTES))
+    expect(() => fatProbe(probe('fat-lock-probe.cmd', BYTES))).toThrow(GuardRefusal)
+  })
+})
+
+describe('orphanTmps: a-r1-6\u{2019}s read of a root after a pull, record only (P11b T11.6 round 4b-2)', () => {
+  it('lists each file X.tmp whose X is gone, at any depth, sorted; a pair, a plain file and a folder are not listed', () => {
+    const root = tempRoot('walk-guards')
+    mkdirSync(join(root, 'updates', 'staging'), { recursive: true })
+    mkdirSync(join(root, 'model-manifests'))
+    writeFileSync(join(root, 'DRIVE-NOTICES.md.tmp'), 'a')
+    writeFileSync(join(root, 'updates', 'last-result.txt'), 'b')
+    writeFileSync(join(root, 'updates', 'last-result.txt.tmp'), 'c')
+    writeFileSync(join(root, 'updates', 'staging', 'staged.TXT.TMP'), 'd')
+    writeFileSync(join(root, 'model-manifests', 'runtime-sources.yaml'), 'e')
+    mkdirSync(join(root, 'updates', 'gone-folder.tmp'))
+    expect(orphanTmps(root)).toEqual([join('DRIVE-NOTICES.md.tmp'), join('updates', 'staging', 'staged.TXT.TMP')])
+  })
+
+  it('answers none for a folder that is not there (a root the pull took)', () => {
+    expect(orphanTmps(join(tempRoot('walk-guards'), 'absent'))).toEqual([])
   })
 })
 

@@ -125,6 +125,12 @@ export const MULTI_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_MULTI'
 /** P11b T11.6 round 4b-1 (rulings 3 K-O6): whether the owner's Norton exception for the walk's folders was in place for
  *  this run, `in` or `out`, as the owner states it (`avException`); each PF, TC-E and TB-E row records it. */
 export const AV_EXCEPTION_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_AV_EXCEPTION'
+/** P11b T11.6 round 4b-2 (T11.0b draft §4: FL-U, VF): the path of the owner-round kit's `fat-lock-probe.cmd`, read only,
+ *  started only as the kit's MANIFEST lists it (`fatProbe`). Unset: FL-U and VF stop at their probe. */
+export const FAT_PROBE_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_FAT_PROBE'
+/** The probe's sha256 in the kit's MANIFEST.txt (P11a T11.0 kit `pc-d`, after fix round KIT-3: the holder started with
+ *  `start /b` and ended by its process id; CR LF line ends, as cmd wants). */
+export const FAT_PROBE_SHA256 = '34f8f66e7683458f9f0d6d110829a0f6a61de81567faf4e1e090a4d3cc276178'
 
 export const VA = '0.1.66-e2e'
 export const VB = '0.1.67-e2e'
@@ -2667,6 +2673,26 @@ export function avException(): 'in' | 'out' | 'not stated' {
   if (value === undefined || value === '') return 'not stated'
   if (value !== 'in' && value !== 'out') refuse(`${AV_EXCEPTION_VARIABLE} is neither in nor out`)
   return value as 'in' | 'out'
+}
+
+/** P11b T11.6 round 4b-2 (FL-U, VF; T11.R blast-radius Q7 as `scriptChecked`): the kit's probe is started only from an
+ *  absolute path named `fat-lock-probe.cmd` whose bytes hash to `want` (the kit MANIFEST's line); anything else is a
+ *  guard's refusal and is never started. Reads only. Answers `path`. */
+export function fatProbe(path: string, want: string = FAT_PROBE_SHA256): string {
+  if (!isAbsolute(path) || !/^[A-Za-z]:\\/.test(path) || basename(path).toLowerCase() !== 'fat-lock-probe.cmd') refuse(`${FAT_PROBE_VARIABLE} names no absolute path to fat-lock-probe.cmd: ${redact(path)}`)
+  const seen = fileSha(path)
+  if (seen !== want) refuse(`the probe ${redact(path)} is ${seen === null ? 'gone' : 'not the kit\u{2019}s'} (sha256 ${seen ?? 'not read'}, not ${want}); it is not started`)
+  return path
+}
+
+/** a-r1-6 (T8.8a review-r1 :66-67; record only, disposition.md:64): exFAT's rename is not atomic, so a pull may leave
+ *  `X.tmp` with `X` gone. Every file below `dir` named `<name>.tmp` (any case) whose `<name>` is not there, relative to
+ *  `dir`, sorted; none when `dir` is absent. Links are not followed. Reads only. */
+export function orphanTmps(dir: string): string[] {
+  if (!fs.existsSync(dir)) return []
+  return (fs.readdirSync(dir, { recursive: true }) as string[])
+    .filter((rel) => /\.tmp$/i.test(rel) && fs.lstatSync(join(dir, rel), { throwIfNoEntry: false })?.isFile() === true && !fs.existsSync(join(dir, rel.slice(0, -'.tmp'.length))))
+    .sort()
 }
 
 /**
