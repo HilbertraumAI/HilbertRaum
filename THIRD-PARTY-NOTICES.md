@@ -24,14 +24,14 @@ change with:
 node scripts/generate-third-party-notices.mjs
 ```
 
-## Shipped packages (224)
+## Shipped packages (218)
 
 ```
 @floating-ui/core@1.7.5
 @floating-ui/dom@1.7.6
 @floating-ui/react-dom@2.1.8
 @floating-ui/utils@0.2.11
-@noble/hashes@2.4.0
+@noble/hashes@2.5.0
 @radix-ui/primitive@1.1.4
 @radix-ui/react-arrow@1.1.9
 @radix-ui/react-collection@1.1.9
@@ -62,21 +62,20 @@ node scripts/generate-third-party-notices.mjs
 @radix-ui/react-use-size@1.1.2
 @radix-ui/react-visually-hidden@1.2.5
 @radix-ui/rect@1.1.2
-@streamdown/math@1.0.3
-@tanstack/react-virtual@3.14.26
-@tanstack/virtual-core@3.19.11
+@streamdown/math@1.1.0
+@tanstack/react-virtual@3.14.32
+@tanstack/virtual-core@3.19.17
 @types/debug@4.1.13
 @types/estree@1.0.9
 @types/estree-jsx@1.0.5
 @types/hast@3.0.4
-@types/katex@0.16.8
 @types/mdast@4.0.4
 @types/ms@2.1.0
 @types/unist@2.0.11
 @types/unist@3.0.3
 @ungap/structured-clone@1.3.1
 @xmldom/xmldom@0.8.15
-argparse@1.0.10
+argparse@3.0.4
 aria-hidden@1.2.6
 bail@2.0.2
 base64-js@1.5.1
@@ -88,7 +87,7 @@ character-entities-legacy@3.0.0
 character-reference-invalid@2.0.1
 clsx@2.1.1
 comma-separated-tokens@2.0.3
-commander@8.3.0
+commander@15.1.0
 core-util-is@1.0.3
 debug@4.4.3
 decode-named-character-reference@1.3.0
@@ -98,21 +97,21 @@ devlop@1.1.0
 dingbat-to-unicode@1.0.1
 duck@0.1.12
 entities@6.0.1
+entities@8.0.0
 escape-string-regexp@5.0.0
 estree-util-is-identifier-name@3.0.0
 extend@3.0.2
 get-nonce@1.0.1
 hast-util-from-dom@5.0.1
-hast-util-from-html@2.0.3
+hast-util-from-html@2.1.0
 hast-util-from-html-isomorphic@2.0.0
 hast-util-from-parse5@8.0.3
-hast-util-is-element@3.0.0
 hast-util-parse-selector@4.0.0
 hast-util-raw@9.1.0
 hast-util-sanitize@5.0.2
-hast-util-to-jsx-runtime@2.3.6
+hast-util-to-jsx-runtime@2.3.7
 hast-util-to-parse5@8.0.1
-hast-util-to-text@4.0.2
+hast-util-to-text@4.0.5
 hast-util-whitespace@3.0.0
 hastscript@9.0.1
 html-url-attributes@3.0.1
@@ -120,7 +119,7 @@ html-void-elements@3.0.0
 idb-keyval@6.2.5
 immediate@3.0.6
 inherits@2.0.4
-inline-style-parser@0.2.7
+inline-style-parser@0.2.9
 is-alphabetical@2.0.1
 is-alphanumerical@2.0.1
 is-decimal@2.0.1
@@ -130,14 +129,14 @@ is-url@1.2.4
 isarray@1.0.0
 js-tokens@4.0.0
 jszip@3.10.2
-katex@0.16.47
+katex@0.19.1
 lie@3.3.0
 longest-streak@3.1.0
 loose-envify@1.4.0
 lop@0.4.2
-mammoth@1.13.0
+mammoth@1.13.1
 markdown-table@3.0.4
-marked@18.1.1
+marked@18.4.1
 mdast-util-find-and-replace@3.0.2
 mdast-util-from-markdown@2.0.3
 mdast-util-gfm@3.1.0
@@ -148,7 +147,7 @@ mdast-util-gfm-table@2.0.0
 mdast-util-gfm-task-list-item@2.0.0
 mdast-util-math@3.0.0
 mdast-util-mdx-expression@2.0.1
-mdast-util-mdx-jsx@3.2.0
+mdast-util-mdx-jsx@3.2.2
 mdast-util-mdxjs-esm@2.0.1
 mdast-util-phrasing@4.1.0
 mdast-util-to-hast@13.2.1
@@ -163,7 +162,6 @@ micromark-extension-gfm-strikethrough@2.1.0
 micromark-extension-gfm-table@2.1.1
 micromark-extension-gfm-tagfilter@2.0.0
 micromark-extension-gfm-task-list-item@2.1.0
-micromark-extension-math@3.1.0
 micromark-factory-destination@2.0.1
 micromark-factory-label@2.0.1
 micromark-factory-space@2.0.1
@@ -191,6 +189,7 @@ pako@1.0.11
 papaparse@5.7.1
 parse-entities@4.0.2
 parse5@7.3.0
+parse5@8.0.1
 pdfjs-dist@6.5.438
 process-nextick-args@2.0.1
 property-information@7.2.0
@@ -201,27 +200,23 @@ react-remove-scroll-bar@2.3.8
 react-style-singleton@2.2.3
 readable-stream@2.3.8
 regenerator-runtime@0.13.11
-rehype-harden@1.1.8
-rehype-katex@7.0.1
+rehype-harden@1.1.12
 rehype-raw@7.0.0
 rehype-sanitize@6.0.0
 remark-gfm@4.0.1
-remark-math@6.0.0
 remark-parse@11.0.0
 remark-rehype@11.1.2
 remark-stringify@11.0.0
-remend@1.4.0
+remend@1.5.1
 safe-buffer@5.1.2
 scheduler@0.23.2
 setimmediate@1.0.5
 space-separated-tokens@2.0.2
-sprintf-js@1.0.3
-streamdown@2.7.1
+streamdown@2.8.1
 string_decoder@1.1.1
-stringify-entities@4.0.4
-style-to-js@1.1.21
-style-to-object@1.0.14
-tailwind-merge@3.6.0
+stringify-entities@4.0.5
+style-to-object@2.0.2
+tailwind-merge@3.7.3
 tesseract.js@7.0.0
 tesseract.js-core@7.0.0
 tr46@0.0.3
@@ -230,13 +225,12 @@ trough@2.2.0
 tslib@2.8.1
 underscore@1.13.8
 unified@11.0.5
-unist-util-find-after@5.0.0
 unist-util-is@6.0.1
 unist-util-position@5.0.0
 unist-util-remove-position@5.0.0
 unist-util-stringify-position@4.0.0
-unist-util-visit@5.1.0
-unist-util-visit-parents@6.0.2
+unist-util-visit@5.2.0
+unist-util-visit-parents@6.1.0
 use-callback-ref@1.3.3
 use-sidecar@1.1.3
 util-deprecate@1.0.2
@@ -379,7 +373,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### @noble/hashes@2.4.0
+### @noble/hashes@2.5.0
 
 - License: MIT
 - Author: Paul Miller (https://paulmillr.com)
@@ -1341,7 +1335,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### @streamdown/math@1.0.3
+### @streamdown/math@1.1.0
 
 - License: Apache-2.0
 - Author: Hayden Bleasel <hayden.bleasel@vercel.com>
@@ -1365,7 +1359,66 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### @tanstack/react-virtual@3.14.26
+#### Code ported from rehype-katex, remark-math and micromark-extension-math (MIT)
+
+This package carries code adapted from the packages below, as its sources say;
+its published build keeps no copyright line for it. Their notices, pinned at
+review time (wave DEP-9):
+
+rehype-katex 7.0.1 and remark-math 6.0.0 (github.com/remarkjs/remark-math, root `license`):
+
+```
+(The MIT License)
+
+Copyright (c) Junyoung Choi <fluke8259@gmail.com>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+micromark-extension-math 3.1.0 (github.com/micromark/micromark-extension-math, `license`):
+
+```
+(The MIT License)
+
+Copyright (c) 2020 Titus Wormer <tituswormer@gmail.com>
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+'Software'), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+### @tanstack/react-virtual@3.14.32
 
 - License: MIT
 - Author: Tanner Linsley
@@ -1397,7 +1450,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### @tanstack/virtual-core@3.19.11
+### @tanstack/virtual-core@3.19.17
 
 - License: MIT
 - Author: Tanner Linsley
@@ -1523,37 +1576,6 @@ SOFTWARE.
 ```
 
 ### @types/hast@3.0.4
-
-- License: MIT
-- Repository: https://github.com/DefinitelyTyped/DefinitelyTyped
-
-#### `LICENSE`
-
-```
-    MIT License
-
-    Copyright (c) Microsoft Corporation.
-
-    Permission is hereby granted, free of charge, to any person obtaining a copy
-    of this software and associated documentation files (the "Software"), to deal
-    in the Software without restriction, including without limitation the rights
-    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-    copies of the Software, and to permit persons to whom the Software is
-    furnished to do so, subject to the following conditions:
-
-    The above copyright notice and this permission notice shall be included in all
-    copies or substantial portions of the Software.
-
-    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-    SOFTWARE
-```
-
-### @types/katex@0.16.8
 
 - License: MIT
 - Repository: https://github.com/DefinitelyTyped/DefinitelyTyped
@@ -1752,35 +1774,61 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### argparse@1.0.10
+### argparse@3.0.4
 
-- License: MIT
+- License: PSF-2.0
 - Repository: nodeca/argparse
 
 #### `LICENSE`
 
 ```
-(The MIT License)
+PYTHON SOFTWARE FOUNDATION LICENSE VERSION 2
 
-Copyright (C) 2012 by Vitaly Puzrin
+1. This LICENSE AGREEMENT is between the Python Software Foundation
+("PSF"), and the Individual or Organization ("Licensee") accessing and
+otherwise using this software ("Python") in source or binary form and
+its associated documentation.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+2. Subject to the terms and conditions of this License Agreement, PSF hereby
+grants Licensee a nonexclusive, royalty-free, world-wide license to reproduce,
+analyze, test, perform and/or display publicly, prepare derivative works,
+distribute, and otherwise use Python alone or in any derivative version,
+provided, however, that PSF's License Agreement and PSF's notice of copyright,
+i.e., "Copyright (c) 2001, 2002, 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010,
+2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019 Python Software Foundation;
+All Rights Reserved" are retained in Python alone or in any derivative version
+prepared by Licensee.
 
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
+3. In the event Licensee prepares a derivative work that is based on
+or incorporates Python or any part thereof, and wants to make
+the derivative work available to others as provided herein, then
+Licensee hereby agrees to include in any such work a brief summary of
+the changes made to Python.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
+4. PSF is making Python available to Licensee on an "AS IS"
+basis.  PSF MAKES NO REPRESENTATIONS OR WARRANTIES, EXPRESS OR
+IMPLIED.  BY WAY OF EXAMPLE, BUT NOT LIMITATION, PSF MAKES NO AND
+DISCLAIMS ANY REPRESENTATION OR WARRANTY OF MERCHANTABILITY OR FITNESS
+FOR ANY PARTICULAR PURPOSE OR THAT THE USE OF PYTHON WILL NOT
+INFRINGE ANY THIRD PARTY RIGHTS.
+
+5. PSF SHALL NOT BE LIABLE TO LICENSEE OR ANY OTHER USERS OF PYTHON
+FOR ANY INCIDENTAL, SPECIAL, OR CONSEQUENTIAL DAMAGES OR LOSS AS
+A RESULT OF MODIFYING, DISTRIBUTING, OR OTHERWISE USING PYTHON,
+OR ANY DERIVATIVE THEREOF, EVEN IF ADVISED OF THE POSSIBILITY THEREOF.
+
+6. This License Agreement will automatically terminate upon a material
+breach of its terms and conditions.
+
+7. Nothing in this License Agreement shall be deemed to create any
+relationship of agency, partnership, or joint venture between PSF and
+Licensee.  This License Agreement does not grant permission to use PSF
+trademarks or trade name in a trademark sense to endorse or promote
+products or services of Licensee, or any third party.
+
+8. By copying, installing or otherwise using Python, Licensee
+agrees to be bound by the terms and conditions of this License
+Agreement.
 ```
 
 ### aria-hidden@1.2.6
@@ -2130,7 +2178,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### commander@8.3.0
+### commander@15.1.0
 
 - License: MIT
 - Author: TJ Holowaychuk <tj@vision-media.ca>
@@ -2444,6 +2492,28 @@ THIS IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRE
 EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
+### entities@8.0.0
+
+- License: BSD-2-Clause
+- Author: Felix Boehm <me@feedic.com>
+- Repository: https://github.com/fb55/entities
+
+#### `LICENSE`
+
+```
+Copyright (c) Felix Böhm
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+
+Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+
+THIS IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS,
+EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
 ### escape-string-regexp@5.0.0
 
 - License: MIT
@@ -2588,7 +2658,7 @@ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 ```
 
-### hast-util-from-html@2.0.3
+### hast-util-from-html@2.1.0
 
 - License: MIT
 - Author: Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
@@ -2599,7 +2669,7 @@ THIS SOFTWARE.
 ```
 (The MIT License)
 
-Copyright (c) 2022 Titus Wormer <tituswormer@gmail.com>
+Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining
 a copy of this software and associated documentation files (the
@@ -2666,39 +2736,6 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 (The MIT License)
 
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
-
-Permission is hereby granted, free of charge, to any person obtaining
-a copy of this software and associated documentation files (the
-'Software'), to deal in the Software without restriction, including
-without limitation the rights to use, copy, modify, merge, publish,
-distribute, sublicense, and/or sell copies of the Software, and to
-permit persons to whom the Software is furnished to do so, subject to
-the following conditions:
-
-The above copyright notice and this permission notice shall be
-included in all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND,
-EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
-MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
-IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
-TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
-SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-```
-
-### hast-util-is-element@3.0.0
-
-- License: MIT
-- Author: Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
-- Repository: syntax-tree/hast-util-is-element
-
-#### `license`
-
-```
-(The MIT License)
-
-Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining
 a copy of this software and associated documentation files (the
@@ -2819,7 +2856,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### hast-util-to-jsx-runtime@2.3.6
+### hast-util-to-jsx-runtime@2.3.7
 
 - License: MIT
 - Author: Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
@@ -2885,7 +2922,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### hast-util-to-text@4.0.2
+### hast-util-to-text@4.0.5
 
 - License: MIT
 - Author: Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
@@ -2896,7 +2933,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 (The MIT License)
 
-Copyright (c) 2019 Titus Wormer <tituswormer@gmail.com>
+Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining
 a copy of this software and associated documentation files (the
@@ -3128,7 +3165,7 @@ OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
 ```
 
-### inline-style-parser@0.2.7
+### inline-style-parser@0.2.9
 
 - License: MIT
 - Repository: https://github.com/remarkablemark/inline-style-parser
@@ -4054,7 +4091,7 @@ copy of the Program in return for a fee.
                      END OF TERMS AND CONDITIONS
 ```
 
-### katex@0.16.47
+### katex@0.19.1
 
 - License: MIT
 - Repository: https://github.com/KaTeX/KaTeX
@@ -4308,7 +4345,7 @@ ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### mammoth@1.13.0
+### mammoth@1.13.1
 
 - License: BSD-2-Clause
 - Author: Michael Williamson <mike@zwobble.org>
@@ -4374,7 +4411,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### marked@18.1.1
+### marked@18.4.1
 
 - License: MIT
 - Author: Christopher Jeffrey
@@ -4759,7 +4796,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### mdast-util-mdx-jsx@3.2.0
+### mdast-util-mdx-jsx@3.2.2
 
 - License: MIT
 - Author: Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
@@ -4770,7 +4807,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 (The MIT License)
 
-Copyright (c) 2020 Titus Wormer <tituswormer@gmail.com>
+Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining
 a copy of this software and associated documentation files (the
@@ -5227,39 +5264,6 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 - License: MIT
 - Author: Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
 - Repository: micromark/micromark-extension-gfm-task-list-item
-
-#### `license`
-
-```
-(The MIT License)
-
-Copyright (c) 2020 Titus Wormer <tituswormer@gmail.com>
-
-Permission is hereby granted, free of charge, to any person obtaining
-a copy of this software and associated documentation files (the
-'Software'), to deal in the Software without restriction, including
-without limitation the rights to use, copy, modify, merge, publish,
-distribute, sublicense, and/or sell copies of the Software, and to
-permit persons to whom the Software is furnished to do so, subject to
-the following conditions:
-
-The above copyright notice and this permission notice shall be
-included in all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND,
-EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
-MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
-IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
-TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
-SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-```
-
-### micromark-extension-math@3.1.0
-
-- License: MIT
-- Author: Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
-- Repository: micromark/micromark-extension-math
 
 #### `license`
 
@@ -6139,6 +6143,36 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
 ### parse5@7.3.0
+
+- License: MIT
+- Author: Ivan Nikulin <ifaaan@gmail.com> (https://github.com/inikulin)
+- Repository: git://github.com/inikulin/parse5
+
+#### `LICENSE`
+
+```
+Copyright (c) 2013-2019 Ivan Nikulin (ifaaan@gmail.com, https://github.com/inikulin)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
+### parse5@8.0.1
 
 - License: MIT
 - Author: Ivan Nikulin <ifaaan@gmail.com> (https://github.com/inikulin)
@@ -7221,7 +7255,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### rehype-harden@1.1.8
+### rehype-harden@1.1.12
 
 - License: MIT
 - Author: S. Elliott Johnson
@@ -7233,40 +7267,6 @@ SOFTWARE.
 MIT License
 
 Copyright (c) 2025 Vercel Inc.
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
-### rehype-katex@7.0.1
-
-- License: MIT
-- Author: Junyoung Choi <fluke8259@gmail.com> (https://rokt33r.github.io)
-- Repository: https://github.com/remarkjs/remark-math/tree/main/packages/rehype-katex
-
-#### Pinned `MIT` text (no license file in the published package)
-
-Text pinned at review time — the published package ships no license file (full-audit 2026-07-12b LIC-3). Reproduced from the remark-math monorepo’s root `license` file (github.com/remarkjs/remark-math), which covers this workspace package.
-
-```
-(The MIT License)
-
-Copyright (c) Junyoung Choi <fluke8259@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -7386,40 +7386,6 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### remark-math@6.0.0
-
-- License: MIT
-- Author: Junyoung Choi <fluke8259@gmail.com> (https://rokt33r.github.io)
-- Repository: https://github.com/remarkjs/remark-math/tree/main/packages/remark-math
-
-#### Pinned `MIT` text (no license file in the published package)
-
-Text pinned at review time — the published package ships no license file (full-audit 2026-07-12b LIC-3). Reproduced from the remark-math monorepo’s root `license` file (github.com/remarkjs/remark-math), which covers this workspace package.
-
-```
-(The MIT License)
-
-Copyright (c) Junyoung Choi <fluke8259@gmail.com>
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
 ### remark-parse@11.0.0
 
 - License: MIT
@@ -7517,7 +7483,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### remend@1.4.0
+### remend@1.5.1
 
 - License: Apache-2.0
 - Author: Hayden Bleasel <hayden.bleasel@vercel.com>
@@ -7668,42 +7634,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### sprintf-js@1.0.3
-
-- License: BSD-3-Clause
-- Author: Alexandru Marasteanu <hello@alexei.ro> (http://alexei.ro/)
-- Repository: https://github.com/alexei/sprintf.js
-
-#### `LICENSE`
-
-```
-Copyright (c) 2007-2014, Alexandru Marasteanu <hello [at) alexei (dot] ro>
-All rights reserved.
-
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are met:
-* Redistributions of source code must retain the above copyright
-  notice, this list of conditions and the following disclaimer.
-* Redistributions in binary form must reproduce the above copyright
-  notice, this list of conditions and the following disclaimer in the
-  documentation and/or other materials provided with the distribution.
-* Neither the name of this software nor the names of its contributors may be
-  used to endorse or promote products derived from this software without
-  specific prior written permission.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
-ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
-WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-DISCLAIMED. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR
-ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
-(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
-LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
-ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
-SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-```
-
-### streamdown@2.7.1
+### streamdown@2.8.1
 
 - License: Apache-2.0
 - Author: Hayden Bleasel <hayden.bleasel@vercel.com>
@@ -7784,7 +7715,7 @@ IN THE SOFTWARE.
 """
 ```
 
-### stringify-entities@4.0.4
+### stringify-entities@4.0.5
 
 - License: MIT
 - Author: Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
@@ -7795,7 +7726,7 @@ IN THE SOFTWARE.
 ```
 (The MIT License)
 
-Copyright (c) 2015 Titus Wormer <mailto:tituswormer@gmail.com>
+Copyright (c) Titus Wormer <mailto:tituswormer@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining
 a copy of this software and associated documentation files (the
@@ -7817,40 +7748,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### style-to-js@1.1.21
-
-- License: MIT
-- Author: Mark <mark@remarkablemark.org>
-- Repository: https://github.com/remarkablemark/style-to-js
-
-#### `LICENSE`
-
-```
-The MIT License (MIT)
-
-Copyright (c) 2020 Menglin "Mark" Xu <mark@remarkablemark.org>
-
-Permission is hereby granted, free of charge, to any person obtaining
-a copy of this software and associated documentation files (the
-"Software"), to deal in the Software without restriction, including
-without limitation the rights to use, copy, modify, merge, publish,
-distribute, sublicense, and/or sell copies of the Software, and to
-permit persons to whom the Software is furnished to do so, subject to
-the following conditions:
-
-The above copyright notice and this permission notice shall be
-included in all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
-EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
-MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
-NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
-LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
-WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-```
-
-### style-to-object@1.0.14
+### style-to-object@2.0.2
 
 - License: MIT
 - Author: Mark <mark@remarkablemark.org>
@@ -7883,7 +7781,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### tailwind-merge@3.6.0
+### tailwind-merge@3.7.3
 
 - License: MIT
 - Author: Dany Castillo
@@ -8561,39 +8459,6 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### unist-util-find-after@5.0.0
-
-- License: MIT
-- Author: Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
-- Repository: syntax-tree/unist-util-find-after
-
-#### `license`
-
-```
-(The MIT License)
-
-Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com>
-
-Permission is hereby granted, free of charge, to any person obtaining
-a copy of this software and associated documentation files (the
-'Software'), to deal in the Software without restriction, including
-without limitation the rights to use, copy, modify, merge, publish,
-distribute, sublicense, and/or sell copies of the Software, and to
-permit persons to whom the Software is furnished to do so, subject to
-the following conditions:
-
-The above copyright notice and this permission notice shall be
-included in all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND,
-EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
-MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
-IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
-TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
-SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-```
-
 ### unist-util-is@6.0.1
 
 - License: MIT
@@ -8726,7 +8591,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### unist-util-visit@5.1.0
+### unist-util-visit@5.2.0
 
 - License: MIT
 - Author: Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
@@ -8737,7 +8602,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 (The MIT License)
 
-Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com>
+Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining
 a copy of this software and associated documentation files (the
@@ -8759,7 +8624,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### unist-util-visit-parents@6.0.2
+### unist-util-visit-parents@6.1.0
 
 - License: MIT
 - Author: Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
@@ -8770,7 +8635,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 (The MIT License)
 
-Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>
+Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining
 a copy of this software and associated documentation files (the

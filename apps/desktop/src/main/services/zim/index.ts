@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, rmSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { spawn as nodeSpawn } from 'node:child_process'
 import type {
@@ -7,6 +7,7 @@ import type {
   KnowledgePacksChangedEvent
 } from '../../../shared/types'
 import type { Db } from '../db'
+import { removeSync } from '../fs-remove'
 import { log } from '../logging'
 import { resolveZimDir } from '../drive'
 import { combineSignals, type SpawnFn } from '../runtime/sidecar'
@@ -1256,7 +1257,7 @@ export class ZimService {
   private discardBuild(libraryXmlPath: string): void {
     if (this.kept.has(libraryXmlPath)) return
     try {
-      rmSync(libraryXmlPath, { force: true })
+      removeSync(libraryXmlPath, { force: true })
     } catch {
       /* transient dir — best-effort; P3b owns the crash sweep */
     }

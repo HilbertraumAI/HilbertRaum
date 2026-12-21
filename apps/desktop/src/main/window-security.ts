@@ -84,8 +84,8 @@ export function disableSpellCheckerDownloads(
  * ws://localhost (otherwise `npm run dev` breaks) — localhost is the ONLY added origin.
  *
  * Why PROD keeps `style-src 'unsafe-inline'` (audit 2026-07-16 F-39 — investigated, kept):
- * it is load-bearing for KaTeX math. `katex.renderToString` (via `@streamdown/math` →
- * rehype-katex in AssistantMarkdown) emits many per-expression inline
+ * it is load-bearing for KaTeX math. `katex.renderToString` (via `@streamdown/math`'s math
+ * plugin in AssistantMarkdown) emits many per-expression inline
  * `style="height:…;vertical-align:…"` attributes computed from the formula (e.g. `x^2 + y^2`
  * → 11 of them). Inline STYLE ATTRIBUTES have no nonce/hash alternative (CSP nonces cover
  * only `<style>`/`<link>` elements; `'unsafe-hashes'` can't hash dynamic values), so dropping

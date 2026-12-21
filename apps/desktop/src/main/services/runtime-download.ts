@@ -6,8 +6,7 @@ import {
   lstatSync,
   mkdirSync,
   readFileSync,
-  renameSync,
-  rmSync
+  renameSync
 } from 'node:fs'
 import { copyFile, lstat, mkdir, readdir, readlink, rm, stat, statfs } from 'node:fs/promises'
 import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
@@ -64,6 +63,7 @@ import {
 } from './assets'
 import { archiveMemberSizes, archiveMembers, extractedArchiveBytes, isMacMetadataName } from './archive-size'
 import { freeBytes } from './disk-space'
+import { removeSync } from './fs-remove'
 import { removeRetry, renameMayClear, renameWithRetry } from './fs-retry'
 import { sha256File } from './models'
 import { invalidateBinaryVerification } from './binary-verifier'
@@ -2281,7 +2281,7 @@ async function removeEngineFolder(dir: string, log: EngineLog): Promise<boolean>
  */
 function unmarkEngineFolder(dir: string, log: EngineLog): void {
   try {
-    if (isRealFolder(dir)) rmSync(runtimeMarkerPath(dir), { force: true, recursive: true })
+    if (isRealFolder(dir)) removeSync(runtimeMarkerPath(dir), { force: true, recursive: true })
   } catch (err) {
     log?.('Could not remove an engine folder', { folder: basename(dir), error: String(err) })
   }
@@ -2294,8 +2294,8 @@ function unmarkEngineFolder(dir: string, log: EngineLog): void {
 function removeEngineFolderSync(dir: string, log: EngineLog): boolean {
   try {
     if (!present(dir)) return true
-    if (isRealFolder(dir)) rmSync(runtimeMarkerPath(dir), { force: true, recursive: true })
-    rmSync(dir, { recursive: true, force: true })
+    if (isRealFolder(dir)) removeSync(runtimeMarkerPath(dir), { force: true, recursive: true })
+    removeSync(dir, { recursive: true, force: true })
     return true
   } catch (err) {
     log?.('Could not remove an engine folder', { folder: basename(dir), error: String(err) })

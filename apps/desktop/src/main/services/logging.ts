@@ -7,10 +7,10 @@ import {
   readFileSync,
   writeSync,
   fsyncSync,
-  closeSync,
-  rmSync
+  closeSync
 } from 'node:fs'
 import { join } from 'node:path'
+import { removeSync } from './fs-remove'
 import { encrypt, decrypt, serializeBlob, deserializeBlob, isVaultNewerError } from './security/crypto'
 import { ROTATED_ENCRYPTED_LOG_NAME, newerFrameAt, openWriteTemp, shredFile } from './workspace-vault'
 import { logRedactionRoots, redactLogText } from './log-redact'
@@ -291,7 +291,7 @@ function rotateEncryptedIfNeeded(): void {
     writeFileAtomicSync(join(logDir, ROTATED_ENCRYPTED_LOG_NAME), blob)
     buffer = ''
     // Drop the live `.enc`; the next persistEncrypted re-creates it from the empty buffer.
-    if (existsSync(encLogFile)) rmSync(encLogFile, { force: true })
+    if (existsSync(encLogFile)) removeSync(encLogFile, { force: true })
   } catch {
     /* rotation is best-effort */
   }

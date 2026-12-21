@@ -92,10 +92,9 @@ describe('AssistantMarkdown security posture', () => {
   it('TeX commands that need KaTeX `trust` stay error text: no link, image, style, id or data attribute', () => {
     // DEP-7: KaTeX's output does not pass rehype-sanitize (streamdown appends the math plugin after
     // it), so KaTeX's `trust` option is that path's only gate, and nothing here sets it. KaTeX before
-    // 0.18.2 also reads an INHERITED `trust` (GHSA-238p-pmpm-9mq7, a prototype-pollution gadget); that
-    // alert was dismissed as a tolerable risk because no code turns `trust` on. Passing it to
-    // rehype-katex fails this and reopens the triage. Ledger: architecture.md "Dependabot triage —
-    // design record (wave DEP-7)".
+    // 0.18.2 also read an INHERITED `trust` (GHSA-238p-pmpm-9mq7, a prototype-pollution gadget), fixed
+    // by moving to katex 0.19 in wave DEP-9. Passing `trust` to the math plugin's KaTeX step fails
+    // this. Ledger: architecture.md "Dependabot triage — design record (wave DEP-7)" and "(wave DEP-9)".
     const commands = [
       ['\\href', '\\href{https://example.com/a}{a}'],
       ['\\url', '\\url{https://example.com/b}'],
@@ -136,8 +135,10 @@ describe('AssistantMarkdown security posture', () => {
   })
 
   it('every id taken from the model text keeps its user-content- prefix (2.6 stopped re-prefixing)', () => {
-    // 2.6 sets sanitize's clobberPrefix to '', leaving remark-rehype as the only prefixer. Names
-    // like `api` or `document` must never become bare ids that could clobber a window global.
+    // 2.6/2.7 set sanitize's clobberPrefix to '', leaving remark-rehype as the only prefixer; 2.8
+    // prefixes in sanitize again, so a footnote id comes out doubled unless `undoubleClobberPrefix`
+    // runs after it (AssistantMarkdown's mdRehypePlugins). Names like `api` or `document` must never
+    // become bare ids that could clobber a window global, and must keep exactly one prefix.
     const { container } = render(
       <AssistantMarkdown text={'Two claims[^api][^document].\n\n[^api]: One.\n\n[^document]: Two.'} />
     )
@@ -208,13 +209,13 @@ describe('AssistantMarkdown math (KaTeX)', () => {
   }
 
   it('renders block math as real KaTeX output, not the error fallback', () => {
-    // Smoke test for the version-skew blocker: rehype-katex must render with the same katex
+    // Smoke test for the version-skew blocker: @streamdown/math must render with the same katex
     // VERSION whose CSS/fonts AssistantMarkdown loads. With a skew, KaTeX either misrenders or
-    // warns; package.json pins ~0.16.47 to match @streamdown/math's chain (one install serves both
+    // warns; package.json pins ~0.19.1 to match @streamdown/math's ^0.19.1 (one install serves both
     // since #698, pinned below) — assert it actually typesets.
     const { container } = render(<AssistantMarkdown text={'$$\\frac{1}{2}$$'} />)
     const katexRoot = container.querySelector('.katex')
-    expect(katexRoot, 'expected a .katex element from rehype-katex').not.toBeNull()
+    expect(katexRoot, 'expected a .katex element from the math plugin').not.toBeNull()
     // Real typeset output (the fraction bar), not the raw TeX fallback. The raw TeX still
     // appears inside the MathML <annotation> — that is correct KaTeX output, not a failure.
     expect(container.querySelector('.katex .frac-line')).not.toBeNull()
@@ -611,13 +612,14 @@ describe('AssistantMarkdown math (KaTeX)', () => {
     expect(shown.tex).toEqual(['x^2'])
   })
 
-  it('the app and rehype-katex resolve one katex install, not two copies of it (#698)', () => {
+  it('the app and @streamdown/math resolve one katex install, not two copies of it (#698)', () => {
     // The CSS/fonts and the partial-TeX check (`completePartialTex`) come from the katex OUR
-    // imports resolve; the math HTML comes from the katex rehype-katex resolves. KaTeX requires
-    // matched JS/CSS versions (PR review blocker 2), and two copies of one version are two copies
-    // in the renderer bundle (#698: four nested 0.16.47 installs, two of them bundled). Node's own
-    // lookup paths are walked package by package: @streamdown/math and rehype-katex are ESM-only
-    // and do not export their package.json, so require.resolve cannot reach them by name.
+    // imports resolve; the math HTML comes from the katex @streamdown/math resolves (since 1.1.0 it
+    // renders with katex itself; rehype-katex left the tree in wave DEP-9). KaTeX requires matched
+    // JS/CSS versions (PR review blocker 2; 0.18 prefixed its internal CSS classes), and two copies
+    // of one version are two copies in the renderer bundle (#698: four nested 0.16.47 installs, two
+    // of them bundled). Node's own lookup paths are walked package by package: @streamdown/math is
+    // ESM-only and does not export its package.json, so require.resolve cannot reach it by name.
     const packageDir = (fromDir: string, name: string): string | undefined =>
       createRequire(join(fromDir, 'noop.js'))
         .resolve.paths(name)
@@ -629,15 +631,13 @@ describe('AssistantMarkdown math (KaTeX)', () => {
     const appDir = join(__dirname, '..', '..')
     const streamdownMath = packageDir(appDir, '@streamdown/math')
     expect(streamdownMath, '@streamdown/math must be installed').toBeTruthy()
-    const rehypeKatex = packageDir(streamdownMath!, 'rehype-katex')
-    expect(rehypeKatex, 'rehype-katex must be installed (via @streamdown/math)').toBeTruthy()
-    expect(katexFrom(rehypeKatex!), 'rehype-katex must render with the katex install the app imports').toBe(
+    expect(katexFrom(streamdownMath!), '@streamdown/math must render with the katex install the app imports').toBe(
       katexFrom(appDir)
     )
   })
 
   // The bundle itself (#698): an import of another katex entry file (`katex/dist/katex.mjs`
-  // beside rehype-katex's `katex`) would bundle two copies from one install, which the test above
+  // beside @streamdown/math's `katex`) would bundle two copies from one install, which the test above
   // cannot see. Runs against out/renderer, all of it. CI builds before it tests and always runs
   // it (a skip there would hide a second copy: AUD-18's lesson in csp-build-output); a local run
   // without a build skips. A string pin: a KaTeX that rewords `ParseError`'s prefix fails it.
