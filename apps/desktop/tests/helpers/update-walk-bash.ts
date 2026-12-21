@@ -858,36 +858,51 @@ export const LINUX_WAYS: ReadonlyArray<{ name: string; keys: readonly PickKey[] 
 ]
 /** A pause inside a way (xdotool's own `sleep`): the chooser reads the folder it moved to before the next key. */
 const settle: PickKey = { stage: 'settle', args: () => ['sleep', '1.5'] }
-/** Delete on the location entry: GTK's inline completion, which the chooser selects after a typed folder's `/` (the start
- *  its names share), removed, so the entry holds the folder only. Walk run 50782042545's pictures: the entry read
- *  `…/EF-files/llama-b12110-bin-ubuntu-`, and the Open button then moved nowhere. */
-const dropCompletion: PickKey = pressed('delete', 'Delete')
-/** A click on the file list's first row, which selects it and gives the list the focus, once no completion list lies over
- *  it (in run 50791975487 the click came while the list was open, which only closed it). The dialog sits at +0+0 under
- *  the walk's Xvfb, which has no window manager (runs 50772301208 to 50801594004: 1124x822+0+0, the rows at 83 and 106 px
+/** A click on the file list's first row, which selects it and gives the list the focus. The dialog sits at +0+0 under the
+ *  walk's Xvfb, which has no window manager (runs 50772301208 to 50813757774: 1124x822+0+0, the rows at 83 and 106 px
  *  down). */
 const firstRow: PickKey = { stage: 'first-row', args: () => ['mousemove', '300', '83', 'click', '1'] }
 /** P11b T11.6 (EF on Linux): several files of one folder through GTK 3's chooser (the engine files dialog has
- *  `multiSelections`), the path given being the folder's, ending in `/`. What the runs' pictures showed:
- *  - 50782042545: the inline completion (the start the folder's names share) stays selected after the `/`: Delete;
- *  - 50791975487: the completion's list of the folder's names stays open under the entry and takes the next key (alt+O,
- *    Return or a click only closed it): one Return closes it;
- *  - 50801594004: a second Return moved nowhere (Return activates nothing on this runner, as `LINUX_WAYS`' run 6 found),
- *    and ctrl+L on the focused entry hid it and gave the file list the focus (ctrl+A then selected the home folder's rows).
- *  So: ctrl+L, the folder, Delete, Return (the list closed), alt+O (the Open button on a folder moves into it and keeps the
- *  dialog), then the focus to the file list, ctrl+A (every row: the walk's pick folder holds the plan's archives only)
- *  and alt+O. Way 1 moves the focus by ctrl+L; way 2, if the move took the focus off the entry, by a click on the first
- *  row. */
+ *  `multiSelections`). Typing the folder into the location entry never got the chooser into it (the runs' pictures):
+ *  - 50782042545: the inline completion stays selected after the `/`;
+ *  - 50791975487: the completion's list of the folder's names takes the next key (alt+O, Return or a click only close it);
+ *  - 50801594004: Return activates nothing on this runner (as `LINUX_WAYS`' run 6 found);
+ *  - 50813757774: alt+O on the folder's path closed the dialog with the folder chosen, which the app reads as
+ *    `cancelled` (it takes files only).
+ *  So the chooser is moved by GTK's own `quick-bookmark` key, alt+1 (the first of GTK's bookmarks, which
+ *  `BashRow.gtkBookmark` makes the pick folder before the dialog opens), then the first row clicked (the list's focus),
+ *  every row selected (the walk's pick folder holds the plan's archives only) and alt+O. Way 1 selects by ctrl+A, way 2
+ *  by shift+End. */
 export const LINUX_MANY_WAYS: ReadonlyArray<{ name: string; keys: readonly PickKey[] }> = [
   {
-    name: 'ctrl+L, the folder, Delete, Return, alt+O, ctrl+L, ctrl+A, alt+O',
-    keys: [pressed('ctrl-l', 'ctrl+l'), typedPath, dropCompletion, pressed('return-list', 'Return'), settle, pressed('alt-o-move', 'alt+o'), settle, pressed('ctrl-l-list', 'ctrl+l'), pressed('ctrl-a', 'ctrl+a'), pressed('alt-o-files', 'alt+o')]
+    name: 'alt+1 (GTK bookmark 1, the pick folder), the first row clicked, ctrl+A, alt+O',
+    keys: [pressed('alt-1', 'alt+1'), settle, firstRow, pressed('ctrl-a', 'ctrl+a'), pressed('alt-o-files', 'alt+o')]
   },
   {
-    name: 'ctrl+L, ctrl+A, the folder, Delete, Return, alt+O, the first row clicked, ctrl+A, alt+O',
-    keys: [pressed('ctrl-l', 'ctrl+l'), pressed('ctrl-a-entry', 'ctrl+a'), typedPath, dropCompletion, pressed('return-list', 'Return'), settle, pressed('alt-o-move', 'alt+o'), settle, firstRow, pressed('ctrl-a', 'ctrl+a'), pressed('alt-o-files', 'alt+o')]
+    name: 'alt+1, the first row clicked, shift+End, alt+O',
+    keys: [pressed('alt-1', 'alt+1'), settle, firstRow, pressed('shift-end', 'shift+End'), pressed('alt-o-files', 'alt+o')]
   }
 ]
+/**
+ * P11b T11.6 (EF on Linux, walk/p11b-6's finding): where the many-file pick may write GTK 3's bookmarks file, which GTK
+ * reads as a file chooser is made: only on a GitHub-hosted Linux runner (GITHUB_ACTIONS `true`, RUNNER_ENVIRONMENT
+ * `github-hosted`, the runner's throw-away account), `$XDG_CONFIG_HOME/gtk-3.0/bookmarks` when that is an absolute path,
+ * else `<home>/.config/gtk-3.0/bookmarks`. On a person's Linux computer (a visit) or a self-hosted runner the bookmarks are
+ * the person's own, so anything else is refused by name. Pure.
+ */
+export function gtkBookmarksFile(o: { os: BashOs | null; env: NodeJS.ProcessEnv; home: string }): string {
+  const refuse = (what: string): never => {
+    throw new GuardRefusal(`guard: ${what}`)
+  }
+  if (o.os !== 'linux') refuse('GTK\u{2019}s bookmarks are written only on the Linux walk host')
+  const actions = o.env.GITHUB_ACTIONS
+  if (actions !== 'true') refuse(`GTK\u{2019}s bookmarks are written only on a GitHub-hosted runner, never on a person\u{2019}s Linux computer: GITHUB_ACTIONS is ${actions === undefined ? 'unset' : `"${actions}"`}, not true`)
+  const hosted = o.env.RUNNER_ENVIRONMENT
+  if (hosted !== 'github-hosted') refuse(`GTK\u{2019}s bookmarks are written only on a GitHub-hosted runner: RUNNER_ENVIRONMENT is ${hosted ?? 'unset'}, not github-hosted (a self-hosted runner is someone\u{2019}s computer)`)
+  if (!isAbsolute(o.home)) refuse('the home folder is not an absolute path')
+  const config = o.env.XDG_CONFIG_HOME
+  return join(config !== undefined && isAbsolute(config) ? config : join(o.home, '.config'), 'gtk-3.0', 'bookmarks')
+}
 /** The visible windows a stage's log line names, at most. */
 const MAX_WINDOWS = 16
 
@@ -1571,6 +1586,22 @@ export class BashRow {
     if (listed.join('/') !== files.map((f) => basename(f)).sort().join('/')) throw new Error(`${this.name}: the pick folder holds ${listed.join(', ')}, not the files only`)
     if (this.os === 'darwin') throw new Error(`${this.name}: macOS picks one engine archive (its pin has one)`)
     return this.pick(app, `${folder}/`, title, PICK_SCRIPT_MS, LINUX_MANY_WAYS)
+  }
+
+  /** Linux on a GitHub-hosted runner only (`gtkBookmarksFile` refuses anything else): GTK's bookmarks file holds `folder`
+   *  alone, so it is bookmark 1 (alt+1 in the file chooser, `LINUX_MANY_WAYS`), for a dialog made after this call (GTK
+   *  reads the file as a chooser is made). Answers the undo, which puts the file back as it was, or removes it. */
+  gtkBookmark(folder: string): () => void {
+    const file = gtkBookmarksFile({ os: this.os, env: process.env, home: homedir() })
+    const before = fs.existsSync(file) ? fs.readFileSync(file) : null
+    fs.mkdirSync(dirname(file), { recursive: true })
+    fs.writeFileSync(file, `${pathToFileURL(folder).href} ${basename(folder)}\n`)
+    this.run.log(`${this.name}: GTK\u{2019}s bookmarks file ${file} holds ${basename(folder)} alone (bookmark 1)${before === null ? ', made new' : `; its ${before.length} bytes kept to put back`}`)
+    return () => {
+      if (before === null) fs.rmSync(file, { force: true })
+      else fs.writeFileSync(file, before)
+      this.run.log(`${this.name}: GTK\u{2019}s bookmarks file ${before === null ? 'removed' : 'put back'}`)
+    }
   }
 
   /** Linux: the walk's display for xdotool and import. */

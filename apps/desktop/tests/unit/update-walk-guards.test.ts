@@ -44,7 +44,7 @@ import {
   type PageEval,
   type RowResult
 } from '../helpers/update-walk'
-import { driverRefusal, imageArgv, imagePlace, mountTypeAt, type BashOs, type ImagePlace } from '../helpers/update-walk-bash'
+import { driverRefusal, gtkBookmarksFile, imageArgv, imagePlace, mountTypeAt, type BashOs, type ImagePlace } from '../helpers/update-walk-bash'
 
 // App-update P11a T11.R part 3 (the exit code review and the blast-radius sheet; tests/manual/update-walk.test.ts) and
 // T8.3, three guards of the walk that runs only on the owner's box in a heavy slot, so these rows are their only proof in `npm test`.
@@ -79,6 +79,9 @@ import { driverRefusal, imageArgv, imagePlace, mountTypeAt, type BashOs, type Im
 // folder under RUNNER_TEMP, so a person's Mac or Linux computer (the visits) is refused by name (`imagePlace`); its
 // commands touch only that place, a Linux mount never through a FUSE helper (`imageArgv`); and the driver read sends
 // every image row back to the visit unless the mount is the kernel's own exfat, never FUSE's fuseblk (`driverRefusal`).
+// T11.6 walk/p11b-6: the Linux many-file pick reaches its folder by GTK's bookmark 1, which the walk writes into GTK's
+// bookmarks file; that file is written only on a GitHub-hosted Linux runner, never on a person's computer
+// (`gtkBookmarksFile`).
 
 const rows = (entries: Array<[string, RowResult['result']]>): ReadonlyMap<string, RowResult['result']> => new Map(entries)
 
@@ -687,5 +690,30 @@ describe('the exFAT image rows: made only on a GitHub-hosted runner, only in the
     const refusal = driverRefusal(os, seen)
     if (refused === null) expect(refusal).toBeNull()
     else expect(refusal).toMatch(refused)
+  })
+})
+
+describe('GTK\u{2019}s bookmarks for the Linux many-file pick: written only on a GitHub-hosted Linux runner (P11b T11.6, walk/p11b-6)', () => {
+  const hosted: NodeJS.ProcessEnv = { GITHUB_ACTIONS: 'true', RUNNER_ENVIRONMENT: 'github-hosted' }
+  const HOME = '/home/runner'
+
+  it('answers gtk-3.0/bookmarks under XDG_CONFIG_HOME when that is absolute, else under <home>/.config', () => {
+    expect(gtkBookmarksFile({ os: 'linux', env: hosted, home: HOME })).toBe(join(HOME, '.config', 'gtk-3.0', 'bookmarks'))
+    expect(gtkBookmarksFile({ os: 'linux', env: { ...hosted, XDG_CONFIG_HOME: '/srv/cfg' }, home: HOME })).toBe(join('/srv/cfg', 'gtk-3.0', 'bookmarks'))
+    expect(gtkBookmarksFile({ os: 'linux', env: { ...hosted, XDG_CONFIG_HOME: 'cfg' }, home: HOME })).toBe(join(HOME, '.config', 'gtk-3.0', 'bookmarks'))
+  })
+
+  it.each<[string, { os: BashOs | null; env: NodeJS.ProcessEnv; home?: string }, RegExp]>([
+    ['a person\u{2019}s Linux computer (no GitHub variable at all)', { os: 'linux', env: {} }, /GitHub-hosted runner.*GITHUB_ACTIONS is unset/],
+    ['GITHUB_ACTIONS other than true', { os: 'linux', env: { ...hosted, GITHUB_ACTIONS: '1' } }, /GITHUB_ACTIONS is "1"/],
+    ['a self-hosted runner (a person\u{2019}s computer)', { os: 'linux', env: { ...hosted, RUNNER_ENVIRONMENT: 'self-hosted' } }, /RUNNER_ENVIRONMENT is self-hosted/],
+    ['a runner that does not say it is GitHub-hosted', { os: 'linux', env: { GITHUB_ACTIONS: 'true' } }, /RUNNER_ENVIRONMENT is unset/],
+    ['macOS', { os: 'darwin', env: hosted }, /only on the Linux walk host/],
+    ['a host that is no bash walk host (Windows)', { os: null, env: hosted }, /only on the Linux walk host/],
+    ['a relative home folder', { os: 'linux', env: hosted, home: 'runner' }, /home folder is not an absolute path/]
+  ])('refuses by name on %s', (_, o, said) => {
+    const ask = (): string => gtkBookmarksFile({ os: o.os, env: o.env, home: o.home ?? HOME })
+    expect(ask).toThrow(GuardRefusal)
+    expect(ask).toThrow(said)
   })
 })

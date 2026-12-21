@@ -8891,8 +8891,15 @@ async function filesJob(r: Row, app: AppRun, files: readonly string[]): Promise<
 /** The file way on a bash job (round 4): the same call, its dialog answered by `pickMany` (System Events on macOS, one
  *  archive; xdotool's select-all in the pick folder on Linux). */
 async function bashFilesJob(r: bash.BashRow, app: AppRun, files: readonly string[]): Promise<FilesAnswer> {
-  await page(app).eval("(window.__walkFiles = window.api.installEngineFromFiles({ families: ['llama_cpp'] }), 'ok')", 10_000)
-  const said = await r.pickMany(app, files, en['main.dialog.importEngine'])
+  // Linux, several files: GTK's bookmark 1 is their folder before the dialog is made (LINUX_MANY_WAYS' alt+1; walk/p11b-6).
+  const undo = r.os === 'linux' && files.length > 1 ? r.gtkBookmark(dirname(files[0]!)) : null
+  let said: string
+  try {
+    await page(app).eval("(window.__walkFiles = window.api.installEngineFromFiles({ families: ['llama_cpp'] }), 'ok')", 10_000)
+    said = await r.pickMany(app, files, en['main.dialog.importEngine'])
+  } finally {
+    undo?.()
+  }
   r.note(`the engine files dialog: ${said}`)
   if (!said.startsWith('closed')) throw new Error(`the engine files dialog: ${said}`)
   const answer = await page(app).run<FilesAnswer>('return await window.__walkFiles', 60_000)
