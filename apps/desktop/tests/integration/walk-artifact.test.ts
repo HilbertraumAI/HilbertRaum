@@ -245,8 +245,11 @@ describe('walk-artifact.mjs builds: vB and vAp for the box’s U-F, each with a 
     expect(readdirSync(out).sort()).toEqual(['SHA256SUMS.txt', 'builds.json', 'vAp', 'vB'])
     const read = readMultiInput(out, os, BOX_KEY)
     expect(read).toEqual({ input: { system: os, vB: { file: join(out, 'vB', f.vbApp), sha256: sha(Buffer.from(`stand-in vB app for ${os}\n`)) }, vAp: { file: join(out, 'vAp', f.vapApp), sha256: sha(Buffer.from(`stand-in vAp app for ${os}\n`)) } } })
-    // Nothing of the run folder's paths leaves the runner: builds.json names each app by its file name only.
-    expect(readFileSync(join(out, 'builds.json'), 'utf8')).not.toMatch(/hr-walk-|[\\/]/)
+    // Nothing of the run folder's paths leaves the runner: builds.json names each app by its file name only. The box key
+    // (base64, `multiKey`) is taken out first: about half of all keys hold a '/' (T11.6 fix 6 found the flake).
+    const written = readFileSync(join(out, 'builds.json'), 'utf8')
+    expect(written).toContain(BOX_KEY)
+    expect(written.split(BOX_KEY).join('<key>')).not.toMatch(/hr-walk-|[\\/]/)
     const files = ['builds.json', `vB/${f.vbApp}`, `vAp/${f.vapApp}`]
     const sums = readFileSync(join(out, 'SHA256SUMS.txt'), 'utf8').trim().split('\n')
     expect(sums.sort()).toEqual(files.map((n) => `${sha(readFileSync(join(out, ...n.split('/'))))}  ${n}`).sort())
