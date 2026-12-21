@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join, sep } from 'node:path'
 import { testBudgetMs, within } from '../helpers/hang-budget'
-import { publicKey, scratch, setUpWalkFixtures, toolRuns, toolsSource, walkBuild } from '../helpers/walk-build-fixtures'
+import { manifestsSource, publicKey, scratch, setUpWalkFixtures, toolRuns, toolsSource, walkBuild } from '../helpers/walk-build-fixtures'
 
 // T7.7a (app-update plan G-4 (d), W-35; docs/app-updates.md §10.4; CF-60 duties 2, 3, 5; the phase sheet
 // impl/p7/blast-7b rows A15, A16, A19), what `buildWalkApps` checks after each electron-builder run (the app.asar's
@@ -33,6 +33,29 @@ describe('buildWalkApps after each electron-builder run (T7.7a, Q1, A15, A16; CF
     try {
       writeFileSync(join(copy.dir, 'node_modules', 'electron-builder', 'mode.json'), JSON.stringify(mode))
       await expect(buildWalkApps({ repo: src.repo, dir: copy.dir, apps: [{ version: '0.1.66' }, { version: '0.1.67' }] })).rejects.toThrow(message)
+      expect(existsSync(join(copy.desktopDir, 'release'))).toBe(false)
+      expect(toolRuns(copy.dir).map((r) => r.tool)).toEqual(['electron-vite', 'electron-builder'])
+    } finally {
+      copy.remove()
+    }
+  }, testBudgetMs(60_000))
+
+  // App-update P11b T11.6 (the per-app yaml): each build must bundle the engine pins it was asked for, its yaml
+  // revision's or else the copy's own (vAp's pin change rests on it); a build that bundles none, or other bytes, is
+  // deleted like the rest.
+  it.each([
+    ['no model-manifests at all (an app with no yaml revision)', { noExtra: true }, false],
+    ['other bytes than its yaml revision\u{2019}s', { yamlText: 'llama_cpp:\n  version: b0\n' }, true]
+  ] as const)('an electron-builder run whose app bundles %s: refused, the release folder deleted, nothing built after it', async (_label, mode, withRev) => {
+    const src = manifestsSource(withRev ? 'yaml-other' : 'yaml-none')
+    const { makeBuildCopy, buildWalkApps } = await walkBuild()
+    const copy = await makeBuildCopy({ repo: src.repo, rev: 'HEAD', root: scratch('yaml-checked-root'), publicKeys: [publicKey()] })
+    try {
+      writeFileSync(join(copy.dir, 'node_modules', 'electron-builder', 'mode.json'), JSON.stringify(mode))
+      const first = withRev ? { version: '0.1.65', yamlRev: src.old } : { version: '0.1.66' }
+      await expect(buildWalkApps({ repo: src.repo, dir: copy.dir, apps: [first, { version: '0.1.67' }] })).rejects.toThrow(
+        'walk-build: the built app does not bundle the model-manifests/runtime-sources.yaml asked for; the build output was deleted'
+      )
       expect(existsSync(join(copy.desktopDir, 'release'))).toBe(false)
       expect(toolRuns(copy.dir).map((r) => r.tool)).toEqual(['electron-vite', 'electron-builder'])
     } finally {

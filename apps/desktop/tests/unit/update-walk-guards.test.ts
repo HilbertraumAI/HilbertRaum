@@ -1,8 +1,43 @@
 import { describe, expect, it } from 'vitest'
-import { readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes } from 'node:crypto'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join, relative } from 'node:path'
+import { checkPayload } from '../../src/main/services/updates/payload'
+import { parseKeySet, verifyEnvelope } from '../../src/main/services/updates/envelope'
+import { parseSemver } from '../../src/main/services/updates/version'
 import { tempRoot } from '../helpers/db-fixtures'
-import { GuardRefusal, scriptChecked, stickParent, stoppedRows, UNTIL_VARIABLE, type RowResult } from '../helpers/update-walk'
+import { DESKTOP_ROOT, filesUnder, REPO_ROOT } from '../helpers/repo-files'
+import { makeBundleSigners } from '../helpers/update-bundles'
+import {
+  copyForWsl,
+  fetchEngineArchives,
+  GuardRefusal,
+  MULTI_KEY_FILE,
+  OTHER_APP_NAME,
+  P11B_FOLDER,
+  pullParent,
+  realTemp,
+  scriptChecked,
+  setNetwork,
+  stickParent,
+  stoppedRows,
+  SYSTEM_FLOORS,
+  timingParent,
+  treeDifferences,
+  ufMembers,
+  UNTIL_VARIABLE,
+  updateFileBytes,
+  VAP,
+  VAP_YAML_SHA256,
+  VB,
+  writeMultiKey,
+  wslKillArgv,
+  wslPath,
+  wslStartArgv,
+  yamlProblems,
+  type PageEval,
+  type RowResult
+} from '../helpers/update-walk'
 
 // App-update P11a T11.R part 3 (the exit code review and the blast-radius sheet; tests/manual/update-walk.test.ts) and
 // T8.3, three guards of the walk that runs only on the owner's box in a heavy slot, so these rows are their only proof in `npm test`.
@@ -16,6 +51,17 @@ import { GuardRefusal, scriptChecked, stickParent, stoppedRows, UNTIL_VARIABLE, 
 // - stickParent (app-update T8.3 step 2): part 3's stick folder. Each brief grants the stick one folder (T7.7b's
 //   `<letter>:\HR-P7\T7.7b`, T8.3's `<letter>:\HR-P8\T8.3`, T7.5b's `<letter>:\HR-P8\T7.5b`); the walk makes its run
 //   folders there and removes them, so anything else, and C:, D: or F:, is refused before a root is made.
+// App-update P11b T11.6 (design.md §2 to §3 as ruled; rulings-design-1/-3, T6-O1, T6-O2 = W3, T6-O4 = MS-C; owner C39,
+// C41), the walk's new means, which run only on the owner's box, in WSL or on a runner, so these rows are their only proof
+// in `npm test`:
+// - the walk folder `HR-P11b\T11.6` in the three folder lists (T6-O1), and nowhere the lists refuse;
+// - MS-C: only the public half of part 0's throw-away key is written (`multi-key.pub`), and the extra-key path (a build
+//   copy keyed with more than the release's keys) exists only in walk-build.mjs, which no release build runs;
+// - U-F: the other systems' apps in their groups and each system's floor, read by release 1's trust core on each system;
+// - the network switch, set and read back; the engine archives fetched only from github.com/ggml-org's release of the
+//   pin, each checked against the pinning yaml (C39, C41);
+// - W3: a WSL start only of a copy on C:, compared with its root, ended by its own process group;
+// - part 0's check that vAp bundles b9849's yaml and every other build the commit's.
 
 const rows = (entries: Array<[string, RowResult['result']]>): ReadonlyMap<string, RowResult['result']> => new Map(entries)
 
@@ -91,5 +137,346 @@ describe('stickParent: part 3 writes on a stick only in a folder a brief grants 
     ['nothing', '']
   ])('refuses %s', (_, folder) => {
     expect(() => stickParent(folder)).toThrow(GuardRefusal)
+  })
+})
+
+describe('the P11b walk folder in the three folder lists (app-update P11b T11.6, T6-O1)', () => {
+  const STICK = { type: 'Removable', top: ['HR-P11a', 'HR-P11b', 'System Volume Information'], partitions: 1 }
+
+  it(`lets ${P11B_FOLDER} through part 3\u{2019}s stick, leg TE and part 7\u{2019}s pull stick (beside P11a\u{2019}s folder on the same stick)`, () => {
+    expect(stickParent(`E:\\${P11B_FOLDER}`)).toBe(`E:\\${P11B_FOLDER}`)
+    expect(timingParent(`E:\\${P11B_FOLDER}`, 'TE')).toBe(`E:\\${P11B_FOLDER}`)
+    expect(pullParent(`F:\\${P11B_FOLDER}`, STICK)).toBe(`F:\\${P11B_FOLDER}`)
+  })
+
+  it.each<[string, () => unknown]>([
+    ['leg TF (its folder stays HR-P7\\T11.8)', () => timingParent(`F:\\${P11B_FOLDER}`, 'TF')],
+    ['leg TE on D: (a real Kit)', () => timingParent(`D:\\${P11B_FOLDER}`, 'TE')],
+    ['the pull stick on E: (never pulled)', () => pullParent(`E:\\${P11B_FOLDER}`)],
+    ['a pull stick whose top level holds the owner\u{2019}s folder too', () => pullParent(`F:\\${P11B_FOLDER}`, { ...STICK, top: ['HR-P11b', 'Photos'] })],
+    ['part 3\u{2019}s stick on F:', () => stickParent(`F:\\${P11B_FOLDER}`)],
+    ['another P11b task\u{2019}s folder', () => stickParent('E:\\HR-P11b\\T11.7')],
+    ['the phase folder itself', () => timingParent('E:\\HR-P11b', 'TE')]
+  ])('still refuses %s', (_, call) => {
+    expect(call).toThrow(GuardRefusal)
+  })
+})
+
+describe('MS-C: only the public half of part 0\u{2019}s test key leaves its memory (app-update P11b T11.6, T6-O4)', () => {
+  it(`writes ${MULTI_KEY_FILE} as the one line of the signer\u{2019}s public key, which reads as that key and as no private key`, () => {
+    const { test } = makeBundleSigners()
+    const run = tempRoot('walk-multi-key')
+    const file = writeMultiKey(run, test.spki.toString('base64'))
+    expect(file).toBe(join(run, MULTI_KEY_FILE))
+    const text = readFileSync(file, 'utf8')
+    expect(text).toBe(`${test.spki.toString('base64')}\n`)
+    const der = Buffer.from(text.trim(), 'base64')
+    expect(createPublicKey({ key: der, format: 'der', type: 'spki' }).export({ type: 'spki', format: 'der' })).toEqual(test.spki)
+    expect(() => createPrivateKey({ key: der, format: 'der', type: 'pkcs8' })).toThrow()
+    // A part 0 again in the run folder: the new key's file replaces the old one.
+    const next = makeBundleSigners().test.spki.toString('base64')
+    writeMultiKey(run, next)
+    expect(readFileSync(file, 'utf8')).toBe(`${next}\n`)
+  })
+
+  it.each<[string, () => string]>([
+    ['the private half (PKCS#8)', () => makeBundleSigners().test.privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64')],
+    ['a public key that is no Ed25519 key', () => generateKeyPairSync('ec', { namedCurve: 'P-256' }).publicKey.export({ type: 'spki', format: 'der' }).toString('base64')],
+    ['bytes that read as no key', () => randomBytes(44).toString('base64')],
+    ['nothing', () => '']
+  ])('refuses %s and writes nothing', (_, value) => {
+    const run = tempRoot('walk-multi-key')
+    expect(() => writeMultiKey(run, value())).toThrow(GuardRefusal)
+    expect(existsSync(join(run, MULTI_KEY_FILE))).toBe(false)
+  })
+
+  // Rulings 3 (T6-O4): "the extra-key path exists only in walk-build.mjs and cannot reach a release build". A build copy
+  // keyed with more public keys than the release's is made only by walk-build.mjs's copy makers; the release side (every
+  // script but walk-build.mjs, every workflow but the walk's, the package scripts, the packaging config, the app's own
+  // source) neither calls them, nor runs walk-build.mjs, nor names the walk's key file. (The other half, a keyed copy
+  // reaching a release tool anyway: walk-build-copy.test.ts proves make-payload refuses one, and the box-only
+  // walk-build-box.test.ts that the release guard refuses a keyed walk build.)
+  const COPY_MAKERS = /\b(makeScratchCopy|makeBuildCopy|buildWalkApps)\b/
+  const RUNS_WALK_BUILD = /walk-build\.mjs['"]?\s+(make|make-build|build|remove|version-arg)\b/
+  const stripped = (path: string, text: string): string =>
+    /\.(ya?ml|ps1|sh)$/.test(path) ? text.replace(/(^|\s)#.*$/gm, '$1') : text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\])\/\/.*$/gm, '$1')
+  /** The release side's names of the extra-key path: `[file, what]` for each. */
+  function extraKeyNames(files: ReadonlyArray<readonly [string, string]>): string[] {
+    return files.flatMap(([path, text]) => {
+      const code = stripped(path, text)
+      return [
+        ...(COPY_MAKERS.test(code) ? [`${path}: a walk-build copy maker`] : []),
+        ...(RUNS_WALK_BUILD.test(code) ? [`${path}: runs walk-build.mjs`] : []),
+        ...(code.includes(MULTI_KEY_FILE) ? [`${path}: names ${MULTI_KEY_FILE}`] : [])
+      ]
+    })
+  }
+  const releaseSide = (): Array<[string, string]> => {
+    const rel = (path: string): string => relative(REPO_ROOT, path).split('\\').join('/')
+    const scripts = filesUnder(join(REPO_ROOT, 'scripts'), /\.(mjs|cjs|js|ps1|sh)$/).filter((p) => rel(p) !== 'scripts/release/walk-build.mjs')
+    const workflows = filesUnder(join(REPO_ROOT, '.github', 'workflows'), /\.ya?ml$/).filter((p) => rel(p) !== '.github/workflows/update-walk.yml')
+    const source = filesUnder(join(DESKTOP_ROOT, 'src'), /\.(ts|tsx|mts|cts|js|mjs|json)$/)
+    const config = [join(REPO_ROOT, 'package.json'), join(DESKTOP_ROOT, 'package.json'), join(DESKTOP_ROOT, 'electron-builder.yml')]
+    return [...scripts, ...workflows, ...source, ...config].map((p) => [rel(p), readFileSync(p, 'utf8')])
+  }
+
+  it('the extra-key path exists only in walk-build.mjs: no release-side file calls its copy makers, runs it or names the walk\u{2019}s key file', () => {
+    const files = releaseSide()
+    expect(files.map(([p]) => p), 'the scan reads the release workflow and the payload and signing scripts').toEqual(
+      expect.arrayContaining(['.github/workflows/release.yml', 'scripts/release/make-payload.mjs', 'scripts/release/sign-release.mjs', 'package.json', 'apps/desktop/electron-builder.yml'])
+    )
+    expect(extraKeyNames(files)).toEqual([])
+  })
+
+  it.each<[string, string, string]>([
+    ['a release workflow step that runs walk-build.mjs', '.github/workflows/release.yml', '      - run: node scripts/release/walk-build.mjs make-build --rev HEAD --root x --key y\n'],
+    ['a release script that imports a copy maker', 'scripts/release/make-payload.mjs', "import { GIT_ENV_DROPPED, makeBuildCopy } from './walk-build.mjs'\n"],
+    ['a package script that reads the walk\u{2019}s key file', 'package.json', `{ "scripts": { "x": "node a.mjs ${MULTI_KEY_FILE}" } }\n`]
+  ])('the scan names %s (its negative control)', (_, path, text) => {
+    expect(extraKeyNames([[path, text]])).not.toEqual([])
+  })
+
+  it('the scan leaves a comment that only names a copy maker, and the release scripts\u{2019} import of GIT_ENV_DROPPED, alone', () => {
+    expect(extraKeyNames([['scripts/release/x.mjs', "// walk-build.mjs `makeBuildCopy` keys the copy\nimport { GIT_ENV_DROPPED } from './walk-build.mjs'\n"]])).toEqual([])
+  })
+})
+
+describe('U-F: the other systems\u{2019} apps and floors, read by release 1\u{2019}s trust core on each system (MS-C, design §3.2)', () => {
+  it('carries each system\u{2019}s app in its group and the release inputs\u{2019} floors, and verifies on Windows, macOS and Linux for vAp and vA', () => {
+    const signers = makeBundleSigners()
+    const dir = tempRoot('walk-uf')
+    const winExe = join(dir, 'win.exe')
+    writeFileSync(winExe, 'the win32 app')
+    const apply = join(REPO_ROOT, 'launchers', 'apply')
+    const others = [
+      { system: 'linux', data: Buffer.from('the AppImage') },
+      { system: 'darwin', data: Buffer.from('the macOS app zip') }
+    ] as const
+    const { members, requires, systems } = ufMembers(winExe, VB, readFileSync(join(apply, 'apply.cmd')), join(REPO_ROOT, 'launchers'), apply, others)
+    expect(systems).toEqual(['win32', 'darwin', 'linux'])
+    const inputs = JSON.parse(readFileSync(join(DESKTOP_ROOT, 'tests', 'fixtures', 'release-tooling', 'payload-golden', 'inputs.json'), 'utf8')) as { requires: Record<string, string> }
+    expect(requires, 'the release update-file builder\u{2019}s floors').toEqual(inputs.requires)
+    expect(SYSTEM_FLOORS).toEqual(inputs.requires)
+    expect(members.filter((m) => m.role === 'app').map((m) => [m.name, m.group])).toEqual([
+      [`HilbertRaum-${VB}-portable.exe`, 'win32'],
+      [OTHER_APP_NAME.linux(VB), 'linux'],
+      [OTHER_APP_NAME.darwin(VB), 'darwin']
+    ])
+    const { envelope } = updateFileBytes(signers, VB, '2026-12-21T00:00:00Z', members, requires)
+    const keys = parseKeySet(`${(JSON.parse(readFileSync(join(DESKTOP_ROOT, 'src', 'main', 'services', 'updates', 'keys.json'), 'utf8')) as { key_set: string }).key_set.split(':')[0]}:${signers.test.spki.toString('base64')}`)
+    if (!keys.valid) throw new Error('the test key set does not read')
+    const host = { driveAppVersion: null, rootApps: [], maxVersion: null, now: Date.parse('2026-12-21T01:00:00Z'), uiLanguage: 'en' } as const
+    const hosts = [
+      { ...host, os: 'win32', osVersion: '10.0.26100', glibc: null },
+      { ...host, os: 'darwin', osVersion: '14.0', glibc: null },
+      { ...host, os: 'linux', osVersion: null, glibc: '2.39' }
+    ] as const
+    for (const running of [VAP, '0.1.66-e2e']) {
+      const verified = verifyEnvelope(envelope, keys.keys, running)
+      if (!verified.verified) throw new Error(`${running}: the envelope does not verify (${verified.refusal.code})`)
+      for (const h of hosts) {
+        const accepted = checkPayload(verified, { ...h, runningVersion: parseSemver(running)! })
+        expect(accepted.accepted ? 'accepted' : JSON.stringify(accepted.refusal), `${h.os}, ${running}`).toBe('accepted')
+      }
+    }
+  })
+
+  it('refuses two apps of one system', () => {
+    const dir = tempRoot('walk-uf')
+    writeFileSync(join(dir, 'win.exe'), 'x')
+    const apply = join(REPO_ROOT, 'launchers', 'apply')
+    const twice = [
+      { system: 'linux', data: Buffer.from('a') },
+      { system: 'linux', data: Buffer.from('b') }
+    ] as const
+    expect(() => ufMembers(join(dir, 'win.exe'), VB, Buffer.from('x'), join(REPO_ROOT, 'launchers'), apply, twice)).toThrow(/one app per system/)
+  })
+})
+
+describe('setNetwork: the app\u{2019}s network switch, set and read back (design §2, as P8 step 2 R4)', () => {
+  /** A page whose updateSettings answers `said` and whose getSettings reads `back`. */
+  const page = (said: unknown, back: unknown): PageEval & { asked: string[] } => {
+    const asked: string[] = []
+    return {
+      asked,
+      eval: async <T>(expression: string): Promise<T> => {
+        asked.push(expression)
+        return (/window\.api\.updateSettings\(\{ allowNetwork: false \}\)/.test(expression) ? said : /window\.api\.getSettings\(\)/.test(expression) ? back : 'not asked') as T
+      }
+    }
+  }
+
+  it('turns it off and reads it off', async () => {
+    const p = page({ allowNetwork: false }, { allowNetwork: false })
+    await expect(setNetwork(p, false)).resolves.toBeUndefined()
+    expect(p.asked).toHaveLength(2)
+  })
+
+  it.each<[string, unknown, unknown]>([
+    ['a switch that reads on afterwards', { allowNetwork: false }, { allowNetwork: true }],
+    ['a write the app refused (it answers on)', { allowNetwork: true }, { allowNetwork: true }],
+    ['an answer with no switch', null, { allowNetwork: false }]
+  ])('throws on %s, so an offline row never runs online', async (_, said, back) => {
+    await expect(setNetwork(page(said, back), false)).rejects.toThrow(/network switch is not off/)
+  })
+})
+
+describe('fetchEngineArchives: the file way\u{2019}s archives, only from github.com/ggml-org\u{2019}s release of the pin (C39, C41; design §2)', () => {
+  const ZIP_A = Buffer.from('the vulkan archive')
+  const ZIP_B = Buffer.from('the cpu archive')
+  const sha = (b: Buffer): string => createHash('sha256').update(b).digest('hex')
+  const URL_A = 'https://github.com/ggml-org/llama.cpp/releases/download/b12110/llama-b12110-bin-win-vulkan-x64.zip'
+  const URL_B = 'https://github.com/ggml-org/llama.cpp/releases/download/b12110/llama-b12110-bin-win-cpu-x64.zip'
+  const build = (backend: string, url: string, hash: string, size: number | null, to: string): string =>
+    `    - os: win\n      arch: x64\n      backend: ${backend}\n      url: ${url}\n      sha256: '${hash}'\n${size === null ? '' : `      size_bytes: ${size}\n`}      extract_to: ${to}\n`
+  const yaml = (a = URL_A, hashA = sha(ZIP_A)): string =>
+    `llama_cpp:\n  version: b12110\n  builds:\n${build('vulkan', a, hashA, ZIP_A.length, 'runtime/llama.cpp/win')}${build('cpu', URL_B, sha(ZIP_B), null, 'runtime/llama.cpp/win/cpu')}    - os: linux\n      arch: x64\n      backend: cpu\n      url: https://github.com/ggml-org/llama.cpp/releases/download/b12110/l.tar.gz\n      sha256: '${'0'.repeat(64)}'\n      extract_to: runtime/llama.cpp/linux\n`
+  /** GitHub as the fetch sees it: the yaml URL redirects to the release-asset host, which answers the bytes. */
+  const github = (bytes: Record<string, Buffer>, redirect = 'https://objects.githubusercontent.com/github-production-release-asset/1?sig=x') => {
+    const asked: string[] = []
+    const get = async (input: string | URL | Request): Promise<Response> => {
+      const url = String(input)
+      asked.push(url)
+      if (url.startsWith('https://github.com/')) return new Response(null, { status: 302, headers: { location: `${redirect}&name=${url.split('/').pop()}` } })
+      const name = /[?&]name=([^&]+)/.exec(url)?.[1] ?? ''
+      return Object.hasOwn(bytes, name) ? new Response(new Uint8Array(bytes[name]!)) : new Response(null, { status: 404 })
+    }
+    return { get: get as typeof fetch, asked }
+  }
+  const NAMES = { 'llama-b12110-bin-win-vulkan-x64.zip': ZIP_A, 'llama-b12110-bin-win-cpu-x64.zip': ZIP_B }
+
+  it('fetches the pin\u{2019}s win archives into <run>\\engine-files\\<pin>\\, logs each, and checks a second call\u{2019}s files without a fetch', async () => {
+    const run = tempRoot('walk-fetch')
+    const lines: string[] = []
+    const gh = github(NAMES)
+    const got = await fetchEngineArchives(run, yaml(), 'win', { log: (l) => lines.push(l), get: gh.get })
+    expect(got.map((a) => [a.backend, a.bytes, a.sha256, relative(run, a.file).split('\\').join('/'), a.fetched])).toEqual([
+      ['vulkan', ZIP_A.length, sha(ZIP_A), 'engine-files/b12110/llama-b12110-bin-win-vulkan-x64.zip', true],
+      ['cpu', ZIP_B.length, sha(ZIP_B), 'engine-files/b12110/llama-b12110-bin-win-cpu-x64.zip', true]
+    ])
+    expect(readFileSync(got[0]!.file)).toEqual(ZIP_A)
+    expect(readdirSync(join(run, 'engine-files', 'b12110')).sort()).toEqual(['llama-b12110-bin-win-cpu-x64.zip', 'llama-b12110-bin-win-vulkan-x64.zip'])
+    expect(lines).toHaveLength(2)
+    expect(lines[0]).toContain(URL_A)
+    expect(lines[0]).toContain('from github.com > objects.githubusercontent.com')
+    expect(lines[0]).toContain(`${ZIP_A.length} bytes, sha256 ${sha(ZIP_A)}`)
+    expect(gh.asked.every((u) => !u.includes('/l.tar.gz')), 'the other system\u{2019}s archive is not fetched').toBe(true)
+    const again = github(NAMES)
+    const kept = await fetchEngineArchives(run, yaml(), 'win', { log: () => undefined, get: again.get })
+    expect(kept.map((a) => a.fetched)).toEqual([false, false])
+    expect(again.asked).toEqual([])
+  })
+
+  it('deletes bytes whose sha256 is not the yaml\u{2019}s and throws, leaving no file and no part', async () => {
+    const run = tempRoot('walk-fetch')
+    await expect(fetchEngineArchives(run, yaml(URL_A, sha(Buffer.from('other bytes'))), 'win', { log: () => undefined, get: github(NAMES).get })).rejects.toThrow(/not the yaml\u{2019}s/u)
+    expect(readdirSync(join(run, 'engine-files', 'b12110'))).toEqual([])
+  })
+
+  it.each<[string, string]>([
+    ['another host', 'https://example.com/asset'],
+    ['plain http', 'http://objects.githubusercontent.com/asset'],
+    ['a look-alike host', 'https://objects.githubusercontent.com.example.net/asset']
+  ])('refuses a redirect to %s before any bytes are read', async (_, redirect) => {
+    const run = tempRoot('walk-fetch')
+    const gh = github(NAMES, `${redirect}?x=1`)
+    await expect(fetchEngineArchives(run, yaml(), 'win', { log: () => undefined, get: gh.get })).rejects.toThrow(GuardRefusal)
+    expect(gh.asked).toHaveLength(1)
+    expect(readdirSync(join(run, 'engine-files', 'b12110'))).toEqual([])
+  })
+
+  it.each<[string, string]>([
+    ['another owner\u{2019}s release', 'https://github.com/someone/llama.cpp/releases/download/b12110/llama-b12110-bin-win-vulkan-x64.zip'],
+    ['another pin\u{2019}s release', 'https://github.com/ggml-org/llama.cpp/releases/download/b9849/llama-b9849-bin-win-vulkan-x64.zip'],
+    ['another host', 'https://example.com/ggml-org/llama.cpp/releases/download/b12110/llama-b12110-bin-win-vulkan-x64.zip']
+  ])('refuses a yaml URL of %s before any fetch', async (_, url) => {
+    const run = tempRoot('walk-fetch')
+    const gh = github(NAMES)
+    await expect(fetchEngineArchives(run, yaml(url), 'win', { log: () => undefined, get: gh.get })).rejects.toThrow(GuardRefusal)
+    expect(gh.asked).toEqual([])
+  })
+})
+
+describe('W3: the WSL start of a multi-system root (app-update P11b T11.6, rulings T6-O2 and 3)', () => {
+  it('names a folder on C: as WSL does, and refuses any other drive (E: is never mounted) and a path that leaves it', () => {
+    expect(wslPath('C:\\Users\\u\\AppData\\Local\\Temp\\hr-walk-0123456789ab\\MS-l')).toBe('/mnt/c/Users/u/AppData/Local/Temp/hr-walk-0123456789ab/MS-l')
+    for (const path of ['E:\\HR-P11b\\T11.6\\ms', 'D:\\x', 'C:\\', 'C:\\a\\..\\b', '\\\\localhost\\C$\\x', 'C:/x']) expect(() => wslPath(path), path).toThrow(GuardRefusal)
+  })
+
+  it('starts the copy\u{2019}s start file in a session of its own with a scratch home and no Windows environment, and prints its group first', () => {
+    const argv = wslStartArgv('C:\\T\\hr-walk-0123456789ab\\MS-l', '0123456789ab')
+    expect(argv.slice(0, 9)).toEqual(['-d', 'Ubuntu-24.04', '--cd', '/mnt/c/T/hr-walk-0123456789ab/MS-l', '--exec', 'setsid', '-w', 'bash', '-c'])
+    const script = argv[9]!
+    expect(argv).toHaveLength(10)
+    expect(script.indexOf('echo pid=$$')).toBeLessThan(script.indexOf('exec env -i '))
+    expect(script).toMatch(/exec env -i HOME=\/tmp\/hr-walk-0123456789ab\/home XDG_CONFIG_HOME=\/tmp\/hr-walk-0123456789ab\/config .* \.\/start-hilbertraum\.sh$/)
+    expect(() => wslStartArgv('C:\\T\\x', 'not-a-run')).toThrow(GuardRefusal)
+  })
+
+  it('ends only the start\u{2019}s own process group, and refuses a pid that names none (0 and -1 would end every process)', () => {
+    expect(wslKillArgv(4242)).toEqual(['-d', 'Ubuntu-24.04', '--exec', 'kill', '-TERM', '--', '-4242'])
+    for (const pid of [0, 1, -1, -4242, 1.5, Number.NaN, 4_194_305]) expect(() => wslKillArgv(pid), String(pid)).toThrow(GuardRefusal)
+  })
+
+  /** A root as W3 copies it: a file at the top, one in a folder, an empty folder. */
+  function rootTree(dir: string): void {
+    mkdirSync(join(dir, 'runtime', 'llama.cpp', 'linux'), { recursive: true })
+    mkdirSync(join(dir, 'models'))
+    writeFileSync(join(dir, 'HilbertRaum-0.1.67-e2e.AppImage'), 'the AppImage')
+    writeFileSync(join(dir, 'runtime', 'llama.cpp', 'linux', 'llama-server'), 'a stand-in')
+  }
+
+  it.each<[string, (copy: string) => void, string]>([
+    ['a file with other bytes', (c) => writeFileSync(join(c, 'runtime', 'llama.cpp', 'linux', 'llama-server'), 'changed'), 'other bytes in the copy: runtime/llama.cpp/linux/llama-server'],
+    ['a file missing', (c) => rmSync(join(c, 'HilbertRaum-0.1.67-e2e.AppImage')), 'missing in the copy: HilbertRaum-0.1.67-e2e.AppImage'],
+    ['a folder missing', (c) => rmSync(join(c, 'models'), { recursive: true }), 'missing in the copy: models'],
+    ['an extra file', (c) => writeFileSync(join(c, 'models', 'extra.gguf'), 'x'), 'extra in the copy: models/extra.gguf']
+  ])('treeDifferences names %s, and nothing in an identical copy', (_, change, said) => {
+    const base = tempRoot('walk-wsl')
+    const [source, copy] = [join(base, 'e'), join(base, 'c')]
+    rootTree(source)
+    rootTree(copy)
+    expect(treeDifferences(source, copy)).toEqual([])
+    change(copy)
+    expect(treeDifferences(source, copy)).toEqual([said])
+  })
+
+  it('copies a root into the run folder on C: and answers what it compared; refuses a copy outside a marked run folder', () => {
+    const source = join(tempRoot('walk-wsl'), 'e')
+    rootTree(source)
+    const run = join(realTemp(), `hr-walk-${randomBytes(6).toString('hex')}`)
+    mkdirSync(run)
+    try {
+      writeFileSync(join(run, 'hr-walk-run.json'), '{}')
+      expect(copyForWsl(source, join(run, 'MS-l'))).toBe(6)
+      expect(treeDifferences(source, join(run, 'MS-l'))).toEqual([])
+      expect(() => copyForWsl(source, join(tempRoot('walk-wsl'), 'MS-l'))).toThrow(GuardRefusal)
+    } finally {
+      rmSync(run, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('yamlProblems: part 0\u{2019}s check that vAp bundles b9849\u{2019}s engine pins and every other build the commit\u{2019}s (P11b T11.6)', () => {
+  const HEAD = 'a'.repeat(64)
+  const right = [
+    { kind: 'app', version: '0.1.66-e2e', yaml: HEAD },
+    { kind: 'app', version: '0.1.67-e2e', yaml: HEAD },
+    { kind: 'app', version: VAP, yaml: VAP_YAML_SHA256 },
+    { kind: 'stub', version: '0.1.67-e2e', yaml: HEAD }
+  ]
+
+  it('finds nothing when each build bundles the yaml asked for', () => {
+    expect(yamlProblems(right, HEAD)).toEqual([])
+  })
+
+  it.each<[string, number, string | null]>([
+    ['vAp with the commit\u{2019}s yaml (no pin change to walk)', 2, HEAD],
+    ['vB with b9849\u{2019}s yaml', 1, VAP_YAML_SHA256],
+    ['vA with no yaml', 0, null],
+    ['the stub with vAp\u{2019}s', 3, VAP_YAML_SHA256]
+  ])('names %s', (_, at, yaml) => {
+    const built = right.map((b, i) => (i === at ? { ...b, yaml } : b))
+    expect(yamlProblems(built, HEAD)).toEqual([`${built[at]!.kind} ${built[at]!.version} bundles the runtime-sources.yaml ${yaml ?? '(none)'}, not ${at === 2 ? VAP_YAML_SHA256 : HEAD}`])
   })
 })

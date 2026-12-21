@@ -50,6 +50,8 @@ export interface BuiltApp {
   readonly dir: string
   readonly exe: string
   readonly asar: string
+  /** P11b T11.6: the sha256 of the `model-manifests/runtime-sources.yaml` the build bundles, or null when it bundles none. */
+  readonly yaml: string | null
 }
 interface WalkBuild {
   makeScratchCopy(o: MakeOptions): Promise<ScratchCopy>
@@ -192,6 +194,35 @@ export function makeSource(label: string, packages: 'both' | 'root' | 'none' | '
   return { repo, first, head, git }
 }
 
+/** The engine pins' file in a tree and in a build's resources (P11b T11.6), '/'-separated. */
+export const RUNTIME_YAML_REL = 'model-manifests/runtime-sources.yaml'
+/** Stand-in texts of the pins' file: the older revision's (an app built from it, as the walk's vAp bundles b9849's) and
+ *  HEAD's. */
+export const OLD_YAML = 'llama_cpp:\n  version: b9849\n'
+export const NEW_YAML = 'llama_cpp:\n  version: b12110\n'
+/** A model manifest beside the pins' file, the same at both revisions. */
+export const CHAT_REL = 'model-manifests/chat/one.yaml'
+export const CHAT_YAML = 'id: one\n'
+/** A source with stand-in build tools (`makeSource`'s `tools`) and model-manifests/ in two more commits: `old` adds the
+ *  older pins' file and a chat manifest, HEAD (`head`) holds the newer pins' file (P11b T11.6, the per-app yaml). */
+export function manifestsSource(label: string): Source & { readonly old: string } {
+  const src = makeSource(label, 'tools')
+  const write = (rel: string, text: string): void => {
+    const file = join(src.repo, ...rel.split('/'))
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, text)
+  }
+  write(RUNTIME_YAML_REL, OLD_YAML)
+  write(CHAT_REL, CHAT_YAML)
+  src.git('add', '--', RUNTIME_YAML_REL, CHAT_REL)
+  src.git('commit', '-q', '-m', 'three')
+  const old = src.git('rev-parse', 'HEAD').trim()
+  write(RUNTIME_YAML_REL, NEW_YAML)
+  src.git('add', '--', RUNTIME_YAML_REL)
+  src.git('commit', '-q', '-m', 'four')
+  return { ...src, old, head: src.git('rev-parse', 'HEAD').trim() }
+}
+
 /** A commit on top of HEAD (on no branch), its tree changed by `change` through an index file of its own. */
 export function variantCommit(src: Source, change: (index: (args: string[], input?: string) => string) => void): string {
   const env = { GIT_INDEX_FILE: join(scratch('index'), 'index') }
@@ -318,12 +349,16 @@ export const ELECTRON_ZIP_SHA = createHash('sha256').update('a stand-in Electron
  * version its `-c.extraMetadata.version=` names, and `out/main/index.mjs` into `release/win-unpacked/resources/app.asar`
  * with the @electron/asar electron-builder packs with, and writes the portable exe, named with that version, as a text
  * file). Each appends its argv, cwd, `TOOL_ENV` and (electron-builder) the config it read to `node_modules/tools.jsonl`.
- * electron-builder's `mode.json` beside it changes what it does: `packageJson` fields over the package file's (the exe's
- * name unchanged); `silent` prints no output line; `exeOutside` writes the exe beside apps/desktop; `noExe` names the
- * exe but writes none; `lingerMs` starts a detached child that outlives it (its pid in `linger-pid.txt`); `exitCode`
- * ends it with that code after all that; `hangMs` makes it start a detached child (pid in `hang-child-pid.txt`, its own
- * in `hang-pid.txt`) and wait that long before it does anything else. Also the electron package's checksums.json, the npm
- * workspace link of the app (`node_modules/@hilbertraum/desktop`, a junction to apps/desktop) and npm's hidden lockfile.
+ * electron-builder also copies each of the config's `extraResources` (`{ from, to }`, `from` read from its working
+ * folder) that exists into `win-unpacked/resources/<to>`, as the real one does (P11b T11.6: the model manifests an app
+ * bundles). electron-builder's `mode.json` beside it changes what it does: `packageJson` fields over the package file's
+ * (the exe's name unchanged); `silent` prints no output line; `exeOutside` writes the exe beside apps/desktop; `noExe`
+ * names the exe but writes none; `noExtra` copies no extra resource; `yamlText` writes that text over the bundled
+ * `model-manifests/runtime-sources.yaml`; `lingerMs` starts a detached child that outlives it (its pid in
+ * `linger-pid.txt`); `exitCode` ends it with that code after all that; `hangMs` makes it start a detached child (pid in
+ * `hang-child-pid.txt`, its own in `hang-pid.txt`) and wait that long before it does anything else. Also the electron
+ * package's checksums.json, the npm workspace link of the app (`node_modules/@hilbertraum/desktop`, a junction to
+ * apps/desktop) and npm's hidden lockfile.
  */
 function writeFakeTools(repo: string): void {
   const write = (rel: string, text: string): void => {
@@ -389,6 +424,11 @@ function writeFakeTools(repo: string): void {
       "fs.copyFileSync(path.join('out', 'main', 'index.mjs'), path.join(stage, 'out', 'main', 'index.mjs'))",
       "const resources = path.join(out, 'win-unpacked', 'resources')",
       'fs.mkdirSync(resources, { recursive: true })',
+      'if (!mode.noExtra) for (const e of config.extraResources || []) {',
+      "  if (e === null || typeof e !== 'object' || !fs.existsSync(e.from)) continue",
+      '  fs.cpSync(e.from, path.join(resources, e.to), { recursive: true })',
+      '}',
+      "if (typeof mode.yamlText === 'string') fs.writeFileSync(path.join(resources, 'model-manifests', 'runtime-sources.yaml'), mode.yamlText)",
       "const exe = mode.exeOutside ? path.join('..', 'outside-portable.exe') : path.join(out, config.portable.artifactName.replace('${version}', version))",
       "asar.createPackage(stage, path.join(resources, 'app.asar')).then(() => {",
       '  fs.rmSync(stage, { recursive: true })',

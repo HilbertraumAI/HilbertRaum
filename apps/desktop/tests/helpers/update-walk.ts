@@ -5,9 +5,10 @@
 //
 // What it holds:
 // - the run folder `%TEMP%\hr-walk-<12 hex>\` (its marker `hr-walk-run.json`) with `builds\`, part 0's output: vA
-//   0.1.66-e2e, vB 0.1.67-e2e and the stub 0.1.67-e2e, their app.asar files, the start files and apply scripts they were
-//   made with, the mutants' apply.cmd, and the seven signed update files (U-B, U-S, U-N, U-M1 to U-M4). The private key
-//   is made in part 0's process, signs the seven files there and is never written: parts 1 to 3 use the files only;
+//   0.1.66-e2e, vB 0.1.67-e2e, vAp 0.1.65-e2e (P11b T11.6) and the stub 0.1.67-e2e, their app.asar files, the start
+//   files and apply scripts they were made with, the mutants' apply.cmd, and the seven signed update files (U-B, U-S,
+//   U-N, U-M1 to U-M4; U-F too under MS-C). The private key is made in part 0's process, signs the files there and is
+//   never written: parts 1 to 3 use the files only;
 // - the guards (B5, B6, B10): a root is a new, empty folder inside a marked run folder under the OS temp folder or the
 //   stick's walk folder; D: is refused, and F: outside the TF walk folder (below); a `subst` letter is checked against its folder before it is used and
 //   removed at the row's end; a delete resolves its path to a marked run folder first; a kill is by process id only, of
@@ -38,19 +39,29 @@
 //   the first write); holds armed now and taken at a moment (`holdWhen`); the engine
 //   install's tar.exe under a recorded main in the kill rules (a race kill of the main leaves it running); a kill without
 //   `/T` (R4); the owner's steps (a console window of the walk's own that shows the step and beeps, a bounded wait, no
-//   click while it waits).
+//   click while it waits);
+// - P11b T11.6 (design.md §2 to §4 as ruled, rounds 1 and 2): the fourth app vAp 0.1.65-e2e, which bundles b9849's engine
+//   pins (`defe725b^`), each build's bundled yaml checked by its sha256; `HR-P11b\T11.6` in the three folder lists
+//   (T6-O1); a stalled BX or SF start retried once (#1107), an AP stall labelled; the engine archives for the file way,
+//   fetched once per run from github.com/ggml-org only, each checked against the pinning yaml and logged (C39, C41); the
+//   app's network switch set through `window.api` and read back; a watch of the engine folders' work names; MS-C
+//   (T6-O4): only the public half of part 0's test key written (`multi-key.pub`), a bounded wait for the other systems'
+//   builds, U-F signed in part 0's memory; the WSL start of a root copied to the run folder on C: and compared with the
+//   root it was copied from before it starts (W3), only its own process group ended.
 //
 // Importing this file starts nothing, reads no file and runs no PowerShell: a part's hooks do that.
 
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash, createPrivateKey, createPublicKey, randomBytes } from 'node:crypto'
 import * as fs from 'node:fs'
 import { createServer } from 'node:net'
 import { release, tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep, win32 } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { parse as parseYaml } from 'yaml'
 import { de } from '../../src/shared/i18n/de'
 import { en } from '../../src/shared/i18n/en'
+import { validateRuntimeSources, type RuntimeOs } from '../../src/shared/runtime-sources'
 import { fileIdOrNull, substFree, substRemove } from './apply-harness'
 import { makeUstarFile, ustarMember } from './archives'
 import { hangBudgetMs, testBudgetMs } from './hang-budget'
@@ -68,15 +79,20 @@ export const RUN_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_RUN'
  *  pass, F7; a part run with it set does not fail on its stopped rows, T11.R M1). */
 export const UNTIL_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_UNTIL'
 /** Part 3: the stick's walk folder, one of STICK_FOLDERS (`<letter>:\HR-P7\T7.7b`, `<letter>:\HR-P8\T8.3`,
- *  `<letter>:\HR-P8\T7.5b`); never C:, D: or F:. */
+ *  `<letter>:\HR-P8\T7.5b`, `<letter>:\HR-P11b\T11.6`); never C:, D: or F:. */
 export const STICK_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_STICK'
-/** Part 3's walk folders below a stick's root: T7.7b's, T8.3's (H5-E; app-update P8, brief-step2: E: only there) and
- *  T7.5b's (app-update P8 T7.5b step 2, "Go back": its re-run of part 3's stick rows; E: only there). */
-export const STICK_FOLDERS = ['HR-P7\\T7.7b', 'HR-P8\\T8.3', 'HR-P8\\T7.5b'] as const
+/** Part 3's walk folders below a stick's root: T7.7b's, T8.3's (H5-E; app-update P8, brief-step2: E: only there),
+ *  T7.5b's (app-update P8 T7.5b step 2, "Go back": its re-run of part 3's stick rows; E: only there) and T11.6's
+ *  (app-update P11b, rulings T6-O1: the walk's folder for every later run, in the three folder lists). */
+export const STICK_FOLDERS = ['HR-P7\\T7.7b', 'HR-P8\\T8.3', 'HR-P8\\T7.5b', 'HR-P11b\\T11.6'] as const
+/** P11b T11.6 (rulings T6-O1): the walk folder every later run may use, beside P11a's `HR-P11a\T11.8`, in the three folder
+ *  lists (STICK_FOLDERS, leg TE's `timingParent`, part 7's `pullParent`). */
+export const P11B_FOLDER = 'HR-P11b\\T11.6'
 /** Part 5 (P11a T11.8, the restart's timing): leg TF's walk folder `<letter>:\HR-P7\T11.8`, a stick on USB 2; never C:
  *  or D:. The only F: folder the walk may touch. */
 export const TIMING_F_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_TIMING_F'
-/** Part 5: leg TE's walk folder `<letter>:\HR-P11a\T11.8`, a stick on USB 3 (rulings Q3); never C: or D:. */
+/** Part 5: leg TE's walk folder `<letter>:\HR-P11a\T11.8` or (P11b T11.6) `<letter>:\HR-P11b\T11.6`, a stick on USB 3
+ *  (rulings Q3); never C: or D:. */
 export const TIMING_E_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_TIMING_E'
 /** Q11: the path of usb-port-speed.ps1, run before every TF root and every TF run, and the hub port its stick is on. */
 export const USB_SCRIPT_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_USB_SCRIPT'
@@ -86,9 +102,9 @@ export const USB_PORT_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_USB_PORT'
 export const LAST_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_LAST'
 /** Part 5: the model file copied onto each timing root (design §2.3), read only: `qwen3-4b-instruct-q4.gguf`. */
 export const MODEL_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_MODEL'
-/** Part 7 (C4, brief-impl-3 change 1): the pull stick's walk folder `<letter>:\HR-P11a\T11.8` (`pullParent`): never C:,
- *  D: or E:, a removable drive whose disk holds that one partition (T11.R S3-9) and whose top level holds only
- *  `HR-P11a` and `System Volume Information`. */
+/** Part 7 (C4, brief-impl-3 change 1): the pull stick's walk folder `<letter>:\HR-P11a\T11.8` or (P11b T11.6)
+ *  `<letter>:\HR-P11b\T11.6` (`pullParent`): never C:, D: or E:, a removable drive whose disk holds that one partition
+ *  (T11.R S3-9) and whose top level holds only the walk's `HR-P11a` and `HR-P11b` and `System Volume Information`. */
 export const PULL_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_PULL'
 /** Part 6, RM-1a's true update (split-t85c §1 "Update job"): an older engine's install folder (`…\runtime\llama.cpp\win`,
  *  b9849 on this box's D:), copied onto the root, read only. */
@@ -103,9 +119,20 @@ export const SPEECH_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_SPEECH'
 export const VHD_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_VHD'
 /** Part 7, Q14: the letter (`H:`) the owner's PC D stick gets on this box; the walk only watches the owner start it. */
 export const PCD_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_PCD'
+/** P11b T11.6, MS-C (rulings T6-O4): `1` makes part 0 write the public half of its test key to `<run>\multi-key.pub`
+ *  and, after the seven files, wait (bounded) for the other systems' builds in `<run>\multi-in\` to sign U-F. */
+export const MULTI_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_MULTI'
 
 export const VA = '0.1.66-e2e'
 export const VB = '0.1.67-e2e'
+/** P11b T11.6 (design §2 "Pin change"): vAp, the fourth app, which bundles the engine pins of `defe725b^` (llama.cpp
+ *  b9849), the commit VAP_YAML_REV names, so a pin change runs between it and vB (b12110). */
+export const VAP = '0.1.65-e2e'
+export const VAP_YAML_REV = 'ff0ed68126f0b673a922f95784cf1283ed8a74a8'
+/** That yaml's sha256 (15,248 bytes; an owned hash in scripts/release/owned-hashes.txt): a commit's bytes never change. */
+export const VAP_YAML_SHA256 = '3d31dafa741f8d53e194eaf0fde8a1b641d4a1bcd02f659f27edcb4a9cbda6d3'
+/** The engine pins' file, '/'-separated, in a checkout, a bundle's resources and a root. */
+export const RUNTIME_YAML = 'model-manifests/runtime-sources.yaml'
 export const exeName = (version: string): string => `HilbertRaum-${version}-portable.exe`
 export const WALK_PACKAGE = '@hilbertraum/desktop-walk'
 /** The update file's name in its builds folder. */
@@ -1098,6 +1125,8 @@ export interface BuildFacts {
   exe: string
   sha256: string
   asar: string
+  /** P11b T11.6: the sha256 of the runtime-sources.yaml the build bundles (walk-build's `yaml`), or null for none. */
+  yamlSha256: string | null
 }
 export interface UpdateFacts {
   file: string
@@ -1119,6 +1148,15 @@ export interface BuildsManifest {
   launchers: string
   apply: string
   manifests: string
+  /** P11b T11.6: vAp, which bundles VAP_YAML_REV's engine pins, and the model manifests its roots get (this checkout's,
+   *  with that revision's runtime-sources.yaml). */
+  vAp: BuildFacts
+  manifestsAp: string
+  /** MS-C (T6-O4): U-F, signed when MULTI_VARIABLE was set and the other systems' builds came within the bound (its
+   *  systems in SYSTEM_FLOORS's order, and the other systems' builds it was made from); null otherwise, `multi` saying
+   *  why. */
+  uF: (UpdateFacts & { systems: WalkSystem[]; others: MultiInput[] }) | null
+  multi: string
 }
 
 export class Run {
@@ -1164,21 +1202,32 @@ export class Run {
     const marker = JSON.parse(fs.readFileSync(join(this.dir, RUN_MARKER), 'utf8')) as { results?: Record<string, Record<string, RowResult>> }
     return marker.results ?? {}
   }
-  /** Records a row's result in the run marker (F10): the final teardown reads every part's rows there. */
+  /** #1107: the stalled starts retried in each row since its record was last written (`retried`), by row name. */
+  private readonly retries = new Map<string, string[]>()
+  /** #1107: a row's stalled start that was retried once, for its record's `retried` field. */
+  retried(row: string, what: string): void {
+    this.retries.set(row, [...(this.retries.get(row) ?? []), what])
+  }
+  /** Records a row's result in the run marker (F10): the final teardown reads every part's rows there. A row whose
+   *  stalled start was retried (#1107) records each retry in `retried`. */
   recordRow(part: string, row: string, result: RowResult['result']): void {
     const path = join(this.dir, RUN_MARKER)
     const marker = JSON.parse(fs.readFileSync(path, 'utf8')) as Record<string, unknown>
     const results = (marker.results ?? {}) as Record<string, Record<string, RowResult>>
-    results[part] = { ...(results[part] ?? {}), [row]: { result, at: new Date().toISOString() } }
+    const retried = this.retries.get(row)
+    this.retries.delete(row)
+    results[part] = { ...(results[part] ?? {}), [row]: { result, at: new Date().toISOString(), ...(retried === undefined ? {} : { retried }) } }
     fs.writeFileSync(path, `${JSON.stringify({ ...marker, results })}\n`)
   }
 }
 
 /** A row's result: `stopped` is a row cut short by a StopAfter (HILBERTRAUM_UPDATE_WALK_UNTIL's debugging cut, or one of
- *  the walk's bounds and limits), never a pass (F7). */
+ *  the walk's bounds and limits), never a pass (F7). `retried`: the row's stalled starts retried once (#1107), absent
+ *  when none was. */
 export interface RowResult {
   result: 'passed' | 'failed' | 'stopped'
   at: string
+  retried?: string[]
 }
 
 /**
@@ -1298,13 +1347,16 @@ export function adoptBuilds(run: Run, m: BuildsManifest): BuildsManifest {
     vA: build(m.vA),
     vB: build(m.vB),
     stub: build(m.stub),
+    vAp: build(m.vAp),
     updates: Object.fromEntries(Object.entries(m.updates).map(([id, u]) => [id, { ...u, file: moved(u.file) }])) as Record<UpdateId, UpdateFacts>,
+    uF: m.uF === null ? null : { ...m.uF, file: moved(m.uF.file) },
     launchers: moved(m.launchers),
     apply: moved(m.apply),
-    manifests: moved(m.manifests)
+    manifests: moved(m.manifests),
+    manifestsAp: moved(m.manifestsAp)
   }
-  for (const b of [out.vA, out.vB, out.stub]) if (fileSha(b.exe) !== b.sha256) throw new Error(`the adopted build ${redact(b.exe)} is not the one part 0 made`)
-  for (const [id, u] of Object.entries(out.updates)) if (fileSha(u.file) !== u.sha256) throw new Error(`the adopted ${id} is not the one part 0 made`)
+  for (const b of [out.vA, out.vB, out.stub, out.vAp]) if (fileSha(b.exe) !== b.sha256) throw new Error(`the adopted build ${redact(b.exe)} is not the one part 0 made`)
+  for (const [id, u] of [...Object.entries(out.updates), ...(out.uF === null ? [] : [['U-F', out.uF] as const])]) if (fileSha(u.file) !== u.sha256) throw new Error(`the adopted ${id} is not the one part 0 made`)
   fs.writeFileSync(join(run.builds, 'builds.json'), `${JSON.stringify(out, null, 2)}\n`)
   fs.rmSync(old, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
   const markerPath = join(run.dir, RUN_MARKER)
@@ -1358,7 +1410,7 @@ export function buildsDrift(run: Run): string | null {
 // ---------------------------------------------------------------------------------------------------------------------
 // Part 0: the builds and the seven update files
 
-interface Member {
+export interface Member {
   name: string
   data: Buffer
   group: string | null
@@ -1366,8 +1418,18 @@ interface Member {
   installAs: string | null
 }
 
-/** The payload's text: release 1's fields in the record's order (§2.4), `files[]` sorted by name. */
-export function payloadText(version: string, issued: string, members: readonly Member[]): Buffer {
+/** The Windows floor of every walk update file (record §2.4 `requires`). */
+const WIN32_FLOOR = { win32: '10.0.19045' } as const
+/**
+ * MS-C (T6-O4): each system's floor in U-F, copied from the release update-file builder's inputs (make-payload.mjs's
+ * `requires`, as tests/fixtures/release-tooling/payload-golden/inputs.json gives it), in its order (win32, darwin, linux).
+ */
+export const SYSTEM_FLOORS = { win32: '10.0.19045', darwin: '13.0', linux: '2.31' } as const
+export type WalkSystem = keyof typeof SYSTEM_FLOORS
+
+/** The payload's text: release 1's fields in the record's order (§2.4), `files[]` sorted by name; `requires` the
+ *  floors of the systems the file carries (the Windows one unless given). */
+export function payloadText(version: string, issued: string, members: readonly Member[], requires: Readonly<Partial<Record<WalkSystem, string>>> = WIN32_FLOOR): Buffer {
   const files = [...members]
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
     .map((m) => ({ name: m.name, size: m.data.length, sha256: sha256(m.data), ...(m.group === null ? {} : { group: m.group }), role: m.role, ...(m.installAs === null ? {} : { install_as: m.installAs }) }))
@@ -1379,7 +1441,7 @@ export function payloadText(version: string, issued: string, members: readonly M
       channel: 'stable',
       version,
       issued,
-      requires: { win32: '10.0.19045' },
+      requires,
       summary: { en: 'A test update of the update walk.', de: 'Ein Test-Update des Update-Rundgangs.' },
       files
     }),
@@ -1388,8 +1450,14 @@ export function payloadText(version: string, issued: string, members: readonly M
 }
 
 /** One update file: member 0 the envelope signed by `signers.test`, then the members. */
-export function updateFileBytes(signers: { test: BundleSigner; other: BundleSigner }, version: string, issued: string, members: readonly Member[]): { bytes: Buffer; envelope: Buffer } {
-  const envelope = envelopeBytes(payloadText(version, issued, members), { sign: 'test' }, signers)
+export function updateFileBytes(
+  signers: { test: BundleSigner; other: BundleSigner },
+  version: string,
+  issued: string,
+  members: readonly Member[],
+  requires?: Readonly<Partial<Record<WalkSystem, string>>>
+): { bytes: Buffer; envelope: Buffer } {
+  const envelope = envelopeBytes(payloadText(version, issued, members, requires), { sign: 'test' }, signers)
   const bytes = makeUstarFile({ members: [ustarMember({ name: 'hilbertraum-release.dsse.json' }, envelope), ...members.map((m) => ustarMember({ name: m.name }, m.data))] })
   return { bytes, envelope }
 }
@@ -1407,6 +1475,36 @@ function updateMembers(appExe: string, version: string, applyCmd: Buffer, launch
     { name: 'start-hilbertraum.sh', data: start('start-hilbertraum.sh'), group: 'linux', role: 'start', installAs: null },
     { name: 'read-me-first.txt', data: start('READ ME FIRST.txt'), group: null, role: 'doc', installAs: 'READ ME FIRST.txt' }
   ]
+}
+
+/** An other system's app in U-F: its system and its root artifact's bytes. */
+export interface OtherApp {
+  system: Exclude<WalkSystem, 'win32'>
+  data: Buffer
+}
+/** The other systems' app member names (make-payload.mjs's APP_MEMBER_NAMES): the macOS app zip, the AppImage. */
+export const OTHER_APP_NAME: Readonly<Record<OtherApp['system'], (version: string) => string>> = {
+  darwin: (v) => `HilbertRaum-${v}-mac-arm64.app.zip`,
+  linux: (v) => `HilbertRaum-${v}.AppImage`
+}
+/**
+ * MS-C (T6-O4, design §3.2 step 6): U-F's members and floors: the update to `version` as `updateMembers` gives it (the
+ * win32 app, both apply scripts, every start file), plus each other system's app in its group under its member name,
+ * and `requires` the floor (SYSTEM_FLOORS) of each system the file carries. Answers the systems in SYSTEM_FLOORS's order.
+ */
+export function ufMembers(
+  appExe: string,
+  version: string,
+  applyCmd: Buffer,
+  launchers: string,
+  apply: string,
+  others: readonly OtherApp[]
+): { members: Member[]; requires: Partial<Record<WalkSystem, string>>; systems: WalkSystem[] } {
+  if (new Set(others.map((o) => o.system)).size !== others.length) throw new Error('U-F: one app per system')
+  const members = updateMembers(appExe, version, applyCmd, launchers, apply)
+  for (const o of others) members.push({ name: OTHER_APP_NAME[o.system](version), data: o.data, group: o.system, role: 'app', installAs: null })
+  const systems = (Object.keys(SYSTEM_FLOORS) as WalkSystem[]).filter((s) => s === 'win32' || others.some((o) => o.system === s))
+  return { members, requires: Object.fromEntries(systems.map((s) => [s, SYSTEM_FLOORS[s]])), systems }
 }
 
 /** One line of apply.cmd replaced (a mutant, made from a copy in the run folder, never in the tree; B14). */
@@ -1460,19 +1558,52 @@ export function asarPackageName(asar: string): string | null {
 
 interface WalkBuildModule {
   makeBuildCopy(o: { repo: string; rev: string; root: string; publicKeys: string[]; name?: string }): Promise<{ dir: string; commit: string; remove(): void }>
-  buildWalkApps(o: { repo: string; dir: string; apps: Array<{ version: string; stub?: boolean }> }): Promise<{ builds: Array<{ kind: string; version: string; dir: string; exe: string; asar: string }> }>
+  buildWalkApps(o: { repo: string; dir: string; apps: Array<{ version: string; stub?: boolean; yamlRev?: string }> }): Promise<{ builds: WalkBuilt[] }>
   processesInside(dir: string): Array<{ pid: number; command: string }>
+}
+/** One build walk-build made: `yaml` the sha256 of the runtime-sources.yaml it bundles, or null. */
+export interface WalkBuilt {
+  kind: string
+  version: string
+  dir: string
+  exe: string
+  asar: string
+  yaml: string | null
 }
 
 /**
- * Part 0 (rows.md §2): a build copy of HEAD keyed with a fresh test public key, vA, vB and the stub built offline, the
- * builds and the seven update files kept in `<run>\builds\`, the copy removed. The private key lives in this function's
- * memory only. Each update file is read back by release 1's own trust core before it is kept.
+ * P11b T11.6 (part 0's check of round 1's builder): the yaml each build bundles against the one it was asked for: vAp
+ * (the app VAP) VAP_YAML_SHA256, b9849's; every other build `head`'s, the builds' commit's. Answers the problems, empty
+ * when each is right. Pure.
+ */
+export function yamlProblems(built: ReadonlyArray<Pick<WalkBuilt, 'kind' | 'version' | 'yaml'>>, head: string): string[] {
+  return built.flatMap((b) => {
+    const want = b.kind === 'app' && b.version === VAP ? VAP_YAML_SHA256 : head
+    return b.yaml === want ? [] : [`${b.kind} ${b.version} bundles the runtime-sources.yaml ${b.yaml ?? '(none)'}, not ${want}`]
+  })
+}
+
+/**
+ * Part 0 (rows.md §2): a build copy of HEAD keyed with a fresh test public key, vA, vB, vAp (P11b T11.6) and the stub
+ * built offline, the builds and the seven update files kept in `<run>\builds\`, the copy removed. The private key lives
+ * in this function's memory only. Each update file is read back by release 1's own trust core before it is kept. With
+ * MULTI_VARIABLE set (MS-C, T6-O4): the public half written to `<run>\multi-key.pub` first, and after the seven files a
+ * bounded wait for the other systems' builds, then U-F signed here.
  */
 export async function makeBuilds(run: Run): Promise<BuildsManifest> {
   const walkBuild = (await import(pathToFileURL(join(REPO_ROOT, 'scripts', 'release', 'walk-build.mjs')).href)) as WalkBuildModule
   const signers = makeBundleSigners()
   const publicKey = signers.test.spki.toString('base64')
+  // MS-C: the public half for the other systems' part 0, as early as can be (they build while this part 0 does). An
+  // earlier part 0's inputs trust a key that is gone: they go.
+  const multi = process.env[MULTI_VARIABLE] === '1'
+  if (multi) {
+    if (fs.existsSync(join(run.dir, MULTI_IN))) {
+      run.log(`part 0 (MS-C): removing the ${MULTI_IN} folder an earlier part 0 left (its builds trust that part 0's key)`)
+      fs.rmSync(join(run.dir, MULTI_IN), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+    }
+    run.log(`part 0 (MS-C): the public half of this part 0's test key written to ${redact(writeMultiKey(run.dir, publicKey))}`)
+  }
   // A run folder that already holds builds (part 0 again, `reuseRun`) gets the new ones beside them; `adoptBuilds` swaps
   // them in once part 0's checks pass. A `builds-next\` left by a part 0 that failed goes first.
   let target = run.builds
@@ -1488,9 +1619,15 @@ export async function makeBuilds(run: Run): Promise<BuildsManifest> {
   const copy = await walkBuild.makeBuildCopy({ repo: REPO_ROOT, rev: 'HEAD', root: run.dir, publicKeys: [publicKey], name: 'copy' })
   run.time('make-build', Date.now() - t0)
   const t1 = Date.now()
-  const built = (await walkBuild.buildWalkApps({ repo: REPO_ROOT, dir: copy.dir, apps: [{ version: '0.1.66' }, { version: '0.1.67' }, { version: '0.1.67', stub: true }] })).builds
-  run.time('build vA, vB and the stub', Date.now() - t1)
-  const keep = (label: 'vA' | 'vB' | 'stub', kind: string, version: string): BuildFacts => {
+  // P11b T11.6: vAp bundles VAP_YAML_REV's engine pins (walk-build's per-app yaml revision; round 1).
+  const apps = [{ version: '0.1.66' }, { version: '0.1.67' }, { version: '0.1.65', yamlRev: VAP_YAML_REV }, { version: '0.1.67', stub: true }]
+  const built = (await walkBuild.buildWalkApps({ repo: REPO_ROOT, dir: copy.dir, apps })).builds
+  run.time('build vA, vB, vAp and the stub', Date.now() - t1)
+  const head = sha256(committedBytes(copy.commit, RUNTIME_YAML))
+  const wrongYaml = yamlProblems(built, head)
+  if (wrongYaml.length > 0) throw new Error(`part 0: ${wrongYaml.join('; ')}`)
+  run.log(`part 0: the bundled runtime-sources.yaml: vAp ${VAP_YAML_SHA256} (${VAP_YAML_REV}), every other build ${head} (${copy.commit})`)
+  const keep = (label: 'vA' | 'vB' | 'vAp' | 'stub', kind: string, version: string): BuildFacts => {
     const b = built.find((x) => x.kind === kind && x.version === version)
     if (!b) throw new Error(`walk-build made no ${kind} ${version}`)
     const dir = join(target, label)
@@ -1499,20 +1636,27 @@ export async function makeBuilds(run: Run): Promise<BuildsManifest> {
     fs.copyFileSync(b.exe, exe, fs.constants.COPYFILE_EXCL)
     const asar = join(dir, 'app.asar')
     fs.copyFileSync(b.asar, asar, fs.constants.COPYFILE_EXCL)
-    return { exe, sha256: fileSha(exe)!, asar }
+    return { exe, sha256: fileSha(exe)!, asar, yamlSha256: b.yaml }
   }
   const vA = keep('vA', 'app', VA)
   const vB = keep('vB', 'app', VB)
+  const vAp = keep('vAp', 'app', VAP)
   const stub = keep('stub', 'stub', VB)
-  // The start files, the apply scripts and the model manifests as this checkout holds them (B2: byte copies).
+  // The start files, the apply scripts and the model manifests as this checkout holds them (B2: byte copies); vAp's
+  // roots get the same manifests with the yaml it bundles.
   const launchers = join(target, 'launchers')
   const apply = join(target, 'apply')
   const manifests = join(target, 'model-manifests')
+  const manifestsAp = join(target, 'model-manifests-vAp')
   fs.mkdirSync(launchers)
   fs.mkdirSync(apply)
   for (const name of START_FILES) fs.copyFileSync(join(REPO_ROOT, 'launchers', name), join(launchers, name), fs.constants.COPYFILE_EXCL)
   for (const name of ['apply.cmd', 'apply.sh']) fs.copyFileSync(join(REPO_ROOT, 'launchers', 'apply', name), join(apply, name), fs.constants.COPYFILE_EXCL)
   fs.cpSync(join(REPO_ROOT, 'model-manifests'), manifests, { recursive: true, errorOnExist: true })
+  fs.cpSync(manifests, manifestsAp, { recursive: true, errorOnExist: true })
+  const apYaml = committedBytes(VAP_YAML_REV, RUNTIME_YAML)
+  if (sha256(apYaml) !== VAP_YAML_SHA256) throw new Error(`part 0: ${VAP_YAML_REV}'s runtime-sources.yaml reads ${sha256(apYaml)}, not ${VAP_YAML_SHA256}`)
+  fs.writeFileSync(join(manifestsAp, 'runtime-sources.yaml'), apYaml)
   const applyCmd = fs.readFileSync(join(apply, 'apply.cmd'))
   const mutantText = mutants(applyCmd.toString('latin1'))
   for (const [id, text] of Object.entries(mutantText)) {
@@ -1554,6 +1698,11 @@ export async function makeBuilds(run: Run): Promise<BuildsManifest> {
       glibc: null
     })
     if (accepted.accepted !== true) throw new Error(`${id}: the trust core refuses its payload: ${JSON.stringify(accepted.refusal)}`)
+    // P11b T11.6: vAp imports U-B (part 8's EP), so U-B must read as an update for it too.
+    if (id === 'U-B') {
+      const forAp = payload.checkPayload(envelope.verifyEnvelope(member0, keySet.keys, VAP), { ...hostInput('win32', release()), runningVersion: version.parseSemver(VAP) })
+      if (forAp.accepted !== true) throw new Error(`U-B: the trust core refuses its payload for vAp ${VAP}: ${JSON.stringify(forAp.refusal)}`)
+    }
     fs.mkdirSync(join(target, id))
     const file = join(target, id, UPDATE_FILE)
     fs.writeFileSync(file, bytes, { flag: 'wx' })
@@ -1561,6 +1710,34 @@ export async function makeBuilds(run: Run): Promise<BuildsManifest> {
     run.log(`part 0: ${id} written, ${bytes.length} bytes, sha256 ${sha256(bytes)}`)
   }
   run.time('the seven update files', Date.now() - t2)
+  // MS-C (T6-O4): the other systems' builds, waited for while the key is in this memory, then U-F signed and read back by
+  // the trust core on each system it carries. Not here within the bound: MS is NOT WALKED, with its reason.
+  let uF: BuildsManifest['uF'] = null
+  let multiLine = `not asked (${MULTI_VARIABLE} unset)`
+  if (multi) {
+    const t4 = Date.now()
+    const came = await waitMultiInputs(run.dir, publicKey, { log: (line) => run.log(line) })
+    run.time('MS-C wait for the other systems\u{2019} builds', Date.now() - t4)
+    if ('notWalked' in came) {
+      multiLine = came.notWalked
+    } else {
+      const { members, requires, systems } = ufMembers(vB.exe, VB, applyCmd, launchers, apply, came.inputs.map((i) => ({ system: i.system, data: fs.readFileSync(i.vB.file) })))
+      const { bytes, envelope: member0 } = updateFileBytes(signers, VB, issued, members, requires)
+      for (const [system, running] of systems.flatMap((s) => [VA, VAP].map((v) => [s, v] as const))) {
+        const verified = envelope.verifyEnvelope(member0, keySet.keys, running)
+        if (verified.verified !== true) throw new Error(`U-F: the trust core does not verify its envelope (${system}, ${running})`)
+        const accepted = payload.checkPayload(verified, { ...hostInput(system, system === 'win32' ? release() : null), runningVersion: version.parseSemver(running) })
+        if (accepted.accepted !== true) throw new Error(`U-F: the trust core refuses its payload on ${system} for ${running}: ${JSON.stringify(accepted.refusal)}`)
+      }
+      fs.mkdirSync(join(target, 'U-F'))
+      const file = join(target, 'U-F', UPDATE_FILE)
+      fs.writeFileSync(file, bytes, { flag: 'wx' })
+      uF = { file, sha256: sha256(bytes), size: bytes.length, members: Object.fromEntries(members.map((m) => [m.name, sha256(m.data)])), systems, others: came.inputs }
+      multiLine = `U-F signed: ${systems.join(', ')}`
+      run.log(`part 0 (MS-C): U-F written, ${bytes.length} bytes, sha256 ${sha256(bytes)}, systems ${systems.join(', ')}`)
+    }
+    run.log(`part 0 (MS-C): ${multiLine}`)
+  }
   // The copy goes once no process of it runs (walk-build's own wait already ran; this is the harness's check).
   const t3 = Date.now()
   const until = Date.now() + 60_000
@@ -1570,9 +1747,417 @@ export async function makeBuilds(run: Run): Promise<BuildsManifest> {
   }
   copy.remove()
   run.time('copy removal', Date.now() - t3)
-  const manifest: BuildsManifest = { run: run.id, commit: copy.commit, publicKey, vA, vB, stub, updates, launchers, apply, manifests }
+  const manifest: BuildsManifest = { run: run.id, commit: copy.commit, publicKey, vA, vB, stub, updates, launchers, apply, manifests, vAp, manifestsAp, uF, multi: multiLine }
   fs.writeFileSync(join(target, 'builds.json'), `${JSON.stringify(manifest, null, 2)}\n`, { flag: 'wx' })
   return manifest
+}
+
+/** The trust core's host input for a walk check on `system` (no root apps, no drive version, no policy bound). The
+ *  Linux one names the walk's WSL distribution's glibc (Ubuntu 24.04: 2.39), the macOS one macOS 14. */
+function hostInput(system: WalkSystem, osVersion: string | null): Record<string, unknown> {
+  const common = { driveAppVersion: null, rootApps: [], maxVersion: null, now: Date.now(), uiLanguage: 'en' }
+  if (system === 'linux') return { ...common, os: 'linux', osVersion: null, glibc: '2.39' }
+  return { ...common, os: system, osVersion: osVersion ?? '14.0', glibc: null }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// P11b T11.6, MS-C (rulings T6-O4): the public key file and the other systems' builds
+
+/** MS-C: part 0's public key file at the run folder's top, which the other systems' part 0 adds as a second key (round
+ *  4); the walk branch carries it outside BUILD_PATHS. */
+export const MULTI_KEY_FILE = 'multi-key.pub'
+/** MS-C: where the orchestrator puts the other systems' builds (T6-O5's `gh run download`): `<run>\multi-in\<system>\`,
+ *  each with the `builds.json` of that system's part 0 (which names the key it embedded as `multiKey`), its `vB\` and
+ *  `vAp\` root artifacts, and a `ready` file written last. */
+export const MULTI_IN = 'multi-in'
+/** MS-C's bound on the wait, and its poll (T6-O4: the heavy slot is held meanwhile). */
+export const MULTI_BOUND_MS = 60 * 60_000
+export const MULTI_POLL_MS = 30_000
+
+/**
+ * MS-C (T6-O4: only the public half of the test key leaves part 0's memory): writes `<run>\multi-key.pub`, the one line
+ * `<base64>` of `publicKey`, which must read as an Ed25519 public key (SPKI DER, re-exported to the same bytes) and as no
+ * private key; anything else is a guard's refusal and nothing is written. An earlier part 0's file is replaced (its key
+ * died with that part 0). Answers the file.
+ */
+export function writeMultiKey(runDir: string, publicKey: string): string {
+  const der = Buffer.from(publicKey, 'base64')
+  let isPublic = false
+  try {
+    const key = createPublicKey({ key: der, format: 'der', type: 'spki' })
+    isPublic = key.asymmetricKeyType === 'ed25519' && key.export({ type: 'spki', format: 'der' }).equals(der) && der.toString('base64') === publicKey
+  } catch {
+    isPublic = false
+  }
+  let isPrivate = false
+  try {
+    createPrivateKey({ key: der, format: 'der', type: 'pkcs8' })
+    isPrivate = true
+  } catch {
+    isPrivate = false
+  }
+  if (!isPublic || isPrivate) refuse(`MS-C: only an Ed25519 public key (SPKI) is written to ${MULTI_KEY_FILE}; nothing written`)
+  const file = join(runDir, MULTI_KEY_FILE)
+  fs.rmSync(file, { force: true })
+  fs.writeFileSync(file, `${publicKey}\n`, { flag: 'wx' })
+  return file
+}
+
+/** One other system's builds for U-F and the MS row: its vB and vAp root artifacts, each as its part 0 recorded it. */
+export interface MultiInput {
+  system: OtherApp['system']
+  vB: { file: string; sha256: string }
+  vAp: { file: string; sha256: string }
+}
+/**
+ * MS-C: the other system's builds in `dir` (`<run>\multi-in\<system>\`, see MULTI_IN): its builds.json must name the
+ * system and, as `multiKey`, `publicKey` (its builds embed part 0's key); its vB and vAp must be the root artifacts of
+ * VB and VAP by their member names (OTHER_APP_NAME), each file's sha256 the one recorded there. Answers the input or the
+ * first problem. Reads only.
+ */
+export function readMultiInput(dir: string, system: OtherApp['system'], publicKey: string): { input: MultiInput } | { problem: string } {
+  let m: Record<string, unknown> | null = null
+  try {
+    const read = JSON.parse(fs.readFileSync(join(dir, 'builds.json'), 'utf8')) as unknown
+    m = read !== null && typeof read === 'object' && !Array.isArray(read) ? (read as Record<string, unknown>) : null
+  } catch {
+    m = null
+  }
+  if (m === null) return { problem: `${system}: no builds.json that reads as a JSON object` }
+  if (m.os !== system) return { problem: `${system}: its builds.json names the system ${JSON.stringify(m.os)}` }
+  if (m.multiKey !== publicKey) return { problem: `${system}: its builds do not embed this part 0\u{2019}s key (multiKey ${m.multiKey === undefined ? 'absent' : 'another key'})` }
+  const take = (label: 'vB' | 'vAp', version: string): { file: string; sha256: string } | string => {
+    const b = m![label] as { exe?: unknown; sha256?: unknown } | undefined
+    const name = typeof b?.exe === 'string' ? (b.exe.split(/[\\/]/).pop() ?? '') : ''
+    const want = OTHER_APP_NAME[system](version)
+    if (name !== want) return `${system}: its ${label} is ${name === '' ? 'not named' : name}, not ${want}`
+    if (typeof b?.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(b.sha256)) return `${system}: its ${label} names no sha256`
+    const file = join(dir, label, name)
+    const seen = fileSha(file)
+    if (seen !== b.sha256) return `${system}: ${label}\\${name} ${seen === null ? 'is missing' : `reads sha256 ${seen}`}, not its part 0\u{2019}s ${b.sha256}`
+    return { file, sha256: b.sha256 }
+  }
+  const vB = take('vB', VB)
+  if (typeof vB === 'string') return { problem: vB }
+  const vAp = take('vAp', VAP)
+  if (typeof vAp === 'string') return { problem: vAp }
+  return { input: { system, vB, vAp } }
+}
+/**
+ * MS-C (T6-O4, design §3.2 steps 5 and 6): waits for the other systems' builds in `<run>\multi-in\`, polled every
+ * `everyMs` (30 s) up to `boundMs` (60 min). The Linux builds are needed: once their `ready` file is there they are read
+ * (`readMultiInput`), and the macOS ones too when theirs is (a problem there leaves macOS out, logged). Answers the
+ * inputs, or `notWalked` (MS is NOT WALKED, with its reason): the bound ran out, or the Linux builds have a problem.
+ */
+export async function waitMultiInputs(
+  runDir: string,
+  publicKey: string,
+  o: { log: (line: string) => void; boundMs?: number; everyMs?: number; wait?: (ms: number) => Promise<void>; now?: () => number }
+): Promise<{ inputs: MultiInput[]; polls: number } | { notWalked: string; polls: number }> {
+  const boundMs = o.boundMs ?? MULTI_BOUND_MS
+  const everyMs = o.everyMs ?? MULTI_POLL_MS
+  const now = o.now ?? Date.now
+  const wait = o.wait ?? nap
+  const t0 = now()
+  const ready = (system: OtherApp['system']): boolean => fs.existsSync(join(runDir, MULTI_IN, system, 'ready'))
+  o.log(`MS-C: waiting up to ${Math.round(boundMs / 60_000)} min for the other systems\u{2019} builds in ${redact(join(runDir, MULTI_IN))} (polled every ${Math.round(everyMs / 1000)} s)`)
+  for (let polls = 1; ; polls++) {
+    if (ready('linux')) {
+      const inputs: MultiInput[] = []
+      for (const system of ['darwin', 'linux'] as const) {
+        if (!ready(system)) {
+          o.log(`MS-C: no ${system} builds came; U-F leaves ${system} out`)
+          continue
+        }
+        const read = readMultiInput(join(runDir, MULTI_IN, system), system, publicKey)
+        if ('problem' in read) {
+          if (system === 'linux') return { notWalked: `MS NOT WALKED: ${read.problem}`, polls }
+          o.log(`MS-C: ${read.problem}; U-F leaves ${system} out`)
+          continue
+        }
+        inputs.push(read.input)
+      }
+      o.log(`MS-C: the builds of ${inputs.map((i) => i.system).join(' and ')} came after ${Math.round((now() - t0) / 1000)} s (${polls} polls)`)
+      return { inputs, polls }
+    }
+    if (now() - t0 >= boundMs) return { notWalked: `MS NOT WALKED: the Linux builds did not come within ${Math.round(boundMs / 60_000)} min (MS-C\u{2019}s bound, T6-O4)`, polls }
+    await wait(everyMs)
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// P11b T11.6: the engine rows' means (design §2: the offline archives, the network switch, the work folders)
+
+/** One engine archive for the file way, as `fetchEngineArchives` holds it. */
+export interface EngineArchive {
+  os: RuntimeOs
+  backend: string
+  url: string
+  sha256: string
+  bytes: number
+  file: string
+  /** False: a file an earlier fetch of this run left, its sha256 checked again. */
+  fetched: boolean
+}
+/** The hosts an engine archive's fetch may reach (C39, C41: github.com/ggml-org's release assets): the yaml's own host,
+ *  and the release-asset hosts GitHub redirects a download to. */
+export const ENGINE_HOSTS = ['github.com', 'objects.githubusercontent.com', 'release-assets.githubusercontent.com'] as const
+const ENGINE_URL = /^https:\/\/github\.com\/ggml-org\/llama\.cpp\/releases\/download\/([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+)$/
+const ENGINE_FETCH_MS = 10 * 60_000
+
+/**
+ * Design §2 "The offline archives" (C39, C41; R-6): the llama.cpp archives `yamlText` (a runtime-sources.yaml, read by
+ * the app's own validator) pins for `os`, fetched once per run into `<run>\engine-files\<pin>\<name>`. Only a yaml URL
+ * of github.com/ggml-org/llama.cpp's release of that pin is fetched, over https, and a redirect is followed (at most 5)
+ * only to an ENGINE_HOSTS host over https; the bytes go to `<name>.part` and become the file only when their sha256 (and
+ * the size the yaml pins, when it does) is the yaml's, else the part is deleted and the fetch throws. A file an earlier
+ * fetch left is checked again, never fetched twice. Each archive is logged: its URL, the hosts it came from, its size,
+ * sha256 and time. `get` is the fetch (Node's unless given).
+ */
+export async function fetchEngineArchives(runDir: string, yamlText: string, os: RuntimeOs, o: { log: (line: string) => void; get?: typeof fetch }): Promise<EngineArchive[]> {
+  const get = o.get ?? fetch
+  const read = validateRuntimeSources(parseYaml(yamlText))
+  if (!read.ok || read.sources === undefined) throw new Error(`the engine pins do not read as a runtime-sources.yaml: ${(read.errors ?? [])[0] ?? 'no reason given'}`)
+  const pin = read.sources.version
+  const builds = read.sources.builds.filter((b) => b.os === os)
+  if (builds.length === 0) throw new Error(`the engine pins name no ${os} archive of llama.cpp ${pin}`)
+  for (const b of builds) {
+    const m = ENGINE_URL.exec(b.url)
+    if (m === null || m[1] !== pin) refuse(`an engine archive is fetched only from github.com/ggml-org/llama.cpp\u{2019}s release ${pin}: ${b.url}`)
+  }
+  const dir = join(runDir, 'engine-files', pin)
+  fs.mkdirSync(dir, { recursive: true })
+  const out: EngineArchive[] = []
+  for (const b of builds) {
+    const name = ENGINE_URL.exec(b.url)![2]!
+    const file = join(dir, name)
+    const t0 = Date.now()
+    if (fs.existsSync(file)) {
+      const seen = fileSha(file)
+      if (seen !== b.sha256) throw new Error(`the engine archive ${name} an earlier fetch of this run left reads sha256 ${seen ?? 'not read'}, not the yaml\u{2019}s ${b.sha256}`)
+      const bytes = fs.statSync(file).size
+      out.push({ os, backend: b.backend, url: b.url, sha256: b.sha256, bytes, file, fetched: false })
+      o.log(`engine archive ${name}: kept from an earlier fetch of this run, ${bytes} bytes, sha256 ${b.sha256} checked again`)
+      continue
+    }
+    let url = new URL(b.url)
+    const hosts = [url.host]
+    let res: Response | null = null
+    for (let hop = 0; ; hop++) {
+      res = await get(url.href, { redirect: 'manual', signal: AbortSignal.timeout(ENGINE_FETCH_MS) })
+      if (res.status < 300 || res.status > 399) break
+      const location = res.headers.get('location')
+      await res.body?.cancel()
+      const next = location === null ? null : new URL(location, url)
+      if (next === null || next.protocol !== 'https:' || !(ENGINE_HOSTS as readonly string[]).includes(next.host) || hop >= 4) {
+        refuse(`the fetch of ${name} was sent ${next === null ? 'nowhere' : `to ${next.protocol}//${next.host}`}, not to ${ENGINE_HOSTS.join(' or ')} over https (hop ${hop + 1})`)
+      }
+      url = next!
+      hosts.push(url.host)
+    }
+    if (res === null || res.status !== 200 || res.body === null) throw new Error(`the fetch of ${name} answered ${res === null ? 'nothing' : res.status}`)
+    const part = `${file}.part`
+    const hash = createHash('sha256')
+    let bytes = 0
+    const fd = fs.openSync(part, 'wx')
+    try {
+      for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+        hash.update(chunk)
+        bytes += chunk.length
+        fs.writeSync(fd, chunk)
+      }
+    } finally {
+      fs.closeSync(fd)
+    }
+    const got = hash.digest('hex')
+    if (got !== b.sha256 || (b.sizeBytes !== undefined && bytes !== b.sizeBytes)) {
+      fs.rmSync(part, { force: true })
+      throw new Error(`the fetched ${name} is ${bytes} bytes, sha256 ${got}, not the yaml\u{2019}s ${b.sizeBytes ?? 'unpinned size'} bytes, sha256 ${b.sha256}; deleted`)
+    }
+    fs.renameSync(part, file)
+    out.push({ os, backend: b.backend, url: b.url, sha256: got, bytes, file, fetched: true })
+    o.log(`engine archive fetched: ${b.url} from ${hosts.join(' > ')}, ${bytes} bytes, sha256 ${got}, ${Date.now() - t0} ms`)
+  }
+  return out
+}
+
+/** The page call of `setNetwork` (the DevTools page of a bare start, or a stand-in with its `eval`). */
+export type PageEval = Pick<Page, 'eval'>
+/**
+ * Design §2 (as P8 step 2 R4 did): the app's network switch set to `allow` through `window.api.updateSettings`, then read
+ * back through `window.api.getSettings`; a switch that does not read `allow` both times throws, so an offline row never
+ * runs online unseen.
+ */
+export async function setNetwork(page: PageEval, allow: boolean): Promise<void> {
+  const said = await page.eval<{ allowNetwork?: unknown } | null>(`window.api.updateSettings({ allowNetwork: ${allow} }).then((s) => ({ allowNetwork: s.allowNetwork }))`)
+  const back = await page.eval<{ allowNetwork?: unknown } | null>('window.api.getSettings().then((s) => ({ allowNetwork: s.allowNetwork }))')
+  if (said?.allowNetwork !== allow || back?.allowNetwork !== allow) {
+    throw new Error(`the app\u{2019}s network switch is not ${allow ? 'on' : 'off'}: it answered ${JSON.stringify(said)} and reads ${JSON.stringify(back)}`)
+  }
+}
+
+/** What `watchEngineFolders` saw: each work name's first and last sighting (ms since the watch began), the names new
+ *  since it began, and its passes. */
+export interface EngineFoldersSeen {
+  download: { first: number; last: number } | null
+  newFolder: { first: number; last: number } | null
+  pinFolder: { first: number; last: number } | null
+  others: string[]
+  passes: number
+}
+/**
+ * Design §2 (EP, EI, ED): watches `dir` (`<root>\runtime\llama.cpp`) every `everyMs` (50 ms) for the work names of an
+ * install of `pin` on `os` (record §6.6): `<os>@<pin>.download`, `<os>@<pin>.new` and the pin folder `<os>@<pin>`, each
+ * with its first and last sighting, and any other name new since the watch began. Reads only (the folder's listing).
+ * `seen(name)` answers whether a name was ever listed; `stop()` ends the watch and answers what it saw.
+ */
+export function watchEngineFolders(dir: string, os: string, pin: string, everyMs = 50): { seen(name: string): boolean; stop(): EngineFoldersSeen } {
+  const t0 = Date.now()
+  const list = (): string[] => {
+    try {
+      return fs.readdirSync(dir)
+    } catch {
+      return []
+    }
+  }
+  const before = new Set(list())
+  const names = { download: `${os}@${pin}.download`, newFolder: `${os}@${pin}.new`, pinFolder: `${os}@${pin}` } as const
+  const out: EngineFoldersSeen = { download: null, newFolder: null, pinFolder: null, others: [], passes: 0 }
+  const ever = new Set<string>()
+  const pass = (): void => {
+    const at = Date.now() - t0
+    out.passes++
+    for (const name of list()) {
+      ever.add(name)
+      const key = (Object.keys(names) as Array<keyof typeof names>).find((k) => names[k] === name)
+      if (key !== undefined) out[key] = { first: out[key]?.first ?? at, last: at }
+      else if (!before.has(name) && !out.others.includes(name)) out.others.push(name)
+    }
+  }
+  pass()
+  const timer = setInterval(pass, everyMs)
+  return {
+    seen: (name) => ever.has(name),
+    stop: () => {
+      clearInterval(timer)
+      pass()
+      return out
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// P11b T11.6: the WSL start of a multi-system root (rulings T6-O2 = W3)
+
+/** The WSL distribution the walk starts the Linux app in (design §3.1). */
+export const WSL_DISTRO = 'Ubuntu-24.04'
+/** W3: a folder on C: as WSL names it (`/mnt/c/...`). Any other drive is refused: E: is never mounted as root, the
+ *  root is copied to the run folder on C: first. Pure. */
+export function wslPath(winPath: string): string {
+  if (!/^[Cc]:\\[^\\]/.test(winPath)) refuse(`W3: only a folder on C: is started in WSL (E: is never mounted): ${redact(winPath)}`)
+  const parts = winPath.slice(3).replace(/\\+$/, '').split('\\')
+  if (parts.some((p) => p === '' || p === '.' || p === '..' || /[:*?"<>|\0]/.test(p))) refuse(`W3: an empty, . or .. segment or a reserved character: ${redact(winPath)}`)
+  return `/mnt/c/${parts.join('/')}`
+}
+/** The Linux app's scratch home in WSL (design §3.3 step 5): `/tmp/hr-walk-<run>`. */
+export function wslHome(run: string): string {
+  if (!/^[0-9a-f]{12}$/.test(run)) refuse(`no run id: ${run}`)
+  return `/tmp/hr-walk-${run}`
+}
+/**
+ * W3 (design §3.3 step 5): wsl.exe's arguments that start the root copy `copyDir`'s `start-hilbertraum.sh` from that
+ * folder, in a new session (`setsid -w`, so the shell's pid names the start's whole process group and wsl.exe stays
+ * until it ends), which first prints `pid=<its pid>`, then runs the start file with an environment of its own: HOME and
+ * XDG_* under `wslHome(run)`, the display WSLg serves, nothing of Windows'. Pure.
+ */
+export function wslStartArgv(copyDir: string, run: string): string[] {
+  const home = wslHome(run)
+  const dirs = ['home', 'config', 'cache', 'data', 'state'].map((d) => `${home}/${d}`)
+  const env = [`HOME=${home}/home`, `XDG_CONFIG_HOME=${home}/config`, `XDG_CACHE_HOME=${home}/cache`, `XDG_DATA_HOME=${home}/data`, `XDG_STATE_HOME=${home}/state`, 'DISPLAY=:0', 'LANG=C.UTF-8', 'PATH=/usr/local/bin:/usr/bin:/bin']
+  const script = `mkdir -p ${dirs.join(' ')} && echo pid=$$ && exec env -i ${env.join(' ')} ./start-hilbertraum.sh`
+  return ['-d', WSL_DISTRO, '--cd', wslPath(copyDir), '--exec', 'setsid', '-w', 'bash', '-c', script]
+}
+/** W3: wsl.exe's arguments that end the process group a `wslStartArgv` start printed (`pid=<n>`), and nothing else: a
+ *  pid that names no such group (0, 1, a negative, not a whole number, above Linux's limit) is refused. Pure. */
+export function wslKillArgv(pid: number): string[] {
+  if (!Number.isSafeInteger(pid) || pid < 2 || pid > 4_194_304) refuse(`W3: no process group of a WSL start: ${String(pid)}`)
+  return ['-d', WSL_DISTRO, '--exec', 'kill', '-TERM', '--', `-${pid}`]
+}
+/** Every file under `dir` by its '/'-separated relative path, with its sha256 (a folder as `dir`); a link is refused. */
+export function treeHashes(dir: string): Map<string, string> {
+  const out = new Map<string, string>()
+  const walk = (rel: string): void => {
+    for (const e of fs.readdirSync(join(dir, ...rel.split('/').filter((x) => x !== '')), { withFileTypes: true })) {
+      const r = rel === '' ? e.name : `${rel}/${e.name}`
+      const st = fs.lstatSync(join(dir, ...r.split('/')))
+      if (st.isSymbolicLink()) refuse(`W3: a link in the tree: ${redact(join(dir, ...r.split('/')))}`)
+      if (st.isDirectory()) {
+        out.set(r, 'dir')
+        walk(r)
+      } else out.set(r, fileSha(join(dir, ...r.split('/'))) ?? 'not read')
+    }
+  }
+  walk('')
+  return out
+}
+/** W3 (rulings 3, T6-O2): the differences of the tree `copy` from `source`: a file or folder missing, extra, or with
+ *  other bytes. Empty when the copy is byte-identical. Reads only. */
+export function treeDifferences(source: string, copy: string): string[] {
+  const a = treeHashes(source)
+  const b = treeHashes(copy)
+  const out: string[] = []
+  for (const [rel, sha] of a) {
+    if (!b.has(rel)) out.push(`missing in the copy: ${rel}`)
+    else if (b.get(rel) !== sha) out.push(`other bytes in the copy: ${rel}`)
+  }
+  for (const rel of b.keys()) if (!a.has(rel)) out.push(`extra in the copy: ${rel}`)
+  return out
+}
+/** W3: the root `source` (on E:) copied into the new folder `copy` (in the run folder on C:), then compared file by file;
+ *  any difference is a guard's refusal. Answers the number of files and folders compared. */
+export function copyForWsl(source: string, copy: string): number {
+  checkPlace(copy, 'new-root')
+  fs.cpSync(source, copy, { recursive: true, errorOnExist: true, force: false, verbatimSymlinks: true })
+  const diff = treeDifferences(source, copy)
+  if (diff.length > 0) refuse(`W3: the copy for WSL differs from its root (${diff.length}): ${diff.slice(0, 5).join('; ')}`)
+  return treeHashes(copy).size
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// #1107 (FU-P8-1): a stalled start retried once
+
+/** A start that reached no window within its budget (#1107: a stub that stalls before its main, W2-NA, KF), thrown by
+ *  `follow` and `followAny` after the stall's capture: its kind, the exe, the stub's pid and the time it took. */
+export class StartStall extends Error {
+  constructor(
+    message: string,
+    readonly kind: AppRun['kind'],
+    readonly exe: string,
+    readonly stubPid: number,
+    readonly ms: number
+  ) {
+    super(message)
+  }
+}
+/**
+ * #1107: `start`, and on a stall (StartStall) of a BX or SF start with the walk's own budget, `again` once (the stalled
+ * start's tree ended and the same file started again); a second stall throws as it is. An AP or RS stall is never
+ * retried: its message is labelled so the row is re-run alone. A start whose row set its budget (`rowBudget`: a timing
+ * row, a recovery's moment) and any other error pass unchanged. Answers the start and the stall that was retried (null:
+ * none).
+ */
+export async function stallRetried<T>(kind: AppRun['kind'], rowBudget: boolean, start: () => Promise<T>, again: ((stall: StartStall) => Promise<T>) | null): Promise<{ app: T; retried: StartStall | null }> {
+  try {
+    return { app: await start(), retried: null }
+  } catch (err) {
+    if (!(err instanceof StartStall)) throw err
+    if (kind === 'AP' || kind === 'RS') {
+      err.message = `${err.message} (#1107: a stalled ${kind} start is not retried; re-run this row alone)`
+      throw err
+    }
+    if (rowBudget || again === null) throw err
+    return { app: await again(err), retried: err }
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -1626,26 +2211,26 @@ export interface PullDrive {
   top: readonly string[]
   partitions: number | null
 }
-/** The names a pull stick's top level may hold (C4, brief-impl-3 change 1), lower-cased. */
-const PULL_TOP = new Set(['hr-p11a', 'system volume information'])
+/** The names a pull stick's top level may hold (C4, brief-impl-3 change 1; P11b T11.6's `HR-P11b`), lower-cased. */
+const PULL_TOP = new Set(['hr-p11a', 'hr-p11b', 'system volume information'])
 /**
  * Part 7's pull stick (P11a T11.8 C4, brief-impl-3 change 1, which replaces rulings Q9's backup of a folder on F:): the
- * folder PULL_VARIABLE names is a walk parent only as `<letter>:\HR-P11a\T11.8`, never on C: (no stick), D: (a real Kit)
- * or E: (the USB 3 stick, never pulled). With `drive` (a root's making, G0): the drive must be removable, its disk hold
- * that one volume and no other partition that can hold data (T11.R S3-9: a pull cuts the whole disk, and a second
- * partition is not seen at the letter's top level), and its top level hold nothing but the folder's parent `HR-P11a`
- * and `System Volume Information`, so a pull can damage nothing else on it. Throws GuardRefusal; answers the folder.
- * Pure.
+ * folder PULL_VARIABLE names is a walk parent only as `<letter>:\HR-P11a\T11.8` or (P11b T11.6, T6-O1)
+ * `<letter>:\HR-P11b\T11.6`, never on C: (no stick), D: (a real Kit) or E: (the USB 3 stick, never pulled). With
+ * `drive` (a root's making, G0): the drive must be removable, its disk hold that one volume and no other partition that
+ * can hold data (T11.R S3-9: a pull cuts the whole disk, and a second partition is not seen at the letter's top level),
+ * and its top level hold nothing but the walk's folders `HR-P11a` and `HR-P11b` and `System Volume Information`, so a
+ * pull can damage nothing else on it. Throws GuardRefusal; answers the folder. Pure.
  */
 export function pullParent(folder: string, drive?: PullDrive): string {
-  if (!/^[A-Za-z]:\\HR-P11a\\T11\.8$/.test(folder)) refuse(`${PULL_VARIABLE} is not <letter>:\\HR-P11a\\T11.8`)
+  if (!/^[A-Za-z]:\\(HR-P11a\\T11\.8|HR-P11b\\T11\.6)$/.test(folder)) refuse(`${PULL_VARIABLE} is not <letter>:\\HR-P11a\\T11.8 or <letter>:\\${P11B_FOLDER}`)
   const letter = folder[0]!.toUpperCase()
   if (letter === 'C' || letter === 'D' || letter === 'E') refuse(`the pull stick may not be ${letter}: (C: is no stick, D: is a real Kit, E: is never pulled)`)
   if (drive === undefined) return folder
   if (drive.type !== 'Removable') refuse(`the pull stick\u{2019}s drive ${letter}: is no removable drive (${drive.type === '' ? 'its type not read' : drive.type})`)
   if (drive.partitions !== 1) refuse(`the pull stick\u{2019}s disk holds ${drive.partitions === null ? 'partitions that were not read' : `${drive.partitions} partitions that can hold data`}, not the one of ${letter}: alone (a pull cuts them all)`)
   const other = drive.top.filter((name) => !PULL_TOP.has(name.toLowerCase()))
-  if (other.length > 0) refuse(`the pull stick\u{2019}s top level holds more than HR-P11a and System Volume Information: ${other.length} other (${other.slice(0, 5).join(', ')})`)
+  if (other.length > 0) refuse(`the pull stick\u{2019}s top level holds more than HR-P11a, HR-P11b and System Volume Information: ${other.length} other (${other.slice(0, 5).join(', ')})`)
   return folder
 }
 /** The facts `pullParent` judges, read now: System.IO.DriveInfo's type of `letter`'s drive, its top level's names, and
@@ -1792,10 +2377,10 @@ export function stickParent(stick: string): string {
 }
 export const timingVariable = (leg: 'TF' | 'TE'): string => (leg === 'TF' ? TIMING_F_VARIABLE : TIMING_E_VARIABLE)
 /** A timing leg's walk folder (P11a T11.8; the brief's only places on the sticks): TF `<letter>:\HR-P7\T11.8`, TE
- *  `<letter>:\HR-P11a\T11.8`; never C: (no stick) or D: (a real Kit). */
+ *  `<letter>:\HR-P11a\T11.8` or (P11b T11.6, T6-O1) `<letter>:\HR-P11b\T11.6`; never C: (no stick) or D: (a real Kit). */
 export function timingParent(folder: string, leg: 'TF' | 'TE'): string {
-  const shape = leg === 'TF' ? /^[A-Za-z]:\\HR-P7\\T11\.8$/ : /^[A-Za-z]:\\HR-P11a\\T11\.8$/
-  if (!shape.test(folder)) refuse(`${timingVariable(leg)} is not <letter>:\\${leg === 'TF' ? 'HR-P7' : 'HR-P11a'}\\T11.8`)
+  const shape = leg === 'TF' ? /^[A-Za-z]:\\HR-P7\\T11\.8$/ : /^[A-Za-z]:\\(HR-P11a\\T11\.8|HR-P11b\\T11\.6)$/
+  if (!shape.test(folder)) refuse(`${timingVariable(leg)} is not <letter>:\\${leg === 'TF' ? 'HR-P7\\T11.8' : `HR-P11a\\T11.8 or <letter>:\\${P11B_FOLDER}`}`)
   const letter = folder[0]!.toUpperCase()
   if (letter === 'C' || letter === 'D') refuse(`a timing leg may not be on ${letter}: (D: is a real Kit, C: is no stick)`)
   return folder
@@ -2844,9 +3429,11 @@ export class Row {
   /** A new root (B5): an empty, marked folder, its layout, and a `subst` letter on every leg but N and U. Leg TF reads the
    *  USB check first (Q11); leg P (C4) judges the pull stick's drive (`pullParent` with `pullDrive`) and records its bus
    *  (`busOf`, never refused); leg U writes a marker through its loopback spelling first (Q8, `uncMarker`). `keep`: the
-   *  root outlives the row's CLEAN (Root.kept). */
-  root(leg: Leg, opts: { gate?: boolean; suffix?: string; exe?: 'vA' | 'none'; keep?: boolean } = {}): Root {
+   *  root outlives the row's CLEAN (Root.kept). `exe` (P11b T11.6): `vAp` makes a vAp root, vAp's exe and the model
+   *  manifests with its engine pins (`manifestsAp`) in place of vA's. */
+  root(leg: Leg, opts: { gate?: boolean; suffix?: string; exe?: 'vA' | 'vAp' | 'none'; keep?: boolean } = {}): Root {
     const m = this.walk.manifest
+    if (opts.exe === 'vAp' && (m.vAp === undefined || m.manifestsAp === undefined)) throw new Error('the builds predate vAp (P11b T11.6): part 0 again')
     let runDir: string
     let dir: string
     if (leg === 'E' || leg === 'TF' || leg === 'TE' || leg === 'P' || leg === 'V') {
@@ -2881,12 +3468,13 @@ export class Row {
     this.roots.push(root)
     if (unc !== null) this.uncMarker(root)
     const t0 = Date.now()
-    if (opts.exe !== 'none') fs.copyFileSync(m.vA.exe, at(root, exeName(VA)), fs.constants.COPYFILE_EXCL)
+    if (opts.exe === 'vAp') fs.copyFileSync(m.vAp.exe, at(root, exeName(VAP)), fs.constants.COPYFILE_EXCL)
+    else if (opts.exe !== 'none') fs.copyFileSync(m.vA.exe, at(root, exeName(VA)), fs.constants.COPYFILE_EXCL)
     for (const name of START_FILES) fs.copyFileSync(join(m.launchers, name), at(root, name), fs.constants.COPYFILE_EXCL)
     fs.mkdirSync(at(root, 'config'))
     fs.writeFileSync(at(root, 'config', 'drive.json'), '{}')
     if (opts.gate !== false) fs.writeFileSync(at(root, 'config', 'policy.json'), '{"workspace":{"encryption_required":true}}')
-    fs.cpSync(m.manifests, at(root, 'model-manifests'), { recursive: true, errorOnExist: true })
+    fs.cpSync(opts.exe === 'vAp' ? m.manifestsAp : m.manifests, at(root, 'model-manifests'), { recursive: true, errorOnExist: true })
     fs.mkdirSync(at(root, 'models'))
     this.run.time('root made (copies)', Date.now() - t0, leg)
     this.note(`root ${leg}${letter === null ? '' : ` on ${letter}:`} made${root.kept === true ? ` (kept past the row for a later part, ${LAST_VARIABLE}=${lastPart()})` : ''}`)
@@ -2917,15 +3505,34 @@ export class Row {
 
   // ---- starts
 
-  /** A bare start (BX): the root's exe with the walk profile's switch and a DevTools port; no HILBERTRAUM_DRIVE_ROOT. */
+  /** A bare start (BX): the root's exe with the walk profile's switch and a DevTools port; no HILBERTRAUM_DRIVE_ROOT. A
+   *  stall with the walk's own budget is retried once (#1107, `stallRetried`). */
   async bare(root: Root, exe: string, opts: { env?: Record<string, string>; budgetMs?: number } = {}): Promise<AppRun> {
-    if (root.letter !== null) checkSubst(root.letter, root.dir)
-    const port = await freePort()
-    const t0 = Date.now()
-    const child = spawn(exe, [`--user-data-dir=${walkProfile()}`, `--remote-debugging-port=${port}`], { cwd: dirname(exe), env: this.walk.appEnv(opts.env), stdio: 'ignore', windowsHide: false })
-    if (child.pid === undefined) throw new Error(`the bare start of ${redact(exe)} did not spawn`)
-    this.walk.spawned.set(child.pid, child)
-    return this.follow('BX', root, exe, child.pid, t0, port, opts.budgetMs)
+    const once = async (): Promise<AppRun> => {
+      if (root.letter !== null) checkSubst(root.letter, root.dir)
+      const port = await freePort()
+      const t0 = Date.now()
+      const child = spawn(exe, [`--user-data-dir=${walkProfile()}`, `--remote-debugging-port=${port}`], { cwd: dirname(exe), env: this.walk.appEnv(opts.env), stdio: 'ignore', windowsHide: false })
+      if (child.pid === undefined) throw new Error(`the bare start of ${redact(exe)} did not spawn`)
+      this.walk.spawned.set(child.pid, child)
+      return this.follow('BX', root, exe, child.pid, t0, port, opts.budgetMs)
+    }
+    return this.retryStall('BX', opts.budgetMs !== undefined, once, once)
+  }
+
+  /** #1107: `start` through `stallRetried`; before `again`, the stalled start's tree is ended by its stub's pid (the kill
+   *  rules), and the retry is noted and kept for the row's record (`Run.retried`). */
+  private async retryStall(kind: AppRun['kind'], rowBudget: boolean, start: () => Promise<AppRun>, again: (() => Promise<AppRun>) | null): Promise<AppRun> {
+    const out = await stallRetried(kind, rowBudget, start, again === null ? null : async (stall) => {
+      await this.kill(stall.stubPid, `#1107: the stalled ${stall.kind} start of ${basename(stall.exe)}`)
+      const until = Date.now() + 30_000
+      while (treeOf(stall.stubPid, await processes(this.ps)).length > 0 && Date.now() < until) await nap(250)
+      const text = `stalled start retried once (#1107): ${stall.kind} ${basename(stall.exe)} ${stall.ms}`
+      this.note(text)
+      this.run.retried(this.name, text)
+      return again()
+    })
+    return out.app
   }
 
   /** A second start of the root's `exe` beside a running one (Q16: observed and recorded, never failed on): the walk
@@ -2963,6 +3570,44 @@ export class Row {
     return { code, ms: Date.now() - t0, boxes }
   }
 
+  /**
+   * W3 (rulings T6-O2, design §3.3 step 5): the Linux app of the root copy `copy` (`copyForWsl`'s, in the run folder on
+   * C:) started in WSL by its start file (`wslStartArgv`), only after the copy is compared with its root `source` again
+   * (any difference is a guard's refusal: nothing starts). Answers the process group id the start printed, for
+   * `wslKill`, and wsl.exe, the walk's own process.
+   */
+  async wslStart(source: string, copy: string, ms = 60_000): Promise<{ pid: number; child: ChildProcess }> {
+    const diff = treeDifferences(source, copy)
+    if (diff.length > 0) refuse(`W3: the copy for WSL differs from its root before the start (${diff.length}): ${diff.slice(0, 5).join('; ')}`)
+    const child = spawn(join(SYSTEM32(), 'wsl.exe'), wslStartArgv(copy, this.run.id), { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true })
+    if (child.pid === undefined) throw new Error('wsl.exe did not spawn')
+    this.walk.spawned.set(child.pid, child)
+    const pid = await new Promise<number>((done, failed) => {
+      let out = ''
+      const timer = setTimeout(() => failed(new Error(`W3: the WSL start printed no process group within ${ms} ms`)), ms)
+      child.stdout!.on('data', (d: Buffer) => {
+        out = `${out}${d.toString('utf8')}`.slice(-4096)
+        const m = /(?:^|\n)pid=(\d+)\r?\n/.exec(out)
+        if (m !== null) {
+          clearTimeout(timer)
+          done(Number(m[1]))
+        }
+      })
+      child.once('exit', (code) => {
+        clearTimeout(timer)
+        failed(new Error(`W3: wsl.exe ended (${String(code)}) before the start printed its process group`))
+      })
+    })
+    this.note(`W3: the Linux start of ${redact(copy)} in WSL (${WSL_DISTRO}): process group ${pid}, home ${wslHome(this.run.id)}`)
+    return { pid, child }
+  }
+  /** W3: ends the WSL start's process group `pid` (`wslKillArgv`) and nothing else; bounded at 60 s, noted. */
+  wslKill(pid: number, reason: string): void {
+    const r = spawnSync(join(SYSTEM32(), 'wsl.exe'), wslKillArgv(pid), { encoding: 'utf8', windowsHide: true, timeout: 60_000 })
+    const said = String(r.stderr ?? '').trim()
+    this.note(`W3: kill -TERM of the WSL process group ${pid} (${reason}): exit ${String(r.status)}${said === '' ? '' : `, ${said.slice(0, 200)}`}`)
+  }
+
   /** A start-file start (SF), as a double-click runs it: `cmd.exe /d /c ""<root>\Start HilbertRaum.cmd""`, stdin
    *  ignored, NoDefaultCurrentDirectoryInExePath=1, the scrubbed environment. Answers once the cmd has ended. */
   async startFile(root: Root, ms = 120_000): Promise<{ code: number | null; ms: number; cmdPid: number; at: number }> {
@@ -2989,10 +3634,16 @@ export class Row {
     return { code, ms: Date.now() - t0, cmdPid: pid, at: t0 }
   }
 
-  /** The app a start file, the apply or a resume started from the root's exe (`name`), created at or after `since`. */
+  /** The app a start file, the apply or a resume started from the root's exe (`name`), created at or after `since`. A
+   *  start file's stall with the walk's own budget is retried once by running the start file again (#1107); an AP or RS
+   *  stall is labelled (`stallRetried`). */
   async appFrom(root: Root, name: string, since: number, kind: AppRun['kind'], budgetMs?: number): Promise<AppRun> {
-    const stub = await this.stubFrom(root, name, since, budgetMs ?? 300_000)
-    return this.follow(kind, root, at(root, name), stub.pid, Math.max(stub.created, since), null, budgetMs)
+    const from = async (t: number): Promise<AppRun> => {
+      const stub = await this.stubFrom(root, name, t, budgetMs ?? 300_000)
+      return this.follow(kind, root, at(root, name), stub.pid, Math.max(stub.created, t), null, budgetMs)
+    }
+    const again = kind === 'SF' ? async (): Promise<AppRun> => from((await this.startFile(root)).at) : null
+    return this.retryStall(kind, budgetMs !== undefined, () => from(since), again)
   }
   /** The first process from the root's `name` created at or after `since` (100 ms polls): a start's stub. */
   async stubFrom(root: Root, name: string, since: number, budgetMs = 300_000): Promise<WinProc> {
@@ -3039,7 +3690,7 @@ export class Row {
       if (Date.now() > until) {
         await this.stallCapture(kind, exe, stubPid, root, since, watched)
         await this.watchPast(kind, stubPid, since, watched, sample)
-        throw new Error(`${this.name}: the ${kind} start of ${basename(exe)} reached no window within ${budget} ms`)
+        throw new StartStall(`${this.name}: the ${kind} start of ${basename(exe)} reached no window within ${budget} ms`, kind, exe, stubPid, Date.now() - since)
       }
       await nap(400)
     }
@@ -3067,7 +3718,7 @@ export class Row {
       if (Date.now() > until) {
         await this.stallCapture(kind, exe, stubPid, root, since, watched)
         await this.watchPast(kind, stubPid, since, watched, sample)
-        throw new Error(`${this.name}: the ${kind} start of ${basename(exe)} showed no window within ${budget} ms`)
+        throw new StartStall(`${this.name}: the ${kind} start of ${basename(exe)} showed no window within ${budget} ms`, kind, exe, stubPid, Date.now() - since)
       }
       await nap(400)
       tree = treeOf(stubPid, await sample())
@@ -3093,6 +3744,10 @@ export class Row {
    * holder's shows (another root's or version's, or a second one).
    */
   async followAny(kind: AppRun['kind'], root: Root, exe: string, first: WinProc, budgetMs?: number): Promise<AppRun> {
+    // #1107: an AP stall is labelled (never retried: its row is re-run alone).
+    return this.retryStall(kind, true, () => this.followAnyOnce(kind, root, exe, first, budgetMs), null)
+  }
+  private async followAnyOnce(kind: AppRun['kind'], root: Root, exe: string, first: WinProc, budgetMs?: number): Promise<AppRun> {
     const budget = budgetMs ?? testBudgetMs(this.walk.firstStarts.has(startKey(root, exe)) ? 60_000 : 180_000)
     const since = first.created
     const until = since + budget
@@ -3124,7 +3779,7 @@ export class Row {
       }
       if (Date.now() > until) {
         await this.stallCapture(kind, exe, first.pid, root, since, watched)
-        throw new Error(`${this.name}: no start of ${basename(exe)} since the ${kind} start held the lock within ${budget} ms (${race.alive.length} of ${starts.size} still running)`)
+        throw new StartStall(`${this.name}: no start of ${basename(exe)} since the ${kind} start held the lock within ${budget} ms (${race.alive.length} of ${starts.size} still running)`, kind, exe, first.pid, Date.now() - since)
       }
       await nap(400)
     }

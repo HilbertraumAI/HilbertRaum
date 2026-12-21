@@ -1,5 +1,25 @@
-import { describe, expect, it } from 'vitest'
-import { rmRefusal, statedMinutes, usbVerdict } from '../helpers/update-walk'
+import { describe, expect, it, vi } from 'vitest'
+import { createHash } from 'node:crypto'
+import { mkdirSync, renameSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { tempRoot } from '../helpers/db-fixtures'
+import { hangBudgetMs } from '../helpers/hang-budget'
+import {
+  MULTI_IN,
+  nap,
+  OTHER_APP_NAME,
+  rmRefusal,
+  Run,
+  StartStall,
+  stallRetried,
+  statedMinutes,
+  usbVerdict,
+  VAP,
+  VB,
+  waitMultiInputs,
+  watchEngineFolders,
+  type OtherApp
+} from '../helpers/update-walk'
 
 // App-update P11a T11.8, the restart's timing leg (G-39, W-6; tests/manual/update-walk.test.ts part 5): three reads the
 // walk's part 5 rests on, which run only on the owner's box in a heavy slot, so these rows are their only proof in
@@ -12,6 +32,14 @@ import { rmRefusal, statedMinutes, usbVerdict } from '../helpers/update-walk'
 // - rmRefusal: the Restart Manager guard: no Restart Manager query on a path under updates\applying\ (T11.8 design HF).
 // The lines are usb-port-speed.ps1's own format ("port {0}: {1}", its Query's string); the first is the design's probe
 // of F: on this box (design.md §0, 2026-12-15).
+// App-update P11b T11.6 (design.md §2 to §4 as ruled), the walk's timed means, run only on the box, so again these rows
+// are their only proof in `npm test`:
+// - stallRetried (#1107): a stalled BX or SF start is retried once and a second stall fails as before; an AP stall is
+//   labelled and never retried; a start whose row set its budget is never retried. Run.recordRow keeps each retry in
+//   the row's record (`retried`).
+// - watchEngineFolders (EP, EI): an install's work names (`.download`, `.new`, the pin folder) with their sightings.
+// - waitMultiInputs (MS-C, T6-O4): the bounded wait for the other systems' builds; the bound out or a build that does
+//   not trust part 0's key is MS NOT WALKED, never a part 0 failure.
 
 describe('statedMinutes: the restart dialog\u{2019}s minutes from the worst run (Q2)', () => {
   it.each<[string, number, number]>([
@@ -85,5 +113,167 @@ describe('rmRefusal: no Restart Manager query on a path under updates\\applying\
     ['the root\u{2019}s app and the working copy', ['X:\\HilbertRaum-0.1.67-e2e-portable.exe', 'X:\\workspace\\hilbertraum.sqlite'], null]
   ])('%s', (_, paths, refused) => {
     expect(rmRefusal(paths)).toBe(refused === null ? null : paths[refused])
+  })
+})
+
+describe('stallRetried: a stalled start retried once (#1107)', () => {
+  const stalled = (kind: StartStall['kind']): StartStall =>
+    new StartStall(`W2-NA: the ${kind} start of HilbertRaum-0.1.67-e2e-portable.exe reached no window within 180000 ms`, kind, 'X:\\HilbertRaum-0.1.67-e2e-portable.exe', 4242, 180_004)
+
+  it.each<StartStall['kind']>(['BX', 'SF'])('retries a %s stall once, handing the retry the stall (its stub\u{2019}s pid to end)', async (kind) => {
+    const stall = stalled(kind)
+    const again = vi.fn(async (s: StartStall) => `the retry after stub ${s.stubPid}`)
+    await expect(stallRetried(kind, false, () => Promise.reject(stall), again)).resolves.toEqual({ app: 'the retry after stub 4242', retried: stall })
+    expect(again).toHaveBeenCalledTimes(1)
+  })
+
+  it('throws a second stall as it is: one retry, no more', async () => {
+    const second = stalled('BX')
+    const again = vi.fn(() => Promise.reject(second))
+    await expect(stallRetried('BX', false, () => Promise.reject(stalled('BX')), again)).rejects.toBe(second)
+    expect(again).toHaveBeenCalledTimes(1)
+  })
+
+  it.each<StartStall['kind']>(['AP', 'RS'])('labels a %s stall for a re-run of its row alone and never retries it', async (kind) => {
+    const again = vi.fn(async () => 'never')
+    await expect(stallRetried(kind, false, () => Promise.reject(stalled(kind)), again)).rejects.toThrow(`reached no window within 180000 ms (#1107: a stalled ${kind} start is not retried; re-run this row alone)`)
+    expect(again).not.toHaveBeenCalled()
+  })
+
+  it.each<[string, boolean, () => Error]>([
+    ['the stall of a start whose row set its budget (a timing row, a recovery\u{2019}s moment)', true, () => stalled('BX')],
+    ['a start that ended before its window (no stall)', false, () => new Error('W2-NA: the BX start of x.exe ended before its window (812 ms)')],
+    ['a guard\u{2019}s refusal', false, () => new Error('guard: a kill of 7 is outside the kill rules')]
+  ])('passes %s unchanged', async (_, rowBudget, made) => {
+    const err = made()
+    const message = err.message
+    const again = vi.fn(async () => 'never')
+    await expect(stallRetried('BX', rowBudget, () => Promise.reject(err), again)).rejects.toBe(err)
+    expect(err.message).toBe(message)
+    expect(again).not.toHaveBeenCalled()
+  })
+
+  it('answers a start that reached its window with no retry', async () => {
+    await expect(stallRetried('SF', false, async () => 'the app', async () => 'never')).resolves.toEqual({ app: 'the app', retried: null })
+  })
+
+  it('keeps each retry in its row\u{2019}s record, once, and in no other row\u{2019}s (Run.recordRow)', () => {
+    const dir = join(tempRoot('walk-record'), 'hr-walk-0123456789ab')
+    mkdirSync(dir)
+    writeFileSync(join(dir, 'hr-walk-run.json'), `${JSON.stringify({ run: '0123456789ab', part: '2' })}\n`)
+    const run = new Run('0123456789ab', dir)
+    const line = 'stalled start retried once (#1107): SF HilbertRaum-0.1.67-e2e-portable.exe 180004'
+    run.retried('W2-NA', line)
+    run.recordRow('2', 'KF', 'passed')
+    run.recordRow('2', 'W2-NA', 'passed')
+    const first = run.rowResults()['2']!
+    expect(first['W2-NA']).toEqual({ result: 'passed', at: expect.any(String), retried: [line] })
+    expect(first.KF).toEqual({ result: 'passed', at: expect.any(String) })
+    run.recordRow('2', 'W2-NA', 'failed')
+    expect(run.rowResults()['2']!['W2-NA']).toEqual({ result: 'failed', at: expect.any(String) })
+  })
+})
+
+describe('watchEngineFolders: an engine install\u{2019}s work names as they come and go (design §2: EP, EI)', () => {
+  it('sees .download, then .new, then the pin folder, and a new name beside them, but no name that was there before', async () => {
+    const dir = tempRoot('walk-watch')
+    mkdirSync(join(dir, 'win'))
+    const watch = watchEngineFolders(dir, 'win', 'b12110')
+    const seen = async (name: string): Promise<void> => {
+      const until = Date.now() + hangBudgetMs(10_000)
+      while (!watch.seen(name)) {
+        if (Date.now() > until) throw new Error(`the watch never saw ${name}`)
+        await nap(5)
+      }
+    }
+    mkdirSync(join(dir, 'win@b12110.download'))
+    await seen('win@b12110.download')
+    renameSync(join(dir, 'win@b12110.download'), join(dir, 'win@b12110.new'))
+    await seen('win@b12110.new')
+    renameSync(join(dir, 'win@b12110.new'), join(dir, 'win@b12110'))
+    await seen('win@b12110')
+    mkdirSync(join(dir, 'win@b12110.old'))
+    await seen('win@b12110.old')
+    const s = watch.stop()
+    expect(s.download!.last).toBeLessThanOrEqual(s.newFolder!.first)
+    expect(s.newFolder!.last).toBeLessThanOrEqual(s.pinFolder!.first)
+    expect(s.pinFolder!.last).toBeGreaterThanOrEqual(s.pinFolder!.first)
+    expect(s.others).toEqual(['win@b12110.old'])
+    expect(s.passes).toBeGreaterThanOrEqual(4)
+  })
+})
+
+describe('waitMultiInputs: MS-C\u{2019}s bounded wait for the other systems\u{2019} builds (T6-O4)', () => {
+  const KEY = 'MCowBQYDK2VwAyEA'.padEnd(60, 'A')
+  /** A clock the wait's naps move on, and a hook after each nap. */
+  const clock = (afterNap: (n: number) => void = () => undefined) => {
+    let t = 0
+    let naps = 0
+    return { now: () => t, wait: async (ms: number) => ((t += ms), afterNap(++naps)) }
+  }
+  /** `<run>\multi-in\<system>\` as the orchestrator leaves it: builds.json, vB\ and vAp\, then `ready`. */
+  function arrive(run: string, system: OtherApp['system'], o: { key?: string; vBBytes?: string; recorded?: string } = {}): void {
+    const dir = join(run, MULTI_IN, system)
+    const sha = (text: string): string => createHash('sha256').update(text).digest('hex')
+    const facts: Record<string, unknown> = { os: system, multiKey: o.key ?? KEY }
+    for (const [label, version] of [['vB', VB], ['vAp', VAP]] as const) {
+      const name = OTHER_APP_NAME[system](version)
+      mkdirSync(join(dir, label), { recursive: true })
+      const bytes = label === 'vB' ? (o.vBBytes ?? `${system} vB`) : `${system} vAp`
+      writeFileSync(join(dir, label, name), bytes)
+      facts[label] = { exe: `/home/runner/hr-walk/builds/${label}/${name}`, sha256: label === 'vB' && o.recorded !== undefined ? sha(o.recorded) : sha(bytes) }
+    }
+    writeFileSync(join(dir, 'builds.json'), JSON.stringify(facts))
+    writeFileSync(join(dir, 'ready'), '')
+  }
+
+  it('reads the Linux and macOS builds once they are ready (the third poll), each file checked against its part 0\u{2019}s record', async () => {
+    const run = tempRoot('walk-multi-in')
+    const c = clock((n) => {
+      if (n === 2) {
+        arrive(run, 'linux')
+        arrive(run, 'darwin')
+      }
+    })
+    const lines: string[] = []
+    const got = await waitMultiInputs(run, KEY, { log: (l) => lines.push(l), now: c.now, wait: c.wait })
+    if (!('inputs' in got)) throw new Error(got.notWalked)
+    expect(got.polls).toBe(3)
+    expect(got.inputs.map((i) => [i.system, i.vB.file.endsWith(OTHER_APP_NAME[i.system](VB)), i.vAp.file.endsWith(OTHER_APP_NAME[i.system](VAP))])).toEqual([
+      ['darwin', true, true],
+      ['linux', true, true]
+    ])
+  })
+
+  it('goes on without macOS when only Linux came, and leaves out a macOS build that does not check', async () => {
+    for (const darwin of [null, { vBBytes: 'changed after its record', recorded: 'darwin vB' }]) {
+      const run = tempRoot('walk-multi-in')
+      arrive(run, 'linux')
+      if (darwin !== null) arrive(run, 'darwin', darwin)
+      const c = clock()
+      const lines: string[] = []
+      const got = await waitMultiInputs(run, KEY, { log: (l) => lines.push(l), now: c.now, wait: c.wait })
+      if (!('inputs' in got)) throw new Error(got.notWalked)
+      expect(got.inputs.map((i) => i.system)).toEqual(['linux'])
+      expect(lines.some((l) => l.includes('U-F leaves darwin out'))).toBe(true)
+    }
+  })
+
+  it('answers MS NOT WALKED when the bound runs out, after polling every 30 s for 60 min', async () => {
+    const c = clock()
+    const got = await waitMultiInputs(tempRoot('walk-multi-in'), KEY, { log: () => undefined, now: c.now, wait: c.wait })
+    expect(got).toEqual({ notWalked: 'MS NOT WALKED: the Linux builds did not come within 60 min (MS-C\u{2019}s bound, T6-O4)', polls: 121 })
+    expect(c.now()).toBe(60 * 60_000)
+  })
+
+  it.each<[string, Parameters<typeof arrive>[2], RegExp]>([
+    ['Linux builds that embed another key', { key: 'another' }, /MS NOT WALKED: linux: its builds do not embed this part 0\u{2019}s key/u],
+    ['a Linux vB whose bytes are not its record\u{2019}s', { vBBytes: 'changed', recorded: 'linux vB' }, /MS NOT WALKED: linux: vB[\\/]HilbertRaum-0\.1\.67-e2e\.AppImage reads sha256 [0-9a-f]{64}, not its part 0/]
+  ])('answers MS NOT WALKED for %s', async (_, o, said) => {
+    const run = tempRoot('walk-multi-in')
+    arrive(run, 'linux', o)
+    const c = clock()
+    const got = await waitMultiInputs(run, KEY, { log: () => undefined, now: c.now, wait: c.wait })
+    expect('notWalked' in got ? got.notWalked : 'came').toMatch(said)
   })
 })
