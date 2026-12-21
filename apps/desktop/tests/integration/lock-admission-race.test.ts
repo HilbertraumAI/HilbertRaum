@@ -971,7 +971,7 @@ describe('plaintext operations across the lock boundary (#237)', () => {
     // live plaintext operation released inside the bound — the RELEASE let the lock through. Had the
     // bound won it would read `false`, as the sweep-bounded sibling below asserts.
     // No wall clock stands beside it ON PURPOSE. The release→locked interval is not microtask hops:
-    // it contains the parser's own transient shred (overwrite + `fsyncSync` + `rmSync`) and then the
+    // it contains the parser's own transient shred (overwrite + `fsyncSync` + unlink) and then the
     // whole vault re-encrypt (`wal_checkpoint(TRUNCATE)`, close, scrypt + AES, another fsync-ing
     // shred) — real synchronous disk I/O whose duration is the runner's, not ours. Reconstructing
     // the 5132 ms CI failure of the old assertion puts that tail at ~4.3 s, so any bound here would

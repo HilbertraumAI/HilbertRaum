@@ -4,10 +4,10 @@ import {
   fsyncSync,
   openSync,
   readSync,
-  rmSync,
   writeSync
 } from 'node:fs'
 import { join } from 'node:path'
+import { removeSync } from './fs-remove'
 import { performance } from 'node:perf_hooks'
 import { randomFillSync } from 'node:crypto'
 import { t } from '../../shared/i18n'
@@ -198,7 +198,7 @@ export async function measureDriveSpeed(workspacePath: string): Promise<DriveSpe
     return { readMbps: null, writeMbps: null, error: err instanceof Error ? err.message : String(err) }
   } finally {
     try {
-      rmSync(file, { force: true })
+      removeSync(file, { force: true })
     } catch {
       /* best-effort cleanup; the temp file lives under the workspace either way */
     }

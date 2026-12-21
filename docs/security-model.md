@@ -136,7 +136,7 @@ the intersection of both**. All four policy strings live in `main/window-securit
   construction is now refused). The image decoders load as same-origin `script-src 'self'`
   modules (`useWasm: false`, JS build — the page CSP has no `'wasm-unsafe-eval'`).
   **Why prod keeps `style-src 'unsafe-inline'` (audit 2026-07-16 F-39 — investigated, kept):** it is
-  load-bearing for **KaTeX** math. `katex.renderToString` (used via `@streamdown/math` → rehype-katex
+  load-bearing for **KaTeX** math. `katex.renderToString` (used via `@streamdown/math`'s math plugin
   in `AssistantMarkdown`) emits many per-expression inline `style="height:…;vertical-align:…"`
   attributes computed from the specific formula — e.g. `x^2 + y^2` produces 11 such attributes.
   Inline **style attributes** have no nonce/hash escape hatch (CSP nonces apply only to `<style>`/
@@ -160,7 +160,7 @@ the intersection of both**. All four policy strings live in `main/window-securit
   attributes and bare ids on a span. Images and CSS are the cosmetic class above. A bare id shadows
   only a window global that is otherwise undefined, and the renderer reads none (its globals are
   built-ins and the preload's `api`, measured unshadowed). No script, no network. Never pass
-  `trust` to rehype-katex.
+  `trust` to the math plugin's KaTeX step.
 - **Development** (HMR-compatible): both layers relax `connect-src` to allow `ws://localhost:*` /
   `http://localhost:*`, and the header additionally adds `'unsafe-inline'`/`'unsafe-eval'` to
   `script-src` for Vite hot-reload (and omits the prod hardening tail `object-src`/`base-uri`/

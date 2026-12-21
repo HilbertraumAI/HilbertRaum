@@ -30,7 +30,6 @@ import {
   readdirSync,
   readFileSync,
   renameSync,
-  rmSync,
   statSync,
   utimesSync,
   writeFileSync
@@ -38,6 +37,7 @@ import {
 import { dirname, extname, isAbsolute, join, relative, sep } from 'node:path'
 import { tmpdir } from 'node:os'
 import type { Db } from '../db'
+import { removeSync } from '../fs-remove'
 import {
   SKILL_ID_RE,
   SKILL_SEMVER_RE,
@@ -740,7 +740,7 @@ export function previewSkillPackage(
     // path — to a fixed structural reason so no package content can escape into the IPC payload.
     return fail(e instanceof SkillImportError ? e.message : SKILL_IMPORT_ERRORS.unreadableZip)
   } finally {
-    rmSync(tmp, { recursive: true, force: true })
+    removeSync(tmp, { recursive: true, force: true })
   }
 }
 
@@ -815,7 +815,7 @@ export function importSkill(
     let backupDir: string | null = null
     if (existsSync(finalDir)) {
       backupDir = join(deps.userSkillsDir, `.skill-backup-${manifest.id}`)
-      rmSync(backupDir, { recursive: true, force: true }) // clear any stale crash leftover
+      removeSync(backupDir, { recursive: true, force: true }) // clear any stale crash leftover
       renameSync(finalDir, backupDir)
       // SKA-36 (review hardening): rename PRESERVES the directory's mtime — the fresh backup would
       // carry the mtime of the weeks-old install and look sweep-stale the instant it exists, so a
@@ -835,11 +835,11 @@ export function importSkill(
       if (backupDir && !existsSync(finalDir)) renameSync(backupDir, finalDir)
       throw e
     }
-    if (backupDir) rmSync(backupDir, { recursive: true, force: true })
+    if (backupDir) removeSync(backupDir, { recursive: true, force: true })
   } finally {
     // A successful rename already consumed the staging dir; on the failure paths it may still exist.
     // `force: true` makes this a no-op when it is already gone (cleanup, not a shred).
-    rmSync(stagingDir, { recursive: true, force: true })
+    removeSync(stagingDir, { recursive: true, force: true })
   }
 
   // 5) Reconcile so the row exists (a new user skill inserts DISABLED), then apply DS7. The folder
@@ -1074,7 +1074,7 @@ export function deleteSkill(db: Db, installId: string, deps: SkillInstallerDeps)
   // The DB no longer references the skill; remove its plain folder (best-effort cleanup).
   if (folder !== null) {
     try {
-      rmSync(folder, { recursive: true, force: true })
+      removeSync(folder, { recursive: true, force: true })
     } catch {
       /* a transiently-locked file leaves an orphan folder; reconcile re-discovers it (disabled). */
     }

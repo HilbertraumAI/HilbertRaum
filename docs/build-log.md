@@ -27,6 +27,23 @@
 > text kept, wrapper dropped, prose otherwise byte-identical. The archive is frozen in CONTENT; a
 > pointer that resolves in neither direction is a defect of the move, not a fact of the record.
 
+## 2026-12-21 — the 2026-12-15 #1100 entry retired verbatim (merged; preamble budget)
+
+Retired from `BUILD_STATE.md` on 2026-12-21, in the merge of master into `feat/app-updates` after P8, which put
+master's #1112 line beside the app-update wave's line: #1100 merged on 2026-12-15 as PR #1101 (`eaa0212d`). Text
+below is byte-identical to what was removed.
+
+_2026-12-15 — **#1100 (the in-app engine install on an exFAT drive leaves the member times alone; branch `fix/1100-tar-exfat`, on `a09954c0`): in review.** On Windows the install ran `tar -xf ./<archive>`; into an exFAT folder (a Kit's drive) tar unpacked every file whole but could not set the times exFAT rejects (a zip member with no extra field, as in whisper v1.8.6's zip; `ggml-vulkan.dll`'s stored NTFS time of 0 in the b12110 vulkan zip), printed "Can't restore time" and exited 1, so the job failed with "could not be unpacked" (measured: exit 1 on exFAT, 0 on NTFS and on exFAT with `-m`, the files whole every time). Now `tarExtractArgs` gives `-xmf` (bsdtar and GNU tar alike); `extract-child.test.ts` pins the argument, as CI's NTFS cannot show the failure, and an `engine-download.test.ts` row gated on `HILBERTRAUM_EXFAT_DIR` runs the OS tar into a real exFAT folder (red on the old code). The `fetch-runtime` scripts are unaffected (.NET for zips, tar only for `.tar.gz`). Side effect: the knowledge-pack verdicts are keyed on kiwix-serve's mtime, so a reinstall of the same tools now re-probes the packs once. Records: packaging.md (the in-app engine section), architecture.md, CHANGELOG._
+
+## 2026-12-20 — the 2026-12-20 wave DEP-9 entry retired verbatim (wave merged; preamble budget)
+
+Retired from `BUILD_STATE.md` on 2026-12-20, making room for the #1112 line: wave DEP-9 merged that day as PR #1113
+(`6773d2ac`). Its record: architecture.md "Dependabot triage — design record (wave DEP-9)". The `rmSync` gap it
+found (§7, its listing claim corrected there) is fixed: architecture.md "File removal under Electron's Node — design
+record (#1112)". Text below is byte-identical to what was removed.
+
+_2026-12-20 — **Wave DEP-9 (Dependabot #1089, #1097, #1098 and the open alerts; branch `deps/dependabot-2026-12`, on `eaa0212d`): in review.** One commit per bump, no `overrides`. Electron 43.10.1 (Node 24.24.0, SQLite 3.54.1) in place of #1097's 43.9.1; #1098's production group repaired (notices; streamdown 2.8 prefixes ids twice unless the app adds `undoubleClobberPrefix`); katex 0.19.1 with `@streamdown/math` 1.1.0 fixes alerts 124/126; cross-spawn 7.1.2, tar 7.5.24 and the development copies of undici move in the lockfile only. The other 21 alerts (tar, glob, minimatch, all build-time) have no fix inside their parents' ranges: dismissal texts for the owner. Found: under Electron's Node, `rmSync` of a file still held open leaves a name a rename cannot replace, so one `vault-recovery-guards.test.ts` row fails there and not in CI (#1112). Records: architecture.md "Dependabot triage — design record (wave DEP-9)", DEP-5 §3, DEP-6 §15, CHANGELOG._
+
 ## 2026-11-25 — BUILD_STATE §5 item 14 retired verbatim (§5 budget)
 
 Retired from `BUILD_STATE.md` on 2026-11-25 (§5 budget, making room for the app-update wave's frozen-file list in §5

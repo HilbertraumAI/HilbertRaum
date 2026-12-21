@@ -14,8 +14,12 @@ import { transcriptProps } from '../helpers/transcript'
 
 vi.mock('streamdown', () => ({
   Streamdown: vi.fn(({ children }) => <div data-testid="sd">{children}</div>),
-  // Module-load reads `.raw`/`.sanitize` off this; any truthy plugin values suffice for the mock.
-  defaultRehypePlugins: { raw: () => undefined, sanitize: () => undefined }
+  // Module-load reads `.sanitize`/`.undoubleClobberPrefix` off this; any truthy plugin values suffice.
+  defaultRehypePlugins: {
+    raw: () => undefined,
+    sanitize: () => undefined,
+    undoubleClobberPrefix: () => undefined
+  }
 }))
 
 // MessageBlock is not exported, so its own memo is counted through its action row (#743):

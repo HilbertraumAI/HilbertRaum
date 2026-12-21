@@ -1,9 +1,10 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import type { KnowledgePack, KnowledgePackOutcome } from '../../../shared/types'
 import { MAX_SELECTED_PACKS } from '../../../shared/types'
 import { type Db, prepareCached } from '../db'
+import { removeSync } from '../fs-remove'
 import { log } from '../logging'
 import { ftIndexHint, parseLibraryXml, type KiwixBook } from './client'
 import { ZimHeaderError, ZimNewerFormatError, nativeArchivePath, readZimHeader, zimFormatTooNew } from './identity'
@@ -875,7 +876,7 @@ export async function writeLibraryXml(
   signal?: AbortSignal
 ): Promise<number> {
   try {
-    rmSync(libraryXmlPath, { force: true })
+    removeSync(libraryXmlPath, { force: true })
   } catch {
     /* a stale file that cannot be removed will surface via kiwix-manage below */
   }
@@ -942,7 +943,7 @@ async function readZimMetadata(deps: PackDeps, zimPath: string): Promise<KiwixBo
       deps.onUncertain?.(dir, manageErr.settled ?? new Promise<void>(() => undefined))
     } else {
       try {
-        rmSync(dir, { recursive: true, force: true })
+        removeSync(dir, { recursive: true, force: true })
       } catch {
         /* temp dir — best-effort */
       }
