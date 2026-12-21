@@ -862,25 +862,22 @@ const settle: PickKey = { stage: 'settle', args: () => ['sleep', '1.5'] }
  *  its names share), removed, so the entry holds the folder only. Walk run 50782042545's pictures: the entry read
  *  `…/EF-files/llama-b12110-bin-ubuntu-`, and the Open button then moved nowhere. */
 const dropCompletion: PickKey = pressed('delete', 'Delete')
-/** A click on the file list's second row, which selects it and gives the list the focus (ctrl+L did not: in run
- *  50782042545 ctrl+A then selected the entry's text). The dialog sits at +0+0 under the walk's Xvfb, which has no window
- *  manager (runs 50772301208 and 50782042545: 1124x822+0+0, the rows at 83 and 106 px down); the second row, as the
- *  completion's list of two names reaches 88 px down. */
-const listRow: PickKey = { stage: 'list-row', args: () => ['mousemove', '300', '106', 'click', '1'] }
 /** P11b T11.6 (EF on Linux): several files of one folder through GTK 3's chooser (the engine files dialog has
- *  `multiSelections`), the path given being the folder's, ending in `/`. Way 1: ctrl+L, the folder, Delete (the
- *  completion), the Open button (on a folder it moves into it and keeps the dialog), a click on a row of the list, ctrl+A
- *  (every row of the folder: the walk's pick folder holds the plan's archives only) and the Open button; way 2 the same
- *  with Return for the move. Run 50782042545's first two ways (ctrl+L in place of the click, no Delete) never left the
- *  home folder: the pictures of each stage are the evidence. */
+ *  `multiSelections`), the path given being the folder's, ending in `/`. The completion's list of the folder's names
+ *  stays open under the entry and takes the next key itself: run 50791975487's pictures show alt+O and Return each
+ *  closing that list and moving nowhere, and a click on the file list not taking the focus (ctrl+A then selected the
+ *  entry's text). So: ctrl+L, the folder, Delete (the inline completion), Return (closes the list), Return (moves into the
+ *  folder), then the focus to the file list, ctrl+A (every row: the walk's pick folder holds the plan's archives only)
+ *  and the Open button. Way 1 moves the focus by ctrl+L (`location-toggle-popup` on a focused entry hides it and focuses
+ *  the list, once no completion list takes the key), way 2 by Tab (the entry's next widget). */
 export const LINUX_MANY_WAYS: ReadonlyArray<{ name: string; keys: readonly PickKey[] }> = [
   {
-    name: 'ctrl+L, the folder, Delete, alt+O, a row clicked, ctrl+A, alt+O',
-    keys: [pressed('ctrl-l', 'ctrl+l'), typedPath, dropCompletion, pressed('alt-o', 'alt+o'), settle, listRow, pressed('ctrl-a', 'ctrl+a'), pressed('alt-o-files', 'alt+o')]
+    name: 'ctrl+L, the folder, Delete, Return, Return, ctrl+L, ctrl+A, alt+O',
+    keys: [pressed('ctrl-l', 'ctrl+l'), typedPath, dropCompletion, pressed('return-list', 'Return'), settle, pressed('return-move', 'Return'), settle, pressed('ctrl-l-list', 'ctrl+l'), pressed('ctrl-a', 'ctrl+a'), pressed('alt-o-files', 'alt+o')]
   },
   {
-    name: 'ctrl+L, ctrl+A, the folder, Delete, Return, a row clicked, ctrl+A, alt+O',
-    keys: [pressed('ctrl-l', 'ctrl+l'), pressed('ctrl-a-entry', 'ctrl+a'), typedPath, dropCompletion, pressed('return', 'Return'), settle, listRow, pressed('ctrl-a', 'ctrl+a'), pressed('alt-o-files', 'alt+o')]
+    name: 'ctrl+L, ctrl+A, the folder, Delete, Return, Return, Tab, ctrl+A, alt+O',
+    keys: [pressed('ctrl-l', 'ctrl+l'), pressed('ctrl-a-entry', 'ctrl+a'), typedPath, dropCompletion, pressed('return-list', 'Return'), settle, pressed('return-move', 'Return'), settle, pressed('tab', 'Tab'), pressed('ctrl-a', 'ctrl+a'), pressed('alt-o-files', 'alt+o')]
   }
 ]
 /** The visible windows a stage's log line names, at most. */
