@@ -47,7 +47,10 @@
 //   app's network switch set through `window.api` and read back; a watch of the engine folders' work names; MS-C
 //   (T6-O4): only the public half of part 0's test key written (`multi-key.pub`), a bounded wait for the other systems'
 //   builds, U-F signed in part 0's memory; the WSL start of a root copied to the run folder on C: and compared with the
-//   root it was copied from before it starts (W3), only its own process group ended.
+//   root it was copied from before it starts (W3), only its own process group ended;
+// - P11b T11.0b (the visit kit, A2): on request (KIT_VARIABLE, part 8 only) two roots kept for the travel stick in the
+//   stick's walk run folder, each with its tree's digest in the run's facts and in the folder's record (`kitKeep`), never
+//   deleted by the walk.
 //
 // Importing this file starts nothing, reads no file and runs no PowerShell: a part's hooks do that.
 
@@ -132,6 +135,17 @@ export const FAT_PROBE_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_FAT_PROBE'
 /** The probe's sha256 in the kit's MANIFEST.txt (P11a T11.0 kit `pc-d`, after fix round KIT-3: the holder started with
  *  `start /b` and ended by its process id; CR LF line ends, as cmd wants). */
 export const FAT_PROBE_SHA256 = '34f8f66e7683458f9f0d6d110829a0f6a61de81567faf4e1e090a4d3cc276178'
+/** P11b T11.0b (the visit kit, A2; lists.md §5): `1` makes part 8's MS keep its root (`MS-kit`, the travel stick's
+ *  `after-engine\`) and MS-K a byte-compared copy of its parked root before the WSL resume (`MS-K-kit`, the travel stick's
+ *  `resume\`), both in the stick's walk run folder, never deleted by the walk (`kitRequested`, `kitKeep`). Refused on any
+ *  other part and with any other value; unset or empty, nothing changes. */
+export const KIT_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_KIT'
+/** The record of the kept roots in the stick's walk run folder (`kitKeep`), which travel-stick.ps1 reads; the final
+ *  teardown leaves a run whose stick folder holds it. */
+export const KIT_RECORD = 'kit-kept.json'
+/** The kept roots by their name on the travel stick: the folder each is kept in, and the row that keeps it. */
+export const KIT_ROOTS = { 'after-engine': { folder: 'MS-kit', row: 'MS' }, resume: { folder: 'MS-K-kit', row: 'MS-K' } } as const
+export type KitName = keyof typeof KIT_ROOTS
 
 export const VA = '0.1.66-e2e'
 export const VB = '0.1.67-e2e'
@@ -2366,6 +2380,155 @@ export function copyForWsl(source: string, copy: string): number {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// P11b T11.0b (the visit kit, A2; lists.md §5): two roots kept for the travel stick
+
+/** One kept root in KIT_RECORD: its folder in the stick's walk run folder, the row that kept it, its tree's digest
+ *  (`treeDigest`) with its counts, and when it was recorded. */
+export interface KitEntry {
+  folder: string
+  row: string
+  tree: string
+  files: number
+  folders: number
+  bytes: number
+  at: string
+}
+/** KIT_RECORD: the run and its kept roots by their name on the travel stick. */
+export interface KitRecord {
+  run: string
+  kept: Partial<Record<KitName, KitEntry>>
+}
+
+/** Whether this part keeps the kit's roots (KIT_VARIABLE): unset or empty, no; `1` on part 8, yes. `1` on any other part,
+ *  and any other value, is a guard's refusal (the part stops at its open). Pure. */
+export function kitRequested(part: string, value: string | undefined = process.env[KIT_VARIABLE]): boolean {
+  if (value === undefined || value === '') return false
+  if (value !== '1') refuse(`${KIT_VARIABLE} is 1 or unset, not ${JSON.stringify(value)}`)
+  if (part !== '8') refuse(`${KIT_VARIABLE} is part 8\u{2019}s only (MS and MS-K keep the travel stick\u{2019}s roots), not part ${part}\u{2019}s`)
+  return true
+}
+
+/** The folder the kit root `name` of run `run` is kept in: `<stick's walk folder>\<run>\<MS-kit or MS-K-kit>` (leg E's
+ *  run folder, STICK_VARIABLE; `stickParent` refuses any other walk folder). Pure. */
+export function kitFolder(name: KitName, run: string): string {
+  const stick = process.env[STICK_VARIABLE] ?? ''
+  if (stick === '') refuse(`a kit root needs ${STICK_VARIABLE} (the stick\u{2019}s walk folder)`)
+  if (!/^[0-9a-f]{12}$/.test(run)) refuse(`no run id: ${run}`)
+  return join(stickParent(stick), run, KIT_ROOTS[name].folder)
+}
+
+/** The guard on a kit root (A2): `dir` must be exactly its `kitFolder`, inside the allowed parents, in a run folder that
+ *  holds this run's marker. A root anywhere else (the run folder on C:, which the final teardown removes; a folder deeper
+ *  down; another run's folder) is a guard's refusal. Answers the stick's walk run folder. Reads only the marker. */
+export function kitPlace(name: KitName, dir: string, run: string): string {
+  const want = kitFolder(name, run)
+  if (!isAbsolute(dir) || comparable(dir) !== comparable(want)) refuse(`the kit root ${name} lies at ${redact(want)}, not at ${redact(dir)}`)
+  if (!allowedParents().some((p) => inside(p, dir))) refuse(`a kit root outside the allowed parents: ${redact(dir)}`)
+  const runDir = dirname(want)
+  let marker: { run?: unknown } | null = null
+  try {
+    marker = JSON.parse(fs.readFileSync(join(runDir, RUN_MARKER), 'utf8')) as { run?: unknown }
+  } catch {
+    marker = null
+  }
+  if (marker?.run !== run) refuse(`the stick\u{2019}s walk run folder ${redact(runDir)} holds no marker of run ${run}`)
+  return runDir
+}
+
+/**
+ * A tree's digest, as the visit kit's travel-stick.ps1 computes it too (A2): one line per file and folder below `dir`,
+ * `<path>` TAB `<the file's sha256, lower case, or dir>` (the path relative to `dir`, '/'-separated), the lines sorted by
+ * UTF-16 code unit (.NET's ordinal order), each ended by LF, the whole as UTF-8 hashed by sha256; with the number of
+ * files and folders and the files' bytes. A link is a guard's refusal. Each file is read in pieces (a model file is larger
+ * than one Buffer). Reads only.
+ */
+export function treeDigest(dir: string): { digest: string; files: number; folders: number; bytes: number } {
+  const lines: string[] = []
+  const buf = Buffer.alloc(4 << 20)
+  let files = 0
+  let folders = 0
+  let bytes = 0
+  const walkDir = (rel: string): void => {
+    for (const e of fs.readdirSync(join(dir, ...rel.split('/').filter((x) => x !== '')), { withFileTypes: true })) {
+      const r = rel === '' ? e.name : `${rel}/${e.name}`
+      const path = join(dir, ...r.split('/'))
+      const st = fs.lstatSync(path)
+      if (st.isSymbolicLink()) refuse(`a link in a kit root: ${redact(path)}`)
+      if (st.isDirectory()) {
+        folders++
+        lines.push(`${r}\tdir`)
+        walkDir(r)
+        continue
+      }
+      if (!st.isFile()) refuse(`no plain file in a kit root: ${redact(path)}`)
+      const h = createHash('sha256')
+      const fd = fs.openSync(path, 'r')
+      try {
+        for (let n = fs.readSync(fd, buf, 0, buf.length, null); n > 0; n = fs.readSync(fd, buf, 0, buf.length, null)) h.update(buf.subarray(0, n))
+      } finally {
+        fs.closeSync(fd)
+      }
+      files++
+      bytes += st.size
+      lines.push(`${r}\t${h.digest('hex')}`)
+    }
+  }
+  walkDir('')
+  lines.sort()
+  return { digest: createHash('sha256').update(lines.map((l) => `${l}\n`).join(''), 'utf8').digest('hex'), files, folders, bytes }
+}
+
+/** What stands already of the kit root `name` in this run (its folder, or its entry in KIT_RECORD), as a line, or null:
+ *  a row that would keep it again ends at its start (the walk never replaces nor deletes a kept root). Reads only. */
+export function kitStands(name: KitName, run: string): string | null {
+  const dir = kitFolder(name, run)
+  if (fs.existsSync(dir)) return `the kit root ${name} stands at ${redact(dir)} from an earlier row of run ${run}: the walk never deletes it; start a new run to keep another`
+  try {
+    const record = JSON.parse(fs.readFileSync(join(dirname(dir), KIT_RECORD), 'utf8')) as KitRecord
+    if (record.kept?.[name] !== undefined) return `${KIT_RECORD} of run ${run} records the kit root ${name} already`
+  } catch {
+    // no record yet
+  }
+  return null
+}
+
+/** MS-K's kept copy (A2): the parked root `source` copied into the new folder `kitFolder('resume', run)`, then compared
+ *  file by file (`treeDifferences`); a difference is a guard's refusal. */
+export function copyForKit(source: string, run: string): string {
+  const copy = kitFolder('resume', run)
+  kitPlace('resume', copy, run)
+  checkPlace(copy, 'new-root')
+  if (fs.existsSync(copy)) refuse(`the kit copy ${redact(copy)} exists already`)
+  fs.cpSync(source, copy, { recursive: true, errorOnExist: true, force: false, verbatimSymlinks: true })
+  const diff = treeDifferences(source, copy)
+  if (diff.length > 0) refuse(`the kit copy differs from its root (${diff.length}): ${diff.slice(0, 5).join('; ')}`)
+  return copy
+}
+
+/** A kit root recorded (A2): its tree's digest (`treeDigest`) into KIT_RECORD in the stick's walk run folder, under
+ *  `name`. A name the record holds already is a guard's refusal: a kept root is never replaced. Answers the entry, which
+ *  the row writes into the run's facts. */
+export function kitKeep(name: KitName, dir: string, run: string): KitEntry {
+  const runDir = kitPlace(name, dir, run)
+  const path = join(runDir, KIT_RECORD)
+  checkPlace(path, 'delete')
+  let record: KitRecord = { run, kept: {} }
+  if (fs.existsSync(path)) {
+    record = JSON.parse(fs.readFileSync(path, 'utf8')) as KitRecord
+    if (record.run !== run) refuse(`${redact(path)} is another run\u{2019}s record`)
+    if (record.kept?.[name] !== undefined) refuse(`${redact(path)} records ${name} already: a kept root is never replaced`)
+  }
+  const t = treeDigest(dir)
+  const entry: KitEntry = { folder: KIT_ROOTS[name].folder, row: KIT_ROOTS[name].row, tree: t.digest, files: t.files, folders: t.folders, bytes: t.bytes, at: new Date().toISOString() }
+  record = { run, kept: { ...(record.kept ?? {}), [name]: entry } }
+  fs.writeFileSync(path, `${JSON.stringify(record, null, 2)}\n`)
+  return entry
+}
+/** The run's facts line of a kit root (A2). Pure. */
+export const kitFact = (part: string, name: KitName, dir: string, k: KitEntry): string =>
+  `part ${part} ${k.row}: kept for the travel stick as ${name}: ${redact(dir)}, tree ${k.tree} (${k.files} files, ${k.folders} folders, ${k.bytes} bytes)`
+
+// ---------------------------------------------------------------------------------------------------------------------
 // #1107 (FU-P8-1): a stalled start retried once
 
 /** A start that reached no window within its budget (#1107: a stub that stalls before its main, W2-NA, KF), thrown by
@@ -2423,8 +2586,11 @@ export interface Root {
   /** The marked run folder it lies in. */
   runDir: string
   /** Kept past its row's CLEAN (its letter removed, its folder left) for a later part (`LAST_VARIABLE`); the final
-   *  teardown removes it with its run folder. */
+   *  teardown removes it with its run folder, unless it is a kit root (`kit`). */
   kept?: boolean
+  /** P11b T11.0b (A2): a root kept for the travel stick (KIT_VARIABLE); CLEAN records it (`kitKeep`) once no process of
+   *  the row is left, and the walk never deletes it. */
+  kit?: KitName
 }
 /** A file or folder under the root, as the app sees it. */
 export const at = (root: Root, ...rel: string[]): string => join(root.path, ...rel)
@@ -3480,6 +3646,8 @@ export class Walk {
   /** The part's setup: the run, the server, APPDATA checked, the walk profile removed when nothing holds it, the decoys. */
   static async open(part: string): Promise<Walk> {
     if (!IS_WALK_HOST) refuse('the walk runs on Windows x64 only')
+    // P11b T11.0b (A2): the kit's variable is part 8's only; refused before anything else is made.
+    kitRequested(part)
     appData()
     const run = part === '0' ? (reuseRun() ?? newRun('0')) : findRun()
     const walk = new Walk(part, run)
@@ -4731,6 +4899,12 @@ export class Row {
           if (!substRemove(root.letter)) problems.push(`the letter ${root.letter}: could not be removed`)
         }
         if (root.kept === true) {
+          // P11b T11.0b (A2): a kit root is recorded here, once no process of the row is left, and never deleted.
+          if (root.kit !== undefined) {
+            this.run.fact(kitFact(this.walk.part, root.kit, root.dir, kitKeep(root.kit, root.dir, this.run.id)))
+            this.run.log(`row ${this.name} CLEAN: the root ${redact(root.dir)} is kept for the travel stick (${KIT_VARIABLE}); the walk never deletes it`)
+            continue
+          }
           this.run.log(`row ${this.name} CLEAN: the root ${redact(root.dir)} is kept for a later part (${LAST_VARIABLE}=${lastPart()})`)
           continue
         }

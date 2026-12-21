@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { checkPayload } from '../../src/main/services/updates/payload'
 import { parseKeySet, verifyEnvelope } from '../../src/main/services/updates/envelope'
@@ -17,6 +17,9 @@ import {
   fatProbe,
   fetchEngineArchives,
   GuardRefusal,
+  KIT_VARIABLE,
+  kitPlace,
+  kitRequested,
   orphanTmps,
   MULTI_KEY_FILE,
   OTHER_APP_NAME,
@@ -26,12 +29,14 @@ import {
   realTemp,
   scriptChecked,
   setNetwork,
+  STICK_VARIABLE,
   stickParent,
   stillRunning,
   stoppedRows,
   SYSTEM_FLOORS,
   timingParent,
   treeDifferences,
+  treeDigest,
   ufMembers,
   UNTIL_VARIABLE,
   updateFileBytes,
@@ -89,6 +94,10 @@ import { driverRefusal, gtkBookmarksFile, imageArgv, imagePlace, mountTypeAt, ty
 // (`gtkBookmarksFile`).
 // T11.6 fix 6: a quit counts a process of the app's tree only under its id and its creation time (`stillRunning`), so
 // an id another process took since (round 5's conhost.exe) is never killed, nor refused as the app's.
+// P11b T11.0b (the visit kit, A2): HILBERTRAUM_UPDATE_WALK_KIT keeps two roots for the travel stick, on part 8 only and
+// only as `1` (`kitRequested`), only in the stick's walk run folder (`kitPlace`: never the run folder on C:, which the
+// final teardown removes), each recorded by a tree digest that the kit's travel-stick.ps1 computes the same way
+// (`treeDigest`; the script's own check, kit/checks/travel-stick-check.txt, digests this file's tree to the same value).
 
 const rows = (entries: Array<[string, RowResult['result']]>): ReadonlyMap<string, RowResult['result']> => new Map(entries)
 
@@ -791,5 +800,70 @@ describe('stillRunning: Row.quit counts a process of the app only by its id and 
     const tree = [proc(20, 'tar.exe', 0), proc(21, 'cmd.exe', 2_000)]
     const now = [proc(20, 'TAR.EXE', 3_000), proc(21, 'conhost.exe', 0)]
     expect(stillRunning(tree, now)).toEqual({ running: [now[0]], reused: [now[1]] })
+  })
+})
+
+describe('the travel stick\u{2019}s kept roots: part 8 only, in the stick\u{2019}s walk run folder only, digested as travel-stick.ps1 digests them (P11b T11.0b, A2)', () => {
+  const withStick = <T>(value: string | undefined, f: () => T): T => {
+    const saved = process.env[STICK_VARIABLE]
+    if (value === undefined) delete process.env[STICK_VARIABLE]
+    else process.env[STICK_VARIABLE] = value
+    try {
+      return f()
+    } finally {
+      if (saved === undefined) delete process.env[STICK_VARIABLE]
+      else process.env[STICK_VARIABLE] = saved
+    }
+  }
+
+  it.each<[string | undefined, string, boolean]>([
+    [undefined, '8', false],
+    ['', '7', false],
+    ['1', '8', true]
+  ])(`reads ${KIT_VARIABLE}=%j on part %s as %s`, (value, part, keeps) => {
+    expect(kitRequested(part, value)).toBe(keeps)
+  })
+
+  it.each<[string, string, RegExp]>([
+    ['1', '7', /is part 8.s only/],
+    ['1', '0', /is part 8.s only/],
+    ['yes', '8', /is 1 or unset/],
+    ['1 ', '8', /is 1 or unset/],
+    ['true', '8', /is 1 or unset/]
+  ])(`refuses ${KIT_VARIABLE}=%j on part %s`, (value, part, why) => {
+    expect(() => kitRequested(part, value)).toThrow(GuardRefusal)
+    expect(() => kitRequested(part, value)).toThrow(why)
+  })
+
+  // A run id no stick holds, on a letter no test writes to: every row is refused before anything is read but its marker.
+  const RUN = randomBytes(6).toString('hex')
+  const STICK = 'Z:\\HR-P11b\\T11.6'
+  it.each<[string, string | undefined, string, RegExp]>([
+    ['without the stick\u{2019}s walk folder', undefined, `${STICK}\\${RUN}\\MS-kit`, /a kit root needs HILBERTRAUM_UPDATE_WALK_STICK/],
+    ['in the run folder on C: (the final teardown removes it)', STICK, join(realTemp(), `hr-walk-${RUN}`, 'MS-kit'), /the kit root after-engine lies at /],
+    ['a folder deeper down', STICK, `${STICK}\\${RUN}\\MS-kit\\x`, /the kit root after-engine lies at /],
+    ['the other kit root\u{2019}s folder', STICK, `${STICK}\\${RUN}\\MS-K-kit`, /the kit root after-engine lies at /],
+    ['another walk folder on the stick', STICK, `Z:\\HR-P11a\\T11.8\\${RUN}\\MS-kit`, /the kit root after-engine lies at /],
+    ['in a run folder without this run\u{2019}s marker', STICK, `${STICK}\\${RUN}\\MS-kit`, /holds no marker of run /]
+  ])('refuses a kept root %s', (_, stick, dir, why) => {
+    const keep = (): string => withStick(stick, () => kitPlace('after-engine', dir, RUN))
+    expect(keep).toThrow(GuardRefusal)
+    expect(keep).toThrow(why)
+  })
+
+  it('digests a tree as its lines "<path> TAB <sha256, or dir>", sorted by code unit, each ended by LF, and refuses a link', () => {
+    const dir = join(tempRoot('walk-kit'), 'root')
+    const bytes = { 'a.txt': Buffer.from('alpha\n'), 'b.txt': Buffer.from('beta'), '\u{E4}.txt': Buffer.from('umlaut'), 'B/c.bin': Buffer.from([0, 1, 2]) }
+    mkdirSync(join(dir, 'B'), { recursive: true })
+    for (const [name, data] of Object.entries(bytes)) writeFileSync(join(dir, ...name.split('/')), data)
+    const sha = (b: Buffer | string): string => createHash('sha256').update(b).digest('hex')
+    // Ordinal order: TAB before '/', capitals before small letters, 'ä' (U+00E4) after 'z'.
+    const lines = ['B\tdir', `B/c.bin\t${sha(bytes['B/c.bin'])}`, `a.txt\t${sha(bytes['a.txt'])}`, `b.txt\t${sha(bytes['b.txt'])}`, `\u{E4}.txt\t${sha(bytes['\u{E4}.txt'])}`]
+    const want = sha(Buffer.from(lines.map((l) => `${l}\n`).join(''), 'utf8'))
+    expect(treeDigest(dir)).toEqual({ digest: want, files: 4, folders: 1, bytes: 6 + 4 + 6 + 3 })
+    // travel-stick.ps1's Get-TreeDigest of this same tree (kit/checks/travel-stick-check.txt).
+    expect(want).toBe('4628ebcb8ecd35d46de820c4146729a3f5118bcee92a91114be7160109034796')
+    symlinkSync(join(dir, 'B'), join(dir, 'link'), 'junction')
+    expect(() => treeDigest(dir)).toThrow(GuardRefusal)
   })
 })

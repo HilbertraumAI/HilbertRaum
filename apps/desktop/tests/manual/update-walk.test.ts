@@ -72,7 +72,11 @@
 //      B, the box's only. About 3 h 45 on the box (EI with every moment tried three times: 4 h 45); windows-2025 runs EF,
 //      ED, EI and EG (about 1 h 15), windows-11-arm EF and ED (the x64 app under emulation, the x64 archives), macOS and
 //      Linux RN, ED and EF (below), and (P11b T11.6 round 4b-3, cut B) in their own step XF-PIN, XF-R5 and XF-RM, each on
-//      its own exFAT image a GitHub-hosted runner makes (Linux without the kernel's exfat driver: NOT WALKED);
+//      its own exFAT image a GitHub-hosted runner makes (Linux without the kernel's exfat driver: NOT WALKED). (P11b
+//      T11.0b, the visit kit) With HILBERTRAUM_UPDATE_WALK_KIT=1 (part 8 only) MS keeps its root as MS-kit and MS-K a
+//      byte-compared copy of its parked root, made before the WSL resume, as MS-K-kit, both in the stick's walk run
+//      folder with their tree digests in kit-kept.json and the run's facts, for the kit's travel-stick.ps1; the walk
+//      never deletes them, and the final teardown then leaves the run folder and that stick folder;
 // HILBERTRAUM_UPDATE_WALK_LAST (3 to 8, default 3) names the walk's last part: the final teardown runs at its end (only
 // when every row of every part up to it passed in this run), and part 5 keeps its TM-F root while the last part is later.
 // Parts 1 to 3 use part 0's run folder (HILBERTRAUM_UPDATE_WALK_RUN, or the only one). Part 0 with
@@ -173,6 +177,9 @@ import {
   ADDED_ON_A_WALK_ROOT,
   AV_EXCEPTION_VARIABLE,
   HOOK_EVENTS,
+  KIT_RECORD,
+  KIT_ROOTS,
+  KIT_VARIABLE,
   VA,
   VAP,
   VAP_YAML_REV,
@@ -204,6 +211,7 @@ import {
   clipboardText,
   committedBytes,
   comparable,
+  copyForKit,
   copyForWsl,
   diskSnapshot,
   engineFolders,
@@ -222,6 +230,11 @@ import {
   isLine,
   keyChord,
   keyValues,
+  kitFact,
+  kitFolder,
+  kitKeep,
+  kitRequested,
+  kitStands,
   lastBoxPress,
   lastPart,
   lastResultLines,
@@ -1104,6 +1117,12 @@ async function g0(r: Row): Promise<void> {
     r.note((process.env[MODEL_VARIABLE] ?? '') === '' ? `${MODEL_VARIABLE} is unset: no row starts a model (a runner\u{2019}s four checks only)` : `${MODEL_VARIABLE} is set: EP\u{2019}s model answers, EG\u{2019}s older engine starts to health`)
     // P11b T11.6 round 4b-1 (K-O6): the owner's Norton exception TC-E and TB-E record (a value neither in nor out stops G0).
     r.note(`K-O6: the owner\u{2019}s Norton exception for the walk\u{2019}s folders: ${avException()} (${AV_EXCEPTION_VARIABLE})`)
+    // P11b T11.0b (A2): whether MS and MS-K keep the travel stick's roots (Walk.open refused the variable on other parts).
+    r.note(
+      kitRequested(walk.part)
+        ? `${KIT_VARIABLE} is set: MS keeps its root as ${KIT_ROOTS['after-engine'].folder} and MS-K a byte-compared copy of its parked root, made before the WSL resume, as ${KIT_ROOTS.resume.folder}, in ${redact(dirname(kitFolder('resume', walk.run.id)))}, for the travel stick; the walk never deletes them`
+        : `${KIT_VARIABLE} is unset: MS and MS-K keep nothing`
+    )
   }
   expect(refusals.length - t118, 'the T11.8 probes refused').toBe(({ '4': 3, '5': 3, '6': 2, '7': 3, '8': 3 } as Record<string, number>)[walk.part] ?? 1)
   expect(walk.decoysAlive(), 'the decoys survived the probes').toBe(true)
@@ -3931,6 +3950,13 @@ function finalTeardown(n: string): (name: string, body: (r: Row) => Promise<void
     if (comparable(join(walk.run.dir, '..')) !== temp || !/^hr-walk-[0-9a-f]{12}$/.test(walk.run.dir.split('\\').pop() ?? '')) throw new Error('the run folder is not where the walk made it')
     if (!fs.existsSync(join(walk.run.dir, 'hr-walk-run.json'))) throw new Error('the run folder lacks its marker')
     const sticks = stickRunDirs(walk.run)
+    // P11b T11.0b (A2): a run that kept the travel stick's roots keeps its folders: the kept roots are never deleted by
+    // the walk, and travel-stick.ps1 -Write reads the builds (vAp, its start files and manifests) from the run folder.
+    const kit = sticks.filter((dir) => fs.existsSync(join(dir, KIT_RECORD)))
+    if (kit.length > 0) {
+      walk.run.log(`the final teardown leaves the run folder and the run\u{2019}s stick folders: ${kit.map((d) => redact(d)).join(', ')} holds the travel stick\u{2019}s roots (${KIT_RECORD}, ${KIT_VARIABLE})`)
+      return
+    }
     walk.run.log('the final teardown removes the run folder')
     fs.rmSync(walk.run.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 })
     for (const dir of sticks) {
@@ -9843,6 +9869,8 @@ function msRoot(r: Row, uF: NonNullable<BuildsManifest['uF']>, suffix = ''): Roo
  * Linux vB started there in WSL to its confirmation; `config\drive-release.json` removed from the stick's root (H3's
  * trick), copied again, Linux's start runs (2a), which verifies the envelope. The stand-ins stay byte-identical. Without
  * U-F the row is MS NOT WALKED with part 0's reason. Its named limit: Linux runs on the C: copy through /mnt/c.
+ * P11b T11.0b (A2): with KIT_VARIABLE set its root is `MS-kit`, kept when the row reaches its end (CLEAN records its
+ * tree's digest, `kitKeep`): the travel stick's `after-engine\`. A failed row's root goes as any other.
  */
 async function ms(r: Row): Promise<void> {
   const m = walk.manifest
@@ -9851,8 +9879,11 @@ async function ms(r: Row): Promise<void> {
     r.run.fact(`part 8 MS NOT WALKED: ${m.uF === null ? m.multi : 'U-F carries no Linux app'}`)
     return
   }
+  const kit = kitRequested(walk.part)
+  const kitThere = kit ? kitStands('after-engine', walk.run.id) : null
+  if (kitThere !== null) throw new Error(`MS (${KIT_VARIABLE}): ${kitThere}`)
   const uF = m.uF
-  const { root, app } = await updatedMsRoot(r, uF)
+  const { root, app } = await updatedMsRoot(r, uF, kit ? KIT_ROOTS['after-engine'].folder.slice(r.name.length) : '')
   const files = await planArchives(r, app)
   const before = engineFolders(llamaDir(root))
   await fileInstall(r, app, files)
@@ -9894,15 +9925,20 @@ async function ms(r: Row): Promise<void> {
     for (const o of uF.others) expect(fileSha(at(root, OTHER_APP_NAME[o.system](VB))), `MS: the ${o.system} app is U-F\u{2019}s`).toBe(o.vB.sha256)
     r.note('MS: a named limit: Linux started on the C: copy through /mnt/c, not on the stick\u{2019}s exFAT (W3)')
     r.step(5)
+    if (kit) {
+      root.kept = true
+      root.kit = 'after-engine'
+      r.note(`MS (${KIT_VARIABLE}): the root ${redact(root.dir)} is kept for the travel stick as after-engine; CLEAN records its tree`)
+    }
   } finally {
     dropCopy(r, copy1)
     dropCopy(r, copy2)
   }
 }
-/** MS's root (`msRoot`) with the stand-ins and vAp's b9849, updated by U-F, vB started again with the offer standing; the
- *  apply replaced every system's app. */
-async function updatedMsRoot(r: Row, uF: NonNullable<BuildsManifest['uF']>): Promise<{ root: Root; app: AppRun }> {
-  const root = msRoot(r, uF)
+/** MS's root (`msRoot`, `suffix` its name's end) with the stand-ins and vAp's b9849, updated by U-F, vB started again with
+ *  the offer standing; the apply replaced every system's app. */
+async function updatedMsRoot(r: Row, uF: NonNullable<BuildsManifest['uF']>, suffix = ''): Promise<{ root: Root; app: AppRun }> {
+  const root = msRoot(r, uF, suffix)
   for (const os of ['linux', 'mac']) {
     fs.mkdirSync(join(llamaDir(root), os), { recursive: true })
     fs.writeFileSync(join(llamaDir(root), os, 'hr-walk-stand-in.txt'), `A stand-in of the ${os} engine (MS: byte-identical after every start).\n`, { flag: 'wx' })
@@ -9929,6 +9965,9 @@ async function updatedMsRoot(r: Row, uF: NonNullable<BuildsManifest['uF']>): Pro
  * the pull); the root copied to C: (W3) and Linux's start file resumes the update in WSL: apply.sh ends it applied and
  * Linux vB confirms. Without U-F: MS NOT WALKED. Its named limit: Linux resumes on the C: copy through /mnt/c, not on the
  * stick's exFAT.
+ * P11b T11.0b (A2): with KIT_VARIABLE set the parked root is first copied to `MS-K-kit` in the stick's walk run folder,
+ * compared byte for byte and its tree's digest recorded (`copyForKit`, `kitKeep`): the travel stick's `resume\`. It is
+ * kept whatever the Linux resume then does (it holds the state before it), and never deleted by the walk.
  */
 async function msK(r: Row): Promise<void> {
   const m = walk.manifest
@@ -9937,6 +9976,9 @@ async function msK(r: Row): Promise<void> {
     r.run.fact(`part 8 MS-K NOT WALKED: ${m.uF === null ? m.multi : 'U-F carries no Linux app'}`)
     return
   }
+  const kit = kitRequested(walk.part)
+  const kitThere = kit ? kitStands('resume', walk.run.id) : null
+  if (kitThere !== null) throw new Error(`MS-K (${KIT_VARIABLE}): ${kitThere}`)
   const uF = m.uF
   const root = msRoot(r, uF)
   const { app } = await engineStart(r, root, VAP, 'vAp')
@@ -9957,6 +9999,12 @@ async function msK(r: Row): Promise<void> {
   p.stop()
   expect(checkJ3(p.f, lines(r, p)), 'J3 after the kill').toEqual([])
   r.step(2)
+  // P11b T11.0b (A2): the parked root kept for the travel stick, before the WSL resume.
+  if (kit) {
+    const kept = copyForKit(root.dir, walk.run.id)
+    r.run.fact(kitFact(walk.part, 'resume', kept, kitKeep('resume', kept, walk.run.id)))
+    r.note(`MS-K (${KIT_VARIABLE}): the parked root copied to ${redact(kept)}, byte-identical, kept for the travel stick as resume`)
+  }
   // 3 W3: the copy, then Linux's start file resumes in WSL.
   const copy = join(walk.run.dir, 'ms-k-linux')
   try {
