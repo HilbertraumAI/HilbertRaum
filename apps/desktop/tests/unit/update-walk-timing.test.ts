@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createHash } from 'node:crypto'
-import { mkdirSync, readlinkSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { appendFileSync, existsSync, mkdirSync, readlinkSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import { basename, join } from 'node:path'
 import { tempRoot } from '../helpers/db-fixtures'
 import { hangBudgetMs } from '../helpers/hang-budget'
 import {
+  diskSnapshot,
   engineFolders,
   GuardRefusal,
   LAST_VARIABLE,
@@ -13,6 +14,8 @@ import {
   nap,
   OTHER_APP_NAME,
   pinFolderProblems,
+  realInside,
+  removeAtSize,
   rmRefusal,
   Run,
   StartStall,
@@ -50,6 +53,14 @@ import {
 // - pinFolderProblems (rulings 3 fact 1, checks 1 to 3 of every engine row, on the box and the runners): the pin folder
 //   complete under its own marker (its cpu net too), no work folder left, every other engine folder byte-identical (a
 //   link in it, Linux's `.so` names, read as its target: round 4).
+// T11.6 round 4b-1 (draft §4: part 6's PF rows, part 8's TC-E and TB-E):
+// - realInside (r1-4): a pin folder's real path read as the app's containment reads it: a plain folder inside (in another
+//   case too, on Windows), a link or junction outside. A wrong read passes a pin folder the app would refuse, or fails one
+//   it takes.
+// - removeAtSize (PF-AV, r6-3's stand-in for a scanner between the file way's flush and its hash): `incoming-<n>` removed
+//   only once whole, and only one. A removal of a part-written copy ends the job `copy`, never the `fileMissing` it walks.
+// - diskSnapshot (TC-E, TB-E): spike 6's `Save-DiskSnapshot` line (spike-6-steps.md:28-41), its updates\ bytes at every
+//   depth (staging\ and previous\ are below it), 0 for a root with none.
 
 describe('statedMinutes: the restart dialog\u{2019}s minutes from the worst run (Q2)', () => {
   it.each<[string, number, number]>([
@@ -296,6 +307,89 @@ describe('pinFolderProblems: an engine row\u{2019}s checks 1 to 3 after an insta
     unlinkSync(join(dir, 'linux', 'libs'))
     symlinkSync(join(dir, 'linux', 'two'), join(dir, 'linux', 'libs'), 'junction')
     expect(pinFolderProblems(dir, 'linux', 'b12110', before)).toEqual(['linux changed: libs'])
+  })
+})
+
+describe('realInside: r1-4\u{2019}s read of a pin folder\u{2019}s real path (T8.8 r1 :152-153, as the app\u{2019}s containment reads it)', () => {
+  it('reads a plain pin folder inside, its real path the folder itself', () => {
+    const dir = tempRoot('walk-real')
+    mkdirSync(join(dir, 'win@b12110'))
+    const read = realInside(dir, 'win@b12110')
+    expect(read.verdict).toBe('inside')
+    expect(basename(read.real ?? '')).toBe('win@b12110')
+  })
+
+  it('reads a junction at the pin folder\u{2019}s name outside, even one to a folder beside it, and no entry as missing', () => {
+    const dir = tempRoot('walk-real')
+    mkdirSync(join(dir, 'win'))
+    // A junction on Windows (no privilege needed), a plain link elsewhere (the type is ignored there).
+    symlinkSync(join(dir, 'win'), join(dir, 'win@b12110'), 'junction')
+    expect(realInside(dir, 'win@b12110').verdict).toBe('outside')
+    expect(realInside(dir, 'win@b99999')).toEqual({ verdict: 'missing', real: null })
+  })
+
+  it.runIf(process.platform === 'win32')('reads a name stored in another case inside on Windows, the disk\u{2019}s own case in its real path (r3-P5)', () => {
+    const dir = tempRoot('walk-real')
+    mkdirSync(join(dir, 'Win@b12110'))
+    const read = realInside(dir, 'win@b12110')
+    expect(read.verdict).toBe('inside')
+    expect(basename(read.real ?? '')).toBe('Win@b12110')
+  })
+})
+
+describe('removeAtSize: r6-3\u{2019}s stand-in for a scanner between the file way\u{2019}s flush and its hash (PF-AV)', () => {
+  const until = async (what: string, ok: () => boolean): Promise<void> => {
+    const end = Date.now() + hangBudgetMs(10_000)
+    while (!ok()) {
+      if (Date.now() > end) throw new Error(`never: ${what}`)
+      await nap(5)
+    }
+  }
+
+  it('waits for the work folder, leaves a part-written incoming-<n>, and removes it once whole; another name of that size stays', async () => {
+    const download = join(tempRoot('walk-incoming'), 'win@b12110.download')
+    const watch = removeAtSize(download, [10])
+    await until('two passes before the folder exists', () => watch.passes() >= 2)
+    mkdirSync(download)
+    writeFileSync(join(download, 'llama-b12110-bin-win-vulkan-x64.zip'), 'y'.repeat(10))
+    writeFileSync(join(download, 'incoming-1'), 'x'.repeat(4))
+    const passes = watch.passes()
+    await until('three passes over the part-written copy', () => watch.passes() >= passes + 3)
+    expect(existsSync(join(download, 'incoming-1')), 'a part-written copy is left').toBe(true)
+    appendFileSync(join(download, 'incoming-1'), 'x'.repeat(6))
+    await until('the whole copy removed', () => !existsSync(join(download, 'incoming-1')))
+    const got = await watch.stop()
+    expect(got?.name).toBe('incoming-1')
+    expect(got!.removedAt).toBeGreaterThanOrEqual(got!.wholeAt)
+    expect(existsSync(join(download, 'llama-b12110-bin-win-vulkan-x64.zip')), 'no other name is removed').toBe(true)
+  })
+
+  it('answers null when no copy came whole before the stop', async () => {
+    const download = tempRoot('walk-incoming')
+    const watch = removeAtSize(download, [10])
+    writeFileSync(join(download, 'incoming-1'), 'x'.repeat(9))
+    await until('two passes', () => watch.passes() >= 2)
+    expect(await watch.stop()).toBeNull()
+    expect(existsSync(join(download, 'incoming-1'))).toBe(true)
+  })
+})
+
+describe('diskSnapshot: spike 6\u{2019}s Save-DiskSnapshot line, read by the walk (spike-6-steps.md:28-41; TC-E, TB-E)', () => {
+  it('counts every file below updates\\ at every depth, nothing beside it, and writes the spike\u{2019}s line', () => {
+    const root = tempRoot('walk-disk')
+    mkdirSync(join(root, 'updates', 'staging', '0.1.67-e2e', 'files'), { recursive: true })
+    mkdirSync(join(root, 'updates', 'previous'))
+    writeFileSync(join(root, 'updates', 'update.log'), 'a'.repeat(3))
+    writeFileSync(join(root, 'updates', 'staging', '0.1.67-e2e', 'files', 'app.exe'), 'b'.repeat(40))
+    writeFileSync(join(root, 'updates', 'previous', 'old.exe'), 'c'.repeat(7))
+    writeFileSync(join(root, 'beside-updates.bin'), 'd'.repeat(100))
+    const s = diskSnapshot('A after import', root, root, new Date('2026-12-21T10:00:00.250Z'))
+    expect(s.updatesBytes).toBe(50)
+    expect(s.line).toMatch(/^2026-12-21T10:00:00Z A after import drive_free=[1-9]\d* updates_bytes=50 c_free=[1-9]\d*$/)
+  })
+
+  it('reads a root with no updates\\ as 0 bytes there', () => {
+    expect(diskSnapshot('B engine moved away', tempRoot('walk-disk'), tempRoot('walk-disk-c')).updatesBytes).toBe(0)
   })
 })
 

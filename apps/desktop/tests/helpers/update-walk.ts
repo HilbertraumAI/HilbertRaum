@@ -122,6 +122,9 @@ export const PCD_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_PCD'
 /** P11b T11.6, MS-C (rulings T6-O4): `1` makes part 0 write the public half of its test key to `<run>\multi-key.pub`
  *  and, after the seven files, wait (bounded) for the other systems' builds in `<run>\multi-in\` to sign U-F. */
 export const MULTI_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_MULTI'
+/** P11b T11.6 round 4b-1 (rulings 3 K-O6): whether the owner's Norton exception for the walk's folders was in place for
+ *  this run, `in` or `out`, as the owner states it (`avException`); each PF, TC-E and TB-E row records it. */
+export const AV_EXCEPTION_VARIABLE = 'HILBERTRAUM_UPDATE_WALK_AV_EXCEPTION'
 
 export const VA = '0.1.66-e2e'
 export const VB = '0.1.67-e2e'
@@ -2065,6 +2068,67 @@ export function watchEngineFolders(dir: string, os: string, pin: string, everyMs
   }
 }
 
+/** What `removeAtSize` removed: the copy's name, when it was first seen whole and when its removal went through. */
+export interface RemovedAtSize {
+  name: string
+  wholeAt: number
+  removedAt: number
+  /** The codes of the removals Windows refused first (a copy still open without delete sharing), each once. */
+  refused: string[]
+}
+/**
+ * PF-AV, r6-3 (T8.8 r6 :103; P11b T11.6 round 4b-1): the stand-in for a scanner that takes the file way's copy "between
+ * flush and hash". Watches `dir` (a pin's `<os>@<pin>.download`, which may not exist yet) every `everyMs` and removes the
+ * first `incoming-<n>` whose size is one of `sizes`: the file way writes that many bytes, then flushes and closes the copy
+ * before it hashes it (engine-files.ts copyOne), so a part-written copy is left alone. A removal Windows refuses is tried
+ * again on the next pass. The watch ends after its one removal or at `stop()`, which answers what it removed (null:
+ * nothing came whole). Removes nothing else.
+ */
+export function removeAtSize(dir: string, sizes: readonly number[], everyMs = 5): { passes(): number; stop(): Promise<RemovedAtSize | null> } {
+  let passes = 0
+  let done: RemovedAtSize | null = null
+  let stopped = false
+  const refused: string[] = []
+  let whole: { name: string; at: number } | null = null
+  const pass = (): void => {
+    passes++
+    let names: string[]
+    try {
+      names = fs.readdirSync(dir)
+    } catch {
+      return
+    }
+    for (const name of names.filter((n) => /^incoming-\d+$/.test(n)).sort()) {
+      const size = fs.statSync(join(dir, name), { throwIfNoEntry: false })?.size
+      if (size === undefined || !sizes.includes(size)) continue
+      if (whole?.name !== name) whole = { name, at: Date.now() }
+      try {
+        fs.unlinkSync(join(dir, name))
+        done = { name, wholeAt: whole.at, removedAt: Date.now(), refused: [...refused] }
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException).code ?? String(err)
+        if (code === 'ENOENT') continue
+        if (!refused.includes(code)) refused.push(code)
+      }
+      return
+    }
+  }
+  const loop = (async (): Promise<void> => {
+    while (!stopped && done === null) {
+      pass()
+      await nap(everyMs)
+    }
+  })()
+  return {
+    passes: () => passes,
+    stop: async () => {
+      stopped = true
+      await loop
+      return done
+    }
+  }
+}
+
 /** An engine copy's install marker (runtime-download.ts stageEngineInstall: written last inside a staged copy). */
 const ENGINE_MARKER = '.hilbertraum-runtime.json'
 /** An engine folder's tree for `engineFolders`: each file's sha256, each folder `dir`, and each link (Linux's `.so` names,
@@ -2149,6 +2213,25 @@ export function pinFolderProblems(llamaDir: string, os: string, pin: string, bef
   }
   for (const entry of now.keys()) if (entry !== name && !before.has(entry) && !entry.startsWith(`${name}.`)) p.push(`a new entry ${entry}`)
   return p
+}
+
+/**
+ * r1-4 (T8.8 r1 :152-153; P11b T11.6 round 4b-1, every PF row): how `realpathSync.native` reads the entry `name` under
+ * `familyDir` (`<root>\runtime\llama.cpp`, spelled as the app spells it) on this medium, as the app's containment test
+ * reads a pin folder (workspace-vault.ts folderContainment): `inside` when its real path is the family folder's real path
+ * joined with `name`, compared without case on Windows; `outside` (a link, a junction, a name the medium reads elsewhere);
+ * `missing`. `real` is the real path read (the case the disk keeps). Reads only.
+ */
+export function realInside(familyDir: string, name: string): { verdict: 'inside' | 'outside' | 'missing'; real: string | null } {
+  let real: string
+  try {
+    real = fs.realpathSync.native(join(familyDir, name))
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { verdict: 'missing', real: null }
+    throw err
+  }
+  const key = (path: string): string => (process.platform === 'win32' ? resolve(path).toLowerCase() : resolve(path))
+  return { verdict: key(real) === key(join(fs.realpathSync.native(familyDir), name)) ? 'inside' : 'outside', real }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -2575,6 +2658,15 @@ export function lastPart(): number {
   if (value === undefined || value === '') return 3
   if (!/^[3-8]$/.test(value)) refuse(`${LAST_VARIABLE} is no part from 3 to 8`)
   return Number(value)
+}
+
+/** K-O6 (P11b T11.6 round 4b-1): the owner's Norton exception as AV_EXCEPTION_VARIABLE states it, `in` or `out`; unset or
+ *  empty, "not stated" (the row still runs). Any other value is refused: no row records what the owner did not state. */
+export function avException(): 'in' | 'out' | 'not stated' {
+  const value = process.env[AV_EXCEPTION_VARIABLE]
+  if (value === undefined || value === '') return 'not stated'
+  if (value !== 'in' && value !== 'out') refuse(`${AV_EXCEPTION_VARIABLE} is neither in nor out`)
+  return value as 'in' | 'out'
 }
 
 /**
@@ -3456,6 +3548,26 @@ export class Walk {
 export function freeBytes(path: string): number {
   const s = fs.statfsSync(path)
   return Number(s.bavail) * Number(s.bsize)
+}
+
+/** One point of spike 6's disk cost (TC-E, TB-E). */
+export interface DiskSnapshot {
+  driveFree: number
+  updatesBytes: number
+  cFree: number
+  line: string
+}
+/**
+ * Spike 6's `Save-DiskSnapshot` (spike-6-steps.md:28-41), read by the walk (P11b T11.6 round 4b-1, TC-E and TB-E): the
+ * free bytes of `rootDir`'s volume, the bytes of every file below `<rootDir>\updates` at any depth (0 when it is absent),
+ * the free bytes of `cDrive`'s volume, and the spike's line `<time> <label> drive_free=<n> updates_bytes=<n> c_free=<n>`
+ * (its time in UTC, to the second, where the spike wrote the local time). Reads only.
+ */
+export function diskSnapshot(label: string, rootDir: string, cDrive = 'C:\\', now = new Date()): DiskSnapshot {
+  const driveFree = freeBytes(rootDir)
+  const updatesBytes = filesIn(join(rootDir, 'updates')).bytes
+  const cFree = freeBytes(cDrive)
+  return { driveFree, updatesBytes, cFree, line: `${now.toISOString().replace(/\.\d{3}Z$/, 'Z')} ${label} drive_free=${driveFree} updates_bytes=${updatesBytes} c_free=${cFree}` }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

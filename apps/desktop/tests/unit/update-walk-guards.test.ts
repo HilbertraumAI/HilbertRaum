@@ -9,6 +9,8 @@ import { tempRoot } from '../helpers/db-fixtures'
 import { DESKTOP_ROOT, filesUnder, REPO_ROOT } from '../helpers/repo-files'
 import { makeBundleSigners } from '../helpers/update-bundles'
 import {
+  AV_EXCEPTION_VARIABLE,
+  avException,
   copyForWsl,
   fetchEngineArchives,
   GuardRefusal,
@@ -64,6 +66,8 @@ import {
 //   pin, each checked against the pinning yaml (C39, C41);
 // - W3: a WSL start only of a copy on C:, compared with its root, ended by its own process group;
 // - part 0's check that vAp bundles b9849's yaml and every other build the commit's.
+// T11.6 round 4b-1 (rulings 3 K-O6): the owner's Norton exception as each PF, TC-E and TB-E row records it, from
+// HILBERTRAUM_UPDATE_WALK_AV_EXCEPTION; a value the owner did not mean is refused at G0, never recorded as one.
 
 const rows = (entries: Array<[string, RowResult['result']]>): ReadonlyMap<string, RowResult['result']> => new Map(entries)
 
@@ -116,6 +120,33 @@ describe('scriptChecked: a walk script runs only as the walk wrote it (T11.R bla
   ])('refuses %s, so it is never started', (_, text) => {
     const path = script(text)
     expect(() => scriptChecked(path, TEXT)).toThrow(GuardRefusal)
+  })
+})
+
+describe('avException: the owner\u{2019}s Norton exception as the rows record it (P11b T11.6 round 4b-1, K-O6)', () => {
+  const withAv = <T>(value: string | undefined, f: () => T): T => {
+    const saved = process.env[AV_EXCEPTION_VARIABLE]
+    if (value === undefined) delete process.env[AV_EXCEPTION_VARIABLE]
+    else process.env[AV_EXCEPTION_VARIABLE] = value
+    try {
+      return f()
+    } finally {
+      if (saved === undefined) delete process.env[AV_EXCEPTION_VARIABLE]
+      else process.env[AV_EXCEPTION_VARIABLE] = saved
+    }
+  }
+
+  it.each<[string | undefined, string]>([
+    ['in', 'in'],
+    ['out', 'out'],
+    [undefined, 'not stated'],
+    ['', 'not stated']
+  ])('reads %s as %s', (value, read) => {
+    expect(withAv(value, avException)).toBe(read)
+  })
+
+  it.each(['yes', 'IN', 'in ', 'off'])('refuses %j: no row records a value the owner did not state', (value) => {
+    expect(() => withAv(value, avException)).toThrow(GuardRefusal)
   })
 })
 
