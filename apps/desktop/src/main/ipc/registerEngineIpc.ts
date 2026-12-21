@@ -1,3 +1,4 @@
+import { BrowserWindow, dialog, type OpenDialogOptions } from 'electron'
 import { guardedHandleFor } from './guarded-handle'
 import { refreshGpuProbeAfterRuntimeInstall } from './registerBenchmarkIpc'
 import { IPC } from '../../shared/ipc'
@@ -6,6 +7,10 @@ import type {
   AuditEventType,
   EngineDownloadJob,
   EngineDownloadPreview,
+  EngineFileEnd,
+  EngineFileEndReason,
+  EngineFileRefusal,
+  EngineFilesAnswer,
   EngineProblemFamily,
   EngineRecheckResult,
   EngineStatus,
@@ -14,12 +19,17 @@ import type {
 } from '../../shared/types'
 import {
   EngineDownloadManager,
-  engineStatus,
   parseEngineDownloadRequest,
+  planEngineSteps,
   previewEngineDownload,
   type EngineFamily,
-  type EngineJobEnd
+  type EngineJobEnd,
+  type PinSwitchHooks
 } from '../services/runtime-download'
+import { enginePinMode, setEngineJobProbe } from '../services/engine-pins'
+import { EngineFileSet, NODE_ENGINE_FILE_FS, type EngineFileFs } from '../services/engine-files'
+import { engineRootHoldsOtherSystems, readEngineStatus } from '../services/engine-offer'
+import { offeredEngineFamilies } from '../../shared/engine-offer'
 import { OcrInstallManager, assertNoOcrInstallPayload } from '../services/ocr-install'
 import { registeredSidecarPids } from '../services/runtime/sidecar'
 import {
@@ -209,9 +219,69 @@ function engineAuditMetadata(
   }
 }
 
+/** #516: a job that may pause the engine's users, and what its pause stopped. `resumed`: the install hook brought the
+ *  model back, so the settle listener leaves it alone. */
+interface PendingEngineUpdate {
+  jobId: string
+  modelId: string | null
+  paused: boolean
+  resumed: boolean
+}
+
 export interface RegisterEngineIpcOptions {
   /** The OCR installer (#410); tests inject one with a fake fetch and fake pins. */
   ocrInstaller?: OcrInstallManager
+  /** The file way's reads and writes (T8.5b); the node one by default, a recording one in tests. */
+  fileFs?: EngineFileFs
+  /**
+   * App-update §6.5 "The yaml and the notices" (T8.4): the refresh of the drive's yaml and notices at the end of a
+   * pin-folder job that ended done, either way (`driveDefinitionsStep`, composed in main/index.ts). Absent: none.
+   */
+  driveDefinitions?: () => Promise<void>
+}
+
+/** How many file jobs' sets the registrar keeps for `engine:getJob` (the manager keeps few settled jobs too). */
+const FILE_JOBS_KEPT = 8
+
+/** The required families the offer after an update can name (§6.5 "Which families are offered"). */
+const OFFER_FAMILIES: readonly EngineProblemFamily[] = ['llama_cpp', 'whisper_cpp']
+
+/** T8.5b: the file job ends the window has a text for (the record's set (2)); any other reason reads `internal`. */
+const FILE_END_REASONS: ReadonlySet<string> = new Set<EngineFileEndReason>([
+  'wrongFiles',
+  'missing',
+  'copy',
+  'cancelled',
+  'noSpace',
+  'incomplete',
+  'install',
+  'filesInUse',
+  'fileMissing',
+  'internal',
+  'notReplaced'
+])
+
+/**
+ * `engine:installFromFiles`'s argument, the consent's families: a list of the offer's family names, each once. Null for
+ * anything else (refused `notOffered`: a family named is not offered).
+ */
+function fileWayFamilies(raw: unknown): EngineFamily[] | null {
+  const families = (raw as { families?: unknown } | null)?.families
+  if (!Array.isArray(families) || families.length === 0) return null
+  if (!families.every((f): f is EngineProblemFamily => typeof f === 'string' && (OFFER_FAMILIES as readonly string[]).includes(f))) return null
+  return [...new Set(families)]
+}
+
+/** A file job's end as the window reads it: the word and its values (never a text, never a path). */
+function fileEndOf(end: EngineJobEnd, lists: ReturnType<EngineFileSet['outcome']>, lockedAtSwitch: boolean): EngineFileEnd {
+  const reason = (end.reason !== null && FILE_END_REASONS.has(end.reason) ? end.reason : 'internal') as EngineFileEndReason
+  return {
+    reason,
+    ...(reason === 'wrongFiles' ? { files: lists.files, missing: lists.missing } : {}),
+    ...(reason === 'missing' ? { missing: lists.missing } : {}),
+    ...(reason === 'notReplaced' ? { why: lockedAtSwitch ? ('locked' as const) : ('busy' as const) } : {}),
+    ...(reason === 'noSpace' && end.space ? { space: { neededBytes: end.space.neededBytes, freeBytes: end.space.freeBytes } } : {})
+  }
 }
 
 export function registerEngineIpc(
@@ -231,8 +301,52 @@ export function registerEngineIpc(
   // itself is not re-run, and a probe that already lists a device is left alone.
   // #516: the update in flight (the manager runs one job at a time), and what its pause stopped.
   // `resumed`: the install hook brought the model back, so the settle listener leaves it alone.
-  let pendingUpdate: { jobId: string; modelId: string | null; paused: boolean; resumed: boolean } | null =
-    null
+  let pendingUpdate: PendingEngineUpdate | null = null
+  // The engine manager's "a job runs" test, for the post-update hook's prune (record §6.6 "The prune": it runs only
+  // when no engine job runs; T8.5a).
+  setEngineJobProbe(() => engine.activeJob() !== null)
+  const fileFs = options.fileFs ?? NODE_ENGINE_FILE_FS
+  /** T8.5b: each file job's chosen set and whether the lock refused its switch; the latest few (as the manager keeps them). */
+  const fileJobs = new Map<string, { set: EngineFileSet; lockedAtSwitch: boolean }>()
+  // T8.8 E9: the lock drops the names of the user's files every file job holds.
+  ctx.forgetEngineFileNames = () => {
+    for (const record of fileJobs.values()) record.set.forgetNames()
+  }
+  /** §6.5 "The audit events" (T8.5b): the jobs that write pin folders (`target: 'pinFolder'`), until their end is recorded. */
+  const pinJobs = new Set<string>()
+  const writesPinFolder = (job: EngineDownloadJob): boolean =>
+    (job.families ?? []).some((f) => enginePinMode(ctx.paths.rootPath, ctx.bundledManifestsDir, f as EngineFamily).kind === 'pinFolder')
+
+  /**
+   * F-31 (record §6.6 "The switch"; T8.5a): what a job that writes a pin folder asks at its switch. (a) The update's busy
+   * refusal (`engineUpdateBusy`) and the lock; (b) the pause of #516, which records the model it stopped on `update`;
+   * (f) the users come back as after #516's update: the install hook on a switch that ended done, the settle listener on
+   * every other end (both read `pendingUpdate`, which the starter sets to `update`), so `resume` itself does nothing.
+   */
+  const pinSwitchFor = (update: PendingEngineUpdate): PinSwitchHooks => ({
+    busy: (families) => engineUpdateBusy(ctx, families),
+    locked: () => !workspaceAdmitsWork(ctx.workspace),
+    // T8.8 E2: what still runs, by the tests #516's update makes after its pause and release 1's start() makes for the
+    // knowledge-pack tools.
+    stillRunning: (families) =>
+      families.filter((f) =>
+        f === 'llama_cpp'
+          ? chatEngineInUse(ctx.runtime) || llamaSidecarInUse()
+          : f === 'whisper_cpp'
+            ? whisperSidecarInUse()
+            : f === 'kiwix_tools' && kiwixToolsInUse()
+      ),
+    pause: async (families) => {
+      if (families.includes('llama_cpp')) {
+        const status = ctx.runtime.status()
+        update.modelId = status.running ? status.modelId : (status.startingModelId ?? null)
+      }
+      update.paused = true
+      await pauseEngineUsers(ctx, families)
+    },
+    resume: async () => undefined,
+    ...(options.driveDefinitions ? { driveDefinitions: options.driveDefinitions } : {})
+  })
 
   engine.onInstalled((families, programs) => {
     if (families.includes('llama_cpp')) {
@@ -299,15 +413,24 @@ export function registerEngineIpc(
         log.warn('Engine job audit skipped: no plan recorded for the job', { jobId: job.jobId, type })
         return
       }
-      const metadata = engineAuditMetadata(job, preview, end)
+      const metadata: Record<string, unknown> = {
+        ...engineAuditMetadata(job, preview, end),
+        // §6.5 "The audit events" (T8.5b): a pin-folder job, either way, and the file way's end.
+        ...(pinJobs.has(job.jobId) ? { target: 'pinFolder' } : {}),
+        ...(end && fileJobs.has(job.jobId) ? { source: 'file' } : {})
+      }
+      const families = (metadata.families as string[]).join(', ')
       const verb = type === 'engine_install_started' ? 'started' : type === 'engine_install_finished' ? 'finished' : 'failed'
-      ctx.audit?.(type, `Engine ${preview.kind} ${verb}: ${(metadata.families as string[]).join(', ')}`, metadata)
+      const message =
+        type === 'engine_install_file_started' ? `Engine install from a file started: ${families}` : `Engine ${preview.kind} ${verb}: ${families}`
+      ctx.audit?.(type, message, metadata)
     } catch (err) {
       log.warn('Engine job audit failed', { jobId: job.jobId, type, error: String(err) })
     }
   }
   engine.onSettled((job, end) => {
     auditEngine(job.status === 'done' ? 'engine_install_finished' : 'engine_install_failed', job, end.preview, end)
+    pinJobs.delete(job.jobId)
   })
 
   // #516: a failed or cancelled update (or one the install hook did not resume) brings back the
@@ -351,14 +474,18 @@ export function registerEngineIpc(
    * listener otherwise).
    */
   const startEngineUpdate = async (families: EngineFamily[]): Promise<EngineDownloadJob> => {
-    if (engineUpdateBusy(ctx, families)) throw new Error(tMain('main.engine.updateBusy'))
-    const update = { jobId: '', modelId: null as string | null, paused: false, resumed: false }
+    // F-31 (record §6.6 "The switch" (a); T8.5a): a family whose job writes its pin folder is refused for a busy engine
+    // only at its switch, and only where an entry stands at `<os>@<P>`; the refusal up front stays release 1's.
+    const release1 = families.filter((f) => enginePinMode(ctx.paths.rootPath, ctx.bundledManifestsDir, f).kind === 'release1')
+    if (release1.length > 0 && engineUpdateBusy(ctx, release1)) throw new Error(tMain('main.engine.updateBusy'))
+    const update: PendingEngineUpdate = { jobId: '', modelId: null, paused: false, resumed: false }
     const job = await engine.start({
       rootPath: ctx.paths.rootPath,
       manifestsDir: ctx.bundledManifestsDir,
       gates: gates(),
       families,
       update: true,
+      pinSwitch: pinSwitchFor(update),
       beforeReplace: async () => {
         // What this job replaces (an update skips families that are already current).
         const replacing = (update.jobId && engine.get(update.jobId).families) || families
@@ -370,6 +497,9 @@ export function registerEngineIpc(
           update.modelId = status.running ? status.modelId : (status.startingModelId ?? null)
         }
         update.paused = true
+        // T8.8 E4: this pause stops what the pin-folder switch's install hook may already have brought back, so the
+        // model comes back again at the job's end (the install hook on these families, else the settle listener).
+        update.resumed = false
         await pauseEngineUsers(ctx, replacing)
         const stillInUse =
           (replacing.includes('llama_cpp') && (chatEngineInUse(ctx.runtime) || llamaSidecarInUse())) ||
@@ -389,9 +519,11 @@ export function registerEngineIpc(
     return recheckEngines(ctx)
   })
 
+  // App-update §6.5 (T8.5a): the status read from the folders the lookup chooses, with the offer's `afterUpdate` and
+  // `interrupted`, and a damaged pin folder reported as the damaged-files problem (§6.6 "The lookup").
   ipcHandle(
     IPC.getEngineStatus,
-    (): EngineStatus => engineStatus(ctx.paths.rootPath, ctx.bundledManifestsDir)
+    (): Promise<EngineStatus> => readEngineStatus({ rootPath: ctx.paths.rootPath, manifestsDir: ctx.bundledManifestsDir })
   )
 
   /**
@@ -414,21 +546,26 @@ export function registerEngineIpc(
   // token, it checks the gates on every start. Read-only: no network, no write.
   ipcHandle(IPC.getEnginePlan, (_e, raw?: unknown): EngineDownloadPreview => {
     const request = admittedRequest(raw)
-    return previewEngineDownload({
+    const preview = previewEngineDownload({
       rootPath: ctx.paths.rootPath,
       manifestsDir: ctx.bundledManifestsDir,
       ...request,
       ...(request.reinstall ? { reinstallBuilds: refusedBuilds(request.families ?? []) } : {})
     })
+    // §6.5 "The consent" (T8.5b): `updates.engine.confirm.perSystem` stands when the root holds an app of another system.
+    return { ...preview, otherSystems: engineRootHoldsOtherSystems(ctx.paths.rootPath) }
   })
 
-  const startEngineJob = (request: ReturnType<typeof parseEngineDownloadRequest>): Promise<EngineDownloadJob> => {
+  const startEngineJob = async (request: ReturnType<typeof parseEngineDownloadRequest>): Promise<EngineDownloadJob> => {
     // #516: an update downloads first and pauses the engine's users only for the swap.
     if (request.update) return startEngineUpdate(request.families ?? [])
-    return engine.start({
+    // F-31 (T8.5a): an install or a reinstall that writes a pin folder pauses at its switch as an update does.
+    const update: PendingEngineUpdate = { jobId: '', modelId: null, paused: false, resumed: false }
+    const job = await engine.start({
       rootPath: ctx.paths.rootPath,
       manifestsDir: ctx.bundledManifestsDir,
       gates: gates(),
+      pinSwitch: pinSwitchFor(update),
       ...request,
       // #678: what the reinstall replaces — the builds the OS refused, the `cpu/` net included.
       ...(request.reinstall ? { reinstallBuilds: refusedBuilds(request.families ?? []) } : {}),
@@ -447,6 +584,9 @@ export function registerEngineIpc(
       // kiwix-serve / kiwix-manage child executes from — refused while one is registered.
       kiwixToolsActive: kiwixToolsInUse()
     })
+    update.jobId = job.jobId
+    pendingUpdate = update
+    return job
   }
 
   ipcHandle(IPC.downloadEngine, async (_e, raw?: unknown): Promise<EngineDownloadJob> => {
@@ -456,15 +596,121 @@ export function registerEngineIpc(
     // is renderer input and is validated against the code's own family names.
     const request = admittedRequest(raw)
     const job = await startEngineJob(request)
+    if (writesPinFolder(job)) pinJobs.add(job.jobId)
     auditEngine('engine_install_started', job, engine.jobPreview(job.jobId))
     return job
   })
 
-  ipcHandle(IPC.getEngineJob, (_e, jobId: string): EngineDownloadJob => engine.get(jobId))
+  // ---- App-update §6.5 "The file way" (T8.5b): `engine:installFromFiles` ----
+
+  /**
+   * Set (1) of "Refusals and failures", in the record's order, each tested before the file window and again after it
+   * (the offer tested again at the job's start). `families` null: the argument named no family the offer can name.
+   */
+  const fileWayRefusal = async (families: EngineFamily[] | null): Promise<EngineFileRefusal | null> => {
+    if (!workspaceAdmitsWork(ctx.workspace)) return 'locked'
+    if (engine.activeJob() !== null) return 'alreadyRunning'
+    if (families === null) return 'notOffered'
+    const rootPath = ctx.paths.rootPath
+    const manifestsDir = ctx.bundledManifestsDir
+    const release1 = families.filter((f) => enginePinMode(rootPath, manifestsDir, f).kind === 'release1')
+    if (release1.length > 0 && engineUpdateBusy(ctx, release1)) return 'updateBusy'
+    // "When the offer stands", whole (T8.0h S4): the trigger, no `updates/applying/`, an app in `updates/previous/`, and
+    // each family named offered now.
+    const status = await readEngineStatus({ rootPath, manifestsDir })
+    // T8.8 E13: a family whose problem is its pin folder's damage is not left out: the file way repairs that folder
+    // (its notice offers it). Any other problem leaves the family out, as the offer does.
+    const held = OFFER_FAMILIES.filter((f) => {
+      const problem = engineProblemFor(f)
+      return problem !== null && problem.pinFolder !== true
+    })
+    const offered = offeredEngineFamilies(status, held)
+    if (status.afterUpdate !== true || !families.every((f) => offered.includes(f))) return 'notOffered'
+    let steps
+    try {
+      steps = planEngineSteps({ rootPath, manifestsDir, families, update: true }).steps
+    } catch (err) {
+      const message = err instanceof Error ? err.message : ''
+      if (message === tMain('main.engine.noSources')) return 'noSources'
+      if (message === tMain('main.engine.noHostBuild')) return 'noHostBuild'
+      return 'notOffered'
+    }
+    if (steps.some((s) => s.pin === undefined)) return 'notOffered'
+    // No chosen file can match an archive whose pin has no sha256 or no size.
+    if (steps.some((s) => s.plan.placeholderHash || s.sizeBytes === null)) return 'placeholderHash'
+    return null
+  }
+
+  /** §6.5 "The file way: the window and the files": the system's file window, one or several files at once. */
+  const chooseEngineFiles = async (): Promise<string[]> => {
+    const options: OpenDialogOptions = {
+      title: tMain('main.dialog.importEngine'),
+      properties: ['openFile', 'multiSelections'],
+      filters: [
+        { name: tMain('main.dialog.filterEngine'), extensions: ['zip', 'gz'] },
+        { name: tMain('main.dialog.filterAll'), extensions: ['*'] }
+      ]
+    }
+    const win = BrowserWindow.getFocusedWindow()
+    const { canceled, filePaths } = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
+    return canceled ? [] : filePaths
+  }
+
+  /** A job as the window reads it: a file job with its `ignored` list, and its end's word and values once it has ended. */
+  const jobView = (job: EngineDownloadJob): EngineDownloadJob => {
+    const record = fileJobs.get(job.jobId)
+    if (!record) return job
+    const lists = record.set.outcome()
+    const end = engine.endOf(job.jobId)
+    return {
+      ...job,
+      ignored: lists.ignored,
+      ...(end !== null && end.reason !== null ? { fileEnd: fileEndOf(end, lists, record.lockedAtSwitch) } : {})
+    }
+  }
+
+  ipcHandle(IPC.installEngineFromFiles, async (_e, raw?: unknown): Promise<EngineFilesAnswer> => {
+    const families = fileWayFamilies(raw)
+    const before = await fileWayRefusal(families)
+    if (before !== null) return { answer: 'refused', word: before }
+    const paths = await chooseEngineFiles()
+    if (paths.length === 0) return { answer: 'cancelled' }
+    const again = await fileWayRefusal(families)
+    if (again !== null) return { answer: 'refused', word: again }
+    // The copy stops at its next chunk once the workspace no longer admits work (a lock ends the job `cancelled`).
+    const record = { set: new EngineFileSet(paths, fileFs, () => !workspaceAdmitsWork(ctx.workspace)), lockedAtSwitch: false }
+    const update: PendingEngineUpdate = { jobId: '', modelId: null, paused: false, resumed: false }
+    const hooks = pinSwitchFor(update)
+    let job: EngineDownloadJob
+    try {
+      job = await engine.start({
+        rootPath: ctx.paths.rootPath,
+        manifestsDir: ctx.bundledManifestsDir,
+        // §6.5 "The file way, the internet switch and the policy": neither gates it; it uses no network.
+        gates: { policyAllows: true, settingAllows: true },
+        families: families!,
+        update: true,
+        archiveSource: record.set,
+        pinSwitch: { ...hooks, locked: () => (record.lockedAtSwitch = hooks.locked()) }
+      })
+    } catch {
+      // A refusal the start itself makes between the test and the job (another job, a plan changed under it).
+      return { answer: 'refused', word: engine.activeJob() !== null ? 'alreadyRunning' : 'notOffered' }
+    }
+    update.jobId = job.jobId
+    pendingUpdate = update
+    fileJobs.set(job.jobId, record)
+    for (const old of [...fileJobs.keys()].slice(0, Math.max(0, fileJobs.size - FILE_JOBS_KEPT))) fileJobs.delete(old)
+    pinJobs.add(job.jobId)
+    auditEngine('engine_install_file_started', job, engine.jobPreview(job.jobId))
+    return { answer: 'started', job: jobView(job) }
+  })
+
+  ipcHandle(IPC.getEngineJob, (_e, jobId: string): EngineDownloadJob => jobView(engine.get(jobId)))
 
   ipcHandle(
     IPC.cancelEngineDownload,
-    (_e, jobId: string): EngineDownloadJob => engine.cancel(jobId)
+    (_e, jobId: string): EngineDownloadJob => jobView(engine.cancel(jobId))
   )
 
   // ---- In-app OCR language-file install (#410) ----

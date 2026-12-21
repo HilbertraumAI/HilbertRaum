@@ -23,12 +23,24 @@ const APPLIED_FOLDER = 'applied'
 
 /** The applied envelope's verdict, kept by the service per SHA-256 of its bytes: null when it did not verify; else the
  *  payload's own `version` (null when it has none), `readPayloadFiles`' list (null when it does not read) and, when the
- *  payload has its own `summary`, `summaryMap`'s map of it (null when no value counts); absent when it has none. */
+ *  payload has its own `summary`, `summaryMap`'s map of it (null when no value counts); absent when it has none. P8
+ *  (T8.5a; record §6.6 "The prune": W's pins are "the `engines` of `updates/applied/<W>.dsse.json`'s payload, read with
+ *  `readKeptEnvelope`"): `engines`, a copy of the payload's own `engines` object, its values unread (the prune applies
+ *  §2.4's reader rules to each); absent when the payload has no such object. */
 export type KeptEnvelope = {
   readonly version: string | null
   readonly files: readonly AcceptedFile[] | null
   readonly summary?: UpdateSummaryMap | null
+  readonly engines?: Readonly<Record<string, unknown>>
 } | null
+
+/** The payload's own `engines` object, copied key by key (own keys only), or undefined when it has none. */
+function enginesOf(payload: Record<string, unknown>): Readonly<Record<string, unknown>> | undefined {
+  if (!Object.hasOwn(payload, 'engines')) return undefined
+  const engines = payload.engines
+  if (typeof engines !== 'object' || engines === null || Array.isArray(engines)) return undefined
+  return Object.freeze(Object.fromEntries(Object.entries(engines)))
+}
 
 /** The applied envelope's verdict, verified now (`readPayloadFiles` takes this verification's own result, CF-51). */
 function verdictOf(bytes: Buffer, keys: readonly UpdateKey[], runningVersion: string): KeptEnvelope {
@@ -37,8 +49,10 @@ function verdictOf(bytes: Buffer, keys: readonly UpdateKey[], runningVersion: st
   const files = readPayloadFiles(verified)
   const payload = readJsonObject(verified.payload)
   const version = payload !== null && Object.hasOwn(payload, 'version') && typeof payload.version === 'string' ? payload.version : null
-  if (payload === null || !Object.hasOwn(payload, 'summary')) return { version, files }
-  return { version, files, summary: summaryMap(payload.summary, UI_LANGUAGE_CODES) }
+  const engines = payload === null ? undefined : enginesOf(payload)
+  const withEngines = engines === undefined ? {} : { engines }
+  if (payload === null || !Object.hasOwn(payload, 'summary')) return { version, files, ...withEngines }
+  return { version, files, summary: summaryMap(payload.summary, UI_LANGUAGE_CODES), ...withEngines }
 }
 
 /**

@@ -1,0 +1,169 @@
+{
+  "contract": "F-11, the update.log lines of PR-8b's app events (app-update task T8.0h; record 1.6 (P8's new events: \"`engines-pruned`, `drive-definitions`\"; \"every count `<n>` in their lines is a key of 5.3's token rule I\"), 6.6 \"The prune\" (\"Its line: `engines-pruned removed=<n> failed=<n>`, only when it removed or failed something, registered in `UPDATE_LOG_EVENTS` as data (CF-41)\"), 6.5 \"The yaml and the notices\" (\"One line `drive-definitions written=<n> kept=<n> failed=<n>`, registered in `UPDATE_LOG_EVENTS` as data (CF-41)\")): the two events PR-8b registers, each key in a fixed order with one token rule. The frame, the time and the token rules are vectors.json's; the emit form is vectors-handoff.json's and vectors-p8.json's. Written from the record alone at d2d2241b, before any of PR-8b's code (PROVENANCE-p8b.md). The record names no other update.log line of PR-8b",
+  "events": {
+    "engines-pruned": {
+      "order": [
+        "removed",
+        "failed"
+      ],
+      "rules": {
+        "removed": "I (record 1.6): the entries the prune removed",
+        "failed": "I (record 1.6): the entries it left: not a real folder, or a removal that failed"
+      }
+    },
+    "drive-definitions": {
+      "order": [
+        "written",
+        "kept",
+        "failed"
+      ],
+      "rules": {
+        "written": "I (record 1.6)",
+        "kept": "I (record 1.6)",
+        "failed": "I (record 1.6)"
+      }
+    }
+  },
+  "closedLists": "none: both events carry counts only",
+  "contentFree": "6.6 and 6.5: counts only, never a path, a pin or a file name",
+  "size": "every vector below is at most 256 bytes with its LF and its leading LF counted (`bytes`)",
+  "counts": "record 1.6: every count <n> in these lines is token rule I ([0-9]{1,6}); a count that fails I is dropped as a field and the line is still written (q4, q10)",
+  "emit": {
+    "how": "as vectors-handoff.json's emit; `platform` win32 unless given",
+    "base": {
+      "platform": "win32",
+      "now": "2026-12-11T10:00:00.999Z"
+    },
+    "vectors": [
+      {
+        "name": "q1",
+        "why": "6.6 \"The prune\", \"Its line\": it removed something",
+        "event": "engines-pruned",
+        "fields": {
+          "removed": "5",
+          "failed": "0"
+        },
+        "line": "r1-app win32 engines-pruned removed=5 failed=0 t=2026-12-11T10:00:00Z",
+        "bytes": 71
+      },
+      {
+        "name": "q2",
+        "why": "6.6 \"The prune\": an entry that is not a real folder \"is left and counted in `failed`\"",
+        "event": "engines-pruned",
+        "fields": {
+          "removed": "0",
+          "failed": "1"
+        },
+        "line": "r1-app win32 engines-pruned removed=0 failed=1 t=2026-12-11T10:00:00Z",
+        "bytes": 71
+      },
+      {
+        "name": "q3",
+        "why": "both counts at the cap of rule I (6 digits)",
+        "event": "engines-pruned",
+        "fields": {
+          "removed": "999999",
+          "failed": "999999"
+        },
+        "line": "r1-app win32 engines-pruned removed=999999 failed=999999 t=2026-12-11T10:00:00Z",
+        "bytes": 81
+      },
+      {
+        "name": "q4",
+        "why": "record 1.6: \"every count <n> in their lines is ... rule I\"; vectors-p8.json `counts`: \"a count that fails I is dropped as a field and the line is still written\"",
+        "event": "engines-pruned",
+        "fields": {
+          "removed": "1000000",
+          "failed": "0"
+        },
+        "line": "r1-app win32 engines-pruned failed=0 t=2026-12-11T10:00:00Z",
+        "bytes": 61
+      },
+      {
+        "name": "q5",
+        "why": "the frame's system token on macOS",
+        "event": "engines-pruned",
+        "fields": {
+          "removed": "1",
+          "failed": "0"
+        },
+        "platform": "darwin",
+        "line": "r1-app darwin engines-pruned removed=1 failed=0 t=2026-12-11T10:00:00Z",
+        "bytes": 72
+      },
+      {
+        "name": "q6",
+        "why": "6.5 \"The yaml and the notices\": the first system's install writes both",
+        "event": "drive-definitions",
+        "fields": {
+          "written": "2",
+          "kept": "0",
+          "failed": "0"
+        },
+        "line": "r1-app win32 drive-definitions written=2 kept=0 failed=0 t=2026-12-11T10:00:00Z",
+        "bytes": 81
+      },
+      {
+        "name": "q7",
+        "why": "6.5: \"the second finds equal bytes and writes nothing\"",
+        "event": "drive-definitions",
+        "fields": {
+          "written": "0",
+          "kept": "0",
+          "failed": "0"
+        },
+        "line": "r1-app win32 drive-definitions written=0 kept=0 failed=0 t=2026-12-11T10:00:00Z",
+        "bytes": 81
+      },
+      {
+        "name": "q8",
+        "why": "6.5: \"kept otherwise\"; \"A write that fails is logged\"",
+        "event": "drive-definitions",
+        "fields": {
+          "written": "0",
+          "kept": "1",
+          "failed": "1"
+        },
+        "line": "r1-app win32 drive-definitions written=0 kept=1 failed=1 t=2026-12-11T10:00:00Z",
+        "bytes": 81
+      },
+      {
+        "name": "q9",
+        "why": "every count at the cap",
+        "event": "drive-definitions",
+        "fields": {
+          "written": "999999",
+          "kept": "999999",
+          "failed": "999999"
+        },
+        "line": "r1-app win32 drive-definitions written=999999 kept=999999 failed=999999 t=2026-12-11T10:00:00Z",
+        "bytes": 96
+      },
+      {
+        "name": "q10",
+        "why": "a count that fails I is dropped (record 1.6)",
+        "event": "drive-definitions",
+        "fields": {
+          "written": "2",
+          "kept": "1234567",
+          "failed": "0"
+        },
+        "line": "r1-app win32 drive-definitions written=2 failed=0 t=2026-12-11T10:00:00Z",
+        "bytes": 74
+      },
+      {
+        "name": "q11",
+        "why": "the frame's system token on Linux",
+        "event": "drive-definitions",
+        "fields": {
+          "written": "2",
+          "kept": "0",
+          "failed": "0"
+        },
+        "platform": "linux",
+        "line": "r1-app linux drive-definitions written=2 kept=0 failed=0 t=2026-12-11T10:00:00Z",
+        "bytes": 81
+      }
+    ]
+  }
+}

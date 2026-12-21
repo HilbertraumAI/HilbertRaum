@@ -1,0 +1,2467 @@
+{
+  "contract": "\"Install AI engine from a file\" (record 6.5 \"The file way: the window and the files\", \"The file way, the internet switch and the policy\", \"Refusals and failures, and who picks their texts\", \"The audit events\"; 6.6's install). Written from the record alone (docs/app-updates.md at d2d2241b). Each case calls `engine:installFromFiles` for llama_cpp and whisper_cpp on version 1.1.0 (offer.json of01's drive unless it names another; both offered) after the consent's confirm, with the files the system's file window returns",
+  "schema": "schema.md",
+  "cases": [
+    {
+      "id": "fw01-the-set-whole",
+      "why": "6.5 \"The file way: the window and the files (deck row 13; findings 9, 14)\": \"**the set whole** -> 6.6's install from the copies, its progress `updates.engine.file.copying` with `{pct}`\"; \"Each chosen file is opened read-only and never moved, changed or deleted\"; matching \"by bytes, never by name\" (the picked files' names say nothing); 6.5 \"Refusals and failures, and who picks their texts (#1095; findings 6, 14; deck row 16)\": `started` with the job id; 6.5 \"The card's part (2)\": a success shows the done line by parts; 6.5 \"The yaml and the notices\": \"after an engine job in pin-folder mode ends with every family of the job installed (either way)\"; 6.5 \"The audit events (finding 17; 8.6)\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0"
+      },
+      "event": {
+        "call": {
+          "channel": "engine:installFromFiles",
+          "arg": {
+            "families": [
+              "llama_cpp",
+              "whisper_cpp"
+            ]
+          }
+        },
+        "window": {
+          "returns": [
+            {
+              "archive": "whisper_cpp:{rt}:v1.8.7",
+              "as": "picked/whisper_cpp.bin"
+            },
+            {
+              "archive": "llama_cpp:{rt}:b13000:cpu",
+              "as": "picked/llama-cpu.bin",
+              "onlyOn": [
+                "win32",
+                "linux"
+              ]
+            },
+            {
+              "archive": "llama_cpp:{rt}:b13000",
+              "as": "picked/llama_cpp.bin"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "answer": "started",
+        "jobEnd": {
+          "result": "done"
+        },
+        "ignored": [],
+        "progress": "updates.engine.file.copying",
+        "window": {
+          "done": "models.engineUpdate.bothDone"
+        },
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000": {
+              "installed": "llama-{rt}-b13000"
+            },
+            "runtime/llama.cpp/{rt}@b13000/cpu": {
+              "installed": "llama-{rt}-cpu-b13000",
+              "onlyOn": [
+                "win32",
+                "linux"
+              ]
+            },
+            "runtime/whisper.cpp/{rt}@v1.8.7": {
+              "installed": "whisper-{rt}-v1.8.7"
+            },
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000.download": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.new": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.download": "absent",
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "runtime/whisper.cpp/{rt}": "unchanged",
+            "picked": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "linesOf": {
+          "drive-definitions": [
+            "r1-app {os} drive-definitions written=2 kept=0 failed=0"
+          ]
+        },
+        "audit": [
+          {
+            "type": "engine_install_file_started",
+            "label": "diag.audit.engine_install_file_started",
+            "messageStarts": "Engine install from a file started: ",
+            "families": [
+              "llama_cpp",
+              "whisper_cpp"
+            ]
+          },
+          {
+            "type": "engine_install_finished",
+            "source": "file",
+            "trigger": "user",
+            "target": "pinFolder",
+            "kind": "update"
+          }
+        ],
+        "neverLogged": [
+          "llama_cpp.bin",
+          "llama-cpu.bin",
+          "whisper_cpp.bin",
+          "picked"
+        ]
+      }
+    },
+    {
+      "id": "fw02-window-closed",
+      "why": "6.5 \"The file way: the window and the files (deck row 13; findings 9, 14)\": \"a window closed with no file changes nothing and shows nothing\"; 6.5 \"Refusals and failures, and who picks their texts (#1095; findings 6, 14; deck row 16)\": \"`cancelled` (the file window closed with no file)\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0"
+      },
+      "event": {
+        "call": {
+          "channel": "engine:installFromFiles",
+          "arg": {
+            "families": [
+              "llama_cpp",
+              "whisper_cpp"
+            ]
+          }
+        },
+        "window": "closed with no file"
+      },
+      "expect": {
+        "answer": "cancelled",
+        "window": {
+          "shows": "nothing"
+        },
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7": "absent",
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000.download": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.new": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.download": "absent",
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "runtime/whisper.cpp/{rt}": "unchanged",
+            "picked": "unchanged"
+          },
+          "rest": "runtime"
+        }
+      }
+    },
+    {
+      "id": "fw03-a-wrong-file",
+      "why": "6.5 \"The file way: the window and the files (deck row 13; findings 9, 14)\": \"**any wrong file** (a fitting size with the wrong sha256) -> nothing is installed, every copy is removed, and the job ends `wrongFiles` with `files` (the wrong files' base names) and `missing` (the archive names still missing, possibly none)\"; 6.5 \"Refusals and failures, and who picks their texts (#1095; findings 6, 14; deck row 16)\": \"`wrongFiles` -> `updates.engine.file.wrongFile.text` with `{file}` for one file ... and `updates.engine.file.wrongFile.help`; when `missing` names any archive, `updates.engine.file.missing` under it\"; 6.5 \"The audit events (finding 17; 8.6)\": the new reason `wrongFiles`, \"never a file's name\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0"
+      },
+      "event": {
+        "call": {
+          "channel": "engine:installFromFiles",
+          "arg": {
+            "families": [
+              "llama_cpp",
+              "whisper_cpp"
+            ]
+          }
+        },
+        "window": {
+          "returns": [
+            {
+              "sizeOf": "llama_cpp:{rt}:b13000",
+              "otherBytes": true,
+              "as": "picked/fake.zip"
+            },
+            {
+              "archive": "llama_cpp:{rt}:b13000:cpu",
+              "as": "picked/llama-cpu.bin",
+              "onlyOn": [
+                "win32",
+                "linux"
+              ]
+            },
+            {
+              "archive": "whisper_cpp:{rt}:v1.8.7",
+              "as": "picked/whisper.bin"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "answer": "started",
+        "jobEnd": {
+          "result": "failed",
+          "reason": "wrongFiles",
+          "files": [
+            "fake.zip"
+          ],
+          "missing": [
+            "{name:llama_cpp:{rt}:b13000}"
+          ]
+        },
+        "window": {
+          "message": [
+            {
+              "key": "updates.engine.file.wrongFile.text",
+              "params": {
+                "file": "fake.zip"
+              }
+            },
+            {
+              "key": "updates.engine.file.wrongFile.help"
+            },
+            {
+              "key": "updates.engine.file.missing",
+              "params": {
+                "files": [
+                  "{name:llama_cpp:{rt}:b13000}"
+                ]
+              }
+            }
+          ],
+          "buttons": [
+            {
+              "key": "updates.engine.download",
+              "primary": false
+            },
+            {
+              "key": "updates.engine.fromFile",
+              "primary": false
+            }
+          ]
+        },
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7": "absent",
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000.download": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.new": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.download": "absent",
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "runtime/whisper.cpp/{rt}": "unchanged",
+            "picked": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "audit": [
+          {
+            "type": "engine_install_file_started"
+          },
+          {
+            "type": "engine_install_failed",
+            "source": "file",
+            "reason": "wrongFiles",
+            "target": "pinFolder"
+          }
+        ],
+        "neverLogged": [
+          "fake.zip"
+        ]
+      }
+    },
+    {
+      "id": "fw04-wrong-files",
+      "why": "6.5 \"Refusals and failures, and who picks their texts (#1095; findings 6, 14; deck row 16)\": \"`.textMany` with `{files}` for several (one message ...)\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0"
+      },
+      "event": {
+        "call": {
+          "channel": "engine:installFromFiles",
+          "arg": {
+            "families": [
+              "llama_cpp",
+              "whisper_cpp"
+            ]
+          }
+        },
+        "window": {
+          "returns": [
+            {
+              "sizeOf": "llama_cpp:{rt}:b13000",
+              "otherBytes": true,
+              "as": "picked/fake-1.zip"
+            },
+            {
+              "sizeOf": "whisper_cpp:{rt}:v1.8.7",
+              "otherBytes": true,
+              "as": "picked/fake-2.zip"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "jobEnd": {
+          "result": "failed",
+          "reason": "wrongFiles",
+          "files": [
+            "fake-1.zip",
+            "fake-2.zip"
+          ]
+        },
+        "window": {
+          "messageFirst": {
+            "key": "updates.engine.file.wrongFile.textMany",
+            "params": {
+              "files": [
+                "fake-1.zip",
+                "fake-2.zip"
+              ]
+            }
+          }
+        },
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7": "absent",
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000.download": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.new": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.download": "absent",
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "runtime/whisper.cpp/{rt}": "unchanged",
+            "picked": "unchanged"
+          },
+          "rest": "runtime"
+        }
+      }
+    },
+    {
+      "id": "fw05-an-archive-missing",
+      "why": "6.5 \"The file way: the window and the files (deck row 13; findings 9, 14)\": \"**no wrong file, an archive missing** -> nothing is installed, every copy is removed (nothing is kept: the user chooses the whole set again), and the job ends `missing` with `missing`\"; 6.5 \"Refusals and failures, and who picks their texts (#1095; findings 6, 14; deck row 16)\": \"`missing` -> `updates.engine.file.missing` with `{files}`, and its help line\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0"
+      },
+      "event": {
+        "call": {
+          "channel": "engine:installFromFiles",
+          "arg": {
+            "families": [
+              "llama_cpp",
+              "whisper_cpp"
+            ]
+          }
+        },
+        "window": {
+          "returns": [
+            {
+              "archive": "whisper_cpp:{rt}:v1.8.7",
+              "as": "picked/whisper_cpp.bin"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "jobEnd": {
+          "result": "failed",
+          "reason": "missing",
+          "missing": [
+            "{name:llama_cpp:{rt}:b13000}",
+            {
+              "name": "{name:llama_cpp:{rt}:b13000:cpu}",
+              "onlyOn": [
+                "win32",
+                "linux"
+              ]
+            }
+          ]
+        },
+        "window": {
+          "message": [
+            {
+              "key": "updates.engine.file.missing",
+              "params": {
+                "files": "the `missing` names"
+              }
+            },
+            {
+              "key": "updates.engine.file.missing.help"
+            }
+          ],
+          "buttons": [
+            {
+              "key": "updates.engine.download",
+              "primary": false
+            },
+            {
+              "key": "updates.engine.fromFile",
+              "primary": false
+            }
+          ]
+        },
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7": "absent",
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000.download": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.new": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.download": "absent",
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "runtime/whisper.cpp/{rt}": "unchanged",
+            "picked": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "audit": [
+          {
+            "type": "engine_install_file_started"
+          },
+          {
+            "type": "engine_install_failed",
+            "source": "file",
+            "reason": "missing"
+          }
+        ]
+      }
+    },
+    {
+      "id": "fw06-a-file-that-fits-nothing",
+      "why": "6.5 \"The file way: the window and the files (deck row 13; findings 9, 14)\": \"a chosen file whose size equals no needed archive's `size_bytes` is not copied and does not stop the set: its base name goes into the job's `ignored` list\"; \"the window names `ignored` under the done line\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0"
+      },
+      "event": {
+        "call": {
+          "channel": "engine:installFromFiles",
+          "arg": {
+            "families": [
+              "llama_cpp",
+              "whisper_cpp"
+            ]
+          }
+        },
+        "window": {
+          "returns": [
+            {
+              "text": "notes\n",
+              "as": "picked/notes.txt"
+            },
+            {
+              "archive": "llama_cpp:{rt}:b13000",
+              "as": "picked/llama_cpp.bin"
+            },
+            {
+              "archive": "llama_cpp:{rt}:b13000:cpu",
+              "as": "picked/llama-cpu.bin",
+              "onlyOn": [
+                "win32",
+                "linux"
+              ]
+            },
+            {
+              "archive": "whisper_cpp:{rt}:v1.8.7",
+              "as": "picked/whisper_cpp.bin"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "jobEnd": {
+          "result": "done"
+        },
+        "ignored": [
+          "notes.txt"
+        ],
+        "window": {
+          "done": "models.engineUpdate.bothDone",
+          "under": {
+            "key": "updates.engine.file.ignored",
+            "names": [
+              "notes.txt"
+            ]
+          }
+        },
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000": {
+              "installed": "llama-{rt}-b13000"
+            },
+            "runtime/llama.cpp/{rt}@b13000/cpu": {
+              "installed": "llama-{rt}-cpu-b13000",
+              "onlyOn": [
+                "win32",
+                "linux"
+              ]
+            },
+            "runtime/whisper.cpp/{rt}@v1.8.7": {
+              "installed": "whisper-{rt}-v1.8.7"
+            },
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000.download": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.new": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.download": "absent",
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "runtime/whisper.cpp/{rt}": "unchanged",
+            "picked": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "neverLogged": [
+          "notes.txt"
+        ]
+      }
+    },
+    {
+      "id": "fw07-a-duplicate-is-ignored-unread",
+      "why": "6.5 \"The file way: the window and the files (deck row 13; findings 9, 14)\": \"a chosen file whose size equals the `size_bytes` of an archive already accepted, and of no archive still needed, is ignored unread: neither refused nor copied\"; T8.0h ruling S5 (rulings-1.md): a duplicate of an accepted archive is not in `ignored` (the record names the `ignored` list for a file that fits no needed archive only)",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0"
+      },
+      "event": {
+        "call": {
+          "channel": "engine:installFromFiles",
+          "arg": {
+            "families": [
+              "llama_cpp",
+              "whisper_cpp"
+            ]
+          }
+        },
+        "window": {
+          "returns": [
+            {
+              "archive": "llama_cpp:{rt}:b13000",
+              "as": "picked/llama_cpp.bin"
+            },
+            {
+              "archive": "llama_cpp:{rt}:b13000",
+              "as": "picked/llama-again.bin"
+            },
+            {
+              "archive": "llama_cpp:{rt}:b13000:cpu",
+              "as": "picked/llama-cpu.bin",
+              "onlyOn": [
+                "win32",
+                "linux"
+              ]
+            },
+            {
+              "archive": "whisper_cpp:{rt}:v1.8.7",
+              "as": "picked/whisper_cpp.bin"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "jobEnd": {
+          "result": "done"
+        },
+        "ignored": [],
+        "window": {
+          "done": "models.engineUpdate.bothDone",
+          "under": "none"
+        },
+        "never": [
+          "runtime/llama.cpp/{rt}@b13000.download/incoming-2"
+        ],
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000": {
+              "installed": "llama-{rt}-b13000"
+            },
+            "runtime/llama.cpp/{rt}@b13000/cpu": {
+              "installed": "llama-{rt}-cpu-b13000",
+              "onlyOn": [
+                "win32",
+                "linux"
+              ]
+            },
+            "runtime/whisper.cpp/{rt}@v1.8.7": {
+              "installed": "whisper-{rt}-v1.8.7"
+            },
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000.download": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.new": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.download": "absent",
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "runtime/whisper.cpp/{rt}": "unchanged",
+            "picked": "unchanged"
+          },
+          "rest": "runtime"
+        }
+      }
+    },
+    {
+      "id": "fw08-wrong-then-right-of-one-size",
+      "why": "6.5 \"The file way: the window and the files (deck row 13; findings 9, 14)\": the first copy of that size is hashed; \"else its copy is removed and the file is a wrong file\"; the second is accepted; \"**any wrong file** -> nothing is installed ... `missing` (the archive names still missing, possibly none)\"; 6.5 \"Refusals and failures, and who picks their texts (#1095; findings 6, 14; deck row 16)\": `updates.engine.file.missing` only \"when `missing` names any archive\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0"
+      },
+      "event": {
+        "call": {
+          "channel": "engine:installFromFiles",
+          "arg": {
+            "families": [
+              "llama_cpp",
+              "whisper_cpp"
+            ]
+          }
+        },
+        "window": {
+          "returns": [
+            {
+              "sizeOf": "llama_cpp:{rt}:b13000",
+              "otherBytes": true,
+              "as": "picked/fake.zip"
+            },
+            {
+              "archive": "llama_cpp:{rt}:b13000",
+              "as": "picked/llama_cpp.bin"
+            },
+            {
+              "archive": "llama_cpp:{rt}:b13000:cpu",
+              "as": "picked/llama-cpu.bin",
+              "onlyOn": [
+                "win32",
+                "linux"
+              ]
+            },
+            {
+              "archive": "whisper_cpp:{rt}:v1.8.7",
+              "as": "picked/whisper_cpp.bin"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "jobEnd": {
+          "result": "failed",
+          "reason": "wrongFiles",
+          "files": [
+            "fake.zip"
+          ],
+          "missing": []
+        },
+        "window": {
+          "message": [
+            {
+              "key": "updates.engine.file.wrongFile.text",
+              "params": {
+                "file": "fake.zip"
+              }
+            },
+            {
+              "key": "updates.engine.file.wrongFile.help"
+            }
+          ],
+          "notKeys": [
+            "updates.engine.file.missing"
+          ]
+        },
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7": "absent",
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000.download": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.new": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.download": "absent",
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "runtime/whisper.cpp/{rt}": "unchanged",
+            "picked": "unchanged"
+          },
+          "rest": "runtime"
+        }
+      }
+    },
+    {
+      "id": "fw09-one-size-two-families",
+      "why": "6.5 \"The file way: the window and the files (deck row 13; findings 9, 14)\": \"one whose size fits a still-needed archive is copied under a work name, `incoming-<n>` (`<n>` its place, from 1, in the order the file window returns the files), into the `.download` folder (6.6) of the family of the first still-needed archive of that size in the plan's order ... when its sha256 is the pin of a still-needed archive of that size, it is accepted and renamed into the `.download` folder of the archive whose sha256 it has, under that archive's name\"",
+      "host": {
+        "os": [
+          "win32",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0"
+      },
+      "event": {
+        "call": {
+          "channel": "engine:installFromFiles",
+          "arg": {
+            "families": [
+              "llama_cpp",
+              "whisper_cpp"
+            ]
+          }
+        },
+        "window": {
+          "returns": [
+            {
+              "archive": "whisper_cpp:{rt}:v1.8.7",
+              "as": "picked/whisper_cpp.bin"
+            },
+            {
+              "archive": "llama_cpp:{rt}:b13000",
+              "as": "picked/llama_cpp.bin"
+            },
+            {
+              "archive": "llama_cpp:{rt}:b13000:cpu",
+              "as": "picked/llama-cpu.bin"
+            }
+          ]
+        },
+        "given": "the harness builds `llama_cpp:{rt}:b13000:cpu` and `whisper_cpp:{rt}:v1.8.7` at one length (the plan orders llama_cpp's two builds before whisper_cpp's)"
+      },
+      "expect": {
+        "while": [
+          {
+            "at": "the first file copied, before its hash",
+            "path": "runtime/llama.cpp/{rt}@b13000.download/incoming-1",
+            "is": "present"
+          },
+          {
+            "at": "the first file accepted",
+            "path": "runtime/whisper.cpp/{rt}@v1.8.7.download/{name:whisper_cpp:{rt}:v1.8.7}",
+            "is": "present"
+          }
+        ],
+        "jobEnd": {
+          "result": "done"
+        },
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000": {
+              "installed": "llama-{rt}-b13000"
+            },
+            "runtime/llama.cpp/{rt}@b13000/cpu": {
+              "installed": "llama-{rt}-cpu-b13000",
+              "onlyOn": [
+                "win32",
+                "linux"
+              ]
+            },
+            "runtime/whisper.cpp/{rt}@v1.8.7": {
+              "installed": "whisper-{rt}-v1.8.7"
+            },
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000.download": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.new": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.download": "absent",
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "runtime/whisper.cpp/{rt}": "unchanged",
+            "picked": "unchanged"
+          },
+          "rest": "runtime"
+        }
+      }
+    },
+    {
+      "id": "fw10-a-source-that-grew",
+      "why": "6.5 \"The file way: the window and the files (deck row 13; findings 9, 14)\": \"The copy reads `size_bytes` bytes and no more ...; a source that ends earlier, or still has a byte after them, is a wrong file\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0"
+      },
+      "event": {
+        "call": {
+          "channel": "engine:installFromFiles",
+          "arg": {
+            "families": [
+              "llama_cpp",
+              "whisper_cpp"
+            ]
+          }
+        },
+        "window": {
+          "returns": [
+            {
+              "archive": "llama_cpp:{rt}:b13000",
+              "as": "picked/llama_cpp.bin"
+            },
+            {
+              "archive": "llama_cpp:{rt}:b13000:cpu",
+              "as": "picked/llama-cpu.bin",
+              "onlyOn": [
+                "win32",
+                "linux"
+              ]
+            },
+            {
+              "archive": "whisper_cpp:{rt}:v1.8.7",
+              "as": "picked/whisper_cpp.bin"
+            }
+          ]
+        },
+        "during": {
+          "after": "the size of `picked/whisper_cpp.bin` was read, before its copy ends",
+          "append": {
+            "path": "picked/whisper_cpp.bin",
+            "bytes": 1
+          }
+        }
+      },
+      "expect": {
+        "jobEnd": {
+          "result": "failed",
+          "reason": "wrongFiles",
+          "files": [
+            "whisper_cpp.bin"
+          ]
+        },
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7": "absent"
+          },
+          "rest": "runtime"
+        }
+      }
+    },
+    {
+      "id": "fw11-locked",
+      "why": "6.5 \"The file way, the internet switch and the policy (finding 8, OV8)\": \"it never runs while the workspace is locked: main refuses it `locked`\"; 6.5 \"Refusals and failures, and who picks their texts (#1095; findings 6, 14; deck row 16)\": \"`locked` (`workspaceAdmitsWork` fails)\"; texts: \"`locked` and `notReplaced` `locked`, ... get file-way texts\"; \"A refusal before a job exists records nothing\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0",
+        "workspace": "locked"
+      },
+      "drive": {
+        "base": "updated-1.1.0"
+      },
+      "event": {
+        "call": {
+          "channel": "engine:installFromFiles",
+          "arg": {
+            "families": [
+              "llama_cpp",
+              "whisper_cpp"
+            ]
+          }
+        },
+        "window": {
+          "returns": [
+            {
+              "archive": "llama_cpp:{rt}:b13000",
+              "as": "picked/llama_cpp.bin"
+            },
+            {
+              "archive": "llama_cpp:{rt}:b13000:cpu",
+              "as": "picked/llama-cpu.bin",
+              "onlyOn": [
+                "win32",
+                "linux"
+              ]
+            },
+            {
+              "archive": "whisper_cpp:{rt}:v1.8.7",
+              "as": "picked/whisper_cpp.bin"
+            }
+          ]
+        },
+        "given": "the workspace locked after the consent's confirm, before the call"
+      },
+      "expect": {
+        "answer": "refused",
+        "word": "locked",
+        "window": {
+          "message": [
+            {
+              "key": "updates.engine.file.locked"
+            }
+          ]
+        },
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7": "absent",
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000.download": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.new": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.download": "absent",
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "runtime/whisper.cpp/{rt}": "unchanged",
+            "picked": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "audit": []
+      }
+    },
+    {
+      "id": "fw12-another-engine-job",
+      "why": "6.5 \"Refusals and failures, and who picks their texts (#1095; findings 6, 14; deck row 16)\": \"`alreadyRunning` (another engine job)\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0"
+      },
+      "event": {
+        "call": {
+          "channel": "engine:installFromFiles",
+          "arg": {
+            "families": [
+              "llama_cpp",
+              "whisper_cpp"
+            ]
+          }
+        },
+        "window": {
+          "returns": [
+            {
+              "archive": "llama_cpp:{rt}:b13000",
+              "as": "picked/llama_cpp.bin"
+            },
+            {
+              "archive": "llama_cpp:{rt}:b13000:cpu",
+              "as": "picked/llama-cpu.bin",
+              "onlyOn": [
+                "win32",
+                "linux"
+              ]
+            },
+            {
+              "archive": "whisper_cpp:{rt}:v1.8.7",
+              "as": "picked/whisper_cpp.bin"
+            }
+          ]
+        },
+        "given": "an engine job runs"
+      },
+      "expect": {
+        "answer": "refused",
+        "word": "alreadyRunning",
+        "window": {
+          "message": [
+            {
+              "key": "updates.engine.file.alreadyRunning"
+            }
+          ]
+        },
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7": "absent",
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000.download": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.new": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.download": "absent",
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "runtime/whisper.cpp/{rt}": "unchanged",
+            "picked": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "audit": []
+      }
+    },
+    {
+      "id": "fw13-a-family-not-offered-now",
+      "why": "6.5 \"Refusals and failures, and who picks their texts (#1095; findings 6, 14; deck row 16)\": \"each family named must be offered now\"; \"`notOffered` (a family named is not offered now ...)\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/whisper.cpp/{rt}@v1.8.7": {
+            "copy": "whisper-{rt}-v1.8.7"
+          }
+        }
+      },
+      "event": {
+        "call": {
+          "channel": "engine:installFromFiles",
+          "arg": {
+            "families": [
+              "llama_cpp",
+              "whisper_cpp"
+            ]
+          }
+        },
+        "window": {
+          "returns": [
+            {
+              "archive": "llama_cpp:{rt}:b13000",
+              "as": "picked/llama_cpp.bin"
+            },
+            {
+              "archive": "llama_cpp:{rt}:b13000:cpu",
+              "as": "picked/llama-cpu.bin",
+              "onlyOn": [
+                "win32",
+                "linux"
+              ]
+            },
+            {
+              "archive": "whisper_cpp:{rt}:v1.8.7",
+              "as": "picked/whisper_cpp.bin"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "answer": "refused",
+        "word": "notOffered",
+        "window": {
+          "message": [
+            {
+              "key": "updates.engine.file.notOffered"
+            }
+          ]
+        },
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7": "unchanged",
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000.download": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.new": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.download": "absent",
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "runtime/whisper.cpp/{rt}": "unchanged",
+            "picked": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "audit": []
+      }
+    },
+    {
+      "id": "fw14-previous-holds-no-app",
+      "why": "6.5 \"Refusals and failures, and who picks their texts (#1095; findings 6, 14; deck row 16)\": \"or `updates/previous/` holds no app\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "updates/previous/HilbertRaum-1.0.0-portable.exe": null,
+          "updates/previous/HilbertRaum-1.0.0-mac-arm64.app.zip": null,
+          "updates/previous/HilbertRaum-1.0.0.AppImage": null
+        }
+      },
+      "event": {
+        "call": {
+          "channel": "engine:installFromFiles",
+          "arg": {
+            "families": [
+              "llama_cpp",
+              "whisper_cpp"
+            ]
+          }
+        },
+        "window": {
+          "returns": [
+            {
+              "archive": "llama_cpp:{rt}:b13000",
+              "as": "picked/llama_cpp.bin"
+            },
+            {
+              "archive": "llama_cpp:{rt}:b13000:cpu",
+              "as": "picked/llama-cpu.bin",
+              "onlyOn": [
+                "win32",
+                "linux"
+              ]
+            },
+            {
+              "archive": "whisper_cpp:{rt}:v1.8.7",
+              "as": "picked/whisper_cpp.bin"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "answer": "refused",
+        "word": "notOffered",
+        "window": {
+          "message": [
+            {
+              "key": "updates.engine.file.notOffered"
+            }
+          ]
+        },
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7": "absent",
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000.download": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.new": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.download": "absent",
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "runtime/whisper.cpp/{rt}": "unchanged",
+            "picked": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "audit": []
+      }
+    },
+    {
+      "id": "fw15-a-placeholder-hash",
+      "why": "6.5 \"Refusals and failures, and who picks their texts (#1095; findings 6, 14; deck row 16)\": \"`placeholderHash` (refused before the file window, since no file can match a placeholder)\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0"
+      },
+      "event": {
+        "call": {
+          "channel": "engine:installFromFiles",
+          "arg": {
+            "families": [
+              "llama_cpp",
+              "whisper_cpp"
+            ]
+          }
+        },
+        "window": {
+          "returns": [
+            {
+              "archive": "llama_cpp:{rt}:b13000",
+              "as": "picked/llama_cpp.bin"
+            },
+            {
+              "archive": "llama_cpp:{rt}:b13000:cpu",
+              "as": "picked/llama-cpu.bin",
+              "onlyOn": [
+                "win32",
+                "linux"
+              ]
+            },
+            {
+              "archive": "whisper_cpp:{rt}:v1.8.7",
+              "as": "picked/whisper_cpp.bin"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "answer": "refused",
+        "word": "placeholderHash",
+        "window": {
+          "message": [
+            {
+              "key": "updates.engine.file.placeholderHash"
+            }
+          ]
+        },
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7": "absent",
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000.download": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.new": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.download": "absent",
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "runtime/whisper.cpp/{rt}": "unchanged",
+            "picked": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "audit": [],
+        "fileWindow": "not opened"
+      },
+      "yamlChange": {
+        "llama_cpp": {
+          "build": "llama_cpp:{rt}:b13000",
+          "sha256": "a placeholder the validator reads as one, as built"
+        }
+      }
+    },
+    {
+      "id": "fw16-the-jobs-own-cancel",
+      "why": "6.5 \"Refusals and failures, and who picks their texts (#1095; findings 6, 14; deck row 16)\": \"`cancelled` (the job's own Cancel, a lock, a quit)\"; \"`cancelled` shows nothing\"; 6.6 \"The install into the pin folder\": the failure path",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0"
+      },
+      "event": {
+        "call": {
+          "channel": "engine:installFromFiles",
+          "arg": {
+            "families": [
+              "llama_cpp",
+              "whisper_cpp"
+            ]
+          }
+        },
+        "window": {
+          "returns": [
+            {
+              "archive": "llama_cpp:{rt}:b13000",
+              "as": "picked/llama_cpp.bin"
+            },
+            {
+              "archive": "llama_cpp:{rt}:b13000:cpu",
+              "as": "picked/llama-cpu.bin",
+              "onlyOn": [
+                "win32",
+                "linux"
+              ]
+            },
+            {
+              "archive": "whisper_cpp:{rt}:v1.8.7",
+              "as": "picked/whisper_cpp.bin"
+            }
+          ]
+        },
+        "during": {
+          "after": "the first copy began",
+          "click": "the job's Cancel"
+        }
+      },
+      "expect": {
+        "jobEnd": {
+          "result": "failed",
+          "reason": "cancelled"
+        },
+        "window": {
+          "shows": "nothing for the job"
+        },
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7": "absent",
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000.download": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.new": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.download": "absent",
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "runtime/whisper.cpp/{rt}": "unchanged",
+            "picked": "unchanged"
+          },
+          "rest": "runtime"
+        }
+      }
+    },
+    {
+      "id": "fw17-a-lock-during-the-job",
+      "why": "6.5 \"Refusals and failures, and who picks their texts (#1095; findings 6, 14; deck row 16)\": \"`cancelled` (... a lock ...)\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0"
+      },
+      "event": {
+        "call": {
+          "channel": "engine:installFromFiles",
+          "arg": {
+            "families": [
+              "llama_cpp",
+              "whisper_cpp"
+            ]
+          }
+        },
+        "window": {
+          "returns": [
+            {
+              "archive": "llama_cpp:{rt}:b13000",
+              "as": "picked/llama_cpp.bin"
+            },
+            {
+              "archive": "llama_cpp:{rt}:b13000:cpu",
+              "as": "picked/llama-cpu.bin",
+              "onlyOn": [
+                "win32",
+                "linux"
+              ]
+            },
+            {
+              "archive": "whisper_cpp:{rt}:v1.8.7",
+              "as": "picked/whisper_cpp.bin"
+            }
+          ]
+        },
+        "during": {
+          "after": "the first copy began",
+          "lock": true
+        }
+      },
+      "expect": {
+        "jobEnd": {
+          "result": "failed",
+          "reason": "cancelled"
+        },
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7": "absent",
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000.download": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.new": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.download": "absent",
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "runtime/whisper.cpp/{rt}": "unchanged",
+            "picked": "unchanged"
+          },
+          "rest": "runtime"
+        }
+      }
+    },
+    {
+      "id": "fw18-a-file-that-cannot-be-read",
+      "why": "6.5 \"Refusals and failures, and who picks their texts (#1095; findings 6, 14; deck row 16)\": \"`copy` (a chosen file that cannot be read, or a copy that fails for any reason but space)\"; \"`copy` ... get file-way texts\"; 6.5 \"The audit events (finding 17; 8.6)\": the new reason `copy`",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0"
+      },
+      "event": {
+        "call": {
+          "channel": "engine:installFromFiles",
+          "arg": {
+            "families": [
+              "llama_cpp",
+              "whisper_cpp"
+            ]
+          }
+        },
+        "window": {
+          "returns": [
+            {
+              "archive": "llama_cpp:{rt}:b13000",
+              "as": "picked/llama_cpp.bin"
+            },
+            {
+              "archive": "llama_cpp:{rt}:b13000:cpu",
+              "as": "picked/llama-cpu.bin",
+              "onlyOn": [
+                "win32",
+                "linux"
+              ]
+            },
+            {
+              "archive": "whisper_cpp:{rt}:v1.8.7",
+              "as": "picked/whisper_cpp.bin"
+            }
+          ]
+        },
+        "faults": [
+          {
+            "op": "read",
+            "path": "picked/whisper_cpp.bin",
+            "code": "EIO",
+            "syscall": "read"
+          }
+        ]
+      },
+      "expect": {
+        "jobEnd": {
+          "result": "failed",
+          "reason": "copy"
+        },
+        "window": {
+          "message": [
+            {
+              "key": "updates.engine.file.copy"
+            }
+          ]
+        },
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7": "absent",
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000.download": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.new": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.download": "absent",
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "runtime/whisper.cpp/{rt}": "unchanged",
+            "picked": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "audit": [
+          {
+            "type": "engine_install_file_started"
+          },
+          {
+            "type": "engine_install_failed",
+            "source": "file",
+            "reason": "copy"
+          }
+        ]
+      }
+    },
+    {
+      "id": "fw19-no-space",
+      "why": "6.5 \"Refusals and failures, and who picks their texts (#1095; findings 6, 14; deck row 16)\": \"`noSpace` (`main.engine.notEnoughSpace`) ... true for both ways and shown as they are\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0",
+        "free": "less than the check needs (#986, as built)"
+      },
+      "drive": {
+        "base": "updated-1.1.0"
+      },
+      "event": {
+        "call": {
+          "channel": "engine:installFromFiles",
+          "arg": {
+            "families": [
+              "llama_cpp",
+              "whisper_cpp"
+            ]
+          }
+        },
+        "window": {
+          "returns": [
+            {
+              "archive": "llama_cpp:{rt}:b13000",
+              "as": "picked/llama_cpp.bin"
+            },
+            {
+              "archive": "llama_cpp:{rt}:b13000:cpu",
+              "as": "picked/llama-cpu.bin",
+              "onlyOn": [
+                "win32",
+                "linux"
+              ]
+            },
+            {
+              "archive": "whisper_cpp:{rt}:v1.8.7",
+              "as": "picked/whisper_cpp.bin"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "jobEnd": {
+          "result": "failed",
+          "reason": "noSpace"
+        },
+        "window": {
+          "message": [
+            {
+              "key": "main.engine.notEnoughSpace"
+            }
+          ]
+        },
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7": "absent",
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000.download": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.new": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.download": "absent",
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "runtime/whisper.cpp/{rt}": "unchanged",
+            "picked": "unchanged"
+          },
+          "rest": "runtime"
+        }
+      }
+    },
+    {
+      "id": "fw20-internet-switch-off",
+      "why": "6.5 \"The file way, the internet switch and the policy (finding 8, OV8)\": \"the file way uses no network, so neither the internet switch nor the policy's `allow_model_downloads` gates it: its button and its consent's confirm stay enabled when downloads are blocked, and `computeDownloadGate`'s line stands under the download button only\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0",
+        "internet": "off"
+      },
+      "drive": {
+        "base": "updated-1.1.0"
+      },
+      "event": {
+        "call": {
+          "channel": "engine:installFromFiles",
+          "arg": {
+            "families": [
+              "llama_cpp",
+              "whisper_cpp"
+            ]
+          }
+        },
+        "window": {
+          "returns": [
+            {
+              "archive": "llama_cpp:{rt}:b13000",
+              "as": "picked/llama_cpp.bin"
+            },
+            {
+              "archive": "llama_cpp:{rt}:b13000:cpu",
+              "as": "picked/llama-cpu.bin",
+              "onlyOn": [
+                "win32",
+                "linux"
+              ]
+            },
+            {
+              "archive": "whisper_cpp:{rt}:v1.8.7",
+              "as": "picked/whisper_cpp.bin"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "before": {
+          "buttons": [
+            {
+              "key": "updates.engine.download",
+              "gateLine": "models.downloads.enableInSettings"
+            },
+            {
+              "key": "updates.engine.fromFile",
+              "enabled": true,
+              "gateLine": "none"
+            }
+          ],
+          "consentConfirm": {
+            "key": "updates.engine.fromFile",
+            "enabled": true
+          }
+        },
+        "jobEnd": {
+          "result": "done"
+        },
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000": {
+              "installed": "llama-{rt}-b13000"
+            },
+            "runtime/llama.cpp/{rt}@b13000/cpu": {
+              "installed": "llama-{rt}-cpu-b13000",
+              "onlyOn": [
+                "win32",
+                "linux"
+              ]
+            },
+            "runtime/whisper.cpp/{rt}@v1.8.7": {
+              "installed": "whisper-{rt}-v1.8.7"
+            },
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000.download": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.new": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.download": "absent",
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "runtime/whisper.cpp/{rt}": "unchanged",
+            "picked": "unchanged"
+          },
+          "rest": "runtime"
+        }
+      }
+    },
+    {
+      "id": "fw21-policy-blocks-downloads",
+      "why": "6.5 \"The file way, the internet switch and the policy (finding 8, OV8)\" (the policy)",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0",
+        "policy": {
+          "allow_model_downloads": false
+        }
+      },
+      "drive": {
+        "base": "updated-1.1.0"
+      },
+      "event": {
+        "call": {
+          "channel": "engine:installFromFiles",
+          "arg": {
+            "families": [
+              "llama_cpp",
+              "whisper_cpp"
+            ]
+          }
+        },
+        "window": {
+          "returns": [
+            {
+              "archive": "llama_cpp:{rt}:b13000",
+              "as": "picked/llama_cpp.bin"
+            },
+            {
+              "archive": "llama_cpp:{rt}:b13000:cpu",
+              "as": "picked/llama-cpu.bin",
+              "onlyOn": [
+                "win32",
+                "linux"
+              ]
+            },
+            {
+              "archive": "whisper_cpp:{rt}:v1.8.7",
+              "as": "picked/whisper_cpp.bin"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "before": {
+          "buttons": [
+            {
+              "key": "updates.engine.download",
+              "gateLine": "models.downloads.blockedByPolicy"
+            },
+            {
+              "key": "updates.engine.fromFile",
+              "enabled": true,
+              "gateLine": "none"
+            }
+          ]
+        },
+        "jobEnd": {
+          "result": "done"
+        },
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000": {
+              "installed": "llama-{rt}-b13000"
+            },
+            "runtime/llama.cpp/{rt}@b13000/cpu": {
+              "installed": "llama-{rt}-cpu-b13000",
+              "onlyOn": [
+                "win32",
+                "linux"
+              ]
+            },
+            "runtime/whisper.cpp/{rt}@v1.8.7": {
+              "installed": "whisper-{rt}-v1.8.7"
+            },
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000.download": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.new": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.download": "absent",
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "runtime/whisper.cpp/{rt}": "unchanged",
+            "picked": "unchanged"
+          },
+          "rest": "runtime"
+        }
+      }
+    },
+    {
+      "id": "fw22-network-off-stop-does-not-stop-it",
+      "why": "6.5 \"The file way, the internet switch and the policy (finding 8, OV8)\": \"#782's network-off stop does not stop it\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0"
+      },
+      "event": {
+        "call": {
+          "channel": "engine:installFromFiles",
+          "arg": {
+            "families": [
+              "llama_cpp",
+              "whisper_cpp"
+            ]
+          }
+        },
+        "window": {
+          "returns": [
+            {
+              "archive": "llama_cpp:{rt}:b13000",
+              "as": "picked/llama_cpp.bin"
+            },
+            {
+              "archive": "llama_cpp:{rt}:b13000:cpu",
+              "as": "picked/llama-cpu.bin",
+              "onlyOn": [
+                "win32",
+                "linux"
+              ]
+            },
+            {
+              "archive": "whisper_cpp:{rt}:v1.8.7",
+              "as": "picked/whisper_cpp.bin"
+            }
+          ]
+        },
+        "during": {
+          "after": "the first copy began",
+          "set": "the internet switch turned off (#782's stop)"
+        }
+      },
+      "expect": {
+        "jobEnd": {
+          "result": "done"
+        },
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000": {
+              "installed": "llama-{rt}-b13000"
+            },
+            "runtime/llama.cpp/{rt}@b13000/cpu": {
+              "installed": "llama-{rt}-cpu-b13000",
+              "onlyOn": [
+                "win32",
+                "linux"
+              ]
+            },
+            "runtime/whisper.cpp/{rt}@v1.8.7": {
+              "installed": "whisper-{rt}-v1.8.7"
+            },
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000.download": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.new": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.download": "absent",
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "runtime/whisper.cpp/{rt}": "unchanged",
+            "picked": "unchanged"
+          },
+          "rest": "runtime"
+        }
+      }
+    },
+    {
+      "id": "fw23-at-most-20-names",
+      "why": "6.5 \"The file way: the window and the files (deck row 13; findings 9, 14)\": \"`files` and `ignored` each hold at most 20 base names in the order the file window returns them\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0"
+      },
+      "event": {
+        "call": {
+          "channel": "engine:installFromFiles",
+          "arg": {
+            "families": [
+              "llama_cpp",
+              "whisper_cpp"
+            ]
+          }
+        },
+        "window": {
+          "returns": [
+            {
+              "sizeOf": "llama_cpp:{rt}:b13000",
+              "otherBytes": true,
+              "as": "picked/w01.zip"
+            },
+            {
+              "sizeOf": "llama_cpp:{rt}:b13000",
+              "otherBytes": true,
+              "as": "picked/w02.zip"
+            },
+            {
+              "sizeOf": "llama_cpp:{rt}:b13000",
+              "otherBytes": true,
+              "as": "picked/w03.zip"
+            },
+            {
+              "sizeOf": "llama_cpp:{rt}:b13000",
+              "otherBytes": true,
+              "as": "picked/w04.zip"
+            },
+            {
+              "sizeOf": "llama_cpp:{rt}:b13000",
+              "otherBytes": true,
+              "as": "picked/w05.zip"
+            },
+            {
+              "sizeOf": "llama_cpp:{rt}:b13000",
+              "otherBytes": true,
+              "as": "picked/w06.zip"
+            },
+            {
+              "sizeOf": "llama_cpp:{rt}:b13000",
+              "otherBytes": true,
+              "as": "picked/w07.zip"
+            },
+            {
+              "sizeOf": "llama_cpp:{rt}:b13000",
+              "otherBytes": true,
+              "as": "picked/w08.zip"
+            },
+            {
+              "sizeOf": "llama_cpp:{rt}:b13000",
+              "otherBytes": true,
+              "as": "picked/w09.zip"
+            },
+            {
+              "sizeOf": "llama_cpp:{rt}:b13000",
+              "otherBytes": true,
+              "as": "picked/w10.zip"
+            },
+            {
+              "sizeOf": "llama_cpp:{rt}:b13000",
+              "otherBytes": true,
+              "as": "picked/w11.zip"
+            },
+            {
+              "sizeOf": "llama_cpp:{rt}:b13000",
+              "otherBytes": true,
+              "as": "picked/w12.zip"
+            },
+            {
+              "sizeOf": "llama_cpp:{rt}:b13000",
+              "otherBytes": true,
+              "as": "picked/w13.zip"
+            },
+            {
+              "sizeOf": "llama_cpp:{rt}:b13000",
+              "otherBytes": true,
+              "as": "picked/w14.zip"
+            },
+            {
+              "sizeOf": "llama_cpp:{rt}:b13000",
+              "otherBytes": true,
+              "as": "picked/w15.zip"
+            },
+            {
+              "sizeOf": "llama_cpp:{rt}:b13000",
+              "otherBytes": true,
+              "as": "picked/w16.zip"
+            },
+            {
+              "sizeOf": "llama_cpp:{rt}:b13000",
+              "otherBytes": true,
+              "as": "picked/w17.zip"
+            },
+            {
+              "sizeOf": "llama_cpp:{rt}:b13000",
+              "otherBytes": true,
+              "as": "picked/w18.zip"
+            },
+            {
+              "sizeOf": "llama_cpp:{rt}:b13000",
+              "otherBytes": true,
+              "as": "picked/w19.zip"
+            },
+            {
+              "sizeOf": "llama_cpp:{rt}:b13000",
+              "otherBytes": true,
+              "as": "picked/w20.zip"
+            },
+            {
+              "sizeOf": "llama_cpp:{rt}:b13000",
+              "otherBytes": true,
+              "as": "picked/w21.zip"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "jobEnd": {
+          "result": "failed",
+          "reason": "wrongFiles",
+          "files": [
+            "w01.zip",
+            "w02.zip",
+            "w03.zip",
+            "w04.zip",
+            "w05.zip",
+            "w06.zip",
+            "w07.zip",
+            "w08.zip",
+            "w09.zip",
+            "w10.zip",
+            "w11.zip",
+            "w12.zip",
+            "w13.zip",
+            "w14.zip",
+            "w15.zip",
+            "w16.zip",
+            "w17.zip",
+            "w18.zip",
+            "w19.zip",
+            "w20.zip"
+          ]
+        },
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7": "absent",
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000.download": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.new": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.download": "absent",
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "runtime/whisper.cpp/{rt}": "unchanged",
+            "picked": "unchanged"
+          },
+          "rest": "runtime"
+        }
+      }
+    },
+    {
+      "id": "fw24-a-name-cut-at-128-units",
+      "why": "6.5 \"The file way: the window and the files (deck row 13; findings 9, 14)\": \"each its first 128 UTF-16 code units (a surrogate pair never split)\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0"
+      },
+      "event": {
+        "call": {
+          "channel": "engine:installFromFiles",
+          "arg": {
+            "families": [
+              "llama_cpp",
+              "whisper_cpp"
+            ]
+          }
+        },
+        "window": {
+          "returns": [
+            {
+              "text": "x\n",
+              "as": "picked/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.zip"
+            },
+            {
+              "text": "y\n",
+              "as": "picked/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\ud83d\ude00.zip"
+            },
+            {
+              "archive": "llama_cpp:{rt}:b13000",
+              "as": "picked/llama_cpp.bin"
+            },
+            {
+              "archive": "llama_cpp:{rt}:b13000:cpu",
+              "as": "picked/llama-cpu.bin",
+              "onlyOn": [
+                "win32",
+                "linux"
+              ]
+            },
+            {
+              "archive": "whisper_cpp:{rt}:v1.8.7",
+              "as": "picked/whisper_cpp.bin"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "jobEnd": {
+          "result": "done"
+        },
+        "ignored": [
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.z",
+          "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        ],
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000": {
+              "installed": "llama-{rt}-b13000"
+            },
+            "runtime/llama.cpp/{rt}@b13000/cpu": {
+              "installed": "llama-{rt}-cpu-b13000",
+              "onlyOn": [
+                "win32",
+                "linux"
+              ]
+            },
+            "runtime/whisper.cpp/{rt}@v1.8.7": {
+              "installed": "whisper-{rt}-v1.8.7"
+            },
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000.download": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.new": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.download": "absent",
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "runtime/whisper.cpp/{rt}": "unchanged",
+            "picked": "unchanged"
+          },
+          "rest": "runtime"
+        }
+      }
+    },
+    {
+      "id": "fw25-busy-at-the-switch",
+      "why": "6.5 \"Refusals and failures, and who picks their texts (#1095; findings 6, 14; deck row 16)\": \"`notReplaced` with `why` one of `busy`, `locked`\"; \"`updateBusy` and `notReplaced` `busy` (`main.engine.updateBusy`) ... shown as they are\"; 6.6 \"The switch\" (a); 6.6 \"The lookup\": \"An entry there without a marker is a delete cut short and shows nothing\", so the offer stands (T8.5b ruling Q-2: with its marker the entry read as damaged files and the call was refused `notOffered`)",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000": {
+            "copy": "llama-{rt}-b13000",
+            "drop": [
+              "llama-server{exe}"
+            ],
+            "marker": "absent"
+          },
+          "runtime/llama.cpp/{rt}@b13000/cpu": {
+            "copy": "llama-{rt}-cpu-b13000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          }
+        }
+      },
+      "event": {
+        "call": {
+          "channel": "engine:installFromFiles",
+          "arg": {
+            "families": [
+              "llama_cpp",
+              "whisper_cpp"
+            ]
+          }
+        },
+        "window": {
+          "returns": [
+            {
+              "archive": "llama_cpp:{rt}:b13000",
+              "as": "picked/llama_cpp.bin"
+            },
+            {
+              "archive": "llama_cpp:{rt}:b13000:cpu",
+              "as": "picked/llama-cpu.bin",
+              "onlyOn": [
+                "win32",
+                "linux"
+              ]
+            },
+            {
+              "archive": "whisper_cpp:{rt}:v1.8.7",
+              "as": "picked/whisper_cpp.bin"
+            }
+          ]
+        },
+        "given": "an answer runs on `{rt}/` from before the job until after the stage is whole"
+      },
+      "expect": {
+        "jobEnd": {
+          "result": "failed",
+          "reason": "notReplaced",
+          "why": "busy"
+        },
+        "window": {
+          "message": [
+            {
+              "key": "main.engine.updateBusy"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "fw26-a-rename-still-refused",
+      "why": "6.5 \"Refusals and failures, and who picks their texts (#1095; findings 6, 14; deck row 16)\": \"`filesInUse` (`main.engine.filesInUse`) ... shown as they are\"; 6.6 \"The switch\": \"A rename still refused after its retries ends the job `filesInUse`\" (T8.5b ruling Q-1, as T8.5a ruling A3: on macOS and Linux a refused rename is no held file; the general failure holds there)",
+      "host": {
+        "os": [
+          "win32"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0"
+      },
+      "event": {
+        "call": {
+          "channel": "engine:installFromFiles",
+          "arg": {
+            "families": [
+              "llama_cpp",
+              "whisper_cpp"
+            ]
+          }
+        },
+        "window": {
+          "returns": [
+            {
+              "archive": "llama_cpp:{rt}:b13000",
+              "as": "picked/llama_cpp.bin"
+            },
+            {
+              "archive": "llama_cpp:{rt}:b13000:cpu",
+              "as": "picked/llama-cpu.bin",
+              "onlyOn": [
+                "win32",
+                "linux"
+              ]
+            },
+            {
+              "archive": "whisper_cpp:{rt}:v1.8.7",
+              "as": "picked/whisper_cpp.bin"
+            }
+          ]
+        },
+        "faults": [
+          {
+            "op": "rename",
+            "path": "runtime/llama.cpp/{rt}@b13000.new",
+            "code": "EPERM",
+            "syscall": "rename",
+            "every": true
+          }
+        ]
+      },
+      "expect": {
+        "jobEnd": {
+          "result": "failed",
+          "reason": "filesInUse"
+        },
+        "window": {
+          "message": [
+            {
+              "key": "main.engine.filesInUse"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "fw27-s4-while-applying-stands",
+      "why": "6.5 \"Refusals and failures, and who picks their texts (#1095; findings 6, 14; deck row 16)\": main \"tests the offer again\"; `notOffered`; 6.5 \"The trigger\": \"never while `updates/applying/` exists\"; 6.5 \"When the offer stands\"; T8.0h ruling S4 (rulings-1.md): the file way is refused `notOffered` whenever \"When the offer stands\" does not hold, whole, an entry at `updates/applying/` included",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0"
+      },
+      "event": {
+        "call": {
+          "channel": "engine:installFromFiles",
+          "arg": {
+            "families": [
+              "llama_cpp",
+              "whisper_cpp"
+            ]
+          }
+        },
+        "window": {
+          "returns": [
+            {
+              "archive": "llama_cpp:{rt}:b13000",
+              "as": "picked/llama_cpp.bin"
+            },
+            {
+              "archive": "llama_cpp:{rt}:b13000:cpu",
+              "as": "picked/llama-cpu.bin",
+              "onlyOn": [
+                "win32",
+                "linux"
+              ]
+            },
+            {
+              "archive": "whisper_cpp:{rt}:v1.8.7",
+              "as": "picked/whisper_cpp.bin"
+            }
+          ]
+        },
+        "given": "`updates/applying/` is made after the start step ended, before the call"
+      },
+      "expect": {
+        "answer": "refused",
+        "word": "notOffered",
+        "window": {
+          "message": [
+            {
+              "key": "updates.engine.file.notOffered"
+            }
+          ]
+        },
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7": "absent",
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000.download": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.new": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.download": "absent",
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "runtime/whisper.cpp/{rt}": "unchanged",
+            "picked": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "audit": []
+      }
+    },
+    {
+      "id": "fw28-s4-the-trigger-does-not-hold",
+      "why": "6.5 \"The trigger\": \"`updates/confirmed/<version>_<system>` exists ... **or** no `updates/unconfirmed.txt` names the new version\"; 6.5 \"Refusals and failures, and who picks their texts (#1095; findings 6, 14; deck row 16)\": main \"tests the offer again\"; `notOffered`; T8.0h ruling S4 (rulings-1.md): refused `notOffered` whenever \"When the offer stands\" does not hold, whole, the trigger included",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0"
+      },
+      "event": {
+        "call": {
+          "channel": "engine:installFromFiles",
+          "arg": {
+            "families": [
+              "llama_cpp",
+              "whisper_cpp"
+            ]
+          }
+        },
+        "window": {
+          "returns": [
+            {
+              "archive": "llama_cpp:{rt}:b13000",
+              "as": "picked/llama_cpp.bin"
+            },
+            {
+              "archive": "llama_cpp:{rt}:b13000:cpu",
+              "as": "picked/llama-cpu.bin",
+              "onlyOn": [
+                "win32",
+                "linux"
+              ]
+            },
+            {
+              "archive": "whisper_cpp:{rt}:v1.8.7",
+              "as": "picked/whisper_cpp.bin"
+            }
+          ]
+        },
+        "given": "after the start step ended, before the call, `updates/confirmed/1.1.0_{os}` is removed and `updates/unconfirmed.txt` is written naming 1.1.0 (the text `1.1.0 271828182845` and an LF, the form ../confirm/cases.json writes)"
+      },
+      "expect": {
+        "answer": "refused",
+        "word": "notOffered",
+        "window": {
+          "message": [
+            {
+              "key": "updates.engine.file.notOffered"
+            }
+          ]
+        },
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7": "absent",
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000.download": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.new": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.download": "absent",
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "runtime/whisper.cpp/{rt}": "unchanged",
+            "picked": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "audit": []
+      }
+    }
+  ],
+  "window": {
+    "why": "6.5 \"The file way: the window and the files (deck row 13; findings 9, 14)\": \"`dialog.showOpenDialog`; title `main.dialog.importEngine`; `properties: ['openFile', 'multiSelections']`; two filters: `main.dialog.filterEngine`, with the extensions `zip` and `gz`, and one for all files, its label the existing key `main.dialog.filterAll`\"",
+    "title": "main.dialog.importEngine",
+    "properties": [
+      "openFile",
+      "multiSelections"
+    ],
+    "filters": [
+      {
+        "name": "main.dialog.filterEngine",
+        "extensions": [
+          "zip",
+          "gz"
+        ]
+      },
+      {
+        "name": "main.dialog.filterAll",
+        "extensions": [
+          "*"
+        ]
+      }
+    ],
+    "filtersHow": "names by key; the all-files filter's extension list is how Electron writes \"all files\" (not a record value)"
+  },
+  "texts": {
+    "why": "6.5 \"Refusals and failures, and who picks their texts (#1095; findings 6, 14; deck row 16)\": \"Main never picks a text for this way; the window does, from the word and its values, with a text for every word of both sets, and it never shows a job's own message\"; the keys T8.C adds (impl/p8/T8.C/keys-en-de.json: which keys exist, never their text)",
+    "refused": {
+      "locked": "updates.engine.file.locked",
+      "alreadyRunning": "updates.engine.file.alreadyRunning",
+      "updateBusy": "main.engine.updateBusy",
+      "notOffered": "updates.engine.file.notOffered",
+      "noSources": "the download way's text, as built (\"true for both ways and shown as they are\")",
+      "noHostBuild": "the download way's text, as built",
+      "placeholderHash": "updates.engine.file.placeholderHash"
+    },
+    "jobEnd": {
+      "wrongFiles": [
+        "updates.engine.file.wrongFile.text or .textMany",
+        "updates.engine.file.wrongFile.help",
+        "updates.engine.file.missing when `missing` names any archive"
+      ],
+      "missing": [
+        "updates.engine.file.missing",
+        "updates.engine.file.missing.help"
+      ],
+      "copy": "updates.engine.file.copy",
+      "cancelled": "nothing",
+      "noSpace": "main.engine.notEnoughSpace",
+      "incomplete": "updates.engine.file.incomplete",
+      "install": "updates.engine.file.install",
+      "filesInUse": "main.engine.filesInUse",
+      "fileMissing": "updates.engine.file.fileMissing",
+      "internal": "updates.engine.file.internal",
+      "notReplaced busy": "main.engine.updateBusy",
+      "notReplaced locked": "updates.engine.file.locked"
+    },
+    "neverShown": [
+      "main.engine.alreadyRunning",
+      "main.engine.extractFailed",
+      "main.engine.binaryMissing",
+      "main.engine.unverifiablePlaceholder",
+      "main.engine.interrupted"
+    ],
+    "notReached": [
+      "checksumMismatch",
+      "download",
+      "networkOff"
+    ],
+    "readings": "`notReplaced locked` -> `updates.engine.file.locked`: the record names the two words together and T8.C adds one key for them; the job end texts sit above the two buttons again (6.5 \"The card's part (2)\": \"A failure: its message ..., then the two buttons again\")"
+  },
+  "notAsserted": [
+    "the `{pct}` values",
+    "the form of `<families>` in the audit message (as built)",
+    "the `files` placeholder text form",
+    "the job end of a lock at the switch (`notReplaced locked` or `cancelled`): no case",
+    "a key a case does not hold is not asserted"
+  ]
+}

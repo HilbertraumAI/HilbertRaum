@@ -180,8 +180,9 @@ const codeOf = (error: unknown): string | null => {
 }
 const isMissing = (error: unknown): boolean => codeOf(error) === 'ENOENT' || codeOf(error) === 'ENOTDIR'
 
-/** A regular file of at most `limit` bytes, read whole through one handle opened without following a link. */
-async function readRegular(fs: Pick<StagingFileSystem, 'lstat' | 'open'>, path: string, platform: NodeJS.Platform, limit: number): Promise<FileRead> {
+/** A regular file of at most `limit` bytes, read whole through one handle opened without following a link. The drive's
+ *  yaml and notices refresh reads with it too (drive-definitions.ts, T8.4). */
+export async function readRegular(fs: Pick<StagingFileSystem, 'lstat' | 'open'>, path: string, platform: NodeJS.Platform, limit: number): Promise<FileRead> {
   try {
     const info = await fs.lstat(path)
     if (!info.isFile() || info.size > BigInt(limit)) return { kind: 'other' }

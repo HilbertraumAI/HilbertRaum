@@ -95,6 +95,14 @@ export interface EngineProblem {
    * the `cpu/` net the ladder reaches next). Absent otherwise.
    */
   afterInstall?: boolean
+  /**
+   * App-update F-31 (§6.6 "The lookup"; T8.8 E13): a `'files-damaged'` verdict about an update's pin folder
+   * (`<os>@<P>/`, a file it recorded gone or its marker damaged), which the status read reports while the
+   * lookup runs the current copy (`<os>/`): the engine keeps working. The notice says the new engine's files
+   * are damaged and offers both reinstalls (download and files); "Check again" checks that folder's program.
+   * Never `afterInstall`. Absent otherwise.
+   */
+  pinFolder?: boolean
 }
 
 /** What "Check again" (`engine:recheck`, #530) found: the problems still present after the check. */
@@ -1021,7 +1029,65 @@ export interface EngineDownloadJob {
   reinstall?: boolean
   /** True for an update of an engine older than this app's pin (#516: `update: true`). */
   update?: boolean
+  /**
+   * App-update §6.5 "The file way" (T8.5b): `file` for a job that installs from files the user chose
+   * (`engine:installFromFiles`); absent for a download.
+   */
+  way?: 'file'
+  /**
+   * T8.5b: a file job's chosen files whose size fits no archive needed, by base name (at most 20, in the
+   * file window's order, each its first 128 UTF-16 units); the window names them under its end lines.
+   */
+  ignored?: string[]
+  /** T8.5b: a file job's end once it has one (absent while it runs and on a done job): the word the window picks its text by. */
+  fileEnd?: EngineFileEnd
 }
+
+/**
+ * App-update §6.5 "Refusals and failures, and who picks their texts" (T8.5b): the closed word of
+ * `engine:installFromFiles` refused before a job exists, in the order main tests them.
+ */
+export type EngineFileRefusal =
+  | 'locked'
+  | 'alreadyRunning'
+  | 'updateBusy'
+  | 'notOffered'
+  | 'noSources'
+  | 'noHostBuild'
+  | 'placeholderHash'
+
+/** T8.5b: the closed word of a file job's end (the record's set (2)). */
+export type EngineFileEndReason =
+  | 'wrongFiles'
+  | 'missing'
+  | 'copy'
+  | 'cancelled'
+  | 'noSpace'
+  | 'incomplete'
+  | 'install'
+  | 'filesInUse'
+  | 'fileMissing'
+  | 'internal'
+  | 'notReplaced'
+
+/** T8.5b: a file job's end and its values; never a path, never a text main picked. */
+export interface EngineFileEnd {
+  reason: EngineFileEndReason
+  /** `wrongFiles`: the wrong files' base names (at most 20, in the file window's order, each cut as `ignored`). */
+  files?: string[]
+  /** `wrongFiles`, `missing`: the names of the archives still missing, in the plan's order (possibly none). */
+  missing?: string[]
+  /** `notReplaced`: what refused the switch. */
+  why?: 'busy' | 'locked'
+  /** `noSpace`: the bytes needed and the bytes free (the figures of `main.engine.notEnoughSpace`). */
+  space?: { neededBytes: number; freeBytes: number }
+}
+
+/** T8.5b: what `engine:installFromFiles` answers. */
+export type EngineFilesAnswer =
+  | { answer: 'started'; job: EngineDownloadJob }
+  | { answer: 'cancelled' }
+  | { answer: 'refused'; word: EngineFileRefusal }
 
 /** How an engine on the drive relates to the version this app pins (#516). */
 export type EngineVersionRelation = 'current' | 'older' | 'newer' | 'unknown'
@@ -1046,6 +1112,11 @@ export interface EngineVersionInfo {
   relation: EngineVersionRelation
   /** The pure-CPU safety net beside the main build (`<os>/cpu/`), when the drive carries one. */
   cpuNet?: { installed: string | null; pinned: string; relation: EngineVersionRelation }
+  /**
+   * App-update F-31 (§6.6 "Pin-folder mode"; T8.8 E14): true when a job for this family now writes its pin folder, so an
+   * update installs the main build at the pin too, never the net alone. Absent in release 1's mode.
+   */
+  writesPinFolder?: boolean
 }
 
 /** Whether the engine binaries are installed and (if not) whether they can be fetched. */
@@ -1086,6 +1157,18 @@ export interface EngineStatus {
    * what the user is asked to acknowledge). Optional on the type: an older renderer ignores it.
    */
   optionalFamilies?: EngineOptionalFamily[]
+  /**
+   * App-update §6.5 "When the offer stands" (T8.5a): for this system the post-update trigger holds
+   * (`updates/confirmed/<running>_<system>` exists, or no `updates/unconfirmed.txt` names the running version; no
+   * `updates/applying/`) and `updates/previous/` holds an app. Worked out live at every read; optional so an older main
+   * offers nothing.
+   */
+  afterUpdate?: boolean
+  /**
+   * App-update §6.5 "A cut-off install" (T8.5a): this process's start removed a cut-off stage of the running pin (a
+   * `.new`, or a `.download` while the pin folder is not complete), and no engine job has started since. In memory only.
+   */
+  interrupted?: boolean
 }
 
 /** One optional sidecar family as the consent dialog presents it (#339 P8-2). */
@@ -1167,6 +1250,12 @@ export interface EngineDownloadPreview {
   items: EngineDownloadPreviewItem[]
   /** The sum of every item's size, or null when one of them is unknown. */
   totalBytes: number | null
+  /**
+   * App-update §6.5 "The consent" (T8.5b): true when the drive's root holds an app of this system and
+   * of at least one other (`rootSystems`), so the consent says the engine is installed for this system
+   * only. Absent from a preview built outside `engine:plan`.
+   */
+  otherSystems?: boolean
 }
 
 // ---- In-app OCR language-file install (#410) ----
@@ -3787,6 +3876,10 @@ export type AuditEventType =
   | 'engine_install_started'
   | 'engine_install_finished'
   | 'engine_install_failed'
+  // App-update §6.5 "The audit events" (T8.5b): the file way's start (the same metadata; never a file's
+  // name, a path or what was chosen). Its end is `engine_install_finished` / `_failed` with `source: 'file'`;
+  // a job writing a pin folder adds `target: 'pinFolder'` to all of them, either way.
+  | 'engine_install_file_started'
   | 'ocr_install_started'
   | 'ocr_install_finished'
   | 'ocr_install_failed'

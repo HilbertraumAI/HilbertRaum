@@ -55,6 +55,8 @@ export function engineProblemCopy(
     case 'vc-runtime-missing':
       return { key: 'models.engineProblem.vcRuntimeMissing' }
     case 'files-damaged':
+      // T8.8 E13: an update's pin folder that lost a file: both reinstalls stand (the file way needs no download).
+      if (problem.pinFolder) return { key: 'models.engineProblem.filesDamagedReinstall' }
       // #532: a fresh, verified copy that still does not load — its files are not the likely
       // cause, so no second reinstall is suggested. On Windows the known other cause is an
       // outdated Visual C++ Redistributable whose DLLs are present (the presence-only check).

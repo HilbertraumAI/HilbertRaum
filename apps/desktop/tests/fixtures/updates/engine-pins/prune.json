@@ -1,0 +1,1289 @@
+{
+  "contract": "F-31, the prune (record 6.6 \"The prune\", \"Every removal under `runtime/<family dir>/`\"; 6.9 \"The order\" step (5a); 1.6 F-31). Written from the record alone (docs/app-updates.md at d2d2241b). Each case starts version 1.2.0 (pins b14000, v1.8.8) on a drive whose `updates/previous/` holds the 1.1.0 apps (W = 1.1.0: b13000, v1.8.7 by `updates/applied/1.1.0.dsse.json`), this system having confirmed 1.2.0, and gives what the prune leaves under `runtime/` and its `engines-pruned` line",
+  "schema": "schema.md",
+  "cases": [
+    {
+      "id": "pr01-older-pins-go",
+      "why": "6.6 \"The prune\": \"It removes an entry `runtime/<family dir>/<os>@<x>/`, `<os>@<x>.new/` or `<os>@<x>.download/` only when all hold: it is a real folder ...; `<x>` has a tag shape ...; F-24's relation of `<x>` to `<P>` is `older`; and `<x>` is not equal, in F-24's order, to that family's pin of the version `W` that the apps in `updates/previous/` carry\"; \"It never removes `updates/previous/` ... or `runtime/<family dir>/<os>/`\"; W = 1.1.0 (b13000, v1.8.7 by its kept envelope); \"Its line\"; \"Each removal: ... then `invalidateBinaryVerification` for its programs (CF-35)\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.2.0"
+      },
+      "drive": {
+        "base": "updated-1.2.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b11146": {
+            "copy": "llama-{rt}-b11146"
+          },
+          "runtime/llama.cpp/{rt}@b11146/cpu": {
+            "copy": "llama-{rt}-cpu-b11146",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "runtime/llama.cpp/{rt}@b12110": {
+            "copy": "llama-{rt}-b12110"
+          },
+          "runtime/llama.cpp/{rt}@b12110/cpu": {
+            "copy": "llama-{rt}-cpu-b12110",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "runtime/llama.cpp/{rt}@b12110.new/x": {
+            "t": "junk"
+          },
+          "runtime/llama.cpp/{rt}@b11146.download/x": {
+            "t": "junk"
+          },
+          "runtime/llama.cpp/{rt}@b14000": {
+            "copy": "llama-{rt}-b14000"
+          },
+          "runtime/llama.cpp/{rt}@b14000/cpu": {
+            "copy": "llama-{rt}-cpu-b14000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "runtime/llama.cpp/{rt}@b15000": {
+            "copy": "llama-{rt}-b15000"
+          },
+          "runtime/llama.cpp/{rt}@b15000/cpu": {
+            "copy": "llama-{rt}-cpu-b15000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "runtime/whisper.cpp/{rt}@v1.8.6": {
+            "copy": "whisper-{rt}-v1.8.6"
+          },
+          "runtime/whisper.cpp/{rt}@v1.8.8": {
+            "copy": "whisper-{rt}-v1.8.8"
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b11146": "absent",
+            "runtime/llama.cpp/{rt}@b12110": "absent",
+            "runtime/llama.cpp/{rt}@b12110.new": "absent",
+            "runtime/llama.cpp/{rt}@b11146.download": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.6": "absent",
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "runtime/llama.cpp/{rt}@b13000": "unchanged",
+            "runtime/llama.cpp/{rt}@b14000": "unchanged",
+            "runtime/llama.cpp/{rt}@b15000": "unchanged",
+            "runtime/whisper.cpp/{rt}": "unchanged",
+            "runtime/whisper.cpp/{rt}@v1.8.7": "unchanged",
+            "runtime/whisper.cpp/{rt}@v1.8.8": "unchanged",
+            "updates/previous": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "linesOf": {
+          "engines-pruned": [
+            "r1-app {os} engines-pruned removed=5 failed=0"
+          ]
+        },
+        "invalidated": "the programs of each removed folder (CF-35)"
+      }
+    },
+    {
+      "id": "pr02-nothing-to-remove-no-line",
+      "why": "6.6 \"The prune\": \"Its line: ... only when it removed or failed something\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.2.0"
+      },
+      "drive": {
+        "base": "updated-1.2.0",
+        "set": {}
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "after": {
+          "rest": "runtime"
+        },
+        "linesOf": {
+          "engines-pruned": []
+        }
+      }
+    },
+    {
+      "id": "pr03-an-app-of-another-version-at-the-root",
+      "why": "6.6 \"The prune\": \"It runs only when every app at the root carries the running version (`rootArtifactOf` ...)\"; \"otherwise nothing, and the next start tries again\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.2.0"
+      },
+      "drive": {
+        "base": "updated-1.2.0",
+        "set": {
+          "HilbertRaum-1.1.0-portable.exe": {
+            "file": "app-win32-1.1.0"
+          },
+          "runtime/llama.cpp/{rt}@b11146": {
+            "copy": "llama-{rt}-b11146"
+          },
+          "runtime/llama.cpp/{rt}@b11146/cpu": {
+            "copy": "llama-{rt}-cpu-b11146",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "runtime/llama.cpp/{rt}@b12110": {
+            "copy": "llama-{rt}-b12110"
+          },
+          "runtime/llama.cpp/{rt}@b12110/cpu": {
+            "copy": "llama-{rt}-cpu-b12110",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "runtime/llama.cpp/{rt}@b12110.new/x": {
+            "t": "junk"
+          },
+          "runtime/llama.cpp/{rt}@b11146.download/x": {
+            "t": "junk"
+          },
+          "runtime/llama.cpp/{rt}@b14000": {
+            "copy": "llama-{rt}-b14000"
+          },
+          "runtime/llama.cpp/{rt}@b14000/cpu": {
+            "copy": "llama-{rt}-cpu-b14000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "runtime/llama.cpp/{rt}@b15000": {
+            "copy": "llama-{rt}-b15000"
+          },
+          "runtime/llama.cpp/{rt}@b15000/cpu": {
+            "copy": "llama-{rt}-cpu-b15000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "runtime/whisper.cpp/{rt}@v1.8.6": {
+            "copy": "whisper-{rt}-v1.8.6"
+          },
+          "runtime/whisper.cpp/{rt}@v1.8.8": {
+            "copy": "whisper-{rt}-v1.8.8"
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b11146": "unchanged",
+            "runtime/llama.cpp/{rt}@b12110": "unchanged",
+            "runtime/llama.cpp/{rt}@b12110.new": "unchanged",
+            "runtime/llama.cpp/{rt}@b11146.download": "unchanged",
+            "runtime/whisper.cpp/{rt}@v1.8.6": "unchanged",
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "runtime/llama.cpp/{rt}@b13000": "unchanged",
+            "runtime/llama.cpp/{rt}@b14000": "unchanged",
+            "runtime/llama.cpp/{rt}@b15000": "unchanged",
+            "runtime/whisper.cpp/{rt}": "unchanged",
+            "runtime/whisper.cpp/{rt}@v1.8.7": "unchanged",
+            "runtime/whisper.cpp/{rt}@v1.8.8": "unchanged",
+            "updates/previous": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "linesOf": {
+          "engines-pruned": []
+        }
+      }
+    },
+    {
+      "id": "pr04-an-app-folder-at-the-root",
+      "why": "6.6 \"The prune\": \"(`rootArtifactOf`; a `*.app` folder carries none, so no prune)\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.2.0"
+      },
+      "drive": {
+        "base": "updated-1.2.0",
+        "set": {
+          "HilbertRaum.app/Contents/Info.plist": {
+            "file": "plist"
+          },
+          "runtime/llama.cpp/{rt}@b11146": {
+            "copy": "llama-{rt}-b11146"
+          },
+          "runtime/llama.cpp/{rt}@b11146/cpu": {
+            "copy": "llama-{rt}-cpu-b11146",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "runtime/llama.cpp/{rt}@b12110": {
+            "copy": "llama-{rt}-b12110"
+          },
+          "runtime/llama.cpp/{rt}@b12110/cpu": {
+            "copy": "llama-{rt}-cpu-b12110",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "runtime/llama.cpp/{rt}@b12110.new/x": {
+            "t": "junk"
+          },
+          "runtime/llama.cpp/{rt}@b11146.download/x": {
+            "t": "junk"
+          },
+          "runtime/llama.cpp/{rt}@b14000": {
+            "copy": "llama-{rt}-b14000"
+          },
+          "runtime/llama.cpp/{rt}@b14000/cpu": {
+            "copy": "llama-{rt}-cpu-b14000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "runtime/llama.cpp/{rt}@b15000": {
+            "copy": "llama-{rt}-b15000"
+          },
+          "runtime/llama.cpp/{rt}@b15000/cpu": {
+            "copy": "llama-{rt}-cpu-b15000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "runtime/whisper.cpp/{rt}@v1.8.6": {
+            "copy": "whisper-{rt}-v1.8.6"
+          },
+          "runtime/whisper.cpp/{rt}@v1.8.8": {
+            "copy": "whisper-{rt}-v1.8.8"
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b11146": "unchanged",
+            "runtime/llama.cpp/{rt}@b12110": "unchanged",
+            "runtime/llama.cpp/{rt}@b12110.new": "unchanged",
+            "runtime/llama.cpp/{rt}@b11146.download": "unchanged",
+            "runtime/whisper.cpp/{rt}@v1.8.6": "unchanged",
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "runtime/llama.cpp/{rt}@b13000": "unchanged",
+            "runtime/llama.cpp/{rt}@b14000": "unchanged",
+            "runtime/llama.cpp/{rt}@b15000": "unchanged",
+            "runtime/whisper.cpp/{rt}": "unchanged",
+            "runtime/whisper.cpp/{rt}@v1.8.7": "unchanged",
+            "runtime/whisper.cpp/{rt}@v1.8.8": "unchanged",
+            "updates/previous": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "linesOf": {
+          "engines-pruned": []
+        }
+      }
+    },
+    {
+      "id": "pr05-an-engine-job-runs",
+      "why": "6.6 \"The prune\": \"and no engine job runs; otherwise nothing\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.2.0"
+      },
+      "drive": {
+        "base": "updated-1.2.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b11146": {
+            "copy": "llama-{rt}-b11146"
+          },
+          "runtime/llama.cpp/{rt}@b11146/cpu": {
+            "copy": "llama-{rt}-cpu-b11146",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "runtime/llama.cpp/{rt}@b12110": {
+            "copy": "llama-{rt}-b12110"
+          },
+          "runtime/llama.cpp/{rt}@b12110/cpu": {
+            "copy": "llama-{rt}-cpu-b12110",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "runtime/llama.cpp/{rt}@b12110.new/x": {
+            "t": "junk"
+          },
+          "runtime/llama.cpp/{rt}@b11146.download/x": {
+            "t": "junk"
+          },
+          "runtime/llama.cpp/{rt}@b14000": {
+            "copy": "llama-{rt}-b14000"
+          },
+          "runtime/llama.cpp/{rt}@b14000/cpu": {
+            "copy": "llama-{rt}-cpu-b14000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "runtime/llama.cpp/{rt}@b15000": {
+            "copy": "llama-{rt}-b15000"
+          },
+          "runtime/llama.cpp/{rt}@b15000/cpu": {
+            "copy": "llama-{rt}-cpu-b15000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "runtime/whisper.cpp/{rt}@v1.8.6": {
+            "copy": "whisper-{rt}-v1.8.6"
+          },
+          "runtime/whisper.cpp/{rt}@v1.8.8": {
+            "copy": "whisper-{rt}-v1.8.8"
+          }
+        }
+      },
+      "event": {
+        "start": true,
+        "given": "an engine job runs when step (5a) is reached"
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b11146": "unchanged",
+            "runtime/llama.cpp/{rt}@b12110": "unchanged",
+            "runtime/llama.cpp/{rt}@b12110.new": "unchanged",
+            "runtime/llama.cpp/{rt}@b11146.download": "unchanged",
+            "runtime/whisper.cpp/{rt}@v1.8.6": "unchanged",
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "runtime/llama.cpp/{rt}@b13000": "unchanged",
+            "runtime/llama.cpp/{rt}@b14000": "unchanged",
+            "runtime/llama.cpp/{rt}@b15000": "unchanged",
+            "runtime/whisper.cpp/{rt}": "unchanged",
+            "runtime/whisper.cpp/{rt}@v1.8.7": "unchanged",
+            "runtime/whisper.cpp/{rt}@v1.8.8": "unchanged",
+            "updates/previous": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "linesOf": {
+          "engines-pruned": []
+        }
+      }
+    },
+    {
+      "id": "pr06-no-confirmation-no-prune",
+      "why": "6.6 \"The prune\": \"The hook's trigger needs an entry at `updates/confirmed/<running>_<system>`\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.2.0"
+      },
+      "drive": {
+        "base": "updated-1.2.0",
+        "set": {
+          "updates/confirmed/1.2.0_{os}": null,
+          "runtime/llama.cpp/{rt}@b11146": {
+            "copy": "llama-{rt}-b11146"
+          },
+          "runtime/llama.cpp/{rt}@b11146/cpu": {
+            "copy": "llama-{rt}-cpu-b11146",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "runtime/llama.cpp/{rt}@b12110": {
+            "copy": "llama-{rt}-b12110"
+          },
+          "runtime/llama.cpp/{rt}@b12110/cpu": {
+            "copy": "llama-{rt}-cpu-b12110",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "runtime/llama.cpp/{rt}@b12110.new/x": {
+            "t": "junk"
+          },
+          "runtime/llama.cpp/{rt}@b11146.download/x": {
+            "t": "junk"
+          },
+          "runtime/llama.cpp/{rt}@b14000": {
+            "copy": "llama-{rt}-b14000"
+          },
+          "runtime/llama.cpp/{rt}@b14000/cpu": {
+            "copy": "llama-{rt}-cpu-b14000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "runtime/llama.cpp/{rt}@b15000": {
+            "copy": "llama-{rt}-b15000"
+          },
+          "runtime/llama.cpp/{rt}@b15000/cpu": {
+            "copy": "llama-{rt}-cpu-b15000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "runtime/whisper.cpp/{rt}@v1.8.6": {
+            "copy": "whisper-{rt}-v1.8.6"
+          },
+          "runtime/whisper.cpp/{rt}@v1.8.8": {
+            "copy": "whisper-{rt}-v1.8.8"
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b11146": "unchanged",
+            "runtime/llama.cpp/{rt}@b12110": "unchanged",
+            "runtime/llama.cpp/{rt}@b12110.new": "unchanged",
+            "runtime/llama.cpp/{rt}@b11146.download": "unchanged",
+            "runtime/whisper.cpp/{rt}@v1.8.6": "unchanged",
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "runtime/llama.cpp/{rt}@b13000": "unchanged",
+            "runtime/llama.cpp/{rt}@b14000": "unchanged",
+            "runtime/llama.cpp/{rt}@b15000": "unchanged",
+            "runtime/whisper.cpp/{rt}": "unchanged",
+            "runtime/whisper.cpp/{rt}@v1.8.7": "unchanged",
+            "runtime/whisper.cpp/{rt}@v1.8.8": "unchanged",
+            "updates/previous": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "linesOf": {
+          "engines-pruned": []
+        }
+      }
+    },
+    {
+      "id": "pr07-previous-holds-two-versions",
+      "why": "6.6 \"The prune\": \"When `previous/` holds apps of more than one version ... no pin folder of that family is removed\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.2.0"
+      },
+      "drive": {
+        "base": "updated-1.2.0",
+        "set": {
+          "updates/previous/HilbertRaum-1.0.0-portable.exe": {
+            "file": "app-win32-1.0.0"
+          },
+          "runtime/llama.cpp/{rt}@b11146": {
+            "copy": "llama-{rt}-b11146"
+          },
+          "runtime/llama.cpp/{rt}@b11146/cpu": {
+            "copy": "llama-{rt}-cpu-b11146",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "runtime/llama.cpp/{rt}@b12110": {
+            "copy": "llama-{rt}-b12110"
+          },
+          "runtime/llama.cpp/{rt}@b12110/cpu": {
+            "copy": "llama-{rt}-cpu-b12110",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "runtime/whisper.cpp/{rt}@v1.8.6": {
+            "copy": "whisper-{rt}-v1.8.6"
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b11146": "unchanged",
+            "runtime/llama.cpp/{rt}@b12110": "unchanged",
+            "runtime/whisper.cpp/{rt}@v1.8.6": "unchanged",
+            "runtime/llama.cpp/{rt}@b13000": "unchanged",
+            "runtime/whisper.cpp/{rt}@v1.8.7": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "linesOf": {
+          "engines-pruned": []
+        }
+      }
+    },
+    {
+      "id": "pr08-w-envelope-missing",
+      "why": "6.6 \"The prune\": \"or `W`'s envelope is missing ..., no pin folder of that family is removed\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.2.0"
+      },
+      "drive": {
+        "base": "updated-1.2.0",
+        "set": {
+          "updates/applied/1.1.0.dsse.json": null,
+          "runtime/llama.cpp/{rt}@b11146": {
+            "copy": "llama-{rt}-b11146"
+          },
+          "runtime/llama.cpp/{rt}@b11146/cpu": {
+            "copy": "llama-{rt}-cpu-b11146",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "runtime/llama.cpp/{rt}@b12110": {
+            "copy": "llama-{rt}-b12110"
+          },
+          "runtime/llama.cpp/{rt}@b12110/cpu": {
+            "copy": "llama-{rt}-cpu-b12110",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "runtime/whisper.cpp/{rt}@v1.8.6": {
+            "copy": "whisper-{rt}-v1.8.6"
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b11146": "unchanged",
+            "runtime/llama.cpp/{rt}@b12110": "unchanged",
+            "runtime/whisper.cpp/{rt}@v1.8.6": "unchanged",
+            "runtime/llama.cpp/{rt}@b13000": "unchanged",
+            "runtime/whisper.cpp/{rt}@v1.8.7": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "linesOf": {
+          "engines-pruned": []
+        }
+      }
+    },
+    {
+      "id": "pr09-w-envelope-does-not-verify",
+      "why": "6.6 \"The prune\": \"or does not verify\"; \"read with `readKeptEnvelope` when it verifies and names `W`\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.2.0"
+      },
+      "drive": {
+        "base": "updated-1.2.0",
+        "set": {
+          "updates/applied/1.1.0.dsse.json": {
+            "envelope": {
+              "version": "1.1.0",
+              "signer": "unknown",
+              "lists": [
+                "HilbertRaum-1.1.0-portable.exe",
+                "HilbertRaum-1.1.0-mac-arm64.app.zip",
+                "HilbertRaum-1.1.0.AppImage"
+              ],
+              "engines": {
+                "llama_cpp": "b13000",
+                "whisper_cpp": "v1.8.7",
+                "kiwix_tools": "3.8.1"
+              }
+            }
+          },
+          "runtime/llama.cpp/{rt}@b11146": {
+            "copy": "llama-{rt}-b11146"
+          },
+          "runtime/llama.cpp/{rt}@b11146/cpu": {
+            "copy": "llama-{rt}-cpu-b11146",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "runtime/llama.cpp/{rt}@b12110": {
+            "copy": "llama-{rt}-b12110"
+          },
+          "runtime/llama.cpp/{rt}@b12110/cpu": {
+            "copy": "llama-{rt}-cpu-b12110",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "runtime/whisper.cpp/{rt}@v1.8.6": {
+            "copy": "whisper-{rt}-v1.8.6"
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b11146": "unchanged",
+            "runtime/llama.cpp/{rt}@b12110": "unchanged",
+            "runtime/whisper.cpp/{rt}@v1.8.6": "unchanged",
+            "runtime/llama.cpp/{rt}@b13000": "unchanged",
+            "runtime/whisper.cpp/{rt}@v1.8.7": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "linesOf": {
+          "engines-pruned": []
+        }
+      }
+    },
+    {
+      "id": "pr10-w-engines-names-nothing-for-a-family",
+      "why": "6.6 \"The prune\": \"or its `engines` names nothing for the family, no pin folder of that family is removed\" (whisper_cpp here; llama_cpp by the rule)",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.2.0"
+      },
+      "drive": {
+        "base": "updated-1.2.0",
+        "set": {
+          "updates/applied/1.1.0.dsse.json": {
+            "envelope": {
+              "version": "1.1.0",
+              "signer": "embedded",
+              "lists": [
+                "HilbertRaum-1.1.0-portable.exe",
+                "HilbertRaum-1.1.0-mac-arm64.app.zip",
+                "HilbertRaum-1.1.0.AppImage"
+              ],
+              "engines": {
+                "llama_cpp": "b13000"
+              }
+            }
+          },
+          "runtime/llama.cpp/{rt}@b11146": {
+            "copy": "llama-{rt}-b11146"
+          },
+          "runtime/llama.cpp/{rt}@b11146/cpu": {
+            "copy": "llama-{rt}-cpu-b11146",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "runtime/llama.cpp/{rt}@b12110": {
+            "copy": "llama-{rt}-b12110"
+          },
+          "runtime/llama.cpp/{rt}@b12110/cpu": {
+            "copy": "llama-{rt}-cpu-b12110",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "runtime/whisper.cpp/{rt}@v1.8.6": {
+            "copy": "whisper-{rt}-v1.8.6"
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b11146": "absent",
+            "runtime/llama.cpp/{rt}@b12110": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.6": "unchanged",
+            "runtime/llama.cpp/{rt}@b13000": "unchanged",
+            "runtime/whisper.cpp/{rt}@v1.8.7": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "linesOf": {
+          "engines-pruned": [
+            "r1-app {os} engines-pruned removed=2 failed=0"
+          ]
+        }
+      }
+    },
+    {
+      "id": "pr11-previous-holds-no-app",
+      "why": "6.6 \"The prune\": \"when `previous/` holds no app, no `W` limits it\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.2.0"
+      },
+      "drive": {
+        "base": "updated-1.2.0",
+        "set": {
+          "updates/previous/HilbertRaum-1.1.0-portable.exe": null,
+          "updates/previous/HilbertRaum-1.1.0-mac-arm64.app.zip": null,
+          "updates/previous/HilbertRaum-1.1.0.AppImage": null,
+          "runtime/llama.cpp/{rt}@b11146": {
+            "copy": "llama-{rt}-b11146"
+          },
+          "runtime/llama.cpp/{rt}@b11146/cpu": {
+            "copy": "llama-{rt}-cpu-b11146",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "runtime/llama.cpp/{rt}@b12110": {
+            "copy": "llama-{rt}-b12110"
+          },
+          "runtime/llama.cpp/{rt}@b12110/cpu": {
+            "copy": "llama-{rt}-cpu-b12110",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "runtime/whisper.cpp/{rt}@v1.8.6": {
+            "copy": "whisper-{rt}-v1.8.6"
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b11146": "absent",
+            "runtime/llama.cpp/{rt}@b12110": "absent",
+            "runtime/llama.cpp/{rt}@b13000": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.6": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7": "absent",
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "runtime/whisper.cpp/{rt}": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "linesOf": {
+          "engines-pruned": [
+            "r1-app {os} engines-pruned removed=5 failed=0"
+          ]
+        }
+      }
+    },
+    {
+      "id": "pr12-another-spelling-of-the-running-pin",
+      "why": "6.6 \"The prune\": \"Another spelling of the running pin (relation `same`) is never pruned (the row 'The pin')\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.2.0"
+      },
+      "drive": {
+        "base": "updated-1.2.0",
+        "set": {
+          "runtime/whisper.cpp/{rt}@1.8.8": {
+            "copy": "whisper-{rt}-v1.8.8",
+            "markerSet": {
+              "version": "1.8.8"
+            }
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "runtime/whisper.cpp/{rt}@1.8.8": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "linesOf": {
+          "engines-pruned": []
+        }
+      }
+    },
+    {
+      "id": "pr13-another-spelling-of-ws-pin",
+      "why": "6.6 \"The prune\": \"`<x>` is not equal, in F-24's order, to that family's pin of the version `W`\" (1.8.7 and v1.8.7)",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.2.0"
+      },
+      "drive": {
+        "base": "updated-1.2.0",
+        "set": {
+          "runtime/whisper.cpp/{rt}@1.8.7": {
+            "copy": "whisper-{rt}-v1.8.7",
+            "markerSet": {
+              "version": "1.8.7"
+            }
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "runtime/whisper.cpp/{rt}@1.8.7": "unchanged",
+            "runtime/whisper.cpp/{rt}@v1.8.7": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "linesOf": {
+          "engines-pruned": []
+        }
+      }
+    },
+    {
+      "id": "pr14-no-tag-shape-stays",
+      "why": "6.6 \"The prune\": \"`<x>` has a tag shape of the row 'The pin'\"; \"The shape test of the row 'The pin' is not folded (`B12110` is still no pin)\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.2.0"
+      },
+      "drive": {
+        "base": "updated-1.2.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@B12110/x": {
+            "t": "junk"
+          },
+          "runtime/llama.cpp/{rt}@b12110-old/x": {
+            "t": "junk"
+          },
+          "runtime/llama.cpp/{rt}@latest/x": {
+            "t": "junk"
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@B12110": "unchanged",
+            "runtime/llama.cpp/{rt}@b12110-old": "unchanged",
+            "runtime/llama.cpp/{rt}@latest": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "linesOf": {
+          "engines-pruned": []
+        }
+      }
+    },
+    {
+      "id": "pr15-equal-only-after-folding-stays",
+      "why": "6.6 \"The prune\", \"Names\": \"A name that equals a name to remove (`<os>@<x>`, a `.new` or `.download` name) only after folding is left alone, never removed; only an exact match removes\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.2.0"
+      },
+      "drive": {
+        "base": "updated-1.2.0",
+        "set": {
+          "runtime/llama.cpp/{RT}@b12110/x": {
+            "t": "junk"
+          },
+          "runtime/llama.cpp/{RT}@b11146.new/x": {
+            "t": "junk"
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{RT}@b12110": "unchanged",
+            "runtime/llama.cpp/{RT}@b11146.new": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "linesOf": {
+          "engines-pruned": []
+        }
+      }
+    },
+    {
+      "id": "pr16-this-systems-folders-only",
+      "why": "6.6 \"The prune\": \"per system, ... for this system's `<os>` only\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.2.0"
+      },
+      "drive": {
+        "base": "updated-1.2.0",
+        "set": {
+          "runtime/llama.cpp/{other.rt}@b11146": {
+            "copy": "llama-{rt}-b11146"
+          },
+          "runtime/llama.cpp/{other.rt}@b11146/cpu": {
+            "copy": "llama-{rt}-cpu-b11146",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{other.rt}@b11146": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "linesOf": {
+          "engines-pruned": []
+        }
+      }
+    },
+    {
+      "id": "pr17-s3-older-work-folders-when-no-pin-folder-goes",
+      "why": "6.6 \"The prune\": \"When `previous/` holds apps of more than one version, or `W`'s envelope is missing or does not verify, or its `engines` names nothing for the family, no pin folder of that family is removed\" (`W`'s envelope is missing here); T8.0h ruling S3 (rulings-1.md): that keeps `<os>@<x>/` only, and an older pin's `.new/` and `.download/` are still pruned (6.11 \"Duties the pin folders put on every later version (F-31)\" duty 5: \"keeps nothing it needs at `<os>@<x>.new` or `<os>@<x>.download`: every older version removes both names of its own pin at each start and prunes them for an older pin\")",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.2.0"
+      },
+      "drive": {
+        "base": "updated-1.2.0",
+        "set": {
+          "updates/applied/1.1.0.dsse.json": null,
+          "runtime/llama.cpp/{rt}@b11146": {
+            "copy": "llama-{rt}-b11146"
+          },
+          "runtime/llama.cpp/{rt}@b11146/cpu": {
+            "copy": "llama-{rt}-cpu-b11146",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "runtime/llama.cpp/{rt}@b11146.new/x": {
+            "t": "junk"
+          },
+          "runtime/llama.cpp/{rt}@b11146.download/x": {
+            "t": "junk"
+          },
+          "runtime/whisper.cpp/{rt}@v1.8.6": {
+            "copy": "whisper-{rt}-v1.8.6"
+          },
+          "runtime/whisper.cpp/{rt}@v1.8.6.download/x": {
+            "t": "junk"
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b11146": "unchanged",
+            "runtime/llama.cpp/{rt}@b11146.new": "absent",
+            "runtime/llama.cpp/{rt}@b11146.download": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.6": "unchanged",
+            "runtime/whisper.cpp/{rt}@v1.8.6.download": "absent",
+            "runtime/llama.cpp/{rt}@b13000": "unchanged",
+            "runtime/whisper.cpp/{rt}@v1.8.7": "unchanged",
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "runtime/whisper.cpp/{rt}": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "linesOf": {
+          "engines-pruned": [
+            "r1-app {os} engines-pruned removed=3 failed=0"
+          ]
+        }
+      }
+    },
+    {
+      "id": "pr18-s2-a-link-that-would-not-be-removed-anyway",
+      "why": "6.6 \"The prune\": \"It removes an entry `runtime/<family dir>/<os>@<x>/`, `<os>@<x>.new/` or `<os>@<x>.download/` only when all hold: it is a real folder ... (an entry that is not is left and counted in `failed`); `<x>` has a tag shape ...; F-24's relation of `<x>` to `<P>` is `older`; and `<x>` is not equal, in F-24's order, to that family's pin of the version `W` that the apps in `updates/previous/` carry\"; T8.0h ruling S2 (rulings-1.md): an entry that is not a real folder counts in `failed` only when it meets the other three conditions (tag shape, `older`, not `W`'s pin): of the four here only `{rt}@b12110` does (b15000 is newer, b13000 is `W`'s pin, `latest` has no tag shape; 6.11 \"Free for later use, never read, cleaned or pruned by release 1: any other entry of `runtime/<family dir>/` (another system's folder name; `<os>@<x>` with another suffix; `<os>@<x>` whose `<x>` has no tag shape), and every other family folder\")",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.2.0"
+      },
+      "drive": {
+        "base": "updated-1.2.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b12110": {
+            "linkTo": "elsewhere/t6"
+          },
+          "runtime/llama.cpp/{rt}@b15000": {
+            "linkTo": "elsewhere/t6"
+          },
+          "runtime/llama.cpp/{rt}@b13000.new": {
+            "linkTo": "elsewhere/t6"
+          },
+          "runtime/llama.cpp/{rt}@latest": {
+            "t": "junk"
+          },
+          "elsewhere/t6/.hilbertraum-runtime.json": {
+            "t": "keep"
+          },
+          "elsewhere/t6/a.txt": {
+            "t": "keep"
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b12110": "unchanged",
+            "runtime/llama.cpp/{rt}@b15000": "unchanged",
+            "runtime/llama.cpp/{rt}@b13000.new": "unchanged",
+            "runtime/llama.cpp/{rt}@latest": "unchanged",
+            "elsewhere/t6": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "linesOf": {
+          "engines-pruned": [
+            "r1-app {os} engines-pruned removed=0 failed=1"
+          ]
+        }
+      }
+    },
+    {
+      "id": "pr19-s3-previous-holds-two-versions-older-work-folders-go",
+      "why": "6.6 \"The prune\": \"When `previous/` holds apps of more than one version ... no pin folder of that family is removed\"; T8.0h ruling S3 (rulings-1.md): that keeps `<os>@<x>/` only, and an older pin's `.new/` and `.download/` are still pruned (b11146 is older than b14000 and the pin of neither version in `previous/`)",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.2.0"
+      },
+      "drive": {
+        "base": "updated-1.2.0",
+        "set": {
+          "updates/previous/HilbertRaum-1.0.0-portable.exe": {
+            "file": "app-win32-1.0.0"
+          },
+          "runtime/llama.cpp/{rt}@b11146": {
+            "copy": "llama-{rt}-b11146"
+          },
+          "runtime/llama.cpp/{rt}@b11146/cpu": {
+            "copy": "llama-{rt}-cpu-b11146",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "runtime/llama.cpp/{rt}@b11146.new/x": {
+            "t": "junk"
+          },
+          "runtime/llama.cpp/{rt}@b11146.download/x": {
+            "t": "junk"
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b11146": "unchanged",
+            "runtime/llama.cpp/{rt}@b11146.new": "absent",
+            "runtime/llama.cpp/{rt}@b11146.download": "absent",
+            "runtime/llama.cpp/{rt}@b13000": "unchanged",
+            "runtime/llama.cpp/{rt}": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "linesOf": {
+          "engines-pruned": [
+            "r1-app {os} engines-pruned removed=2 failed=0"
+          ]
+        }
+      }
+    },
+    {
+      "id": "pr20-s3-w-names-nothing-older-work-folders-go",
+      "why": "6.6 \"The prune\": \"or its `engines` names nothing for the family, no pin folder of that family is removed\" (whisper_cpp here); T8.0h ruling S3 (rulings-1.md): that keeps `<os>@<x>/` only, and an older pin's `.new/` and `.download/` are still pruned",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.2.0"
+      },
+      "drive": {
+        "base": "updated-1.2.0",
+        "set": {
+          "updates/applied/1.1.0.dsse.json": {
+            "envelope": {
+              "version": "1.1.0",
+              "signer": "embedded",
+              "lists": [
+                "HilbertRaum-1.1.0-portable.exe",
+                "HilbertRaum-1.1.0-mac-arm64.app.zip",
+                "HilbertRaum-1.1.0.AppImage"
+              ],
+              "engines": {
+                "llama_cpp": "b13000"
+              }
+            }
+          },
+          "runtime/whisper.cpp/{rt}@v1.8.6": {
+            "copy": "whisper-{rt}-v1.8.6"
+          },
+          "runtime/whisper.cpp/{rt}@v1.8.6.new/x": {
+            "t": "junk"
+          },
+          "runtime/whisper.cpp/{rt}@v1.8.6.download/x": {
+            "t": "junk"
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "runtime/whisper.cpp/{rt}@v1.8.6": "unchanged",
+            "runtime/whisper.cpp/{rt}@v1.8.6.new": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.6.download": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7": "unchanged",
+            "runtime/whisper.cpp/{rt}": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "linesOf": {
+          "engines-pruned": [
+            "r1-app {os} engines-pruned removed=2 failed=0"
+          ]
+        }
+      }
+    }
+  ],
+  "notAsserted": [
+    "pins F-24 cannot order (a `b` tag beside a dotted one; F-24's order is 6.11's, outside this writer's reading): no case holds two pins of different shapes in one family",
+    "the line's count when a removal in the same run also fails for another entry beside a counted link (each case here fails at most one way)",
+    "which programs `invalidateBinaryVerification` names (CF-35; pr01 says only that each removal calls it)",
+    "a key a case does not hold is not asserted"
+  ]
+}

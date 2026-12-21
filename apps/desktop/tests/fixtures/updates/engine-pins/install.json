@@ -1,0 +1,1032 @@
+{
+  "contract": "F-31's install, switch and cut-off installs (record 6.6 \"The install into the pin folder\", \"The switch\", \"The start's cleanup\"; 6.5 \"A cut-off install\", \"When the new engine takes over\", \"The yaml and the notices\", \"The audit events\"). Written from the record alone (docs/app-updates.md at d2d2241b). The install and the switch freeze nothing (6.6: \"Freezes \u2014\"); they are here because F-31's folders are what they write. Each case runs one engine job by the download way on version 1.1.0 (pins b13000, v1.8.7, 3.8.1) unless it names another, or (ct01 to ct05) starts 1.1.0 on the drive a kill left",
+  "schema": "schema.md",
+  "cases": [
+    {
+      "id": "in01-update-the-chat-engine",
+      "why": "6.6 \"The install into the pin folder\": \"(1) the archives into `<os>@<P>.download/` ...; the job first removes an entry at that name ..., makes the folder with one plain `mkdir` (not recursive) ...; (2) `<os>@<P>.new/` staged with the main build (the stage removes a leftover `.new` first ...), then, for `llama_cpp` on `win` and `linux`, the net staged into `<os>@<P>.new/cpu/` the same way, every file flushed and each marker written last in its folder, as built; (3) the switch ...; (4) `<os>@<P>.download/` removed\"; 6.6's head: \"writes the install marker inside it, flushes every file, then renames it in one move\"; 6.6 \"The switch\" (e); 6.5 \"The yaml and the notices\" (T8.4); 6.5 \"The audit events\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0"
+      },
+      "event": {
+        "job": {
+          "families": [
+            "llama_cpp"
+          ],
+          "kind": "update",
+          "way": "download"
+        }
+      },
+      "expect": {
+        "mode": "pinFolder",
+        "order": [
+          "make `{rt}@b13000.download` with one mkdir, not recursive (no entry stood at that name)",
+          "write each archive of the plan into it under its archive name, each checked by its sha256",
+          "stage the main build into `{rt}@b13000.new/`: every file written and flushed, then the marker written and flushed, last in that folder",
+          "(win32, linux) stage the net into `{rt}@b13000.new/cpu/` the same way, its marker last in that folder",
+          "rename `{rt}@b13000.new` to `{rt}@b13000` (one rename; no entry stood there, so (a) and (c) do nothing)",
+          "invalidate the binary verification of the family's programs under `{rt}@b13000/` and under `{rt}/` (CF-35)",
+          "remove `{rt}@b13000.download`"
+        ],
+        "orderHow": "these steps happen in this order; every file and both markers under `.new` are flushed before the rename",
+        "jobEnd": {
+          "result": "done"
+        },
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000": {
+              "installed": "llama-{rt}-b13000"
+            },
+            "runtime/llama.cpp/{rt}@b13000/cpu": {
+              "installed": "llama-{rt}-cpu-b13000",
+              "onlyOn": [
+                "win32",
+                "linux"
+              ]
+            },
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000.download": "absent",
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "model-manifests/runtime-sources.yaml": {
+              "yaml": "1.1.0"
+            },
+            "DRIVE-NOTICES.md": {
+              "t": "notices-1.1.0"
+            }
+          },
+          "rest": "runtime"
+        },
+        "linesOf": {
+          "drive-definitions": [
+            "r1-app {os} drive-definitions written=2 kept=0 failed=0"
+          ]
+        },
+        "audit": [
+          {
+            "type": "engine_install_started",
+            "trigger": "user",
+            "target": "pinFolder"
+          },
+          {
+            "type": "engine_install_finished",
+            "trigger": "user",
+            "target": "pinFolder"
+          }
+        ],
+        "runsFrom": {
+          "llama_cpp": "runtime/llama.cpp/{rt}@b13000/llama-server{exe}"
+        }
+      }
+    },
+    {
+      "id": "in02-both-engines-in-one-job",
+      "why": "6.6 \"The install into the pin folder\", for each family of the job; 6.5 \"The yaml and the notices\": \"ends with every family of the job installed\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0"
+      },
+      "event": {
+        "job": {
+          "families": [
+            "llama_cpp",
+            "whisper_cpp"
+          ],
+          "kind": "update",
+          "way": "download"
+        }
+      },
+      "expect": {
+        "mode": "pinFolder",
+        "jobEnd": {
+          "result": "done"
+        },
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000": {
+              "installed": "llama-{rt}-b13000"
+            },
+            "runtime/llama.cpp/{rt}@b13000/cpu": {
+              "installed": "llama-{rt}-cpu-b13000",
+              "onlyOn": [
+                "win32",
+                "linux"
+              ]
+            },
+            "runtime/whisper.cpp/{rt}@v1.8.7": {
+              "installed": "whisper-{rt}-v1.8.7"
+            },
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000.download": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.new": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.download": "absent",
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "runtime/whisper.cpp/{rt}": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "linesOf": {
+          "drive-definitions": [
+            "r1-app {os} drive-definitions written=2 kept=0 failed=0"
+          ]
+        }
+      }
+    },
+    {
+      "id": "in03-a-file-at-the-download-name",
+      "why": "6.6 \"The install into the pin folder\" (1): \"the job first removes an entry at that name by the row 'Every removal ...', makes the folder with one plain `mkdir`\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000.download": {
+            "t": "junk"
+          }
+        }
+      },
+      "event": {
+        "job": {
+          "families": [
+            "llama_cpp"
+          ],
+          "kind": "update",
+          "way": "download"
+        }
+      },
+      "expect": {
+        "jobEnd": {
+          "result": "done"
+        },
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000": {
+              "installed": "llama-{rt}-b13000"
+            },
+            "runtime/llama.cpp/{rt}@b13000/cpu": {
+              "installed": "llama-{rt}-cpu-b13000",
+              "onlyOn": [
+                "win32",
+                "linux"
+              ]
+            },
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000.download": "absent"
+          },
+          "rest": "runtime"
+        }
+      }
+    },
+    {
+      "id": "in04-a-leftover-stage",
+      "why": "6.6 \"The install into the pin folder\" (2): \"the stage removes a leftover `.new` first, by the same row\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000.new/leftover.txt": {
+            "t": "junk"
+          }
+        }
+      },
+      "event": {
+        "job": {
+          "families": [
+            "llama_cpp"
+          ],
+          "kind": "update",
+          "way": "download"
+        }
+      },
+      "expect": {
+        "jobEnd": {
+          "result": "done"
+        },
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000": {
+              "installed": "llama-{rt}-b13000"
+            },
+            "runtime/llama.cpp/{rt}@b13000/cpu": {
+              "installed": "llama-{rt}-cpu-b13000",
+              "onlyOn": [
+                "win32",
+                "linux"
+              ]
+            },
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000.download": "absent"
+          },
+          "rest": "runtime"
+        }
+      }
+    },
+    {
+      "id": "in05-download-folder-becomes-a-link",
+      "why": "6.6 \"The install into the pin folder\" (1): \"writes into it only while it is a real folder by that row's test\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "elsewhere/t5/keep.txt": {
+            "t": "keep"
+          }
+        }
+      },
+      "event": {
+        "job": {
+          "families": [
+            "llama_cpp"
+          ],
+          "kind": "update",
+          "way": "download"
+        },
+        "during": {
+          "after": "the job made `{rt}@b13000.download`, before it wrote an archive",
+          "set": {
+            "runtime/llama.cpp/{rt}@b13000.download": {
+              "linkTo": "elsewhere/t5"
+            }
+          }
+        }
+      },
+      "expect": {
+        "jobEnd": {
+          "result": "failed"
+        },
+        "after": {
+          "paths": {
+            "elsewhere/t5": "unchanged",
+            "runtime/llama.cpp/{rt}@b13000": "absent",
+            "runtime/llama.cpp/{rt}": "unchanged"
+          }
+        }
+      }
+    },
+    {
+      "id": "in06-a-failed-write-in-the-stage",
+      "why": "6.6 \"The install into the pin folder\": \"A failure at any step ... removes `<os>@<P>.new/` and `<os>@<P>.download/` by the removal row and leaves every other folder as it was\"; 6.5 \"The yaml and the notices\": only after a job that \"ends with every family of the job installed\"; 6.5 \"The audit events\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0"
+      },
+      "event": {
+        "job": {
+          "families": [
+            "llama_cpp"
+          ],
+          "kind": "update",
+          "way": "download"
+        },
+        "faults": [
+          {
+            "op": "write",
+            "path": "runtime/llama.cpp/{rt}@b13000.new/llama-server{exe}",
+            "code": "EIO",
+            "syscall": "write"
+          }
+        ]
+      },
+      "expect": {
+        "jobEnd": {
+          "result": "failed"
+        },
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000.download": "absent",
+            "runtime/llama.cpp/{rt}@b13000": "absent",
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "model-manifests/runtime-sources.yaml": "unchanged",
+            "DRIVE-NOTICES.md": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "linesOf": {
+          "drive-definitions": []
+        },
+        "audit": [
+          {
+            "type": "engine_install_started",
+            "trigger": "user",
+            "target": "pinFolder"
+          },
+          {
+            "type": "engine_install_failed",
+            "trigger": "user",
+            "target": "pinFolder"
+          }
+        ]
+      }
+    },
+    {
+      "id": "in07-no-space",
+      "why": "6.6 \"The install into the pin folder\": \"The space check is #986's, run on the archives in `.download/`\"; the failure path",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0",
+        "free": "less than the check needs for the downloaded archives (#986, as built)"
+      },
+      "drive": {
+        "base": "updated-1.1.0"
+      },
+      "event": {
+        "job": {
+          "families": [
+            "llama_cpp"
+          ],
+          "kind": "update",
+          "way": "download"
+        }
+      },
+      "expect": {
+        "jobEnd": {
+          "result": "failed",
+          "reason": "noSpace"
+        },
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000.download": "absent",
+            "runtime/llama.cpp/{rt}@b13000": "absent",
+            "runtime/llama.cpp/{rt}": "unchanged"
+          },
+          "rest": "runtime"
+        }
+      }
+    },
+    {
+      "id": "in08-busy-with-an-entry-at-the-pin",
+      "why": "6.6 \"The switch\": \"(a) only when an entry stands at `<os>@<P>` ...: the job refuses with the update's busy refusal (`main.engine.updateBusy`'s case: an answer, an import, a translation or a document task runs ...), and the stage is removed\"; T8.0h ruling S1 (rulings-1.md): the busy refusal removes the stage `<os>@<P>.new/` only, and `<os>@<P>.download/` stays for the next start's cleanup (6.6 \"The install into the pin folder\": \"except the two cases of the next row\"; 6.5 \"A cut-off install\")",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000": {
+            "copy": "llama-{rt}-b13000",
+            "drop": [
+              "llama-server{exe}"
+            ]
+          },
+          "runtime/llama.cpp/{rt}@b13000/cpu": {
+            "copy": "llama-{rt}-cpu-b13000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          }
+        }
+      },
+      "event": {
+        "job": {
+          "families": [
+            "llama_cpp"
+          ],
+          "kind": "update",
+          "way": "download"
+        },
+        "given": "an answer runs on `{rt}/` from before the job until after the stage is whole"
+      },
+      "expect": {
+        "jobEnd": {
+          "result": "failed",
+          "refusal": "the busy refusal"
+        },
+        "window": {
+          "message": "main.engine.updateBusy"
+        },
+        "paused": [],
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000.download": "present",
+            "runtime/llama.cpp/{rt}@b13000": "unchanged",
+            "runtime/llama.cpp/{rt}@b13000/cpu": "unchanged",
+            "runtime/llama.cpp/{rt}": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "then": "the next start's cleanup removes `{rt}@b13000.download/`; the pin folder `{rt}@b13000` is not complete, so the engine status's `interrupted` is set (cleanup.json cu02)"
+      }
+    },
+    {
+      "id": "in09-busy-with-no-entry-at-the-pin",
+      "why": "6.6 \"The switch\": \"with no entry there a busy engine is not refused and not paused: (d) and (e) run, and each user takes the new engine at its next start\"; 6.5 \"When the new engine takes over\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0"
+      },
+      "event": {
+        "job": {
+          "families": [
+            "llama_cpp"
+          ],
+          "kind": "update",
+          "way": "download"
+        },
+        "given": "an answer runs on `{rt}/` from before the job until after its end"
+      },
+      "expect": {
+        "jobEnd": {
+          "result": "done"
+        },
+        "paused": [],
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000": {
+              "installed": "llama-{rt}-b13000"
+            },
+            "runtime/llama.cpp/{rt}@b13000/cpu": {
+              "installed": "llama-{rt}-cpu-b13000",
+              "onlyOn": [
+                "win32",
+                "linux"
+              ]
+            },
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000.download": "absent"
+          },
+          "rest": "runtime"
+        },
+        "then": "the answer ends on `{rt}/`; the chat engine's next start runs `{rt}@b13000/llama-server{exe}`"
+      }
+    },
+    {
+      "id": "in10-idle-users-paused-and-resumed",
+      "why": "6.6 \"The switch\": \"(b) the users of the families switched, when idle, are paused, as #516's update pauses them\"; \"(f) the users resumed: the selected model starts again, now from the pin folder by the lookup\"; \"Step (f) runs on every end of the switch\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0"
+      },
+      "event": {
+        "job": {
+          "families": [
+            "llama_cpp"
+          ],
+          "kind": "update",
+          "way": "download"
+        },
+        "given": "the chat engine runs idle on `{rt}/` with the selected model loaded"
+      },
+      "expect": {
+        "jobEnd": {
+          "result": "done"
+        },
+        "paused": [
+          "llama_cpp"
+        ],
+        "resumed": true,
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000": {
+              "installed": "llama-{rt}-b13000"
+            },
+            "runtime/llama.cpp/{rt}@b13000/cpu": {
+              "installed": "llama-{rt}-cpu-b13000",
+              "onlyOn": [
+                "win32",
+                "linux"
+              ]
+            },
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000.download": "absent"
+          },
+          "rest": "runtime"
+        },
+        "then": "the selected model runs again from `{rt}@b13000/llama-server{exe}`"
+      }
+    },
+    {
+      "id": "in11-install-with-no-copy-before",
+      "why": "6.6 \"The switch\" (b): \"an `install` with no copy before pauses nothing\"; 6.5 \"Which families are offered\": \"a family with no copy is not part of the offer (the existing install banner offers it, and its job writes the pin folder by 6.6's mode)\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0"
+      },
+      "event": {
+        "job": {
+          "families": [
+            "kiwix_tools"
+          ],
+          "kind": "install",
+          "way": "download"
+        }
+      },
+      "expect": {
+        "mode": "pinFolder",
+        "jobEnd": {
+          "result": "done"
+        },
+        "paused": [],
+        "after": {
+          "paths": {
+            "runtime/kiwix-tools/{rt}@3.8.1": {
+              "installed": "kiwix-{rt}-3.8.1"
+            },
+            "runtime/kiwix-tools/{rt}": "absent",
+            "runtime/kiwix-tools/{rt}@3.8.1.new": "absent",
+            "runtime/kiwix-tools/{rt}@3.8.1.download": "absent"
+          },
+          "rest": "runtime"
+        },
+        "linesOf": {
+          "drive-definitions": [
+            "r1-app {os} drive-definitions written=2 kept=0 failed=0"
+          ]
+        }
+      }
+    },
+    {
+      "id": "in12-a-rename-still-refused",
+      "why": "6.6 \"The switch\": \"A rename still refused after its retries ends the job `filesInUse`; both `.new/` and `.download/` stay for the next start's cleanup. Step (f) runs on every end of the switch\"; 6.6 \"The start's cleanup\" (T8.5a ruling A3: on macOS and Linux a refused rename is no held file; the general failure holds there)",
+      "host": {
+        "os": [
+          "win32"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0"
+      },
+      "event": {
+        "job": {
+          "families": [
+            "llama_cpp"
+          ],
+          "kind": "update",
+          "way": "download"
+        },
+        "given": "the chat engine runs idle on `{rt}/` with the selected model loaded",
+        "faults": [
+          {
+            "op": "rename",
+            "path": "runtime/llama.cpp/{rt}@b13000.new",
+            "code": "EPERM",
+            "syscall": "rename",
+            "every": true
+          }
+        ]
+      },
+      "expect": {
+        "jobEnd": {
+          "result": "failed",
+          "reason": "filesInUse"
+        },
+        "window": {
+          "message": "main.engine.filesInUse"
+        },
+        "resumed": true,
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000.new": "present",
+            "runtime/llama.cpp/{rt}@b13000.download": "present",
+            "runtime/llama.cpp/{rt}@b13000": "absent",
+            "runtime/llama.cpp/{rt}": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "then": {
+          "event": "the next start of 1.1.0",
+          "after": {
+            "paths": {
+              "runtime/llama.cpp/{rt}@b13000.new": "absent",
+              "runtime/llama.cpp/{rt}@b13000.download": "absent"
+            }
+          },
+          "status": {
+            "interrupted": true
+          }
+        }
+      }
+    },
+    {
+      "id": "in13-every-build-of-the-family",
+      "why": "6.6 \"The install into the pin folder\": \"A job in pin-folder mode installs every build of the family for this system, whatever release 1's reinstall would narrow it to (#678's `refusedBuilds`); `engine:plan` and the consent name those archives\"",
+      "host": {
+        "os": [
+          "win32",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000": {
+            "copy": "llama-{rt}-b13000"
+          },
+          "runtime/llama.cpp/{rt}@b13000/cpu": {
+            "copy": "llama-{rt}-cpu-b13000",
+            "drop": [
+              "llama-server{exe}"
+            ]
+          }
+        }
+      },
+      "event": {
+        "job": {
+          "families": [
+            "llama_cpp"
+          ],
+          "kind": "reinstall",
+          "way": "download"
+        },
+        "given": "the pin folder's main build is complete and its net lost `cpu/llama-server{exe}`"
+      },
+      "expect": {
+        "plan": [
+          "llama_cpp:{rt}:b13000",
+          "llama_cpp:{rt}:b13000:cpu"
+        ],
+        "jobEnd": {
+          "result": "done"
+        },
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000": {
+              "installed": "llama-{rt}-b13000"
+            },
+            "runtime/llama.cpp/{rt}@b13000/cpu": {
+              "installed": "llama-{rt}-cpu-b13000",
+              "onlyOn": [
+                "win32",
+                "linux"
+              ]
+            },
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000.download": "absent"
+          },
+          "rest": "runtime"
+        }
+      }
+    },
+    {
+      "id": "in14-release-1s-own-install",
+      "why": "6.6 \"Pin-folder mode\": \"Otherwise the job is release 1's own, as built\"; 6.5 \"The yaml and the notices\": \"never by a job outside pin-folder mode (release 1's own install, as built, writes neither)\"; 6.5 \"The audit events\": `target` on a pin-folder job only",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.0.0"
+      },
+      "drive": {
+        "base": "kit-1.0.0"
+      },
+      "event": {
+        "job": {
+          "families": [
+            "llama_cpp"
+          ],
+          "kind": "reinstall",
+          "way": "download"
+        }
+      },
+      "expect": {
+        "mode": "release1",
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b12110": "absent",
+            "model-manifests/runtime-sources.yaml": "unchanged",
+            "DRIVE-NOTICES.md": "unchanged"
+          }
+        },
+        "linesOf": {
+          "drive-definitions": []
+        },
+        "audit": [
+          {
+            "type": "engine_install_started",
+            "trigger": "user",
+            "target": "absent"
+          },
+          {
+            "type": "engine_install_finished",
+            "trigger": "user",
+            "target": "absent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ct01-killed-while-downloading",
+      "why": "6.5 \"A cut-off install\"; 6.6 \"The start's cleanup\"; killed while the first archive was written into `.download/`",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "killedAfter": "while the first archive was written into `.download/`",
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000.download/x.part": {
+            "archivePart": "llama_cpp:{rt}:b13000",
+            "bytes": 100
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000.download": "absent",
+            "runtime/llama.cpp/{rt}": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "status": {
+          "interrupted": true
+        },
+        "runsFrom": {
+          "llama_cpp": "runtime/llama.cpp/{rt}/llama-server{exe}"
+        }
+      }
+    },
+    {
+      "id": "ct02-killed-while-staging",
+      "why": "6.5 \"A cut-off install\"; 6.6 \"The start's cleanup\"; killed while the main build was staged (no marker yet)",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "killedAfter": "while the main build was staged (no marker yet)",
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000.download/a": {
+            "t": "junk"
+          },
+          "runtime/llama.cpp/{rt}@b13000.new/llama-server{exe}": {
+            "copyFile": "llama-{rt}-b13000",
+            "file": "llama-server{exe}"
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000.download": "absent"
+          },
+          "rest": "runtime"
+        },
+        "status": {
+          "interrupted": true
+        },
+        "runsFrom": {
+          "llama_cpp": "runtime/llama.cpp/{rt}/llama-server{exe}"
+        }
+      }
+    },
+    {
+      "id": "ct03-killed-before-the-switch",
+      "why": "6.5 \"A cut-off install\"; 6.6 \"The start's cleanup\"; killed with the stage whole, before the switch",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "killedAfter": "with the stage whole, before the switch",
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000.download/a": {
+            "t": "junk"
+          },
+          "runtime/llama.cpp/{rt}@b13000.new": {
+            "copy": "llama-{rt}-b13000"
+          },
+          "runtime/llama.cpp/{rt}@b13000.new/cpu": {
+            "copy": "llama-{rt}-cpu-b13000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000.download": "absent",
+            "runtime/llama.cpp/{rt}@b13000": "absent"
+          },
+          "rest": "runtime"
+        },
+        "status": {
+          "interrupted": true
+        },
+        "runsFrom": {
+          "llama_cpp": "runtime/llama.cpp/{rt}/llama-server{exe}"
+        }
+      }
+    },
+    {
+      "id": "ct04-killed-between-delete-and-rename",
+      "why": "6.5 \"A cut-off install\"; 6.6 \"The start's cleanup\"; killed between the switch's (c) and (d): the incomplete entry at `{rt}@b13000` removed, the stage not yet renamed",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "killedAfter": "between the switch's (c) and (d): the incomplete entry at `{rt}@b13000` removed, the stage not yet renamed",
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000.download/a": {
+            "t": "junk"
+          },
+          "runtime/llama.cpp/{rt}@b13000.new": {
+            "copy": "llama-{rt}-b13000"
+          },
+          "runtime/llama.cpp/{rt}@b13000.new/cpu": {
+            "copy": "llama-{rt}-cpu-b13000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "before": {
+          "runsFrom": {
+            "llama_cpp": "runtime/llama.cpp/{rt}/llama-server{exe}"
+          },
+          "why": "6.5 \"A cut-off install\": \"a cut between the switch's delete and its rename ... leaves no entry at `<os>@<P>`, and the lookup falls back to `<os>/`\""
+        },
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000.download": "absent",
+            "runtime/llama.cpp/{rt}@b13000": "absent"
+          },
+          "rest": "runtime"
+        },
+        "status": {
+          "interrupted": true
+        },
+        "runsFrom": {
+          "llama_cpp": "runtime/llama.cpp/{rt}/llama-server{exe}"
+        }
+      }
+    },
+    {
+      "id": "ct05-killed-after-the-rename",
+      "why": "6.5 \"A cut-off install\"; 6.6 \"The start's cleanup\"; killed after the switch's rename, before step (4) removed `.download/`",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "killedAfter": "after the switch's rename, before step (4) removed `.download/`",
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000.download/a": {
+            "t": "junk"
+          },
+          "runtime/llama.cpp/{rt}@b13000": {
+            "copy": "llama-{rt}-b13000"
+          },
+          "runtime/llama.cpp/{rt}@b13000/cpu": {
+            "copy": "llama-{rt}-cpu-b13000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000.download": "absent",
+            "runtime/llama.cpp/{rt}@b13000": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "status": {
+          "interrupted": false
+        },
+        "runsFrom": {
+          "llama_cpp": "runtime/llama.cpp/{rt}@b13000/llama-server{exe}"
+        }
+      }
+    }
+  ],
+  "notAsserted": [
+    "the job's end reason where the record names none for the download way (in05, in06, in08): the existing reasons, as built",
+    "where #986's space check stands among the steps of in01",
+    "the progress lines of the download way (as built)",
+    "the bytes of a marker the install writes beyond `version` and `binaries` (F-24, as built)",
+    "a key a case does not hold is not asserted"
+  ]
+}

@@ -1308,6 +1308,10 @@ export const pl: UiCatalog<'pl'> = {
   'models.engineProblem.filesDamagedReinstall':
     'Brakuje niektórych jego plików na tym dysku albo są one uszkodzone. Zainstaluj go ponownie, ' +
     'aby je zastąpić.',
+  'models.engineProblem.pinTitle': 'Pliki nowego silnika AI są uszkodzone',
+  'models.engineProblem.pinVoiceTitle': 'Pliki nowego silnika mowy są uszkodzone.',
+  'models.engineProblem.pinKeepsWorking':
+    'Do tego czasu HilbertRaum działa dalej z dotychczasowym silnikiem.',
   'models.engineProblem.filesDamagedAfterInstall':
     'Został właśnie zainstalowany i nadal nie może się uruchomić, więc jego pliki raczej nie są ' +
     'przyczyną. Instrukcja rozwiązywania problemów wyjaśnia, co jeszcze sprawdzić.',
@@ -2043,6 +2047,7 @@ export const pl: UiCatalog<'pl'> = {
   'diag.audit.engine_install_started': 'Rozpoczęto pobieranie silnika lub narzędzi',
   'diag.audit.engine_install_finished': 'Zainstalowano silnik lub narzędzia',
   'diag.audit.engine_install_failed': 'Instalacja silnika lub narzędzi nie powiodła się',
+  'diag.audit.engine_install_file_started': 'Rozpoczęto instalację silnika z pliku',
   'diag.audit.ocr_install_started': 'Rozpoczęto pobieranie plików OCR',
   'diag.audit.ocr_install_finished': 'Zainstalowano pliki OCR',
   'diag.audit.ocr_install_failed': 'Instalacja plików OCR nie powiodła się',
@@ -3139,6 +3144,77 @@ export const pl: UiCatalog<'pl'> = {
     'Aktualizacja dotyczy całego dysku: każdy system na nim (Windows, Mac, Linux) ma teraz wersję ' +
     '{version}. Pierwsze uruchomienie na danym komputerze może potrwać nieco dłużej niż zwykle. Po ' +
     'ukryciu tego komunikatu nadal możesz rozpocząć wymienione tutaj pobierania na ekranie Model AI.',
+  'updates.engine.text': 'Ta aktualizacja przynosi też nowy silnik AI.',
+  'updates.engine.how':
+    'HilbertRaum może go jednorazowo pobrać, co wymaga dostępu do internetu, albo możesz ' +
+    'zainstalować go z pliku. Do tego czasu HilbertRaum działa dalej z dotychczasowym silnikiem.',
+  'updates.engine.interrupted':
+    'Instalacja nowego silnika AI nie została ostatnim razem dokończona. Aplikacja HilbertRaum ' +
+    'usunęła niedokończoną kopię i nadal działa z dotychczasowym silnikiem. Możesz ponownie ' +
+    'rozpocząć instalację.',
+  'updates.engine.download': 'Pobierz silnik AI',
+  'updates.engine.fromFile': 'Zainstaluj silnik AI z pliku…',
+  'updates.engine.installing': 'Instalowanie nowego silnika AI… Możesz w tym czasie dalej pracować.',
+  'updates.engine.confirm.note':
+    'Twój model odpowiada dalej, dopóki trwa instalacja nowego silnika. Wstrzymuje pracę na kilka ' +
+    'sekund tylko wtedy, gdy HilbertRaum przełącza się na nowy silnik.',
+  'updates.engine.confirm.perSystem':
+    'Silnik jest instalowany tylko dla systemu tego komputera. Jeśli na tym dysku jest też ' +
+    'HilbertRaum dla innego systemu (Windows, Mac, Linux), HilbertRaum proponuje silnik dla tamtego ' +
+    'systemu, gdy używasz dysku na takim komputerze.',
+  'updates.engine.confirm.fileHint':
+    'Każdy wybrany przez ciebie plik jest kopiowany na dysk i przed użyciem porównywany z oczekiwaną ' +
+    'sumą kontrolną. Twoje własne pliki nie są zmieniane i nie jest potrzebny dostęp do internetu.',
+  'updates.engine.confirm.fileHow':
+    'Na innym komputerze pobierz wymienione tutaj pliki z podanych adresów i przenieś je bez zmian ' +
+    'na ten komputer. Następnie wybierz je wszystkie naraz w oknie, które otworzy się zaraz potem.',
+  'updates.engine.file.copying': 'Kopiowanie plików silnika AI na dysk… {pct}%',
+  'updates.engine.file.wrongFile.text':
+    'Plik {file} nie należy do plików silnika AI, których potrzebuje ta wersja HilbertRaum, więc ' +
+    'niczego nie zainstalowano. Twoich plików nie zmieniono.',
+  'updates.engine.file.wrongFile.textMany':
+    'Te pliki nie należą do plików silnika AI, których potrzebuje ta wersja HilbertRaum, więc ' +
+    'niczego nie zainstalowano: {files}. Twoich plików nie zmieniono.',
+  'updates.engine.file.wrongFile.help':
+    'Pobierz pliki ponownie na innym komputerze z adresów, które HilbertRaum podaje dla silnika AI, ' +
+    'i nie zmieniaj ich ani nie rozpakowuj. Plik dla innej wersji HilbertRaum lub dla innego systemu ' +
+    '(Windows, Mac, Linux) nie pasuje. Następnie ponownie wybierz wszystkie pliki naraz.',
+  'updates.engine.file.missing':
+    'Silnika AI nie zainstalowano, ponieważ w twoim wyborze brakowało tych plików: {files}',
+  'updates.engine.file.missing.help':
+    'Z tej próby niczego nie zachowano. Wybierz naraz wszystkie pliki wymienione dla silnika AI, w ' +
+    'tym samym oknie.',
+  'updates.engine.file.ignored':
+    'Tych plików nie użyto, ponieważ nie należą do plików silnika AI, których potrzebuje ta wersja ' +
+    'HilbertRaum: {files}. Twoich plików nie zmieniono.',
+  'updates.engine.file.locked':
+    'Silnika AI nie zainstalowano, ponieważ obszar roboczy był zablokowany. Odblokuj go i spróbuj ' +
+    'ponownie.',
+  'updates.engine.file.alreadyRunning':
+    'Silnik AI jest już instalowany. Zaczekaj, aż instalacja się zakończy.',
+  'updates.engine.file.notOffered':
+    'W tej chwili nie ma silnika AI do zainstalowania, więc niczego nie zmieniono.',
+  'updates.engine.file.placeholderHash':
+    'Ta wersja HilbertRaum nie ma sumy kontrolnej dla plików silnika AI, więc nie można sprawdzić ' +
+    'żadnego pliku ani zainstalować silnika z pliku.',
+  'updates.engine.file.incomplete':
+    'Pliki silnika AI zostały sprawdzone, ale nie udało się rozpakować z nich silnika, więc go nie ' +
+    'zainstalowano. Spróbuj ponownie.',
+  'updates.engine.file.fileMissing':
+    'Skopiowanego pliku silnika AI nie było już na dysku, gdy aplikacja HilbertRaum chciała go ' +
+    'sprawdzić, więc silnika nie zainstalowano. Sprawdź, czy dysk jest nadal podłączony, a potem ' +
+    'spróbuj ponownie. Jeśli problem się powtarza, być może program zabezpieczający na tym ' +
+    'komputerze (na przykład program antywirusowy) usuwa ten plik.',
+  'updates.engine.file.copy':
+    'Nie udało się odczytać jednego z wybranych plików lub skopiować go na dysk, więc silnika nie ' +
+    'zainstalowano. Twoich plików nie zmieniono. Sprawdź, czy pliki dają się otworzyć oraz czy dysk ' +
+    'jest nadal podłączony i nie jest zabezpieczony przed zapisem, a potem spróbuj ponownie.',
+  'updates.engine.file.install':
+    'Nie udało się zainstalować silnika AI, ponieważ nie udało się zmienić plików na tym dysku. ' +
+    'Sprawdź, czy dysk jest nadal podłączony i czy nie jest zabezpieczony przed zapisem, a potem ' +
+    'spróbuj ponownie.',
+  'updates.engine.file.internal':
+    'Podczas instalacji silnika AI coś poszło nie tak, więc go nie zainstalowano. Spróbuj ponownie.',
   'updates.after.newModels.title.one': '{count} nowy model jest dostępny',
   'updates.after.newModels.title.few': '{count} nowe modele są dostępne',
   'updates.after.newModels.title.many': '{count} nowych modeli jest dostępnych',
@@ -3842,6 +3918,8 @@ export const pl: UiCatalog<'pl'> = {
   'main.dialog.filterAll': 'Wszystkie pliki',
   'main.dialog.importUpdate': 'Zainstaluj aktualizację z pliku',
   'main.dialog.filterUpdate': 'Plik aktualizacji',
+  'main.dialog.importEngine': 'Zainstaluj silnik AI z pliku',
+  'main.dialog.filterEngine': 'Pliki silnika AI',
   'main.dialog.helperBlocked.title': 'Nie udało się uruchomić aktualizacji.',
   'main.dialog.helperBlocked.text':
     'Nie udało się uruchomić aktualizacji na tym komputerze. Być może blokuje ją program ' +

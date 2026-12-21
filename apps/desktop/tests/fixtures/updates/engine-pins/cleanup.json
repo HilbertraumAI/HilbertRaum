@@ -1,0 +1,388 @@
+{
+  "contract": "F-31, the start's cleanup (record 6.6 \"The start's cleanup\"; 6.5 \"A cut-off install\"; 1.6 F-31). Written from the record alone (docs/app-updates.md at d2d2241b). Each case starts version 1.1.0 (pins b13000, v1.8.7, 3.8.1) on a drive and gives what the cleanup leaves under `runtime/` and the engine status's `interrupted`. The base's `updates/confirmed/1.1.0_{os}` also lets the prune run at step (5a) (prune.json); no entry here is one it removes",
+  "schema": "schema.md",
+  "cases": [
+    {
+      "id": "cu01-a-cut-stage",
+      "why": "6.6 \"The start's cleanup\": \"`<os>@<P>.new/` and `<os>@<P>.download/` of the running version's own `<P>` are removed ... When it removed a `.new` ..., the engine status's `interrupted` is set for that process\"; 6.5 \"A cut-off install\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000.new/llama-server{exe}": {
+            "copyFile": "llama-{rt}-b13000",
+            "file": "llama-server{exe}"
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000.new": "absent"
+          },
+          "rest": "runtime"
+        },
+        "status": {
+          "interrupted": true
+        }
+      }
+    },
+    {
+      "id": "cu02-a-download-folder-pin-folder-not-complete",
+      "why": "6.6 \"The start's cleanup\": \"or a `.download` while the pin folder is not complete\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000.download/x.part": {
+            "archivePart": "llama_cpp:{rt}:b13000",
+            "bytes": 100
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000.download": "absent"
+          },
+          "rest": "runtime"
+        },
+        "status": {
+          "interrupted": true
+        }
+      }
+    },
+    {
+      "id": "cu03-a-download-folder-pin-folder-complete",
+      "why": "6.6 \"The start's cleanup\": `interrupted` only \"while the pin folder is not complete\" (a cut after the switch's rename, before step (4))",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000": {
+            "copy": "llama-{rt}-b13000"
+          },
+          "runtime/llama.cpp/{rt}@b13000/cpu": {
+            "copy": "llama-{rt}-cpu-b13000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "runtime/llama.cpp/{rt}@b13000.download/x": {
+            "t": "junk"
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000.download": "absent",
+            "runtime/llama.cpp/{rt}@b13000": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "status": {
+          "interrupted": false
+        },
+        "runsFrom": {
+          "llama_cpp": "runtime/llama.cpp/{rt}@b13000/llama-server{exe}"
+        }
+      }
+    },
+    {
+      "id": "cu04-both-families",
+      "why": "6.6 \"The start's cleanup\": \"for this system's `<os>` and each family\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000.new/llama-server{exe}": {
+            "copyFile": "llama-{rt}-b13000",
+            "file": "llama-server{exe}"
+          },
+          "runtime/llama.cpp/{rt}@b13000.download/x": {
+            "t": "junk"
+          },
+          "runtime/whisper.cpp/{rt}@v1.8.7.new/x": {
+            "t": "junk"
+          },
+          "runtime/whisper.cpp/{rt}@v1.8.7.download/x": {
+            "t": "junk"
+          },
+          "runtime/kiwix-tools/{rt}@3.8.1.new/x": {
+            "t": "junk"
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000.download": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.new": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.7.download": "absent",
+            "runtime/kiwix-tools/{rt}@3.8.1.new": "absent"
+          },
+          "rest": "runtime"
+        },
+        "status": {
+          "interrupted": true
+        }
+      }
+    },
+    {
+      "id": "cu05-another-pins-work-folders-stay",
+      "why": "6.6 \"The start's cleanup\": \"of the running version's own `<P>`\"; \"Nothing else under `runtime/<family dir>/` is touched by it\"; 6.6 \"What release 1 does with another pin's folders\" (the newer b14000, v1.8.8; the prune keeps them, prune.json)",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b14000.new/x": {
+            "t": "junk"
+          },
+          "runtime/llama.cpp/{rt}@b14000.download/x": {
+            "t": "junk"
+          },
+          "runtime/whisper.cpp/{rt}@v1.8.8.new/x": {
+            "t": "junk"
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b14000.new": "unchanged",
+            "runtime/llama.cpp/{rt}@b14000.download": "unchanged",
+            "runtime/whisper.cpp/{rt}@v1.8.8.new": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "status": {
+          "interrupted": false
+        }
+      }
+    },
+    {
+      "id": "cu06-another-systems-work-folders-stay",
+      "why": "6.6 \"The start's cleanup\": \"for this system's `<os>`\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{other.rt}@b13000.new/x": {
+            "t": "junk"
+          },
+          "runtime/llama.cpp/{other.rt}@b13000.download/x": {
+            "t": "junk"
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{other.rt}@b13000.new": "unchanged",
+            "runtime/llama.cpp/{other.rt}@b13000.download": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "status": {
+          "interrupted": false
+        }
+      }
+    },
+    {
+      "id": "cu07-a-name-equal-only-after-folding-stays",
+      "why": "6.6 \"The start's cleanup\": \"where it compares names, it folds them as the row 'The prune' says\"; 6.6 \"The prune\", \"Names\": \"A name that equals a name to remove ... only after folding is left alone, never removed; only an exact match removes\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{RT}@b13000.new/x": {
+            "t": "junk"
+          },
+          "runtime/llama.cpp/{RT}@b13000.download/x": {
+            "t": "junk"
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{RT}@b13000.new": "unchanged",
+            "runtime/llama.cpp/{RT}@b13000.download": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "status": {
+          "interrupted": false
+        }
+      }
+    },
+    {
+      "id": "cu08-the-pin-folder-itself-stays",
+      "why": "6.6 \"The start's cleanup\": only the two work folders; \"Nothing else under `runtime/<family dir>/` is touched by it\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000": {
+            "dir": true
+          },
+          "runtime/llama.cpp/{rt}@b13000.new/llama-server{exe}": {
+            "copyFile": "llama-{rt}-b13000",
+            "file": "llama-server{exe}"
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "status": {
+          "interrupted": true
+        }
+      }
+    },
+    {
+      "id": "cu09-interrupted-until-a-job-starts",
+      "why": "6.5 \"A cut-off install\": \"the engine offer shows `updates.engine.interrupted` once, above the two buttons, in that process, until an engine job starts or the process ends (`interrupted` in the engine status, kept in memory; no file)\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000.new/llama-server{exe}": {
+            "copyFile": "llama-{rt}-b13000",
+            "file": "llama-server{exe}"
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "status": {
+          "interrupted": true
+        },
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000.new": "absent"
+          },
+          "rest": "runtime"
+        },
+        "then": [
+          {
+            "event": "an engine job starts (either way)",
+            "status": {
+              "interrupted": false
+            }
+          },
+          {
+            "event": "the app quits and starts again on the drive now left",
+            "status": {
+              "interrupted": false
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "notAsserted": [
+    "that the cleanup runs off the main thread, and that it ends before any engine job can start (6.6: no data shape; a test of the build's order)",
+    "whether `interrupted` is set when the `.new` removed was a link or a file (no case here)",
+    "a cleanup removal that fails (whether `interrupted` is then set: the record says \"when it removed\")",
+    "the residual of a second account's start (6.6: \"removes the first account's live `.new` and `.download`\")",
+    "a key a case does not hold is not asserted"
+  ]
+}

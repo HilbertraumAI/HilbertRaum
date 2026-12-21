@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs'
 import type { Transcriber } from './index'
 import type { TranscriberMissing } from '../../../shared/types'
-import { createWhisperCliTranscriber, resolveWhisperCliPath } from './cli'
+import { createWhisperCliTranscriber, resolveWhisperCliPath, whisperCliAtEachStart } from './cli'
+import type { ProgramPath } from '../runtime/sidecar'
 import { resolveSidecarSelection } from '../select-sidecar-backed'
 import type { BoundModelStartCheck } from '../models'
 
@@ -56,7 +57,7 @@ export interface TranscriberSelectionDeps {
  * (the CLI is spawned per `transcribe()` call), so this returns synchronously.
  */
 export function createSelectedTranscriber(deps: TranscriberSelectionDeps): Transcriber | null {
-  const makeTranscriber = (model: TranscriberModelInfo, binPath: string): Transcriber =>
+  const makeTranscriber = (model: TranscriberModelInfo, binPath: ProgramPath): Transcriber =>
     createWhisperCliTranscriber({
       id: model.id,
       binPath,
@@ -80,7 +81,8 @@ export function createSelectedTranscriber(deps: TranscriberSelectionDeps): Trans
     return null
   }
   deps.onSelect?.('whisper', sel.reason)
-  return makeTranscriber(sel.model, sel.binPath)
+  // T8.8 E1 (F-31): the program is read through the lookup at each call's spawn, never kept from this selection.
+  return makeTranscriber(sel.model, whisperCliAtEachStart(deps.rootPath, { isDev: deps.isDev }))
 }
 
 export interface TranscriberMissingDeps {

@@ -249,6 +249,13 @@ export const IPC = {
   getEnginePlan: 'engine:plan',
   /** Start fetching + extracting the host's llama-server build (gated: policy ∧ setting). */
   downloadEngine: 'engine:download',
+  /**
+   * App-update §6.5 "The file way" (T8.5b): after the consent, open the system's file window and
+   * install the families named (`{ families }`, the consent's) from the files chosen there. Answers
+   * `EngineFilesAnswer`: `started` with the job, `cancelled`, or `refused` with a closed word. Uses no
+   * network; refused `locked` while the workspace does not admit work. Not on F-14's list.
+   */
+  installEngineFromFiles: 'engine:installFromFiles',
   /** Poll the engine-download job's progress/status. */
   getEngineJob: 'engine:getJob',
   /** Cancel an in-flight engine download. */

@@ -11,6 +11,8 @@ import { readUpdatePolicy } from './services/policy'
 import { embeddedBuildDate } from './services/updates/build-date'
 import { readDriveRelease, rootApps } from './services/updates/drive-release'
 import { embeddedKeySet } from './services/updates/keys'
+import { readKeptEnvelope } from './services/updates/kept-envelope'
+import { enginePruneStep } from './services/engine-pins'
 import { createStep1, isDriveApp, NODE_APPLYING_IO, NODE_APPLYING_SYNC_IO } from './services/updates/handoff'
 import { readKitSupport } from './services/updates/kit-support'
 import type { ThisComputer } from './services/updates/last-result'
@@ -114,18 +116,25 @@ function bundledManifestsDirOf(env: UpdateServiceEnv): string | null {
  *  Electron) no bundle is found, so no (2b), (2c) or (6) runs. Step (5b), the macOS cache prune (T8.6, record §6.9 "The
  *  macOS cache prune"), is built here from this process's own HOME (`process.env.HOME`, read at the step's run),
  *  `execPath`, `pid` and `kill`, as step (1) takes this process's pid, environment and signal below, and the hook calls
- *  it on macOS only. Steps (3) and (5a) are handed in by the task that builds them (T8.5a). The hook runs only when
+ *  it on macOS only. Steps (3) and (5a) are T8.5a's: (3) writes nothing (record §6.5 "When the offer stands"), and (5a)
+ *  is `enginePruneStep` (engine-pins.ts) with this bundle and the reconcile's file-system calls. The hook runs only when
  *  `app.isPackaged`, as "Go back" is offered only then (T8.8a fix round 1, K3). Never throws: a bundle folder that
  *  cannot be resolved counts as none. */
 function postUpdateHookFor(env: UpdateServiceEnv): PostUpdateHook {
   const resourcesPath = env.process.resourcesPath
+  const bundledManifestsDir = bundledManifestsDirOf(env)
   return createPostUpdateHook({
     packaged: env.app.isPackaged,
     resourcesPath: resourcesPath ?? '',
-    bundledManifestsDir: bundledManifestsDirOf(env),
+    bundledManifestsDir,
     fs: NODE_RECONCILE_FS,
     afterUpdateChanged: () => afterUpdateChanged(env),
     steps: {
+      // (3) the engine offer (T8.5a; record §6.5 "When the offer stands": "the hook's step (3) (§6.9) writes nothing: it
+      // is where this rule first holds"; the offer is worked out live by the engine status).
+      engineOffer: async () => undefined,
+      // (5a) the prune of §6.6 (T8.5a): this drive's older pins' folders, W's pins read with `readKeptEnvelope`.
+      prune: enginePruneStep({ bundledDir: bundledManifestsDir, stagingFs: NODE_RECONCILE_FS, readKept: readKeptEnvelope }),
       macCachePrune: createMacCachePrune({
         home: () => process.env.HOME,
         execPath: process.execPath,

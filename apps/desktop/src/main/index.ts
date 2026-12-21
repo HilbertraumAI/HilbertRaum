@@ -10,6 +10,8 @@ import { safeFailureForLog } from './services/failure-for-log'
 import { applyUiLanguageSetting, initMainI18n, tMain } from './services/i18n'
 import { healEngineLoadState, startEngineCheck } from './services/engine-health'
 import { recoverEngineSwaps } from './services/runtime-download'
+import { setEnginePinBundle, startEngineStageCleanup } from './services/engine-pins'
+import { setEngineOfferRunningVersion } from './services/engine-offer'
 import { onEngineProblemsChanged } from './services/runtime/engine-load'
 import { createExternalOpener } from './external-open'
 import { createMainWindowCloseGuard, guardFirstQuit, handoffQuestionsFor, holdQueueOnQuit, trackQuitRequests, type CloseGuard } from './close-guard'
@@ -107,6 +109,7 @@ import { rasterizePdfWithHiddenWindow } from './services/ocr/rasterizer'
 import { resolveBundledManifestsDir, resolveManifestSources, setManifestAppVersion } from './services/models'
 import { isDriveApp } from './services/updates/handoff'
 import { writeStartupLine } from './services/updates/update-log'
+import { driveDefinitionsStep } from './services/updates/drive-definitions'
 import { embeddedKeySet } from './services/updates/keys'
 import { createUpdateService } from './services/updates/service'
 import { updateAuditHook } from './services/updates/audit-hook'
@@ -495,6 +498,13 @@ function initBackend(): OlderThanDriveStart | void {
     // A refused move or delete, or a failure: the layout waits for the next start, worth a warning.
     warn: (m, meta) => log.warn(m, meta)
   })
+  // App-update F-31 (record §6.6 "The lookup", "The start's cleanup"; T8.5a): every program resolver reads the running
+  // version's pins from the app's own yaml (#842), set before anything resolves an engine; and beside the recovery above,
+  // off the main thread, the running pin's cut-off stages (`<os>@<P>.new/`, `<os>@<P>.download/`) go. Every engine job
+  // waits for that cleanup (`engineStageCleanupSettled`).
+  setEnginePinBundle(bundledManifestsDir)
+  setEngineOfferRunningVersion(app.getVersion())
+  void startEngineStageCleanup({ rootPath: paths.rootPath, bundledDir: bundledManifestsDir })
 
   // Real llama.cpp runtime + real E5 embedder, behind the SAME interfaces.
   // Both are opt-in by availability — the selectors return the real backend only when
@@ -990,7 +1000,10 @@ function initBackend(): OlderThanDriveStart | void {
   // installer's `onInstalled` (`whisper_cpp`) runs the same refresh. The reranker keeps the
   // documented restart requirement (unaudited); the embedder is captured at wiring time
   // (`getIngestionDeps` above) and must stay startup-frozen — an index embedded by one embedder
-  // is unusable with another. The OCR engine is not a model download: the in-app OCR installer
+  // is unusable with another. (App-update T8.8 E1: what stays frozen is the instance and its model;
+  // the engine program the embedder, reranker, translator, transcriber and knowledge-pack server start
+  // is read through the lookup at every start, F-31.)
+  // The OCR engine is not a model download: the in-app OCR installer
   // refreshes its slot (`refreshOcrSlot`, wired in registerEngineIpc — #410).
   ctx.refreshTranslatorSlot = () => {
     if (!ctx || !shouldReplaceTranslator(ctx.translator)) return
@@ -1094,8 +1107,18 @@ function initBackend(): OlderThanDriveStart | void {
   registerTranslateIpc(ctx, ctx.translateJobs)
   registerDownloadIpc(ctx)
   // The engine pins are `ctx.bundledManifestsDir` (#842); the OCR installer takes each file the
-  // drive's yaml does not pin with the right hash from it (#410, #841).
-  registerEngineIpc(ctx)
+  // drive's yaml does not pin with the right hash from it (#410, #841). App-update §6.5 "The yaml and
+  // the notices" (T8.4): a pin-folder job that ended done refreshes the drive's yaml and notices from
+  // this app's bundle, one `drive-definitions` line in update.log; a dev build writes neither.
+  registerEngineIpc(ctx, undefined, {
+    driveDefinitions: driveDefinitionsStep({
+      packaged: app.isPackaged,
+      paths,
+      platform: process.platform,
+      resourcesPath: process.resourcesPath,
+      bundledManifestsDir
+    })
+  })
   registerRagIpc(ctx)
   registerBenchmarkIpc(ctx)
   // The Performance screen's "last answer" figure: every finished chat answer's #290 speed

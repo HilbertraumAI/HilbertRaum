@@ -666,7 +666,10 @@ app-update design adds for every bump from release 1 on.
    owed by every release offered to release-1 Kits while an older pin may still be installed, not
    only by the release that bumps** (G-35's lasting cost): a later release that changes an engine
    argument without bumping a pin runs it too. The code that chooses the arguments by the marker is
-   P8's (W-30) and is not built. The day upstream removes a flag release 1's pin needs, the release
+   the first pin-bumping release's: release 1 meets only its own pin on a Kit as sold, and a copy put
+   there by hand at another pin starts with the same arguments, as built ([`app-updates.md`](app-updates.md)
+   §6.6, the row "`engine_min` and the arguments, as built in P8"; T8.0b; _Was:_ "is P8's (W-30) and is
+   not built"). The day upstream removes a flag release 1's pin needs, the release
    that drops it is a breaking release behind G-35 ("`engine_min`" below).
 4. **The marker keeps the upstream tag** (F-24; G-28). A family's `version`, in the yaml and in the
    install marker, is the upstream tag byte for byte (`b12110`, `v1.8.6`, `3.8.1`), and a family
@@ -713,16 +716,49 @@ app-update design adds for every bump from release 1 on.
    So every release that brings a Kit a newer engine than the one it runs says, in its release notes,
    in the buyer notice and on the "After the update" card, that the engine changes and is downloaded
    once, online or from a file. That is the release that bumps a pin and every release after it,
-   while a supported Kit may still run an older pin: a Kit may skip releases. The card is
-   P8's (T8.10) and is not built. The buyer notice and the project page's engine text are the owner's
-   drafts, outside this repository (T5.11; plan-audit-4 §6).
+   while a supported Kit may still run an older pin: a Kit may skip releases. The card's engine part
+   is built (app-update P8, PR-8b): while the offer stands it says "This update also brings a new AI
+   engine." and that HilbertRaum can download it once or install it from a file, and the AI Model
+   screen's engine notice says the second part too ([`app-updates.md`](app-updates.md) §6.5; _Was:_
+   "The card is P8's (T8.10) and is not built"). The release notes and the buyer notice still say it. The buyer notice and the
+   project page's engine text are the owner's drafts, outside this repository (T5.11; plan-audit-4 §6).
 9. **The escape hatch is not built** (G-31; T5.4 Q6). One release may carry its engine archives in the
    update file, when an engine fix must reach offline Kits. Today `build-hrupdate` refuses an engine
    archive by name. Before a release can use the hatch these are missing: an input of `make-payload`
    that names the archives, a flag of the builder and the members' rank, the size (such a file may
    pass GitHub's 2 GiB and need the mirror), the apply scripts' move to `updates/engines/<version>/`
-   (P7), the new version's install from there (P8), and `check-draft`'s rules for such members. Kiwix
+   (P7), the new version's install from there (not built in P8, whose install takes a download or files
+   the user chooses; _Was:_ "(P8)"), and `check-draft`'s rules for such members. Kiwix
    programs in an update file take their source tarballs with them.
+10. **The notices keep every pin a Kit may still carry** (P8 value fix round 1, G-19, BV-8; a fact
+    about the files' contents, not legal advice). After an engine install into a pin folder the app
+    writes the drive's `DRIVE-NOTICES.md` from its own bundle (`app-updates.md` §6.5, "The yaml and the
+    notices"), while release 1's `<os>/` stays on the drive for its life (§6.6). So the notices of a
+    release that bumps a pin keep the entries of every pin a supported Kit may still carry in `<os>/`.
+    Not built: `scripts/lib/drive-notices.mjs` writes each family's current pin only, and
+    `drive-notices.test.ts` holds the file to that, so the first pin-bumping release changes both.
+11. **A `kiwix_tools` pin bump makes the tools updatable in its own code** (G-19, BV-8). Today the app
+    never offers the knowledge-pack tools an update (`parseEngineDownloadRequest` refuses `update` for
+    an optional family; `updatableFamilies` leaves them out), so after such a bump the notices name the
+    newer tools while the drive keeps the older ones (`app-updates.md` §6.5's residual). **And it builds the source
+    refresh first** (owner 2026-12-17, B3): the app fetches and writes no kiwix source bundle
+    (`runtime/kiwix-tools/source/`), so before a release lets the app install newer kiwix programs it
+    builds the in-app refresh of their corresponding source, source first, as `build-commercial-drive`
+    does ([`packaging.md`](packaging.md), "The corresponding-source bundle").
+12. **A pin of at most 16 bytes** (P8 value fix round 1, G-20). A family's `version` names its pin
+    folder `<os>@<pin>`, so a short pin keeps the path-length guards (#787, #790) where they were
+    measured. The app's own bound stays 64 (F-31). No test holds it: the bump's own check.
+13. **Distinct archive names per family and system** (G-24, M5 (d)). An install downloads a family's
+    builds for one system (the main build and, for llama.cpp on Windows and Linux, the `cpu` net) side
+    by side into one `<os>@<pin>.download/`, each under the name `archiveNameFromUrl` takes from its
+    `url`'s last segment, and an address with no usable last segment falls back to one name for both
+    (`assets.ts`). So those archive names differ. No test holds it: the bump's own check.
+14. **Every engine build's `size_bytes` is its archive's length** (G-25). The file way matches a
+    chosen file by its size before its sha256, and copies at most `size_bytes` bytes (`app-updates.md`
+    §6.5, the file way's rows). A T8.5b row (`engine-file-way-golden.test.ts`) holds that every build
+    of the yaml carries a positive integer `size_bytes`; that it equals the archive's length is the
+    bump's own check, made where the pin's sha256 is checked (the archive's byte count goes into the
+    licence record's row, which `committed-catalog.test.ts` compares with the yaml).
 
 ### `engine_min`
 
@@ -930,7 +966,12 @@ refusal, and a file without it skips that check and gets the role's ceiling as i
 `vision`). The vision manifest was the last that declared none; its two sizes were read from Hugging
 Face's LFS metadata on 2026-11-03, each file's OID equal to its pinned `sha256`, and since #768
 `committed-catalog.test.ts` compares `size_on_disk_gb` with the sum of every file's `size_bytes`
-and expects no downloadable manifest without them.
+and expects no downloadable manifest without them. Since app-update P8 it is also a release rule
+(F-32, T8.10; P8 value fix round 1, G-9), held by its own `committed-catalog.test.ts` row: every
+`download` block of a bundled manifest (the main file's, the `mmproj`'s, each `files[]` member's)
+carries a positive integer `size_bytes`. The "After the update" card adds them up for its "new
+models" and "must be downloaded again" lines, and only a file with a `download` block counts there
+([`app-updates.md`](app-updates.md) §6.4, §6.9).
 
 **Field scope: `size_bytes` is DRIFT-TOLERANT by design — it is the one manifest number the code
 does not assume is exact.** Everywhere else the rule holds without qualification (manifest numbers
@@ -1140,6 +1181,13 @@ GPU driver) — no new licenses enter the product. The file is validated by
 (version + backend), never mere binary presence. Re-fetches **pre-clean the previous install**
 (everything except the downloaded archive + the `cpu/` safety net) so an upgrade can never mix
 two builds or keep a stale binary under a fresh marker (GPU audit round).
+
+**After an app update (app-update P8, PR-8b):** a newer pin that the app installs after an update
+goes into a pin folder of its own, `runtime/llama.cpp/<os>@<pin>/` (the net in its `cpu/`), never
+over `<os>/`, which release 1's copy keeps for the drive's life; `extract_to` still names `<os>/`,
+and the scripts (`fetch-runtime`, the sell gate) know `<os>/` only. The same holds for whisper.cpp
+(`runtime/whisper.cpp/<os>@<pin>/`); the kiwix tools are never updated in the app. The layout and its
+rules are [`app-updates.md`](app-updates.md) §6.6 (F-31) and [`drive-layout.md`](drive-layout.md).
 
 **License-review record — llama.cpp b12110 runtime assets (the CURRENT pin; status: approved,
 reviewed 2026-11-07, issue #729):** the pin was bumped b11146 → **b12110** (2026-11-04, upstream

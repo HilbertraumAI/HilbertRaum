@@ -1364,6 +1364,10 @@ export const de: Record<keyof typeof en, string> = {
   'models.engineProblem.filesDamaged': 'Einige ihrer Dateien auf diesem Laufwerk fehlen oder sind beschädigt. In der Anleitung zur Fehlerbehebung steht, wie du sie neu einrichtest.',
   // #532: derselbe Fall, wenn dieser Bereich die Engine neu installieren kann (das Laufwerk erlaubt den Download).
   'models.engineProblem.filesDamagedReinstall': 'Einige ihrer Dateien auf diesem Laufwerk fehlen oder sind beschädigt. Installiere sie neu, um die Dateien zu ersetzen.',
+  'models.engineProblem.pinTitle': 'Die Dateien der neuen KI-Engine sind beschädigt',
+  'models.engineProblem.pinVoiceTitle': 'Die Dateien der neuen Sprach-Engine sind beschädigt.',
+  'models.engineProblem.pinKeepsWorking':
+    'Bis dahin arbeitet HilbertRaum mit der bisherigen Engine weiter.',
   // #532: eine frische, per SHA-256 geprüfte Kopie lädt trotzdem nicht — daher keine zweite Neuinstallation.
   'models.engineProblem.filesDamagedAfterInstall': 'Sie wurde gerade installiert und kann trotzdem nicht starten, ihre Dateien sind also wahrscheinlich nicht die Ursache. In der Anleitung zur Fehlerbehebung steht, was du sonst prüfen kannst.',
   'models.engineProblem.filesDamagedAfterInstallWin': 'Sie wurde gerade installiert und kann trotzdem nicht starten, ihre Dateien sind also wahrscheinlich nicht die Ursache. Auch ein veraltetes Microsoft Visual C++ Redistributable (x64) kann das auslösen: Installiere das aktuelle und wähle dann „Erneut prüfen“.',
@@ -2039,6 +2043,7 @@ export const de: Record<keyof typeof en, string> = {
   'diag.audit.engine_install_started': 'Download von Engine oder Werkzeugen gestartet',
   'diag.audit.engine_install_finished': 'Engine oder Werkzeuge installiert',
   'diag.audit.engine_install_failed': 'Installation von Engine oder Werkzeugen fehlgeschlagen',
+  'diag.audit.engine_install_file_started': 'Installation der Engine aus einer Datei gestartet',
   'diag.audit.ocr_install_started': 'Download der OCR-Dateien gestartet',
   'diag.audit.ocr_install_finished': 'OCR-Dateien installiert',
   'diag.audit.ocr_install_failed': 'Installation der OCR-Dateien fehlgeschlagen',
@@ -3144,6 +3149,85 @@ export const de: Record<keyof typeof en, string> = {
     'Version {version}. Der erste Start an einem Computer kann etwas länger dauern als sonst. Nach ' +
     'dem Ausblenden dieser Meldung kannst du die hier genannten Downloads weiterhin im ' +
     'KI-Modell-Bereich starten.',
+  'updates.engine.text': 'Dieses Update bringt auch eine neue KI-Engine mit.',
+  'updates.engine.how':
+    'HilbertRaum kann sie einmalig herunterladen, wofür Internetzugriff nötig ist, oder du ' +
+    'installierst sie aus einer Datei. Bis dahin arbeitet HilbertRaum mit der bisherigen Engine ' +
+    'weiter.',
+  'updates.engine.interrupted':
+    'Die Installation der neuen KI-Engine wurde beim letzten Mal nicht abgeschlossen. HilbertRaum ' +
+    'hat die unvollständige Kopie entfernt und arbeitet mit der bisherigen Engine weiter. Du kannst ' +
+    'die Installation noch einmal starten.',
+  'updates.engine.download': 'KI-Engine herunterladen',
+  'updates.engine.fromFile': 'KI-Engine aus Datei installieren…',
+  'updates.engine.installing':
+    'Die neue KI-Engine wird installiert… Du kannst währenddessen weiterarbeiten.',
+  'updates.engine.confirm.note':
+    'Dein Modell antwortet weiter, solange die neue Engine installiert wird. Nur wenn HilbertRaum zu ' +
+    'ihr wechselt, pausiert es einige Sekunden.',
+  'updates.engine.confirm.perSystem':
+    'Die Engine wird nur für das System dieses Computers installiert. Wenn dieses Laufwerk ' +
+    'HilbertRaum auch für ein anderes System (Windows, Mac, Linux) enthält, bietet HilbertRaum die ' +
+    'Engine für dieses System an, wenn du das Laufwerk an einem solchen Computer verwendest.',
+  'updates.engine.confirm.fileHint':
+    'Jede Datei, die du auswählst, wird auf das Laufwerk kopiert und vor der Verwendung mit ihrer ' +
+    'erwarteten Prüfsumme verglichen. Deine eigenen Dateien werden nicht verändert, und es ist kein ' +
+    'Internetzugriff nötig.',
+  'updates.engine.confirm.fileHow':
+    'Lade die hier aufgeführten Dateien an einem anderen Computer von den gezeigten Adressen ' +
+    'herunter und bring sie unverändert an diesen Computer. Wähle sie dann alle auf einmal in dem ' +
+    'Fenster aus, das sich als Nächstes öffnet.',
+  'updates.engine.file.copying': 'KI-Engine-Dateien werden auf das Laufwerk kopiert… {pct}\u00A0%',
+  'updates.engine.file.wrongFile.text':
+    '{file} gehört nicht zu den KI-Engine-Dateien, die diese Version von HilbertRaum braucht. ' +
+    'Deshalb wurde nichts installiert. Deine Dateien wurden nicht verändert.',
+  'updates.engine.file.wrongFile.textMany':
+    'Diese Dateien gehören nicht zu den KI-Engine-Dateien, die diese Version von HilbertRaum ' +
+    'braucht, deshalb wurde nichts installiert: {files}. Deine Dateien wurden nicht verändert.',
+  'updates.engine.file.wrongFile.help':
+    'Lade die Dateien an einem anderen Computer noch einmal herunter, von den Adressen, die ' +
+    'HilbertRaum für die KI-Engine aufführt, und ändere oder entpacke sie nicht. Eine Datei für eine ' +
+    'andere Version von HilbertRaum oder für ein anderes System (Windows, Mac, Linux) passt nicht. ' +
+    'Wähle danach wieder alle Dateien auf einmal aus.',
+  'updates.engine.file.missing':
+    'Die KI-Engine wurde nicht installiert, weil diese Dateien in deiner Auswahl gefehlt haben: ' +
+    '{files}',
+  'updates.engine.file.missing.help':
+    'Von diesem Versuch wurde nichts behalten. Wähle alle Dateien, die für die KI-Engine aufgeführt ' +
+    'sind, auf einmal im selben Fenster aus.',
+  'updates.engine.file.ignored':
+    'Diese Dateien wurden nicht verwendet, weil sie nicht zu den KI-Engine-Dateien gehören, die ' +
+    'diese Version von HilbertRaum braucht: {files}. Deine Dateien wurden nicht verändert.',
+  'updates.engine.file.locked':
+    'Die KI-Engine wurde nicht installiert, weil der Arbeitsbereich gesperrt war. Entsperre ihn und ' +
+    'versuch es noch einmal.',
+  'updates.engine.file.alreadyRunning':
+    'Die KI-Engine wird bereits installiert. Warte, bis das abgeschlossen ist.',
+  'updates.engine.file.notOffered':
+    'Im Moment gibt es keine KI-Engine zu installieren, deshalb wurde nichts geändert.',
+  'updates.engine.file.placeholderHash':
+    'Diese Version von HilbertRaum hat keine Prüfsumme für die KI-Engine-Dateien. Deshalb lässt sich ' +
+    'keine Datei prüfen, und die Engine lässt sich nicht aus einer Datei installieren.',
+  'updates.engine.file.incomplete':
+    'Die KI-Engine-Dateien wurden geprüft, aber die Engine ließ sich daraus nicht entpacken und ' +
+    'wurde deshalb nicht installiert. Bitte versuch es noch einmal.',
+  'updates.engine.file.fileMissing':
+    'Eine kopierte KI-Engine-Datei war nicht mehr auf dem Laufwerk, als HilbertRaum sie prüfen ' +
+    'wollte. Deshalb wurde die Engine nicht installiert. Prüf, ob das Laufwerk noch angeschlossen ' +
+    'ist, und versuch es dann noch einmal. Wenn das immer wieder passiert, entfernt vielleicht ein ' +
+    'Sicherheitsprogramm auf diesem Computer (zum Beispiel ein Virenscanner) die Datei.',
+  'updates.engine.file.copy':
+    'Eine der gewählten Dateien ließ sich nicht lesen oder nicht auf das Laufwerk kopieren, deshalb ' +
+    'wurde die Engine nicht installiert. Deine Dateien wurden nicht verändert. Prüf, ob sich die ' +
+    'Dateien öffnen lassen und ob das Laufwerk noch angeschlossen und nicht schreibgeschützt ist, ' +
+    'und versuch es dann noch einmal.',
+  'updates.engine.file.install':
+    'Die KI-Engine ließ sich nicht installieren, weil sich Dateien auf diesem Laufwerk nicht ändern ' +
+    'ließen. Prüf, ob das Laufwerk noch angeschlossen und nicht schreibgeschützt ist, und versuch es ' +
+    'dann noch einmal.',
+  'updates.engine.file.internal':
+    'Bei der Installation der KI-Engine ist etwas schiefgelaufen, deshalb wurde sie nicht ' +
+    'installiert. Bitte versuch es noch einmal.',
   'updates.after.newModels.title.one': '{count} neues Modell ist verfügbar',
   'updates.after.newModels.title.other': '{count} neue Modelle sind verfügbar',
   'updates.after.newModels.item': '{name} ({size})',
@@ -3905,6 +3989,8 @@ export const de: Record<keyof typeof en, string> = {
   'main.dialog.filterAll': 'Alle Dateien',
   'main.dialog.importUpdate': 'Update aus Datei installieren',
   'main.dialog.filterUpdate': 'Update-Datei',
+  'main.dialog.importEngine': 'KI-Engine aus Datei installieren',
+  'main.dialog.filterEngine': 'KI-Engine-Dateien',
   'main.dialog.helperBlocked.title': 'Das Update konnte nicht gestartet werden.',
   'main.dialog.helperBlocked.text':
     'Das Update konnte auf diesem Computer nicht gestartet werden. Vielleicht wird es von einem ' +

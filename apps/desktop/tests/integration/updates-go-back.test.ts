@@ -10,7 +10,7 @@ import type { AfterLockParts, HandoffControl, SpawnedChild } from '../../src/mai
 import { readKitSupport } from '../../src/main/services/updates/kit-support'
 import { olderThanDrive } from '../../src/main/services/updates/older-than-drive'
 import { noticeRequestOf, UPDATE_NOTICE_CODES } from '../../src/main/services/updates/outcome'
-import { createPostUpdateHook, type PostUpdateHook, type PostUpdateState } from '../../src/main/services/updates/post-update'
+import { createPostUpdateHook, type PostUpdateHook, type PostUpdateState, type PostUpdateSteps } from '../../src/main/services/updates/post-update'
 import { NODE_RECONCILE_FS, type ReconcileFileSystem } from '../../src/main/services/updates/reconcile'
 import { createUpdateService, NODE_BUNDLE_FS, NODE_START_FS, type ArmedHandoff, type UpdateService } from '../../src/main/services/updates/service'
 import { appendUpdateLogLine } from '../../src/main/services/updates/update-log'
@@ -411,8 +411,9 @@ interface StartOptions {
   faults?: Fault[]
   given?: string
   hookState?: PostUpdateState
-  /** The real post-update hook (gb04, or09), with these holds on its node:fs calls. */
-  realHook?: { holds?: Array<{ op: string; path: string; arrive: () => void; held: Promise<void> }> }
+  /** The real post-update hook (gb04, or09), with these holds on its node:fs calls. T8.5a (a recorded setup change):
+   *  and these steps (3), (5a), (5b) (brief-notes r3 N5's row). _Was:_ the holds alone, no steps. */
+  realHook?: { holds?: Array<{ op: string; path: string; arrive: () => void; held: Promise<void> }>; steps?: PostUpdateSteps }
 }
 
 function startService(w: World, o: StartOptions = {}): Harness {
@@ -457,7 +458,8 @@ function startService(w: World, o: StartOptions = {}): Harness {
       packaged: host.packaged !== false,
       resourcesPath: w.resources,
       bundledManifestsDir: join(w.resources, 'model-manifests'),
-      fs: faultyFs(w, [], o.realHook.holds ?? [])
+      fs: faultyFs(w, [], o.realHook.holds ?? []),
+      steps: o.realHook.steps
     })
     postUpdate = {
       run: (input) => {
@@ -858,6 +860,41 @@ describe('hook/order.json or09: "Go back" hidden until (2b) ended, then `busy` w
     inRecord.release()
     await within(confirmation, 'or09: the confirmation')
     await within(Promise.all(h.hookRuns), 'or09: the hook', 20_000)
+  })
+})
+
+// App-update T8.5a (brief-notes r3 N5: "`hookPartRuns()` is false when the per-drive part was already done, while (3),
+// (5a) and (5b) still run ... Make a `back` answer `busy` while those steps run, through the hook's state and the
+// existing `busy` answer (§6.10)"). The real hook on a drive whose per-drive part is done (`ready`), its step (5a) held:
+// `back` is `busy` while it runs, with no line, and asks again once the steps ended.
+describe('r3 N5: `back` answers `busy` while the hook\u{2019}s steps (3), (5a), (5b) run after a per-drive part already done (T8.5a)', () => {
+  it('step (5a) held: `busy`, no line; the steps ended: the dialog', async () => {
+    let arrive = (): void => undefined
+    let release = (): void => undefined
+    const reached = new Promise<void>((resolve) => (arrive = resolve))
+    const held = new Promise<void>((resolve) => (release = resolve))
+    const w = makeWorld({ base: 'ready' })
+    const h = startService(w, {
+      realHook: {
+        steps: {
+          prune: async () => {
+            arrive()
+            await held
+          }
+        }
+      }
+    })
+    const confirmation = h.service.confirmAtWindowUp()
+    await within(reached, 'r3 N5: step (5a) reached')
+    const logged = logLines(w).length
+    expect((await call(h, { action: 'back' })).kind, 'while (5a) runs').toBe('busy')
+    expect(logLines(w).slice(logged), 'no line').toEqual([])
+    release()
+    await within(confirmation, 'r3 N5: the confirmation')
+    await within(Promise.all(h.hookRuns), 'r3 N5: the hook', 20_000)
+    h.mono.value += 1_000
+    await h.service.status()
+    expect((await call(h, { action: 'back' })).kind, 'the steps ended').toBe('confirm')
   })
 })
 

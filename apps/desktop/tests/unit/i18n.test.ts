@@ -2290,7 +2290,9 @@ const NON_GRAMMATICAL: Readonly<Record<string, { reason: string; keys: readonly 
       // App-update T8.10: the "After the update" card's sizes, formatted as the AI Model screen's (fmtDiskGb), each
       // carrying its unit symbol.
       'updates.after.newModels.item',
-      'updates.after.models.redownload'
+      'updates.after.models.redownload',
+      // App-update T8.5b: the file way's copy progress, "{pct}%", as models.engine.progress writes it.
+      'updates.engine.file.copying'
     ]
   },
   amount: {

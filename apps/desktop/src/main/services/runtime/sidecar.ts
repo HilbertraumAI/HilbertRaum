@@ -9,6 +9,7 @@ import net from 'node:net'
 import { log } from '../logging'
 import { perfMark, perfMs } from '../perf'
 import { isDamagedFilesVerdict, verifyBinaryBeforeSpawn } from '../binary-verifier'
+import { cpuNetProgram, engineLookup } from '../engine-pins'
 import type { HealthStatus } from './index'
 import {
   EngineCannotRunError,
@@ -46,9 +47,14 @@ export function llamaOsDir(platform: NodeJS.Platform = process.platform): string
   return 'linux'
 }
 
-/** Directory that holds the platform sidecar binaries: `runtime/llama.cpp/<os>/`. */
+/**
+ * Directory that holds the platform sidecar binaries, by the lookup (app-update F-31, record §6.6 "The lookup"; T8.5a),
+ * read anew at every call: the running version's pin folder `runtime/llama.cpp/<os>@<P>/` when it is complete, else
+ * release 1's `runtime/llama.cpp/<os>/` as built. Every program resolver and every reader of the engine's folder (its
+ * marker, the graphics probe, the engine checks) goes through this.
+ */
 export function llamaServerDir(rootPath: string, platform: NodeJS.Platform = process.platform): string {
-  return join(rootPath, 'runtime', 'llama.cpp', llamaOsDir(platform))
+  return engineLookup(rootPath, 'llama_cpp', { platform }).dir
 }
 
 /** Options for the sidecar binary resolvers. */
@@ -86,17 +92,40 @@ export function resolveLlamaServerPath(
 }
 
 /**
+ * A helper's program (app-update F-31, record §6.6 "The lookup"; T8.8 E1): a fixed path, or a resolver read at each
+ * child start. The helpers the app composes once (the embedder, the reranker, the translator, the transcriber, the
+ * knowledge-pack server) get the resolver, so a pin-folder switch in this process reaches their next start, as the chat
+ * factory resolves at each runtime it builds; the start's own check verifies the path just read.
+ */
+export type ProgramPath = string | (() => string)
+
+/** The program to start now: the fixed path, or what the resolver reads at this call. */
+export function programPath(program: ProgramPath): string {
+  return typeof program === 'string' ? program : program()
+}
+
+/**
+ * `llama-server` through the lookup at each call (`resolveLlamaServerPath`). A program gone from the drive reads as the
+ * lookup's own path, so its start fails as a missing program does (the check before the spawn, or the spawn), never by
+ * falling back to a path read earlier.
+ */
+export function llamaServerAtEachStart(rootPath: string, opts: ResolveBinOptions = {}): () => string {
+  return () =>
+    resolveLlamaServerPath(rootPath, process.platform, process.env, opts) ?? join(llamaServerDir(rootPath), llamaServerBinaryName())
+}
+
+/**
  * Resolve the pure-CPU safety-net binary at `runtime/llama.cpp/<os>/cpu/` (shipped on
  * win/linux), or `null` when absent — the fallback ladder's rung 3 (architecture.md
  * GPU record §5.2). Deliberately ignores `HILBERTRAUM_LLAMA_BIN`: the override points at one
- * explicit binary and has no implied sibling.
+ * explicit binary and has no implied sibling. App-update F-31 (record §6.6 "The lookup"; T8.5a):
+ * `<os>@<P>/cpu/` when the lookup chose the pin folder and its net is there, else `<os>/cpu/`.
  */
 export function resolveCpuFallbackServerPath(
   rootPath: string,
   platform: NodeJS.Platform = process.platform
 ): string | null {
-  const candidate = join(llamaServerDir(rootPath, platform), 'cpu', llamaServerBinaryName(platform))
-  return existsSync(candidate) ? candidate : null
+  return cpuNetProgram(rootPath, { platform })
 }
 
 /** A sane default thread count: half the logical cores, at least 1. */

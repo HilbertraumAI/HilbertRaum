@@ -43,6 +43,9 @@ export function homeReadStubs(): Partial<PreloadApi> {
     // App-update T8.10: the "After the update" card below the slot reads its facts and listens for their change; calm.
     afterUpdate: vi.fn(async () => null),
     onAfterUpdateChanged: vi.fn(() => () => {}),
+    // App-update T8.5a: while its facts stand, the card reads the engine status for its part (2), the engine offer;
+    // calm: every engine in place, no offer (no `afterUpdate`).
+    getEngineStatus: vi.fn(async () => ({ installed: true, available: true, version: null, backend: null, missingFamilies: [] })),
     onPerformanceChanged: vi.fn(() => () => {}),
     onEngineProblemsChanged: vi.fn(() => () => {})
   }

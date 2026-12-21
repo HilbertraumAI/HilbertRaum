@@ -25,7 +25,16 @@ import { useEngineProblemsRead } from '../lib/useEngineProblems'
 import type { ModelsFocus } from '../navigation'
 import { useT } from '../i18n'
 import { AfterUpdateCard } from './updates/AfterUpdateCard'
+import {
+  EngineOfferControls,
+  engineFileRefusalLine,
+  engineJobDoneLines,
+  engineJobEndLines,
+  engineOfferTitleKey,
+  useEngineOffer
+} from './updates/EngineOffer'
 import type { MessageKey, UiLanguage } from '@shared/i18n'
+import { offeredEngineFamilies } from '@shared/engine-offer'
 import { engineProblemOffersReinstall } from '@shared/engine-problem'
 import type { RuntimeFamily } from '@shared/runtime-sources'
 import type {
@@ -188,7 +197,8 @@ const ENGINE_JOB_LIVE: ReadonlySet<EngineDownloadJob['status']> = new Set([
  * #532: the engine job one surface shows. The install banners (`'install'`) show installs; an
  * "Install … again" action (its family) shows the reinstall of that family; the update notice
  * (`'update'`, #516) shows updates. A job from an older main carries neither flag and reads as an
- * install, as before.
+ * install, as before. T8.8 E13: a file job this screen starts is a damaged pin folder's repair from files, so it is
+ * that family's notice's, never the update notice's.
  */
 function engineJobFor(
   job: EngineDownloadJob | null,
@@ -196,8 +206,8 @@ function engineJobFor(
 ): EngineDownloadJob | null {
   if (!job) return null
   if (surface === 'install') return job.reinstall === true || job.update === true ? null : job
-  if (surface === 'update') return job.update === true ? job : null
-  return job.reinstall === true && (job.families ?? []).includes(surface) ? job : null
+  if (surface === 'update') return job.update === true && job.way !== 'file' ? job : null
+  return (job.reinstall === true || job.way === 'file') && (job.families ?? []).includes(surface) ? job : null
 }
 
 /**
@@ -325,6 +335,8 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
     request: EngineDownloadRequest | undefined
     titleKey: MessageKey
     confirmKey: MessageKey
+    /** T8.8 E13: the file way (a damaged pin folder's repair from files); absent: a download. */
+    way?: 'file'
   } | null>(null)
   // #339 P8-2 (the owner's ruling): the quiet "knowledge-pack tools" row below the two engine
   // banners — the SAME confirm dialog/hook the Knowledge-packs panel notice uses, so the two
@@ -350,15 +362,37 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
   // #532: confirms a reinstall that finished — its banner unmounts with the verdict at that moment.
   const showToast = useToast()
   // #516: required engines on the drive older than this app's pin (or whose `cpu/` net is). An
-  // engine the OS refused shows its own banner instead — a reinstall fetches the pin anyway.
+  // engine the OS refused shows its own banner instead — a reinstall fetches the pin anyway. The
+  // shared rule (`shared/engine-offer.ts`), which the engine offer after an update reads too.
   const updatableFamilies = useMemo(
-    () =>
-      (engine?.engineVersions ?? [])
-        .filter((v) => !v.optional && (v.relation === 'older' || v.cpuNet?.relation === 'older'))
-        .map((v) => v.family)
-        .filter((f) => !(f === 'llama_cpp' && chatEngineProblem) && !(f === 'whisper_cpp' && voiceEngineProblem)),
-    [engine, chatEngineProblem, voiceEngineProblem]
+    () => offeredEngineFamilies(engine ?? {}, (engineProblems ?? []).map((p) => p.family)),
+    [engine, engineProblems]
   )
+  // App-update T8.5a (record docs/app-updates.md §6.5 "Where it shows; one card, one primary"): while the engine offer
+  // after an update stands, the "After the update" card's part (2) shows it; when the card does not show that part here
+  // (dismissed, or no part to show), this screen's engine notice takes its after-update form; never both. Read only when
+  // this screen's status read says `afterUpdate`. `cardHoldsOffer` is null until the card knows.
+  const [cardHoldsOffer, setCardHoldsOffer] = useState<boolean | null>(null)
+  const offerNoticeShown = useRef(false)
+  const offer = useEngineOffer(engine?.afterUpdate === true, (ended) => {
+    void runAndSurface(refresh, (m) => mountedRef.current && setError(m))
+    // The notice keeps #516's toast for a finished update (T8.5b: the file way's `ignored` named under it); the card
+    // says its own lines.
+    if (ended.status === 'done' && offerNoticeShown.current) for (const line of engineJobDoneLines(ended, t, lang)) showToast(line)
+  })
+  const offerStands = offer.stands || offer.live
+  // Nothing while the offer is not known yet (no #516 notice drawn and then replaced).
+  const offerPending = engine?.afterUpdate === true && !offer.settled && !offer.live
+  const engineNotice: 'offer' | 'update' | null = offerPending
+    ? null
+    : offerStands
+      ? cardHoldsOffer === false
+        ? 'offer'
+        : null
+      : updatableFamilies.length > 0
+        ? 'update'
+        : null
+  offerNoticeShown.current = engineNotice === 'offer'
   const recheckEngine = (): Promise<EngineRecheckResult> =>
     window.api.recheckEngine().catch((err: unknown) => {
       throw new Error(friendlyIpcError(err))
@@ -600,7 +634,10 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
             void runAndSurface(refresh, (m) => mountedRef.current && setError(m))
             // #532: a finished reinstall drops the verdict, and its banner with it — say what happened.
             // #516: likewise a finished update, whose notice leaves with the refreshed versions.
-            if (next.status === 'done' && (next.reinstall === true || next.update === true)) {
+            // T8.8 E13: a file job (a pin folder repaired from files) says the file way's done lines.
+            if (next.status === 'done' && next.way === 'file') {
+              for (const line of engineJobDoneLines(next, t, lang)) showToast(line)
+            } else if (next.status === 'done' && (next.reinstall === true || next.update === true)) {
               const chat = next.families?.includes('llama_cpp') === true
               const voice = next.families?.includes('whisper_cpp') === true
               const key: MessageKey =
@@ -631,12 +668,30 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
   async function askEngine(
     request: EngineDownloadRequest | undefined,
     titleKey: MessageKey,
-    confirmKey: MessageKey
+    confirmKey: MessageKey,
+    way?: 'file'
   ): Promise<void> {
     setError(null)
     try {
       const preview = await (request === undefined ? window.api.getEnginePlan() : window.api.getEnginePlan(request))
-      if (mountedRef.current) setEngineConfirm({ preview, request, titleKey, confirmKey })
+      if (mountedRef.current) setEngineConfirm({ preview, request, titleKey, confirmKey, ...(way ? { way } : {}) })
+    } catch (e) {
+      if (mountedRef.current) setError(friendlyIpcError(e))
+    }
+  }
+
+  /**
+   * App-update T8.8 E13 (§6.5 "The file way"): a damaged pin folder's repair from files, confirmed. Main opens the file
+   * window and installs what it finds there as the offer's file way does (the same plan: `update`); a window closed
+   * with no file shows nothing, a refusal its line (the file way's words, never a job's own message).
+   */
+  async function startEngineFileJob(families: RuntimeFamily[]): Promise<void> {
+    setError(null)
+    try {
+      const answer = await window.api.installEngineFromFiles({ families })
+      if (!mountedRef.current) return
+      if (answer.answer === 'started') setEngineJob(answer.job)
+      else if (answer.answer === 'refused') setError(engineFileRefusalLine(answer.word, t))
     } catch (e) {
       if (mountedRef.current) setError(friendlyIpcError(e))
     }
@@ -1459,6 +1514,31 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
   }
 
   /**
+   * App-update T8.5a (record §6.5 "Where it shows; one card, one primary"): the notice above in its after-update form,
+   * while the engine offer stands and the "After the update" card does not show it here: the same title by parts, then
+   * `updates.engine.how` in place of `models.engineUpdate.explain` (after a cut-off install `updates.engine.interrupted`
+   * next, T8.8 E11), then the offer's two buttons (both secondary) in place of `models.engineUpdate.update`, through the
+   * same controls as the card's part (2).
+   */
+  function engineOfferNotice(): JSX.Element {
+    return (
+      <Banner tone="info">
+        <div className="engine-install">
+          <strong>{t(engineOfferTitleKey(offer.offered))}</strong>
+          <p className="hint hint-lede">{t('updates.engine.how')}</p>
+          {/* T8.8 E11 (§6.5 "A cut-off install"): above the two buttons until an engine job starts, as the card's part (2). */}
+          {offer.interrupted && !offer.live && <p className="hint">{t('updates.engine.interrupted')}</p>}
+          <EngineOfferControls
+            offer={offer}
+            gate={{ downloadsEnabled, blockedReason: downloadsBlockedReason }}
+            installingLine={false}
+          />
+        </div>
+      </Banner>
+    )
+  }
+
+  /**
    * #532: what the "can't run" notice offers for damaged engine files — "Install … again" through
    * the same job, gates and progress as the install banners. Only for that verdict (and not once a
    * fresh copy also failed), and only for a family the installer can fetch here.
@@ -1475,7 +1555,15 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
         installKey,
         // The chat banner's reinstall is the fix and leads; the voice hint stays quiet (§11.17 #5).
         primary: !voice,
-        onStart: () => void askEngine({ families: [problem.family], reinstall: true }, installKey, installKey)
+        onStart: () => void askEngine({ families: [problem.family], reinstall: true }, installKey, installKey),
+        // T8.8 E13: an update's damaged pin folder is repaired from files too (no internet needed): the consent of
+        // the offer's file way (`update`, the plan main's file way runs), then main's file window.
+        ...(problem.pinFolder === true
+          ? {
+              fromFiles: () =>
+                void askEngine({ families: [problem.family], update: true }, installKey, 'updates.engine.fromFile', 'file')
+            }
+          : {})
       }),
       policyAllows: policy?.policy.network.allowModelDownloads === true,
       live: job != null && ENGINE_JOB_LIVE.has(job.status)
@@ -1492,11 +1580,17 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
     installKey: MessageKey
     primary: boolean
     onStart: () => void
+    /**
+     * T8.8 E13: "Install AI engine from a file…" after the download's button (a damaged pin folder's notice): no
+     * network, so the download gate leaves it enabled. A file job shows the file way's lines, never its own message.
+     */
+    fromFiles?: () => void
   }): JSX.Element {
     const j = opts.job
     const live = j != null && ENGINE_JOB_LIVE.has(j.status)
-    // One engine job at a time (main refuses a second): while another surface's job runs, wait.
-    const otherLive = !live && engineJob != null && ENGINE_JOB_LIVE.has(engineJob.status)
+    // One engine job at a time (main refuses a second): while another surface's job runs, wait (the engine offer's
+    // job after an update too, T8.5a).
+    const otherLive = !live && ((engineJob != null && ENGINE_JOB_LIVE.has(engineJob.status)) || offer.live)
     const pct =
       j && j.totalBytes && j.totalBytes > 0
         ? Math.min(100, Math.round((j.receivedBytes / j.totalBytes) * 100))
@@ -1509,9 +1603,12 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
               ? t('models.engine.extracting')
               : j.status === 'verifying'
                 ? t('models.engine.verifying')
-                : pct != null
-                  ? t('models.engine.progress', { pct })
-                  : t('models.engine.downloadingNoTotal')
+                : j.way === 'file'
+                  ? // T8.8 E13: the file way copies, as the offer's controls say it.
+                    t('updates.engine.file.copying', { pct: pct ?? 0 })
+                  : pct != null
+                    ? t('models.engine.progress', { pct })
+                    : t('models.engine.downloadingNoTotal')
           }
           value={pct != null && j.status === 'downloading' ? j.receivedBytes : undefined}
           max={pct != null && j.status === 'downloading' ? (j.totalBytes ?? undefined) : undefined}
@@ -1537,11 +1634,13 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
       </>
     ) : (
       <>
-        {j?.status === 'failed' && j.error && (
-          <p className="hint mt-0">
-            {j.error}
-          </p>
-        )}
+        {/* A download's failure says its own message, as built; a file job's end its file-way lines (T8.8 E13). */}
+        {j !== null &&
+          engineJobEndLines(j, t, lang).map((line, i) => (
+            <p key={i} className="hint mt-0">
+              {line}
+            </p>
+          ))}
         <Button
           size="sm"
           variant={opts.primary ? 'primary' : undefined}
@@ -1549,12 +1648,17 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
           title={downloadsBlockedReason ?? undefined}
           onClick={opts.onStart}
         >
-          {j?.status === 'failed' ? t('models.engine.retry') : t(opts.installKey)}
+          {j?.status === 'failed' && j.way !== 'file' ? t('models.engine.retry') : t(opts.installKey)}
         </Button>
         {downloadsBlockedReason && (
           <p className="hint mb-0">
             {downloadsBlockedReason}
           </p>
+        )}
+        {opts.fromFiles && (
+          <Button size="sm" disabled={otherLive} onClick={opts.fromFiles}>
+            {t('updates.engine.fromFile')}
+          </Button>
         )}
       </>
     )
@@ -1567,7 +1671,7 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
 
       {/* App-update T8.10 (record docs/app-updates.md §6.9): the "After the update" card at the top of the screen,
           above the engine banners. */}
-      <AfterUpdateCard place="models" />
+      <AfterUpdateCard place="models" onEngineOfferShown={setCardHoldsOffer} />
 
       {/* #382: a screen-level, EXPLICIT full check. Ordinary visits verify lazily (only the
           active model), so nothing here hashes on its own any more; this is the one action
@@ -1644,7 +1748,9 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
 
       {/* #516: an engine on the drive is older than this app's pin — a quiet offer, never an alarm:
           the engine works, the update only brings it to the version this app was tested with. */}
-      {updatableFamilies.length > 0 && engineUpdateNotice(updatableFamilies)}
+      {engineNotice === 'update' && engineUpdateNotice(updatableFamilies)}
+      {/* App-update T8.5a: the engine offer after an update, when the card above does not show it (never both). */}
+      {engineNotice === 'offer' && engineOfferNotice()}
 
       {/* #339 P8-2 (the owner's ruling): a QUIET row for the OPTIONAL knowledge-pack tools —
           visually lighter than the two engine banners above (a hint line, not a Banner) — shown
@@ -1946,16 +2052,19 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
           preview={engineConfirm.preview}
           title={t(engineConfirm.titleKey)}
           confirmLabel={t(engineConfirm.confirmKey)}
-          downloadsEnabled={downloadsEnabled}
-          blockedReason={downloadsBlockedReason}
+          // T8.8 E13: the file way uses no network, so the download gate neither disables it nor speaks under it.
+          downloadsEnabled={engineConfirm.way === 'file' || downloadsEnabled}
+          blockedReason={engineConfirm.way === 'file' ? null : downloadsBlockedReason}
           onConfirm={() => {
-            const { request } = engineConfirm
+            const { request, way } = engineConfirm
             setEngineConfirm(null)
-            void startEngineJob(request)
+            if (way === 'file') void startEngineFileJob(request?.families ?? [])
+            else void startEngineJob(request)
           }}
           onCancel={() => setEngineConfirm(null)}
           lang={lang}
           t={t}
+          {...(engineConfirm.way ? { offerWay: engineConfirm.way } : {})}
         />
       )}
 

@@ -154,6 +154,12 @@ export interface AppContext {
    */
   cancelBenchmark?: () => void
   /**
+   * App-update T8.8 E9: drop the names of the user's files the engine file jobs hold (the wrong files and the ignored
+   * ones, §6.5 "The file way: the window and the files"), so no read after the lock serves them. Assigned by
+   * registerEngineIpc; the lock teardown calls it. Optional (partial test contexts).
+   */
+  forgetEngineFileNames?: () => void
+  /**
    * #782: internet access was switched off (`on` false) or back on — a real flip of the setting
    * (`settings:update`). Off stops each manager's running job: a transfer at once, a job checking
    * what it already has before its next request; `onStopped` runs when (and if) a job stops for it.

@@ -1228,6 +1228,10 @@ export const nl: UiCatalog<'nl'> = {
   'models.engineProblem.filesDamagedReinstall':
     'Een deel van de bestanden van de engine op deze schijf ontbreekt of is beschadigd. ' +
     'Installeer de engine opnieuw om die bestanden te vervangen.',
+  'models.engineProblem.pinTitle': 'De bestanden van de nieuwe AI-engine zijn beschadigd',
+  'models.engineProblem.pinVoiceTitle': 'De bestanden van de nieuwe spraakengine zijn beschadigd.',
+  'models.engineProblem.pinKeepsWorking':
+    'Tot die tijd blijft HilbertRaum werken met de engine die nu in gebruik is.',
   'models.engineProblem.filesDamagedAfterInstall':
     'De engine is net geïnstalleerd en kan nog steeds niet starten, dus de bestanden zijn ' +
     'waarschijnlijk niet de oorzaak. In de handleiding voor probleemoplossing staat wat je ' +
@@ -1957,6 +1961,7 @@ export const nl: UiCatalog<'nl'> = {
   'diag.audit.engine_install_started': 'Download van engine of hulpprogramma’s gestart',
   'diag.audit.engine_install_finished': 'Engine of hulpprogramma’s geïnstalleerd',
   'diag.audit.engine_install_failed': 'Installatie van engine of hulpprogramma’s mislukt',
+  'diag.audit.engine_install_file_started': 'Installatie van de engine vanuit een bestand gestart',
   'diag.audit.ocr_install_started': 'Download van de OCR-bestanden gestart',
   'diag.audit.ocr_install_finished': 'OCR-bestanden geïnstalleerd',
   'diag.audit.ocr_install_failed': 'Installatie van de OCR-bestanden mislukt',
@@ -3043,6 +3048,85 @@ export const nl: UiCatalog<'nl'> = {
     'versie {version}. De eerste start op een computer kan wat langer duren dan normaal. Nadat je ' +
     'deze melding hebt verborgen, kun je de downloads die hier staan nog steeds starten op het ' +
     'scherm AI-model.',
+  'updates.engine.text': 'Deze update brengt ook een nieuwe AI-engine mee.',
+  'updates.engine.how':
+    'HilbertRaum kan de nieuwe engine één keer downloaden, waarvoor internettoegang nodig is, of je ' +
+    'kunt de engine vanuit een bestand installeren. Tot die tijd blijft HilbertRaum werken met de ' +
+    'engine die nu in gebruik is.',
+  'updates.engine.interrupted':
+    'Het installeren van de nieuwe AI-engine is de vorige keer niet afgerond. HilbertRaum heeft de ' +
+    'onvolledige kopie verwijderd en blijft werken met de engine die nu in gebruik is. Je kunt de ' +
+    'installatie opnieuw starten.',
+  'updates.engine.download': 'AI-engine downloaden',
+  'updates.engine.fromFile': 'AI-engine installeren vanuit bestand…',
+  'updates.engine.installing':
+    'De nieuwe AI-engine installeren… Je kunt doorwerken terwijl dit bezig is.',
+  'updates.engine.confirm.note':
+    'Je model blijft antwoorden terwijl de nieuwe engine wordt geïnstalleerd. Alleen wanneer ' +
+    'HilbertRaum overschakelt op de nieuwe engine, pauzeert het een paar seconden.',
+  'updates.engine.confirm.perSystem':
+    'De engine wordt alleen geïnstalleerd voor het systeem van deze computer. Als er op deze schijf ' +
+    'ook HilbertRaum voor een ander systeem staat (Windows, Mac, Linux), biedt HilbertRaum de engine ' +
+    'voor dat systeem aan wanneer je de schijf op zo’n computer gebruikt.',
+  'updates.engine.confirm.fileHint':
+    'Elk bestand dat je kiest, wordt naar de schijf gekopieerd en vóór gebruik gecontroleerd met de ' +
+    'verwachte controlesom. Je eigen bestanden worden niet gewijzigd, en er is geen internettoegang ' +
+    'nodig.',
+  'updates.engine.confirm.fileHow':
+    'Download op een andere computer de bestanden die hier staan van de getoonde adressen, en breng ' +
+    'ze ongewijzigd naar deze computer. Kies ze daarna allemaal tegelijk in het venster dat ' +
+    'vervolgens opengaat.',
+  'updates.engine.file.copying': 'De bestanden van de AI-engine naar de schijf kopiëren… {pct}%',
+  'updates.engine.file.wrongFile.text':
+    'Het bestand {file} hoort niet bij de bestanden van de AI-engine die deze versie van HilbertRaum ' +
+    'nodig heeft, dus er is niets geïnstalleerd. Je bestanden zijn niet gewijzigd.',
+  'updates.engine.file.wrongFile.textMany':
+    'Deze bestanden horen niet bij de bestanden van de AI-engine die deze versie van HilbertRaum ' +
+    'nodig heeft, dus er is niets geïnstalleerd: {files}. Je bestanden zijn niet gewijzigd.',
+  'updates.engine.file.wrongFile.help':
+    'Download de bestanden opnieuw op een andere computer, van de adressen die HilbertRaum voor de ' +
+    'AI-engine vermeldt, en wijzig ze niet en pak ze niet uit. Een bestand voor een andere versie ' +
+    'van HilbertRaum of voor een ander systeem (Windows, Mac, Linux) past niet. Kies daarna opnieuw ' +
+    'alle bestanden tegelijk.',
+  'updates.engine.file.missing':
+    'De AI-engine is niet geïnstalleerd, omdat deze bestanden in je selectie ontbraken: {files}',
+  'updates.engine.file.missing.help':
+    'Van deze poging is niets bewaard. Kies alle bestanden die voor de AI-engine worden vermeld ' +
+    'tegelijk, in hetzelfde venster.',
+  'updates.engine.file.ignored':
+    'Deze bestanden zijn niet gebruikt, omdat ze niet horen bij de bestanden van de AI-engine die ' +
+    'deze versie van HilbertRaum nodig heeft: {files}. Je bestanden zijn niet gewijzigd.',
+  'updates.engine.file.locked':
+    'De AI-engine is niet geïnstalleerd, omdat de werkruimte was vergrendeld. Ontgrendel de ' +
+    'werkruimte en probeer het opnieuw.',
+  'updates.engine.file.alreadyRunning':
+    'De AI-engine wordt al geïnstalleerd. Wacht tot de installatie klaar is.',
+  'updates.engine.file.notOffered':
+    'Er is op dit moment geen AI-engine om te installeren, dus er is niets gewijzigd.',
+  'updates.engine.file.placeholderHash':
+    'Deze versie van HilbertRaum heeft geen controlesom voor de bestanden van de AI-engine, dus er ' +
+    'kan geen bestand worden gecontroleerd en de engine kan niet vanuit een bestand worden ' +
+    'geïnstalleerd.',
+  'updates.engine.file.incomplete':
+    'De bestanden van de AI-engine zijn gecontroleerd, maar de engine kon er niet uit worden ' +
+    'uitgepakt en is daarom niet geïnstalleerd. Probeer het opnieuw.',
+  'updates.engine.file.fileMissing':
+    'Een gekopieerd bestand van de AI-engine stond niet meer op de schijf toen HilbertRaum het wilde ' +
+    'controleren, dus de engine is niet geïnstalleerd. Controleer of de schijf nog is aangesloten en ' +
+    'probeer het dan opnieuw. Blijft dit gebeuren, dan verwijdert misschien een ' +
+    'beveiligingsprogramma op deze computer (bijvoorbeeld een antivirusprogramma) het bestand.',
+  'updates.engine.file.copy':
+    'Een bestand dat je hebt gekozen, kon niet worden gelezen of niet naar de schijf worden ' +
+    'gekopieerd, dus de engine is niet geïnstalleerd. Je bestanden zijn niet gewijzigd. Controleer ' +
+    'of de bestanden kunnen worden geopend en of de schijf nog is aangesloten en niet tegen ' +
+    'schrijven is beveiligd, en probeer het dan opnieuw.',
+  'updates.engine.file.install':
+    'De AI-engine kon niet worden geïnstalleerd, omdat bestanden op deze schijf niet konden worden ' +
+    'gewijzigd. Controleer of de schijf nog is aangesloten en niet tegen schrijven is beveiligd, en ' +
+    'probeer het dan opnieuw.',
+  'updates.engine.file.internal':
+    'Er ging iets mis tijdens het installeren van de AI-engine, dus de engine is niet geïnstalleerd. ' +
+    'Probeer het opnieuw.',
   'updates.after.newModels.title.one': 'Er is {count} nieuw model beschikbaar',
   'updates.after.newModels.title.other': 'Er zijn {count} nieuwe modellen beschikbaar',
   'updates.after.newModels.item': '{name} ({size})',
@@ -3780,6 +3864,8 @@ export const nl: UiCatalog<'nl'> = {
   'main.dialog.filterAll': 'Alle bestanden',
   'main.dialog.importUpdate': 'Update installeren vanuit bestand',
   'main.dialog.filterUpdate': 'Updatebestand',
+  'main.dialog.importEngine': 'AI-engine installeren vanuit bestand',
+  'main.dialog.filterEngine': 'Bestanden van de AI-engine',
   'main.dialog.helperBlocked.title': 'De update kon niet starten.',
   'main.dialog.helperBlocked.text':
     'De update kon niet starten op deze computer. Misschien blokkeert een beveiligingsprogramma op ' +

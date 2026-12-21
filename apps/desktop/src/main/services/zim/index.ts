@@ -34,7 +34,14 @@ import {
 } from './packs'
 import { computeServedSet, type ServingNameCollision } from './identity'
 import { KiwixServeStartError, KiwixServer } from './serve'
-import { KiwixManageError, kiwixManageAdd, resolveKiwixManagePath, resolveKiwixServePath } from './tools'
+import {
+  KiwixManageError,
+  kiwixManageAdd,
+  kiwixServeBinaryName,
+  kiwixToolsDir,
+  resolveKiwixManagePath,
+  resolveKiwixServePath
+} from './tools'
 import { zimErrorClass } from './error-class'
 import type { PlaintextOpKind, PlaintextOpsRegistry } from '../ingestion/plaintext-ops'
 import { cleanupZimTransients, type ZimCleanupReport } from './transients'
@@ -1148,7 +1155,7 @@ export class ZimService {
       }
     }
 
-    const server = this.serverInstance(tools.serve)
+    const server = this.serverInstance()
     let started: { port: number; generation: number }
     try {
       started = await server.ensureStarted({ libraryXmlPath, signal })
@@ -1195,10 +1202,19 @@ export class ZimService {
     }
   }
 
-  private serverInstance(binPath: string): KiwixServer {
+  /**
+   * kiwix-serve through the lookup at each child start (T8.8 E1, F-31): the server is kept for the session, its program
+   * never. A program gone from the drive reads as the lookup's own path, so that start fails as a missing program does.
+   */
+  private serveProgram(): string {
+    const platform = this.opts.platform ?? process.platform
+    return this.resolveToolPaths()?.serve ?? join(kiwixToolsDir(this.opts.rootPath, platform), kiwixServeBinaryName(platform))
+  }
+
+  private serverInstance(): KiwixServer {
     if (!this.server) {
       this.server = new KiwixServer({
-        binPath,
+        binPath: () => this.serveProgram(),
         spawn: this.deps.spawn,
         findPort: this.deps.findPort,
         probe: this.deps.probe,

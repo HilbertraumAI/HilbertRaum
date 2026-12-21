@@ -1,0 +1,1896 @@
+{
+  "contract": "The engine world of PR-8b's goldens (app-update task T8.0h; record docs/app-updates.md at d2d2241b: 6.6 \"P8's engine-folder values\", 6.5 \"P8's engine values after an update\", 6.7; F-31, F-33). Written from the record alone (PROVENANCE.md). The families, the runtime folder names, three app versions with their bundled pins, every engine copy the cases name (its files with their exact bytes and its install marker), the archives that hold them, each version's bundled runtime-sources.yaml as a template, and the drive states (bases) the cases start from. schema.md says how to read it",
+  "schema": "schema.md",
+  "osdir": {
+    "why": "6.6: \"`<os>` in a folder name is the engine's runtime folder name (`win`, `mac`, `linux`; drive-layout.md, sidecar.ts), not 5's system token (`win32`, `darwin`, `linux`)\"",
+    "map": {
+      "win32": "win",
+      "darwin": "mac",
+      "linux": "linux"
+    }
+  },
+  "families": {
+    "why": "6.6 \"P8's engine-folder values\": \"`<family dir>` is the family's folder (`llama.cpp`, `whisper.cpp`, `kiwix-tools`)\"; \"The pin folder and its two work folders\": the chat engine's processor-only net (the `cpu` build of `llama_cpp` on `win` and `linux`) lies at `<os>@<P>/cpu/`; 6.5 \"Which families are offered\": `kiwix_tools` is an optional family",
+    "map": {
+      "llama_cpp": {
+        "dir": "llama.cpp",
+        "optional": false,
+        "netOn": [
+          "win",
+          "linux"
+        ]
+      },
+      "whisper_cpp": {
+        "dir": "whisper.cpp",
+        "optional": false,
+        "netOn": []
+      },
+      "kiwix_tools": {
+        "dir": "kiwix-tools",
+        "optional": true,
+        "netOn": []
+      }
+    }
+  },
+  "versions": {
+    "why": "synthetic app versions; each one's pins are the `version` of each family in its bundled runtime-sources.yaml (6.6 \"The pin\"). Every pair of pins a case orders is a pair of `b` tags of five digits each or of dotted tags whose parts are one digit each, so F-24's order is the plain numeric one (PROVENANCE.md, \"Readings\")",
+    "pins": {
+      "1.0.0": {
+        "llama_cpp": "b12110",
+        "whisper_cpp": "v1.8.6",
+        "kiwix_tools": "3.8.1"
+      },
+      "1.1.0": {
+        "llama_cpp": "b13000",
+        "whisper_cpp": "v1.8.7",
+        "kiwix_tools": "3.8.1"
+      },
+      "1.2.0": {
+        "llama_cpp": "b14000",
+        "whisper_cpp": "v1.8.8",
+        "kiwix_tools": "3.8.2"
+      }
+    }
+  },
+  "copies": {
+    "why": "an engine copy as an install leaves it: its files (relative path -> exact bytes, their sha256 and length) and its install marker `.hilbertraum-runtime.json` (F-24, as built: `version`, `backend`, `os`, `arch` and the full `binaries` map, the program first). `markerText` is the marker's exact bytes when a drive before holds it; a name `<family>-<os>[-cpu]-<pin>`; `-cpu` is the chat engine's processor-only net",
+    "entries": {
+      "llama-win-b11146": {
+        "family": "llama_cpp",
+        "os": "win",
+        "pin": "b11146",
+        "net": false,
+        "files": {
+          "llama-server.exe": {
+            "text": "llama win b11146 llama-server.exe\n",
+            "sha256": "97b81de383bf4c052a71441de8b59bacc85e4b7d2e0722cc00feb110590c31c6",
+            "bytes": 34
+          },
+          "ggml.dll": {
+            "text": "llama win b11146 ggml.dll\n",
+            "sha256": "788e4dec11fb96ba66c2253506aac8ef4110e8880ac9a4503f069848d22c28fe",
+            "bytes": 26
+          }
+        },
+        "marker": {
+          "version": "b11146",
+          "backend": "vulkan",
+          "os": "win",
+          "arch": "x64",
+          "binaries": {
+            "llama-server.exe": "97b81de383bf4c052a71441de8b59bacc85e4b7d2e0722cc00feb110590c31c6",
+            "ggml.dll": "788e4dec11fb96ba66c2253506aac8ef4110e8880ac9a4503f069848d22c28fe"
+          }
+        },
+        "markerText": "{\"version\":\"b11146\",\"backend\":\"vulkan\",\"os\":\"win\",\"arch\":\"x64\",\"binaries\":{\"llama-server.exe\":\"97b81de383bf4c052a71441de8b59bacc85e4b7d2e0722cc00feb110590c31c6\",\"ggml.dll\":\"788e4dec11fb96ba66c2253506aac8ef4110e8880ac9a4503f069848d22c28fe\"}}\n"
+      },
+      "llama-win-cpu-b11146": {
+        "family": "llama_cpp",
+        "os": "win",
+        "pin": "b11146",
+        "net": true,
+        "files": {
+          "llama-server.exe": {
+            "text": "llama win cpu b11146 llama-server.exe\n",
+            "sha256": "c45eaf73f7f4312538fb78773d540ed01c053cb2d81e67c6f0d3b517cb8da60d",
+            "bytes": 38
+          },
+          "ggml-cpu.dll": {
+            "text": "llama win cpu b11146 ggml-cpu.dll\n",
+            "sha256": "ab341abc985a62d72e8d2fc6038139a3862f5e1df88d6e36bdbcf1a9026c680a",
+            "bytes": 34
+          }
+        },
+        "marker": {
+          "version": "b11146",
+          "backend": "cpu",
+          "os": "win",
+          "arch": "x64",
+          "binaries": {
+            "llama-server.exe": "c45eaf73f7f4312538fb78773d540ed01c053cb2d81e67c6f0d3b517cb8da60d",
+            "ggml-cpu.dll": "ab341abc985a62d72e8d2fc6038139a3862f5e1df88d6e36bdbcf1a9026c680a"
+          }
+        },
+        "markerText": "{\"version\":\"b11146\",\"backend\":\"cpu\",\"os\":\"win\",\"arch\":\"x64\",\"binaries\":{\"llama-server.exe\":\"c45eaf73f7f4312538fb78773d540ed01c053cb2d81e67c6f0d3b517cb8da60d\",\"ggml-cpu.dll\":\"ab341abc985a62d72e8d2fc6038139a3862f5e1df88d6e36bdbcf1a9026c680a\"}}\n"
+      },
+      "llama-mac-b11146": {
+        "family": "llama_cpp",
+        "os": "mac",
+        "pin": "b11146",
+        "net": false,
+        "files": {
+          "llama-server": {
+            "text": "llama mac b11146 llama-server\n",
+            "sha256": "ec3bd135c90aec0b2d2d908e8ff65d4bbebaa4f107f285f6b1e963b193a6c2d7",
+            "bytes": 30
+          },
+          "libggml.dylib": {
+            "text": "llama mac b11146 libggml.dylib\n",
+            "sha256": "20ed103667b39cb37a5586ad2d051098f51e0305735201c87da9f3c1f219c929",
+            "bytes": 31
+          }
+        },
+        "marker": {
+          "version": "b11146",
+          "backend": "metal",
+          "os": "mac",
+          "arch": "arm64",
+          "binaries": {
+            "llama-server": "ec3bd135c90aec0b2d2d908e8ff65d4bbebaa4f107f285f6b1e963b193a6c2d7",
+            "libggml.dylib": "20ed103667b39cb37a5586ad2d051098f51e0305735201c87da9f3c1f219c929"
+          }
+        },
+        "markerText": "{\"version\":\"b11146\",\"backend\":\"metal\",\"os\":\"mac\",\"arch\":\"arm64\",\"binaries\":{\"llama-server\":\"ec3bd135c90aec0b2d2d908e8ff65d4bbebaa4f107f285f6b1e963b193a6c2d7\",\"libggml.dylib\":\"20ed103667b39cb37a5586ad2d051098f51e0305735201c87da9f3c1f219c929\"}}\n"
+      },
+      "llama-linux-b11146": {
+        "family": "llama_cpp",
+        "os": "linux",
+        "pin": "b11146",
+        "net": false,
+        "files": {
+          "llama-server": {
+            "text": "llama linux b11146 llama-server\n",
+            "sha256": "2c15458b28f1e2d249bf4d386fae36ab26370eb637411927948c35b5cb24f1da",
+            "bytes": 32
+          },
+          "libggml.so": {
+            "text": "llama linux b11146 libggml.so\n",
+            "sha256": "19387c72a2670388ea7846579df3e0c8da0f97203ee6d2fd82bc030892d515e0",
+            "bytes": 30
+          }
+        },
+        "marker": {
+          "version": "b11146",
+          "backend": "vulkan",
+          "os": "linux",
+          "arch": "x64",
+          "binaries": {
+            "llama-server": "2c15458b28f1e2d249bf4d386fae36ab26370eb637411927948c35b5cb24f1da",
+            "libggml.so": "19387c72a2670388ea7846579df3e0c8da0f97203ee6d2fd82bc030892d515e0"
+          }
+        },
+        "markerText": "{\"version\":\"b11146\",\"backend\":\"vulkan\",\"os\":\"linux\",\"arch\":\"x64\",\"binaries\":{\"llama-server\":\"2c15458b28f1e2d249bf4d386fae36ab26370eb637411927948c35b5cb24f1da\",\"libggml.so\":\"19387c72a2670388ea7846579df3e0c8da0f97203ee6d2fd82bc030892d515e0\"}}\n"
+      },
+      "llama-linux-cpu-b11146": {
+        "family": "llama_cpp",
+        "os": "linux",
+        "pin": "b11146",
+        "net": true,
+        "files": {
+          "llama-server": {
+            "text": "llama linux cpu b11146 llama-server\n",
+            "sha256": "d13bb817be6ba97657d3858c4209272b60ea388042170919bd29b0d16c534427",
+            "bytes": 36
+          },
+          "libggml-cpu.so": {
+            "text": "llama linux cpu b11146 libggml-cpu.so\n",
+            "sha256": "8335d6373738b7a8c5035dfab25ecdd28583477686bed95104ba7f43086c8e7e",
+            "bytes": 38
+          }
+        },
+        "marker": {
+          "version": "b11146",
+          "backend": "cpu",
+          "os": "linux",
+          "arch": "x64",
+          "binaries": {
+            "llama-server": "d13bb817be6ba97657d3858c4209272b60ea388042170919bd29b0d16c534427",
+            "libggml-cpu.so": "8335d6373738b7a8c5035dfab25ecdd28583477686bed95104ba7f43086c8e7e"
+          }
+        },
+        "markerText": "{\"version\":\"b11146\",\"backend\":\"cpu\",\"os\":\"linux\",\"arch\":\"x64\",\"binaries\":{\"llama-server\":\"d13bb817be6ba97657d3858c4209272b60ea388042170919bd29b0d16c534427\",\"libggml-cpu.so\":\"8335d6373738b7a8c5035dfab25ecdd28583477686bed95104ba7f43086c8e7e\"}}\n"
+      },
+      "llama-win-b12110": {
+        "family": "llama_cpp",
+        "os": "win",
+        "pin": "b12110",
+        "net": false,
+        "files": {
+          "llama-server.exe": {
+            "text": "llama win b12110 llama-server.exe\n",
+            "sha256": "865d7071e3b031ce45320aa5fcbd6cad5ab1e90dc5925dbd9d3e27acbef3ae5b",
+            "bytes": 34
+          },
+          "ggml.dll": {
+            "text": "llama win b12110 ggml.dll\n",
+            "sha256": "128a1e2553918455772d9f58104e2b7b7c9f995f196544275c2b045792b353d0",
+            "bytes": 26
+          }
+        },
+        "marker": {
+          "version": "b12110",
+          "backend": "vulkan",
+          "os": "win",
+          "arch": "x64",
+          "binaries": {
+            "llama-server.exe": "865d7071e3b031ce45320aa5fcbd6cad5ab1e90dc5925dbd9d3e27acbef3ae5b",
+            "ggml.dll": "128a1e2553918455772d9f58104e2b7b7c9f995f196544275c2b045792b353d0"
+          }
+        },
+        "markerText": "{\"version\":\"b12110\",\"backend\":\"vulkan\",\"os\":\"win\",\"arch\":\"x64\",\"binaries\":{\"llama-server.exe\":\"865d7071e3b031ce45320aa5fcbd6cad5ab1e90dc5925dbd9d3e27acbef3ae5b\",\"ggml.dll\":\"128a1e2553918455772d9f58104e2b7b7c9f995f196544275c2b045792b353d0\"}}\n"
+      },
+      "llama-win-cpu-b12110": {
+        "family": "llama_cpp",
+        "os": "win",
+        "pin": "b12110",
+        "net": true,
+        "files": {
+          "llama-server.exe": {
+            "text": "llama win cpu b12110 llama-server.exe\n",
+            "sha256": "4f062efbee90a82e8e84c7db7c84bc6985a390f4c13145dc3fa28f1285fc81c9",
+            "bytes": 38
+          },
+          "ggml-cpu.dll": {
+            "text": "llama win cpu b12110 ggml-cpu.dll\n",
+            "sha256": "6c45cddff25649abcd2b21ab1abf9a14717323c5e691881466d77e6aa2edc648",
+            "bytes": 34
+          }
+        },
+        "marker": {
+          "version": "b12110",
+          "backend": "cpu",
+          "os": "win",
+          "arch": "x64",
+          "binaries": {
+            "llama-server.exe": "4f062efbee90a82e8e84c7db7c84bc6985a390f4c13145dc3fa28f1285fc81c9",
+            "ggml-cpu.dll": "6c45cddff25649abcd2b21ab1abf9a14717323c5e691881466d77e6aa2edc648"
+          }
+        },
+        "markerText": "{\"version\":\"b12110\",\"backend\":\"cpu\",\"os\":\"win\",\"arch\":\"x64\",\"binaries\":{\"llama-server.exe\":\"4f062efbee90a82e8e84c7db7c84bc6985a390f4c13145dc3fa28f1285fc81c9\",\"ggml-cpu.dll\":\"6c45cddff25649abcd2b21ab1abf9a14717323c5e691881466d77e6aa2edc648\"}}\n"
+      },
+      "llama-mac-b12110": {
+        "family": "llama_cpp",
+        "os": "mac",
+        "pin": "b12110",
+        "net": false,
+        "files": {
+          "llama-server": {
+            "text": "llama mac b12110 llama-server\n",
+            "sha256": "7e4790360c0893f5a55340e72cef484268864d5ba787fc9f6797e5ea94a9af7e",
+            "bytes": 30
+          },
+          "libggml.dylib": {
+            "text": "llama mac b12110 libggml.dylib\n",
+            "sha256": "981dad8ac548624b7e52881df3f24da2d338aaa879e0eb1b1ec2730ceb83fe10",
+            "bytes": 31
+          }
+        },
+        "marker": {
+          "version": "b12110",
+          "backend": "metal",
+          "os": "mac",
+          "arch": "arm64",
+          "binaries": {
+            "llama-server": "7e4790360c0893f5a55340e72cef484268864d5ba787fc9f6797e5ea94a9af7e",
+            "libggml.dylib": "981dad8ac548624b7e52881df3f24da2d338aaa879e0eb1b1ec2730ceb83fe10"
+          }
+        },
+        "markerText": "{\"version\":\"b12110\",\"backend\":\"metal\",\"os\":\"mac\",\"arch\":\"arm64\",\"binaries\":{\"llama-server\":\"7e4790360c0893f5a55340e72cef484268864d5ba787fc9f6797e5ea94a9af7e\",\"libggml.dylib\":\"981dad8ac548624b7e52881df3f24da2d338aaa879e0eb1b1ec2730ceb83fe10\"}}\n"
+      },
+      "llama-linux-b12110": {
+        "family": "llama_cpp",
+        "os": "linux",
+        "pin": "b12110",
+        "net": false,
+        "files": {
+          "llama-server": {
+            "text": "llama linux b12110 llama-server\n",
+            "sha256": "4fa8d050f2a5ee4df7582c7c62f1c003478513fba782a20278b858fce68fe1e9",
+            "bytes": 32
+          },
+          "libggml.so": {
+            "text": "llama linux b12110 libggml.so\n",
+            "sha256": "b6f8e32c812068751ce6e315e15ffb319db8d51602ac330d58c0c3b2e887dce4",
+            "bytes": 30
+          }
+        },
+        "marker": {
+          "version": "b12110",
+          "backend": "vulkan",
+          "os": "linux",
+          "arch": "x64",
+          "binaries": {
+            "llama-server": "4fa8d050f2a5ee4df7582c7c62f1c003478513fba782a20278b858fce68fe1e9",
+            "libggml.so": "b6f8e32c812068751ce6e315e15ffb319db8d51602ac330d58c0c3b2e887dce4"
+          }
+        },
+        "markerText": "{\"version\":\"b12110\",\"backend\":\"vulkan\",\"os\":\"linux\",\"arch\":\"x64\",\"binaries\":{\"llama-server\":\"4fa8d050f2a5ee4df7582c7c62f1c003478513fba782a20278b858fce68fe1e9\",\"libggml.so\":\"b6f8e32c812068751ce6e315e15ffb319db8d51602ac330d58c0c3b2e887dce4\"}}\n"
+      },
+      "llama-linux-cpu-b12110": {
+        "family": "llama_cpp",
+        "os": "linux",
+        "pin": "b12110",
+        "net": true,
+        "files": {
+          "llama-server": {
+            "text": "llama linux cpu b12110 llama-server\n",
+            "sha256": "c2820349b1fc495b064415e889f852817cd81b6e4a02f9aa38d887f4e26a5a1f",
+            "bytes": 36
+          },
+          "libggml-cpu.so": {
+            "text": "llama linux cpu b12110 libggml-cpu.so\n",
+            "sha256": "ffa18fa80aac8ccf225f1c2fbdb094ca22fee7ca66a1038243f720e6d8c8a784",
+            "bytes": 38
+          }
+        },
+        "marker": {
+          "version": "b12110",
+          "backend": "cpu",
+          "os": "linux",
+          "arch": "x64",
+          "binaries": {
+            "llama-server": "c2820349b1fc495b064415e889f852817cd81b6e4a02f9aa38d887f4e26a5a1f",
+            "libggml-cpu.so": "ffa18fa80aac8ccf225f1c2fbdb094ca22fee7ca66a1038243f720e6d8c8a784"
+          }
+        },
+        "markerText": "{\"version\":\"b12110\",\"backend\":\"cpu\",\"os\":\"linux\",\"arch\":\"x64\",\"binaries\":{\"llama-server\":\"c2820349b1fc495b064415e889f852817cd81b6e4a02f9aa38d887f4e26a5a1f\",\"libggml-cpu.so\":\"ffa18fa80aac8ccf225f1c2fbdb094ca22fee7ca66a1038243f720e6d8c8a784\"}}\n"
+      },
+      "llama-win-b13000": {
+        "family": "llama_cpp",
+        "os": "win",
+        "pin": "b13000",
+        "net": false,
+        "files": {
+          "llama-server.exe": {
+            "text": "llama win b13000 llama-server.exe\n",
+            "sha256": "9a7b3fbe242f93709e8bb0f182eda83464bfc8fd2d1a0741f7c2ec21729e11ae",
+            "bytes": 34
+          },
+          "ggml.dll": {
+            "text": "llama win b13000 ggml.dll\n",
+            "sha256": "8b36d682ec4d4a745736d93d5fdd005fb83b3f27be0229b28741fd9be59bda6f",
+            "bytes": 26
+          }
+        },
+        "marker": {
+          "version": "b13000",
+          "backend": "vulkan",
+          "os": "win",
+          "arch": "x64",
+          "binaries": {
+            "llama-server.exe": "9a7b3fbe242f93709e8bb0f182eda83464bfc8fd2d1a0741f7c2ec21729e11ae",
+            "ggml.dll": "8b36d682ec4d4a745736d93d5fdd005fb83b3f27be0229b28741fd9be59bda6f"
+          }
+        },
+        "markerText": "{\"version\":\"b13000\",\"backend\":\"vulkan\",\"os\":\"win\",\"arch\":\"x64\",\"binaries\":{\"llama-server.exe\":\"9a7b3fbe242f93709e8bb0f182eda83464bfc8fd2d1a0741f7c2ec21729e11ae\",\"ggml.dll\":\"8b36d682ec4d4a745736d93d5fdd005fb83b3f27be0229b28741fd9be59bda6f\"}}\n"
+      },
+      "llama-win-cpu-b13000": {
+        "family": "llama_cpp",
+        "os": "win",
+        "pin": "b13000",
+        "net": true,
+        "files": {
+          "llama-server.exe": {
+            "text": "llama win cpu b13000 llama-server.exe\n",
+            "sha256": "ece5842b02f64edda103e4a3d432a86d799b78ca32f96901de2e92f87c1e4375",
+            "bytes": 38
+          },
+          "ggml-cpu.dll": {
+            "text": "llama win cpu b13000 ggml-cpu.dll\n",
+            "sha256": "6120f892c81f4df54cf58dd71ea7f139fcc75ef611d3e506e715f286f085ce8e",
+            "bytes": 34
+          }
+        },
+        "marker": {
+          "version": "b13000",
+          "backend": "cpu",
+          "os": "win",
+          "arch": "x64",
+          "binaries": {
+            "llama-server.exe": "ece5842b02f64edda103e4a3d432a86d799b78ca32f96901de2e92f87c1e4375",
+            "ggml-cpu.dll": "6120f892c81f4df54cf58dd71ea7f139fcc75ef611d3e506e715f286f085ce8e"
+          }
+        },
+        "markerText": "{\"version\":\"b13000\",\"backend\":\"cpu\",\"os\":\"win\",\"arch\":\"x64\",\"binaries\":{\"llama-server.exe\":\"ece5842b02f64edda103e4a3d432a86d799b78ca32f96901de2e92f87c1e4375\",\"ggml-cpu.dll\":\"6120f892c81f4df54cf58dd71ea7f139fcc75ef611d3e506e715f286f085ce8e\"}}\n"
+      },
+      "llama-mac-b13000": {
+        "family": "llama_cpp",
+        "os": "mac",
+        "pin": "b13000",
+        "net": false,
+        "files": {
+          "llama-server": {
+            "text": "llama mac b13000 llama-server\n",
+            "sha256": "81d83fccd6066795d700ed124507cce492b62f20fd0a27e9c81db6d4e40496f5",
+            "bytes": 30
+          },
+          "libggml.dylib": {
+            "text": "llama mac b13000 libggml.dylib\n",
+            "sha256": "3f01d8b841055ef917906aa179f68a22cef0c8889e3c1c693dea957c047ff8d6",
+            "bytes": 31
+          }
+        },
+        "marker": {
+          "version": "b13000",
+          "backend": "metal",
+          "os": "mac",
+          "arch": "arm64",
+          "binaries": {
+            "llama-server": "81d83fccd6066795d700ed124507cce492b62f20fd0a27e9c81db6d4e40496f5",
+            "libggml.dylib": "3f01d8b841055ef917906aa179f68a22cef0c8889e3c1c693dea957c047ff8d6"
+          }
+        },
+        "markerText": "{\"version\":\"b13000\",\"backend\":\"metal\",\"os\":\"mac\",\"arch\":\"arm64\",\"binaries\":{\"llama-server\":\"81d83fccd6066795d700ed124507cce492b62f20fd0a27e9c81db6d4e40496f5\",\"libggml.dylib\":\"3f01d8b841055ef917906aa179f68a22cef0c8889e3c1c693dea957c047ff8d6\"}}\n"
+      },
+      "llama-linux-b13000": {
+        "family": "llama_cpp",
+        "os": "linux",
+        "pin": "b13000",
+        "net": false,
+        "files": {
+          "llama-server": {
+            "text": "llama linux b13000 llama-server\n",
+            "sha256": "3b622ccf058aed65035554a1c597f079faeb0dd0ae4b467075bf3669429e72fb",
+            "bytes": 32
+          },
+          "libggml.so": {
+            "text": "llama linux b13000 libggml.so\n",
+            "sha256": "a5f8af0c00cf5225f5be72a494c35dfec673bbad8c44c0d846561c0ea5c3e491",
+            "bytes": 30
+          }
+        },
+        "marker": {
+          "version": "b13000",
+          "backend": "vulkan",
+          "os": "linux",
+          "arch": "x64",
+          "binaries": {
+            "llama-server": "3b622ccf058aed65035554a1c597f079faeb0dd0ae4b467075bf3669429e72fb",
+            "libggml.so": "a5f8af0c00cf5225f5be72a494c35dfec673bbad8c44c0d846561c0ea5c3e491"
+          }
+        },
+        "markerText": "{\"version\":\"b13000\",\"backend\":\"vulkan\",\"os\":\"linux\",\"arch\":\"x64\",\"binaries\":{\"llama-server\":\"3b622ccf058aed65035554a1c597f079faeb0dd0ae4b467075bf3669429e72fb\",\"libggml.so\":\"a5f8af0c00cf5225f5be72a494c35dfec673bbad8c44c0d846561c0ea5c3e491\"}}\n"
+      },
+      "llama-linux-cpu-b13000": {
+        "family": "llama_cpp",
+        "os": "linux",
+        "pin": "b13000",
+        "net": true,
+        "files": {
+          "llama-server": {
+            "text": "llama linux cpu b13000 llama-server\n",
+            "sha256": "6d9a66bf98e1148402ed36977d11e8fc2d7b5470f299224c7e447dc80285714a",
+            "bytes": 36
+          },
+          "libggml-cpu.so": {
+            "text": "llama linux cpu b13000 libggml-cpu.so\n",
+            "sha256": "2df3babe63a58083642903a7753063f4fcf4e6e5b64311da3f7d7e31946bd8ae",
+            "bytes": 38
+          }
+        },
+        "marker": {
+          "version": "b13000",
+          "backend": "cpu",
+          "os": "linux",
+          "arch": "x64",
+          "binaries": {
+            "llama-server": "6d9a66bf98e1148402ed36977d11e8fc2d7b5470f299224c7e447dc80285714a",
+            "libggml-cpu.so": "2df3babe63a58083642903a7753063f4fcf4e6e5b64311da3f7d7e31946bd8ae"
+          }
+        },
+        "markerText": "{\"version\":\"b13000\",\"backend\":\"cpu\",\"os\":\"linux\",\"arch\":\"x64\",\"binaries\":{\"llama-server\":\"6d9a66bf98e1148402ed36977d11e8fc2d7b5470f299224c7e447dc80285714a\",\"libggml-cpu.so\":\"2df3babe63a58083642903a7753063f4fcf4e6e5b64311da3f7d7e31946bd8ae\"}}\n"
+      },
+      "llama-win-b14000": {
+        "family": "llama_cpp",
+        "os": "win",
+        "pin": "b14000",
+        "net": false,
+        "files": {
+          "llama-server.exe": {
+            "text": "llama win b14000 llama-server.exe\n",
+            "sha256": "145f3e4dde11ef0859537ca2bab0eec9709899eba9b6a6bf3ea49919044c2949",
+            "bytes": 34
+          },
+          "ggml.dll": {
+            "text": "llama win b14000 ggml.dll\n",
+            "sha256": "52e6e4d1fa4d91b12fd8254176457b5f6ce27ef25df719ff2306cbed47dead03",
+            "bytes": 26
+          }
+        },
+        "marker": {
+          "version": "b14000",
+          "backend": "vulkan",
+          "os": "win",
+          "arch": "x64",
+          "binaries": {
+            "llama-server.exe": "145f3e4dde11ef0859537ca2bab0eec9709899eba9b6a6bf3ea49919044c2949",
+            "ggml.dll": "52e6e4d1fa4d91b12fd8254176457b5f6ce27ef25df719ff2306cbed47dead03"
+          }
+        },
+        "markerText": "{\"version\":\"b14000\",\"backend\":\"vulkan\",\"os\":\"win\",\"arch\":\"x64\",\"binaries\":{\"llama-server.exe\":\"145f3e4dde11ef0859537ca2bab0eec9709899eba9b6a6bf3ea49919044c2949\",\"ggml.dll\":\"52e6e4d1fa4d91b12fd8254176457b5f6ce27ef25df719ff2306cbed47dead03\"}}\n"
+      },
+      "llama-win-cpu-b14000": {
+        "family": "llama_cpp",
+        "os": "win",
+        "pin": "b14000",
+        "net": true,
+        "files": {
+          "llama-server.exe": {
+            "text": "llama win cpu b14000 llama-server.exe\n",
+            "sha256": "04e6f43dff3ae5ff0eaa4918a8c6fa2836ed6948ccf30bb1ba08ca7683bb7cf5",
+            "bytes": 38
+          },
+          "ggml-cpu.dll": {
+            "text": "llama win cpu b14000 ggml-cpu.dll\n",
+            "sha256": "cadc3c2b6438e3a0c028cd988ddb067d9edfaa1ec81277d451f38b5e0eeb363c",
+            "bytes": 34
+          }
+        },
+        "marker": {
+          "version": "b14000",
+          "backend": "cpu",
+          "os": "win",
+          "arch": "x64",
+          "binaries": {
+            "llama-server.exe": "04e6f43dff3ae5ff0eaa4918a8c6fa2836ed6948ccf30bb1ba08ca7683bb7cf5",
+            "ggml-cpu.dll": "cadc3c2b6438e3a0c028cd988ddb067d9edfaa1ec81277d451f38b5e0eeb363c"
+          }
+        },
+        "markerText": "{\"version\":\"b14000\",\"backend\":\"cpu\",\"os\":\"win\",\"arch\":\"x64\",\"binaries\":{\"llama-server.exe\":\"04e6f43dff3ae5ff0eaa4918a8c6fa2836ed6948ccf30bb1ba08ca7683bb7cf5\",\"ggml-cpu.dll\":\"cadc3c2b6438e3a0c028cd988ddb067d9edfaa1ec81277d451f38b5e0eeb363c\"}}\n"
+      },
+      "llama-mac-b14000": {
+        "family": "llama_cpp",
+        "os": "mac",
+        "pin": "b14000",
+        "net": false,
+        "files": {
+          "llama-server": {
+            "text": "llama mac b14000 llama-server\n",
+            "sha256": "075d61b4c1db574747c173f82bf5a4b3e33150085a664d786e77c77adaa0b870",
+            "bytes": 30
+          },
+          "libggml.dylib": {
+            "text": "llama mac b14000 libggml.dylib\n",
+            "sha256": "ffdf70568045181ea8f15466e6b20184438dc8e0dfb08fe18bb815dc596e3947",
+            "bytes": 31
+          }
+        },
+        "marker": {
+          "version": "b14000",
+          "backend": "metal",
+          "os": "mac",
+          "arch": "arm64",
+          "binaries": {
+            "llama-server": "075d61b4c1db574747c173f82bf5a4b3e33150085a664d786e77c77adaa0b870",
+            "libggml.dylib": "ffdf70568045181ea8f15466e6b20184438dc8e0dfb08fe18bb815dc596e3947"
+          }
+        },
+        "markerText": "{\"version\":\"b14000\",\"backend\":\"metal\",\"os\":\"mac\",\"arch\":\"arm64\",\"binaries\":{\"llama-server\":\"075d61b4c1db574747c173f82bf5a4b3e33150085a664d786e77c77adaa0b870\",\"libggml.dylib\":\"ffdf70568045181ea8f15466e6b20184438dc8e0dfb08fe18bb815dc596e3947\"}}\n"
+      },
+      "llama-linux-b14000": {
+        "family": "llama_cpp",
+        "os": "linux",
+        "pin": "b14000",
+        "net": false,
+        "files": {
+          "llama-server": {
+            "text": "llama linux b14000 llama-server\n",
+            "sha256": "c00f024c4e330831f2107f5c0635ff7c30bc79aa0648d0e3dddf662482f46c07",
+            "bytes": 32
+          },
+          "libggml.so": {
+            "text": "llama linux b14000 libggml.so\n",
+            "sha256": "db171d13ad0a80fb4af7e8bea7f23607363fb10e0a93d374c64e65c8766908a8",
+            "bytes": 30
+          }
+        },
+        "marker": {
+          "version": "b14000",
+          "backend": "vulkan",
+          "os": "linux",
+          "arch": "x64",
+          "binaries": {
+            "llama-server": "c00f024c4e330831f2107f5c0635ff7c30bc79aa0648d0e3dddf662482f46c07",
+            "libggml.so": "db171d13ad0a80fb4af7e8bea7f23607363fb10e0a93d374c64e65c8766908a8"
+          }
+        },
+        "markerText": "{\"version\":\"b14000\",\"backend\":\"vulkan\",\"os\":\"linux\",\"arch\":\"x64\",\"binaries\":{\"llama-server\":\"c00f024c4e330831f2107f5c0635ff7c30bc79aa0648d0e3dddf662482f46c07\",\"libggml.so\":\"db171d13ad0a80fb4af7e8bea7f23607363fb10e0a93d374c64e65c8766908a8\"}}\n"
+      },
+      "llama-linux-cpu-b14000": {
+        "family": "llama_cpp",
+        "os": "linux",
+        "pin": "b14000",
+        "net": true,
+        "files": {
+          "llama-server": {
+            "text": "llama linux cpu b14000 llama-server\n",
+            "sha256": "e13382da5fb15b5cc0d5d68e8e0a4bd98d18b998ef061b6387d40f9bfb3ac946",
+            "bytes": 36
+          },
+          "libggml-cpu.so": {
+            "text": "llama linux cpu b14000 libggml-cpu.so\n",
+            "sha256": "ed8df2017a38abbdf9a90ea7202660c89df08a9ece64a1035cf3657b646d0403",
+            "bytes": 38
+          }
+        },
+        "marker": {
+          "version": "b14000",
+          "backend": "cpu",
+          "os": "linux",
+          "arch": "x64",
+          "binaries": {
+            "llama-server": "e13382da5fb15b5cc0d5d68e8e0a4bd98d18b998ef061b6387d40f9bfb3ac946",
+            "libggml-cpu.so": "ed8df2017a38abbdf9a90ea7202660c89df08a9ece64a1035cf3657b646d0403"
+          }
+        },
+        "markerText": "{\"version\":\"b14000\",\"backend\":\"cpu\",\"os\":\"linux\",\"arch\":\"x64\",\"binaries\":{\"llama-server\":\"e13382da5fb15b5cc0d5d68e8e0a4bd98d18b998ef061b6387d40f9bfb3ac946\",\"libggml-cpu.so\":\"ed8df2017a38abbdf9a90ea7202660c89df08a9ece64a1035cf3657b646d0403\"}}\n"
+      },
+      "llama-win-b15000": {
+        "family": "llama_cpp",
+        "os": "win",
+        "pin": "b15000",
+        "net": false,
+        "files": {
+          "llama-server.exe": {
+            "text": "llama win b15000 llama-server.exe\n",
+            "sha256": "38ca19ce2242021a02e6471423245d82a068411a571e2f6cd43204f826ac0d37",
+            "bytes": 34
+          },
+          "ggml.dll": {
+            "text": "llama win b15000 ggml.dll\n",
+            "sha256": "7b24293cfba3eda7b16728fef1c10481a189eea3cae0d6f275616cec541d4a07",
+            "bytes": 26
+          }
+        },
+        "marker": {
+          "version": "b15000",
+          "backend": "vulkan",
+          "os": "win",
+          "arch": "x64",
+          "binaries": {
+            "llama-server.exe": "38ca19ce2242021a02e6471423245d82a068411a571e2f6cd43204f826ac0d37",
+            "ggml.dll": "7b24293cfba3eda7b16728fef1c10481a189eea3cae0d6f275616cec541d4a07"
+          }
+        },
+        "markerText": "{\"version\":\"b15000\",\"backend\":\"vulkan\",\"os\":\"win\",\"arch\":\"x64\",\"binaries\":{\"llama-server.exe\":\"38ca19ce2242021a02e6471423245d82a068411a571e2f6cd43204f826ac0d37\",\"ggml.dll\":\"7b24293cfba3eda7b16728fef1c10481a189eea3cae0d6f275616cec541d4a07\"}}\n"
+      },
+      "llama-win-cpu-b15000": {
+        "family": "llama_cpp",
+        "os": "win",
+        "pin": "b15000",
+        "net": true,
+        "files": {
+          "llama-server.exe": {
+            "text": "llama win cpu b15000 llama-server.exe\n",
+            "sha256": "03ce5a7bf0e8b40ef3a09de731c696c9f0d5b9615942b01052205a5c5e77d2bf",
+            "bytes": 38
+          },
+          "ggml-cpu.dll": {
+            "text": "llama win cpu b15000 ggml-cpu.dll\n",
+            "sha256": "ccb9fbcf0a1635bf4c0a01e98a53a548bbdb56def70ca746d5142ddb787eec80",
+            "bytes": 34
+          }
+        },
+        "marker": {
+          "version": "b15000",
+          "backend": "cpu",
+          "os": "win",
+          "arch": "x64",
+          "binaries": {
+            "llama-server.exe": "03ce5a7bf0e8b40ef3a09de731c696c9f0d5b9615942b01052205a5c5e77d2bf",
+            "ggml-cpu.dll": "ccb9fbcf0a1635bf4c0a01e98a53a548bbdb56def70ca746d5142ddb787eec80"
+          }
+        },
+        "markerText": "{\"version\":\"b15000\",\"backend\":\"cpu\",\"os\":\"win\",\"arch\":\"x64\",\"binaries\":{\"llama-server.exe\":\"03ce5a7bf0e8b40ef3a09de731c696c9f0d5b9615942b01052205a5c5e77d2bf\",\"ggml-cpu.dll\":\"ccb9fbcf0a1635bf4c0a01e98a53a548bbdb56def70ca746d5142ddb787eec80\"}}\n"
+      },
+      "llama-mac-b15000": {
+        "family": "llama_cpp",
+        "os": "mac",
+        "pin": "b15000",
+        "net": false,
+        "files": {
+          "llama-server": {
+            "text": "llama mac b15000 llama-server\n",
+            "sha256": "a2bca644587cada2eb605989e2b3c3ad2d5d5903fb3b927908272baae15d9222",
+            "bytes": 30
+          },
+          "libggml.dylib": {
+            "text": "llama mac b15000 libggml.dylib\n",
+            "sha256": "1f8a0cb293df849935a4e6f685a9df815dfde7c57300e576ee969d2a33e12e77",
+            "bytes": 31
+          }
+        },
+        "marker": {
+          "version": "b15000",
+          "backend": "metal",
+          "os": "mac",
+          "arch": "arm64",
+          "binaries": {
+            "llama-server": "a2bca644587cada2eb605989e2b3c3ad2d5d5903fb3b927908272baae15d9222",
+            "libggml.dylib": "1f8a0cb293df849935a4e6f685a9df815dfde7c57300e576ee969d2a33e12e77"
+          }
+        },
+        "markerText": "{\"version\":\"b15000\",\"backend\":\"metal\",\"os\":\"mac\",\"arch\":\"arm64\",\"binaries\":{\"llama-server\":\"a2bca644587cada2eb605989e2b3c3ad2d5d5903fb3b927908272baae15d9222\",\"libggml.dylib\":\"1f8a0cb293df849935a4e6f685a9df815dfde7c57300e576ee969d2a33e12e77\"}}\n"
+      },
+      "llama-linux-b15000": {
+        "family": "llama_cpp",
+        "os": "linux",
+        "pin": "b15000",
+        "net": false,
+        "files": {
+          "llama-server": {
+            "text": "llama linux b15000 llama-server\n",
+            "sha256": "e816864b01bbbcac3564d01ae146fe144e6b15a38689c2dba8826393f4dd849b",
+            "bytes": 32
+          },
+          "libggml.so": {
+            "text": "llama linux b15000 libggml.so\n",
+            "sha256": "f154bb6321fe51bae0c408ea71b42d4f2653cfa1fc435e13482a1764d2e000ca",
+            "bytes": 30
+          }
+        },
+        "marker": {
+          "version": "b15000",
+          "backend": "vulkan",
+          "os": "linux",
+          "arch": "x64",
+          "binaries": {
+            "llama-server": "e816864b01bbbcac3564d01ae146fe144e6b15a38689c2dba8826393f4dd849b",
+            "libggml.so": "f154bb6321fe51bae0c408ea71b42d4f2653cfa1fc435e13482a1764d2e000ca"
+          }
+        },
+        "markerText": "{\"version\":\"b15000\",\"backend\":\"vulkan\",\"os\":\"linux\",\"arch\":\"x64\",\"binaries\":{\"llama-server\":\"e816864b01bbbcac3564d01ae146fe144e6b15a38689c2dba8826393f4dd849b\",\"libggml.so\":\"f154bb6321fe51bae0c408ea71b42d4f2653cfa1fc435e13482a1764d2e000ca\"}}\n"
+      },
+      "llama-linux-cpu-b15000": {
+        "family": "llama_cpp",
+        "os": "linux",
+        "pin": "b15000",
+        "net": true,
+        "files": {
+          "llama-server": {
+            "text": "llama linux cpu b15000 llama-server\n",
+            "sha256": "47bbd7a2b1677140298e14745913a6e87ffc7e770c11698e8ab24d26aa27795f",
+            "bytes": 36
+          },
+          "libggml-cpu.so": {
+            "text": "llama linux cpu b15000 libggml-cpu.so\n",
+            "sha256": "e7091e465a37a926994af4baf9cf4112a2afcc0566b339f589bfef3699bf31df",
+            "bytes": 38
+          }
+        },
+        "marker": {
+          "version": "b15000",
+          "backend": "cpu",
+          "os": "linux",
+          "arch": "x64",
+          "binaries": {
+            "llama-server": "47bbd7a2b1677140298e14745913a6e87ffc7e770c11698e8ab24d26aa27795f",
+            "libggml-cpu.so": "e7091e465a37a926994af4baf9cf4112a2afcc0566b339f589bfef3699bf31df"
+          }
+        },
+        "markerText": "{\"version\":\"b15000\",\"backend\":\"cpu\",\"os\":\"linux\",\"arch\":\"x64\",\"binaries\":{\"llama-server\":\"47bbd7a2b1677140298e14745913a6e87ffc7e770c11698e8ab24d26aa27795f\",\"libggml-cpu.so\":\"e7091e465a37a926994af4baf9cf4112a2afcc0566b339f589bfef3699bf31df\"}}\n"
+      },
+      "whisper-win-v1.8.6": {
+        "family": "whisper_cpp",
+        "os": "win",
+        "pin": "v1.8.6",
+        "net": false,
+        "files": {
+          "whisper-cli.exe": {
+            "text": "whisper win v1.8.6 whisper-cli.exe\n",
+            "sha256": "b0bfb27de7e9df6dcd54a5f11a753ae8c1e55b3027808ac5c8a49112cf15fcee",
+            "bytes": 35
+          },
+          "ggml.dll": {
+            "text": "whisper win v1.8.6 ggml.dll\n",
+            "sha256": "80c61cf09959d9a75655b844597d74c59a645258088c5566c5725c89abd96917",
+            "bytes": 28
+          }
+        },
+        "marker": {
+          "version": "v1.8.6",
+          "backend": "cpu",
+          "os": "win",
+          "arch": "x64",
+          "binaries": {
+            "whisper-cli.exe": "b0bfb27de7e9df6dcd54a5f11a753ae8c1e55b3027808ac5c8a49112cf15fcee",
+            "ggml.dll": "80c61cf09959d9a75655b844597d74c59a645258088c5566c5725c89abd96917"
+          }
+        },
+        "markerText": "{\"version\":\"v1.8.6\",\"backend\":\"cpu\",\"os\":\"win\",\"arch\":\"x64\",\"binaries\":{\"whisper-cli.exe\":\"b0bfb27de7e9df6dcd54a5f11a753ae8c1e55b3027808ac5c8a49112cf15fcee\",\"ggml.dll\":\"80c61cf09959d9a75655b844597d74c59a645258088c5566c5725c89abd96917\"}}\n"
+      },
+      "whisper-mac-v1.8.6": {
+        "family": "whisper_cpp",
+        "os": "mac",
+        "pin": "v1.8.6",
+        "net": false,
+        "files": {
+          "whisper-cli": {
+            "text": "whisper mac v1.8.6 whisper-cli\n",
+            "sha256": "6e8007603fc5733ffd01660c2beef6fb68ad36412a20173531f75e7af7bb3ba4",
+            "bytes": 31
+          },
+          "LICENSE": {
+            "text": "whisper mac v1.8.6 LICENSE\n",
+            "sha256": "bbf0d5b632f3a1ac346223e3eb89b5b2f13c58e3cadab5e3e6c0e2bbe3103f9f",
+            "bytes": 27
+          }
+        },
+        "marker": {
+          "version": "v1.8.6",
+          "backend": "cpu",
+          "os": "mac",
+          "arch": "arm64",
+          "binaries": {
+            "whisper-cli": "6e8007603fc5733ffd01660c2beef6fb68ad36412a20173531f75e7af7bb3ba4",
+            "LICENSE": "bbf0d5b632f3a1ac346223e3eb89b5b2f13c58e3cadab5e3e6c0e2bbe3103f9f"
+          }
+        },
+        "markerText": "{\"version\":\"v1.8.6\",\"backend\":\"cpu\",\"os\":\"mac\",\"arch\":\"arm64\",\"binaries\":{\"whisper-cli\":\"6e8007603fc5733ffd01660c2beef6fb68ad36412a20173531f75e7af7bb3ba4\",\"LICENSE\":\"bbf0d5b632f3a1ac346223e3eb89b5b2f13c58e3cadab5e3e6c0e2bbe3103f9f\"}}\n"
+      },
+      "whisper-linux-v1.8.6": {
+        "family": "whisper_cpp",
+        "os": "linux",
+        "pin": "v1.8.6",
+        "net": false,
+        "files": {
+          "whisper-cli": {
+            "text": "whisper linux v1.8.6 whisper-cli\n",
+            "sha256": "d79ecc1c5401367302566839c2cb03036145ed3a7692ecb8d35283aafb1afdaf",
+            "bytes": 33
+          },
+          "LICENSE": {
+            "text": "whisper linux v1.8.6 LICENSE\n",
+            "sha256": "517bb30a23a5b59b9d1f6e83e80e7de3f7510ab8c7bbd051c5287fdca23cdfe4",
+            "bytes": 29
+          }
+        },
+        "marker": {
+          "version": "v1.8.6",
+          "backend": "cpu",
+          "os": "linux",
+          "arch": "x64",
+          "binaries": {
+            "whisper-cli": "d79ecc1c5401367302566839c2cb03036145ed3a7692ecb8d35283aafb1afdaf",
+            "LICENSE": "517bb30a23a5b59b9d1f6e83e80e7de3f7510ab8c7bbd051c5287fdca23cdfe4"
+          }
+        },
+        "markerText": "{\"version\":\"v1.8.6\",\"backend\":\"cpu\",\"os\":\"linux\",\"arch\":\"x64\",\"binaries\":{\"whisper-cli\":\"d79ecc1c5401367302566839c2cb03036145ed3a7692ecb8d35283aafb1afdaf\",\"LICENSE\":\"517bb30a23a5b59b9d1f6e83e80e7de3f7510ab8c7bbd051c5287fdca23cdfe4\"}}\n"
+      },
+      "whisper-win-v1.8.7": {
+        "family": "whisper_cpp",
+        "os": "win",
+        "pin": "v1.8.7",
+        "net": false,
+        "files": {
+          "whisper-cli.exe": {
+            "text": "whisper win v1.8.7 whisper-cli.exe\n",
+            "sha256": "109b81a3e28c25268897e15c4fbbde422bd9bce03491a7136ee0cfc44802f300",
+            "bytes": 35
+          },
+          "ggml.dll": {
+            "text": "whisper win v1.8.7 ggml.dll\n",
+            "sha256": "8bee6938b9d06ef13783034676d655b0e678a536d2bc09ea493c7ab5ee891e7f",
+            "bytes": 28
+          }
+        },
+        "marker": {
+          "version": "v1.8.7",
+          "backend": "cpu",
+          "os": "win",
+          "arch": "x64",
+          "binaries": {
+            "whisper-cli.exe": "109b81a3e28c25268897e15c4fbbde422bd9bce03491a7136ee0cfc44802f300",
+            "ggml.dll": "8bee6938b9d06ef13783034676d655b0e678a536d2bc09ea493c7ab5ee891e7f"
+          }
+        },
+        "markerText": "{\"version\":\"v1.8.7\",\"backend\":\"cpu\",\"os\":\"win\",\"arch\":\"x64\",\"binaries\":{\"whisper-cli.exe\":\"109b81a3e28c25268897e15c4fbbde422bd9bce03491a7136ee0cfc44802f300\",\"ggml.dll\":\"8bee6938b9d06ef13783034676d655b0e678a536d2bc09ea493c7ab5ee891e7f\"}}\n"
+      },
+      "whisper-mac-v1.8.7": {
+        "family": "whisper_cpp",
+        "os": "mac",
+        "pin": "v1.8.7",
+        "net": false,
+        "files": {
+          "whisper-cli": {
+            "text": "whisper mac v1.8.7 whisper-cli\n",
+            "sha256": "c92e46bc5df9b5c4e249b375c7e76cc2e17b8faafe7d8d22c2f0b3d806b650c9",
+            "bytes": 31
+          },
+          "LICENSE": {
+            "text": "whisper mac v1.8.7 LICENSE\n",
+            "sha256": "0fbe13c50ce9e91f370f02099c90f6bd9ceacb4056d8448b2b2c6a8dcfb5c36f",
+            "bytes": 27
+          }
+        },
+        "marker": {
+          "version": "v1.8.7",
+          "backend": "cpu",
+          "os": "mac",
+          "arch": "arm64",
+          "binaries": {
+            "whisper-cli": "c92e46bc5df9b5c4e249b375c7e76cc2e17b8faafe7d8d22c2f0b3d806b650c9",
+            "LICENSE": "0fbe13c50ce9e91f370f02099c90f6bd9ceacb4056d8448b2b2c6a8dcfb5c36f"
+          }
+        },
+        "markerText": "{\"version\":\"v1.8.7\",\"backend\":\"cpu\",\"os\":\"mac\",\"arch\":\"arm64\",\"binaries\":{\"whisper-cli\":\"c92e46bc5df9b5c4e249b375c7e76cc2e17b8faafe7d8d22c2f0b3d806b650c9\",\"LICENSE\":\"0fbe13c50ce9e91f370f02099c90f6bd9ceacb4056d8448b2b2c6a8dcfb5c36f\"}}\n"
+      },
+      "whisper-linux-v1.8.7": {
+        "family": "whisper_cpp",
+        "os": "linux",
+        "pin": "v1.8.7",
+        "net": false,
+        "files": {
+          "whisper-cli": {
+            "text": "whisper linux v1.8.7 whisper-cli\n",
+            "sha256": "f5ec3fa5ed058f8d80fd25dcab5d0ca730e80897987a3ff4ebc8ff77b5234b5e",
+            "bytes": 33
+          },
+          "LICENSE": {
+            "text": "whisper linux v1.8.7 LICENSE\n",
+            "sha256": "ec288661eb27f05fe62d50935afaa3f931a6b6f6998fdaa28d3c313326c07993",
+            "bytes": 29
+          }
+        },
+        "marker": {
+          "version": "v1.8.7",
+          "backend": "cpu",
+          "os": "linux",
+          "arch": "x64",
+          "binaries": {
+            "whisper-cli": "f5ec3fa5ed058f8d80fd25dcab5d0ca730e80897987a3ff4ebc8ff77b5234b5e",
+            "LICENSE": "ec288661eb27f05fe62d50935afaa3f931a6b6f6998fdaa28d3c313326c07993"
+          }
+        },
+        "markerText": "{\"version\":\"v1.8.7\",\"backend\":\"cpu\",\"os\":\"linux\",\"arch\":\"x64\",\"binaries\":{\"whisper-cli\":\"f5ec3fa5ed058f8d80fd25dcab5d0ca730e80897987a3ff4ebc8ff77b5234b5e\",\"LICENSE\":\"ec288661eb27f05fe62d50935afaa3f931a6b6f6998fdaa28d3c313326c07993\"}}\n"
+      },
+      "whisper-win-v1.8.8": {
+        "family": "whisper_cpp",
+        "os": "win",
+        "pin": "v1.8.8",
+        "net": false,
+        "files": {
+          "whisper-cli.exe": {
+            "text": "whisper win v1.8.8 whisper-cli.exe\n",
+            "sha256": "240d01875101622220a4677e8d7333a10248be4ea8af705c3687c62693f0054f",
+            "bytes": 35
+          },
+          "ggml.dll": {
+            "text": "whisper win v1.8.8 ggml.dll\n",
+            "sha256": "835dcdd24690c267533b1043a1b0f92a3cab901b7d7ffd70faf5d1e697c9c1cc",
+            "bytes": 28
+          }
+        },
+        "marker": {
+          "version": "v1.8.8",
+          "backend": "cpu",
+          "os": "win",
+          "arch": "x64",
+          "binaries": {
+            "whisper-cli.exe": "240d01875101622220a4677e8d7333a10248be4ea8af705c3687c62693f0054f",
+            "ggml.dll": "835dcdd24690c267533b1043a1b0f92a3cab901b7d7ffd70faf5d1e697c9c1cc"
+          }
+        },
+        "markerText": "{\"version\":\"v1.8.8\",\"backend\":\"cpu\",\"os\":\"win\",\"arch\":\"x64\",\"binaries\":{\"whisper-cli.exe\":\"240d01875101622220a4677e8d7333a10248be4ea8af705c3687c62693f0054f\",\"ggml.dll\":\"835dcdd24690c267533b1043a1b0f92a3cab901b7d7ffd70faf5d1e697c9c1cc\"}}\n"
+      },
+      "whisper-mac-v1.8.8": {
+        "family": "whisper_cpp",
+        "os": "mac",
+        "pin": "v1.8.8",
+        "net": false,
+        "files": {
+          "whisper-cli": {
+            "text": "whisper mac v1.8.8 whisper-cli\n",
+            "sha256": "93dca47e2ecda2fc33486c2ad1a866c83c80a0676b4d8015cec3805f85c8c2a3",
+            "bytes": 31
+          },
+          "LICENSE": {
+            "text": "whisper mac v1.8.8 LICENSE\n",
+            "sha256": "6aba1bf7962e6f31d4b16410316faa74a365426928bddcfe0c82bc736f5d49f7",
+            "bytes": 27
+          }
+        },
+        "marker": {
+          "version": "v1.8.8",
+          "backend": "cpu",
+          "os": "mac",
+          "arch": "arm64",
+          "binaries": {
+            "whisper-cli": "93dca47e2ecda2fc33486c2ad1a866c83c80a0676b4d8015cec3805f85c8c2a3",
+            "LICENSE": "6aba1bf7962e6f31d4b16410316faa74a365426928bddcfe0c82bc736f5d49f7"
+          }
+        },
+        "markerText": "{\"version\":\"v1.8.8\",\"backend\":\"cpu\",\"os\":\"mac\",\"arch\":\"arm64\",\"binaries\":{\"whisper-cli\":\"93dca47e2ecda2fc33486c2ad1a866c83c80a0676b4d8015cec3805f85c8c2a3\",\"LICENSE\":\"6aba1bf7962e6f31d4b16410316faa74a365426928bddcfe0c82bc736f5d49f7\"}}\n"
+      },
+      "whisper-linux-v1.8.8": {
+        "family": "whisper_cpp",
+        "os": "linux",
+        "pin": "v1.8.8",
+        "net": false,
+        "files": {
+          "whisper-cli": {
+            "text": "whisper linux v1.8.8 whisper-cli\n",
+            "sha256": "17dbaf1c2525bb58854b19b1dd65c01e893e4d5fd1a82ad6b846358fe6bad485",
+            "bytes": 33
+          },
+          "LICENSE": {
+            "text": "whisper linux v1.8.8 LICENSE\n",
+            "sha256": "0a6e8156c7bfdc6556767571b0ef722cd299aa2c8a1a7e0b6c8cd17eb9f57a30",
+            "bytes": 29
+          }
+        },
+        "marker": {
+          "version": "v1.8.8",
+          "backend": "cpu",
+          "os": "linux",
+          "arch": "x64",
+          "binaries": {
+            "whisper-cli": "17dbaf1c2525bb58854b19b1dd65c01e893e4d5fd1a82ad6b846358fe6bad485",
+            "LICENSE": "0a6e8156c7bfdc6556767571b0ef722cd299aa2c8a1a7e0b6c8cd17eb9f57a30"
+          }
+        },
+        "markerText": "{\"version\":\"v1.8.8\",\"backend\":\"cpu\",\"os\":\"linux\",\"arch\":\"x64\",\"binaries\":{\"whisper-cli\":\"17dbaf1c2525bb58854b19b1dd65c01e893e4d5fd1a82ad6b846358fe6bad485\",\"LICENSE\":\"0a6e8156c7bfdc6556767571b0ef722cd299aa2c8a1a7e0b6c8cd17eb9f57a30\"}}\n"
+      },
+      "kiwix-win-3.8.1": {
+        "family": "kiwix_tools",
+        "os": "win",
+        "pin": "3.8.1",
+        "net": false,
+        "files": {
+          "kiwix-serve.exe": {
+            "text": "kiwix win 3.8.1 kiwix-serve.exe\n",
+            "sha256": "a868b7c49b5976a032a284937235c078208f9bfbb8e30424cff1c313260346bd",
+            "bytes": 32
+          },
+          "kiwix-manage.exe": {
+            "text": "kiwix win 3.8.1 kiwix-manage.exe\n",
+            "sha256": "0f92d753fcaaa94c66afef19949106046e32f53349dcef664d79afa5688b64a2",
+            "bytes": 33
+          },
+          "kiwix-search.exe": {
+            "text": "kiwix win 3.8.1 kiwix-search.exe\n",
+            "sha256": "c1f2c7bc6e947156648c0ae8e9332628d42b6b37a0bb7ea3d91f8c1c4a98d331",
+            "bytes": 33
+          }
+        },
+        "marker": {
+          "version": "3.8.1",
+          "backend": "cpu",
+          "os": "win",
+          "arch": "x64",
+          "binaries": {
+            "kiwix-serve.exe": "a868b7c49b5976a032a284937235c078208f9bfbb8e30424cff1c313260346bd",
+            "kiwix-manage.exe": "0f92d753fcaaa94c66afef19949106046e32f53349dcef664d79afa5688b64a2",
+            "kiwix-search.exe": "c1f2c7bc6e947156648c0ae8e9332628d42b6b37a0bb7ea3d91f8c1c4a98d331"
+          }
+        },
+        "markerText": "{\"version\":\"3.8.1\",\"backend\":\"cpu\",\"os\":\"win\",\"arch\":\"x64\",\"binaries\":{\"kiwix-serve.exe\":\"a868b7c49b5976a032a284937235c078208f9bfbb8e30424cff1c313260346bd\",\"kiwix-manage.exe\":\"0f92d753fcaaa94c66afef19949106046e32f53349dcef664d79afa5688b64a2\",\"kiwix-search.exe\":\"c1f2c7bc6e947156648c0ae8e9332628d42b6b37a0bb7ea3d91f8c1c4a98d331\"}}\n"
+      },
+      "kiwix-mac-3.8.1": {
+        "family": "kiwix_tools",
+        "os": "mac",
+        "pin": "3.8.1",
+        "net": false,
+        "files": {
+          "kiwix-serve": {
+            "text": "kiwix mac 3.8.1 kiwix-serve\n",
+            "sha256": "f826a640ab5df85c20c3117c454b8e63c9a02b990a264a51bc58194b858d964a",
+            "bytes": 28
+          },
+          "kiwix-manage": {
+            "text": "kiwix mac 3.8.1 kiwix-manage\n",
+            "sha256": "8ebb4308aa3ae746d45901cbcdc27e71834a2cfef0ae3d1cf85944495b95f113",
+            "bytes": 29
+          },
+          "kiwix-search": {
+            "text": "kiwix mac 3.8.1 kiwix-search\n",
+            "sha256": "65457c9e736ae879b689bff5bd40a9a02bfe726a44eb4f1a7eac46338293f5b0",
+            "bytes": 29
+          }
+        },
+        "marker": {
+          "version": "3.8.1",
+          "backend": "cpu",
+          "os": "mac",
+          "arch": "arm64",
+          "binaries": {
+            "kiwix-serve": "f826a640ab5df85c20c3117c454b8e63c9a02b990a264a51bc58194b858d964a",
+            "kiwix-manage": "8ebb4308aa3ae746d45901cbcdc27e71834a2cfef0ae3d1cf85944495b95f113",
+            "kiwix-search": "65457c9e736ae879b689bff5bd40a9a02bfe726a44eb4f1a7eac46338293f5b0"
+          }
+        },
+        "markerText": "{\"version\":\"3.8.1\",\"backend\":\"cpu\",\"os\":\"mac\",\"arch\":\"arm64\",\"binaries\":{\"kiwix-serve\":\"f826a640ab5df85c20c3117c454b8e63c9a02b990a264a51bc58194b858d964a\",\"kiwix-manage\":\"8ebb4308aa3ae746d45901cbcdc27e71834a2cfef0ae3d1cf85944495b95f113\",\"kiwix-search\":\"65457c9e736ae879b689bff5bd40a9a02bfe726a44eb4f1a7eac46338293f5b0\"}}\n"
+      },
+      "kiwix-linux-3.8.1": {
+        "family": "kiwix_tools",
+        "os": "linux",
+        "pin": "3.8.1",
+        "net": false,
+        "files": {
+          "kiwix-serve": {
+            "text": "kiwix linux 3.8.1 kiwix-serve\n",
+            "sha256": "9ce8bc94656693690feb0a1461ae4225036cdb2085d499e3ddeb944a3e03beeb",
+            "bytes": 30
+          },
+          "kiwix-manage": {
+            "text": "kiwix linux 3.8.1 kiwix-manage\n",
+            "sha256": "d2e2e3f1b95eba74e7bce425cc46675eddcf4763420d33a34d747534409de760",
+            "bytes": 31
+          },
+          "kiwix-search": {
+            "text": "kiwix linux 3.8.1 kiwix-search\n",
+            "sha256": "c8f1c500e68c09a1d33b8ffef9ccc858d3bd979298949eae8e9fa9aa7f249856",
+            "bytes": 31
+          }
+        },
+        "marker": {
+          "version": "3.8.1",
+          "backend": "cpu",
+          "os": "linux",
+          "arch": "x64",
+          "binaries": {
+            "kiwix-serve": "9ce8bc94656693690feb0a1461ae4225036cdb2085d499e3ddeb944a3e03beeb",
+            "kiwix-manage": "d2e2e3f1b95eba74e7bce425cc46675eddcf4763420d33a34d747534409de760",
+            "kiwix-search": "c8f1c500e68c09a1d33b8ffef9ccc858d3bd979298949eae8e9fa9aa7f249856"
+          }
+        },
+        "markerText": "{\"version\":\"3.8.1\",\"backend\":\"cpu\",\"os\":\"linux\",\"arch\":\"x64\",\"binaries\":{\"kiwix-serve\":\"9ce8bc94656693690feb0a1461ae4225036cdb2085d499e3ddeb944a3e03beeb\",\"kiwix-manage\":\"d2e2e3f1b95eba74e7bce425cc46675eddcf4763420d33a34d747534409de760\",\"kiwix-search\":\"c8f1c500e68c09a1d33b8ffef9ccc858d3bd979298949eae8e9fa9aa7f249856\"}}\n"
+      },
+      "kiwix-win-3.8.2": {
+        "family": "kiwix_tools",
+        "os": "win",
+        "pin": "3.8.2",
+        "net": false,
+        "files": {
+          "kiwix-serve.exe": {
+            "text": "kiwix win 3.8.2 kiwix-serve.exe\n",
+            "sha256": "2e24dbc161b55083a6c67c0b98b2bbf672b9af2c87dbca145dbf1fbf83c12a2d",
+            "bytes": 32
+          },
+          "kiwix-manage.exe": {
+            "text": "kiwix win 3.8.2 kiwix-manage.exe\n",
+            "sha256": "db7447446a38b1685e098a423773700aa401853f3bc1aed55a14fa8ed1c13bd7",
+            "bytes": 33
+          },
+          "kiwix-search.exe": {
+            "text": "kiwix win 3.8.2 kiwix-search.exe\n",
+            "sha256": "f32b99252e025717994e64cf6eb0738fd90f0657d5da905b66e4e8546fceadac",
+            "bytes": 33
+          }
+        },
+        "marker": {
+          "version": "3.8.2",
+          "backend": "cpu",
+          "os": "win",
+          "arch": "x64",
+          "binaries": {
+            "kiwix-serve.exe": "2e24dbc161b55083a6c67c0b98b2bbf672b9af2c87dbca145dbf1fbf83c12a2d",
+            "kiwix-manage.exe": "db7447446a38b1685e098a423773700aa401853f3bc1aed55a14fa8ed1c13bd7",
+            "kiwix-search.exe": "f32b99252e025717994e64cf6eb0738fd90f0657d5da905b66e4e8546fceadac"
+          }
+        },
+        "markerText": "{\"version\":\"3.8.2\",\"backend\":\"cpu\",\"os\":\"win\",\"arch\":\"x64\",\"binaries\":{\"kiwix-serve.exe\":\"2e24dbc161b55083a6c67c0b98b2bbf672b9af2c87dbca145dbf1fbf83c12a2d\",\"kiwix-manage.exe\":\"db7447446a38b1685e098a423773700aa401853f3bc1aed55a14fa8ed1c13bd7\",\"kiwix-search.exe\":\"f32b99252e025717994e64cf6eb0738fd90f0657d5da905b66e4e8546fceadac\"}}\n"
+      },
+      "kiwix-mac-3.8.2": {
+        "family": "kiwix_tools",
+        "os": "mac",
+        "pin": "3.8.2",
+        "net": false,
+        "files": {
+          "kiwix-serve": {
+            "text": "kiwix mac 3.8.2 kiwix-serve\n",
+            "sha256": "7ae3aa668733975ba133a0c7c8c7b9eeb17acc0b9d6a28c5aeca652224b8e2e6",
+            "bytes": 28
+          },
+          "kiwix-manage": {
+            "text": "kiwix mac 3.8.2 kiwix-manage\n",
+            "sha256": "41f583bd0c4e5715f4069e9e84fe0b42eb31d7a2f67a90c459487f788dec88b7",
+            "bytes": 29
+          },
+          "kiwix-search": {
+            "text": "kiwix mac 3.8.2 kiwix-search\n",
+            "sha256": "074dd64bcd759760162e9e848fcdfc18dd6be8034d9540bf66636570feaf047a",
+            "bytes": 29
+          }
+        },
+        "marker": {
+          "version": "3.8.2",
+          "backend": "cpu",
+          "os": "mac",
+          "arch": "arm64",
+          "binaries": {
+            "kiwix-serve": "7ae3aa668733975ba133a0c7c8c7b9eeb17acc0b9d6a28c5aeca652224b8e2e6",
+            "kiwix-manage": "41f583bd0c4e5715f4069e9e84fe0b42eb31d7a2f67a90c459487f788dec88b7",
+            "kiwix-search": "074dd64bcd759760162e9e848fcdfc18dd6be8034d9540bf66636570feaf047a"
+          }
+        },
+        "markerText": "{\"version\":\"3.8.2\",\"backend\":\"cpu\",\"os\":\"mac\",\"arch\":\"arm64\",\"binaries\":{\"kiwix-serve\":\"7ae3aa668733975ba133a0c7c8c7b9eeb17acc0b9d6a28c5aeca652224b8e2e6\",\"kiwix-manage\":\"41f583bd0c4e5715f4069e9e84fe0b42eb31d7a2f67a90c459487f788dec88b7\",\"kiwix-search\":\"074dd64bcd759760162e9e848fcdfc18dd6be8034d9540bf66636570feaf047a\"}}\n"
+      },
+      "kiwix-linux-3.8.2": {
+        "family": "kiwix_tools",
+        "os": "linux",
+        "pin": "3.8.2",
+        "net": false,
+        "files": {
+          "kiwix-serve": {
+            "text": "kiwix linux 3.8.2 kiwix-serve\n",
+            "sha256": "040bbc4b1696e368faa865a7e6322b290d528af7dd2e5ca99bb95956c50f2c4d",
+            "bytes": 30
+          },
+          "kiwix-manage": {
+            "text": "kiwix linux 3.8.2 kiwix-manage\n",
+            "sha256": "874affa4563e281cefa061d6baf839089e83fd764c91186e7d7b300f21ba313c",
+            "bytes": 31
+          },
+          "kiwix-search": {
+            "text": "kiwix linux 3.8.2 kiwix-search\n",
+            "sha256": "14d1710555ba4ce7b111c15d6c9a47f28bb538181108fde6b2bb0204d22e8fd2",
+            "bytes": 31
+          }
+        },
+        "marker": {
+          "version": "3.8.2",
+          "backend": "cpu",
+          "os": "linux",
+          "arch": "x64",
+          "binaries": {
+            "kiwix-serve": "040bbc4b1696e368faa865a7e6322b290d528af7dd2e5ca99bb95956c50f2c4d",
+            "kiwix-manage": "874affa4563e281cefa061d6baf839089e83fd764c91186e7d7b300f21ba313c",
+            "kiwix-search": "14d1710555ba4ce7b111c15d6c9a47f28bb538181108fde6b2bb0204d22e8fd2"
+          }
+        },
+        "markerText": "{\"version\":\"3.8.2\",\"backend\":\"cpu\",\"os\":\"linux\",\"arch\":\"x64\",\"binaries\":{\"kiwix-serve\":\"040bbc4b1696e368faa865a7e6322b290d528af7dd2e5ca99bb95956c50f2c4d\",\"kiwix-manage\":\"874affa4563e281cefa061d6baf839089e83fd764c91186e7d7b300f21ba313c\",\"kiwix-search\":\"14d1710555ba4ce7b111c15d6c9a47f28bb538181108fde6b2bb0204d22e8fd2\"}}\n"
+      }
+    }
+  },
+  "archives": {
+    "why": "6.5 \"The file way: the window and the files\": \"every build of the family for this system (its main build and, for `llama_cpp` on `win` and `linux`, its `cpu` build, 6.6's install), from the bundled yaml only: the address (`url`), the archive name (`archiveNameFromUrl`), `size_bytes` and `sha256`\". Each archive holds the files of the copy `holds` at its top (the harness builds it, as a .zip or a .tar.gz by `kind`, before the case runs; its sha256 and its length fill the yaml's `{sha256:<name>}` and `{size:<name>}`). Keyed `<family>:<os>:<pin>[:cpu]`",
+    "entries": {
+      "llama_cpp:win:b11146": {
+        "name": "llama-b11146-bin-win-vulkan-x64.zip",
+        "holds": "llama-win-b11146",
+        "kind": "zip",
+        "url": "https://example.invalid/llama.cpp/b11146/llama-b11146-bin-win-vulkan-x64.zip"
+      },
+      "llama_cpp:win:b11146:cpu": {
+        "name": "llama-b11146-bin-win-cpu-x64.zip",
+        "holds": "llama-win-cpu-b11146",
+        "kind": "zip",
+        "url": "https://example.invalid/llama.cpp/b11146/llama-b11146-bin-win-cpu-x64.zip"
+      },
+      "llama_cpp:mac:b11146": {
+        "name": "llama-b11146-bin-macos-arm64.tar.gz",
+        "holds": "llama-mac-b11146",
+        "kind": "tar.gz",
+        "url": "https://example.invalid/llama.cpp/b11146/llama-b11146-bin-macos-arm64.tar.gz"
+      },
+      "llama_cpp:linux:b11146": {
+        "name": "llama-b11146-bin-ubuntu-vulkan-x64.tar.gz",
+        "holds": "llama-linux-b11146",
+        "kind": "tar.gz",
+        "url": "https://example.invalid/llama.cpp/b11146/llama-b11146-bin-ubuntu-vulkan-x64.tar.gz"
+      },
+      "llama_cpp:linux:b11146:cpu": {
+        "name": "llama-b11146-bin-ubuntu-x64.tar.gz",
+        "holds": "llama-linux-cpu-b11146",
+        "kind": "tar.gz",
+        "url": "https://example.invalid/llama.cpp/b11146/llama-b11146-bin-ubuntu-x64.tar.gz"
+      },
+      "llama_cpp:win:b12110": {
+        "name": "llama-b12110-bin-win-vulkan-x64.zip",
+        "holds": "llama-win-b12110",
+        "kind": "zip",
+        "url": "https://example.invalid/llama.cpp/b12110/llama-b12110-bin-win-vulkan-x64.zip"
+      },
+      "llama_cpp:win:b12110:cpu": {
+        "name": "llama-b12110-bin-win-cpu-x64.zip",
+        "holds": "llama-win-cpu-b12110",
+        "kind": "zip",
+        "url": "https://example.invalid/llama.cpp/b12110/llama-b12110-bin-win-cpu-x64.zip"
+      },
+      "llama_cpp:mac:b12110": {
+        "name": "llama-b12110-bin-macos-arm64.tar.gz",
+        "holds": "llama-mac-b12110",
+        "kind": "tar.gz",
+        "url": "https://example.invalid/llama.cpp/b12110/llama-b12110-bin-macos-arm64.tar.gz"
+      },
+      "llama_cpp:linux:b12110": {
+        "name": "llama-b12110-bin-ubuntu-vulkan-x64.tar.gz",
+        "holds": "llama-linux-b12110",
+        "kind": "tar.gz",
+        "url": "https://example.invalid/llama.cpp/b12110/llama-b12110-bin-ubuntu-vulkan-x64.tar.gz"
+      },
+      "llama_cpp:linux:b12110:cpu": {
+        "name": "llama-b12110-bin-ubuntu-x64.tar.gz",
+        "holds": "llama-linux-cpu-b12110",
+        "kind": "tar.gz",
+        "url": "https://example.invalid/llama.cpp/b12110/llama-b12110-bin-ubuntu-x64.tar.gz"
+      },
+      "llama_cpp:win:b13000": {
+        "name": "llama-b13000-bin-win-vulkan-x64.zip",
+        "holds": "llama-win-b13000",
+        "kind": "zip",
+        "url": "https://example.invalid/llama.cpp/b13000/llama-b13000-bin-win-vulkan-x64.zip"
+      },
+      "llama_cpp:win:b13000:cpu": {
+        "name": "llama-b13000-bin-win-cpu-x64.zip",
+        "holds": "llama-win-cpu-b13000",
+        "kind": "zip",
+        "url": "https://example.invalid/llama.cpp/b13000/llama-b13000-bin-win-cpu-x64.zip"
+      },
+      "llama_cpp:mac:b13000": {
+        "name": "llama-b13000-bin-macos-arm64.tar.gz",
+        "holds": "llama-mac-b13000",
+        "kind": "tar.gz",
+        "url": "https://example.invalid/llama.cpp/b13000/llama-b13000-bin-macos-arm64.tar.gz"
+      },
+      "llama_cpp:linux:b13000": {
+        "name": "llama-b13000-bin-ubuntu-vulkan-x64.tar.gz",
+        "holds": "llama-linux-b13000",
+        "kind": "tar.gz",
+        "url": "https://example.invalid/llama.cpp/b13000/llama-b13000-bin-ubuntu-vulkan-x64.tar.gz"
+      },
+      "llama_cpp:linux:b13000:cpu": {
+        "name": "llama-b13000-bin-ubuntu-x64.tar.gz",
+        "holds": "llama-linux-cpu-b13000",
+        "kind": "tar.gz",
+        "url": "https://example.invalid/llama.cpp/b13000/llama-b13000-bin-ubuntu-x64.tar.gz"
+      },
+      "llama_cpp:win:b14000": {
+        "name": "llama-b14000-bin-win-vulkan-x64.zip",
+        "holds": "llama-win-b14000",
+        "kind": "zip",
+        "url": "https://example.invalid/llama.cpp/b14000/llama-b14000-bin-win-vulkan-x64.zip"
+      },
+      "llama_cpp:win:b14000:cpu": {
+        "name": "llama-b14000-bin-win-cpu-x64.zip",
+        "holds": "llama-win-cpu-b14000",
+        "kind": "zip",
+        "url": "https://example.invalid/llama.cpp/b14000/llama-b14000-bin-win-cpu-x64.zip"
+      },
+      "llama_cpp:mac:b14000": {
+        "name": "llama-b14000-bin-macos-arm64.tar.gz",
+        "holds": "llama-mac-b14000",
+        "kind": "tar.gz",
+        "url": "https://example.invalid/llama.cpp/b14000/llama-b14000-bin-macos-arm64.tar.gz"
+      },
+      "llama_cpp:linux:b14000": {
+        "name": "llama-b14000-bin-ubuntu-vulkan-x64.tar.gz",
+        "holds": "llama-linux-b14000",
+        "kind": "tar.gz",
+        "url": "https://example.invalid/llama.cpp/b14000/llama-b14000-bin-ubuntu-vulkan-x64.tar.gz"
+      },
+      "llama_cpp:linux:b14000:cpu": {
+        "name": "llama-b14000-bin-ubuntu-x64.tar.gz",
+        "holds": "llama-linux-cpu-b14000",
+        "kind": "tar.gz",
+        "url": "https://example.invalid/llama.cpp/b14000/llama-b14000-bin-ubuntu-x64.tar.gz"
+      },
+      "llama_cpp:win:b15000": {
+        "name": "llama-b15000-bin-win-vulkan-x64.zip",
+        "holds": "llama-win-b15000",
+        "kind": "zip",
+        "url": "https://example.invalid/llama.cpp/b15000/llama-b15000-bin-win-vulkan-x64.zip"
+      },
+      "llama_cpp:win:b15000:cpu": {
+        "name": "llama-b15000-bin-win-cpu-x64.zip",
+        "holds": "llama-win-cpu-b15000",
+        "kind": "zip",
+        "url": "https://example.invalid/llama.cpp/b15000/llama-b15000-bin-win-cpu-x64.zip"
+      },
+      "llama_cpp:mac:b15000": {
+        "name": "llama-b15000-bin-macos-arm64.tar.gz",
+        "holds": "llama-mac-b15000",
+        "kind": "tar.gz",
+        "url": "https://example.invalid/llama.cpp/b15000/llama-b15000-bin-macos-arm64.tar.gz"
+      },
+      "llama_cpp:linux:b15000": {
+        "name": "llama-b15000-bin-ubuntu-vulkan-x64.tar.gz",
+        "holds": "llama-linux-b15000",
+        "kind": "tar.gz",
+        "url": "https://example.invalid/llama.cpp/b15000/llama-b15000-bin-ubuntu-vulkan-x64.tar.gz"
+      },
+      "llama_cpp:linux:b15000:cpu": {
+        "name": "llama-b15000-bin-ubuntu-x64.tar.gz",
+        "holds": "llama-linux-cpu-b15000",
+        "kind": "tar.gz",
+        "url": "https://example.invalid/llama.cpp/b15000/llama-b15000-bin-ubuntu-x64.tar.gz"
+      },
+      "whisper_cpp:win:v1.8.6": {
+        "name": "whisper-bin-x64.zip",
+        "holds": "whisper-win-v1.8.6",
+        "kind": "zip",
+        "url": "https://example.invalid/whisper.cpp/v1.8.6/whisper-bin-x64.zip"
+      },
+      "whisper_cpp:mac:v1.8.6": {
+        "name": "whisper-cli-v1.8.6-hr1-macos-arm64.tar.gz",
+        "holds": "whisper-mac-v1.8.6",
+        "kind": "tar.gz",
+        "url": "https://example.invalid/whisper.cpp/v1.8.6/whisper-cli-v1.8.6-hr1-macos-arm64.tar.gz"
+      },
+      "whisper_cpp:linux:v1.8.6": {
+        "name": "whisper-cli-v1.8.6-hr1-linux-x64.tar.gz",
+        "holds": "whisper-linux-v1.8.6",
+        "kind": "tar.gz",
+        "url": "https://example.invalid/whisper.cpp/v1.8.6/whisper-cli-v1.8.6-hr1-linux-x64.tar.gz"
+      },
+      "whisper_cpp:win:v1.8.7": {
+        "name": "whisper-bin-x64.zip",
+        "holds": "whisper-win-v1.8.7",
+        "kind": "zip",
+        "url": "https://example.invalid/whisper.cpp/v1.8.7/whisper-bin-x64.zip"
+      },
+      "whisper_cpp:mac:v1.8.7": {
+        "name": "whisper-cli-v1.8.7-hr1-macos-arm64.tar.gz",
+        "holds": "whisper-mac-v1.8.7",
+        "kind": "tar.gz",
+        "url": "https://example.invalid/whisper.cpp/v1.8.7/whisper-cli-v1.8.7-hr1-macos-arm64.tar.gz"
+      },
+      "whisper_cpp:linux:v1.8.7": {
+        "name": "whisper-cli-v1.8.7-hr1-linux-x64.tar.gz",
+        "holds": "whisper-linux-v1.8.7",
+        "kind": "tar.gz",
+        "url": "https://example.invalid/whisper.cpp/v1.8.7/whisper-cli-v1.8.7-hr1-linux-x64.tar.gz"
+      },
+      "whisper_cpp:win:v1.8.8": {
+        "name": "whisper-bin-x64.zip",
+        "holds": "whisper-win-v1.8.8",
+        "kind": "zip",
+        "url": "https://example.invalid/whisper.cpp/v1.8.8/whisper-bin-x64.zip"
+      },
+      "whisper_cpp:mac:v1.8.8": {
+        "name": "whisper-cli-v1.8.8-hr1-macos-arm64.tar.gz",
+        "holds": "whisper-mac-v1.8.8",
+        "kind": "tar.gz",
+        "url": "https://example.invalid/whisper.cpp/v1.8.8/whisper-cli-v1.8.8-hr1-macos-arm64.tar.gz"
+      },
+      "whisper_cpp:linux:v1.8.8": {
+        "name": "whisper-cli-v1.8.8-hr1-linux-x64.tar.gz",
+        "holds": "whisper-linux-v1.8.8",
+        "kind": "tar.gz",
+        "url": "https://example.invalid/whisper.cpp/v1.8.8/whisper-cli-v1.8.8-hr1-linux-x64.tar.gz"
+      },
+      "kiwix_tools:win:3.8.1": {
+        "name": "kiwix-tools_win-x86_64-3.8.1.zip",
+        "holds": "kiwix-win-3.8.1",
+        "kind": "zip",
+        "url": "https://example.invalid/kiwix-tools/3.8.1/kiwix-tools_win-x86_64-3.8.1.zip"
+      },
+      "kiwix_tools:mac:3.8.1": {
+        "name": "kiwix-tools_macos-arm64-3.8.1.tar.gz",
+        "holds": "kiwix-mac-3.8.1",
+        "kind": "tar.gz",
+        "url": "https://example.invalid/kiwix-tools/3.8.1/kiwix-tools_macos-arm64-3.8.1.tar.gz"
+      },
+      "kiwix_tools:linux:3.8.1": {
+        "name": "kiwix-tools_linux-x86_64-3.8.1.tar.gz",
+        "holds": "kiwix-linux-3.8.1",
+        "kind": "tar.gz",
+        "url": "https://example.invalid/kiwix-tools/3.8.1/kiwix-tools_linux-x86_64-3.8.1.tar.gz"
+      },
+      "kiwix_tools:win:3.8.2": {
+        "name": "kiwix-tools_win-x86_64-3.8.2.zip",
+        "holds": "kiwix-win-3.8.2",
+        "kind": "zip",
+        "url": "https://example.invalid/kiwix-tools/3.8.2/kiwix-tools_win-x86_64-3.8.2.zip"
+      },
+      "kiwix_tools:mac:3.8.2": {
+        "name": "kiwix-tools_macos-arm64-3.8.2.tar.gz",
+        "holds": "kiwix-mac-3.8.2",
+        "kind": "tar.gz",
+        "url": "https://example.invalid/kiwix-tools/3.8.2/kiwix-tools_macos-arm64-3.8.2.tar.gz"
+      },
+      "kiwix_tools:linux:3.8.2": {
+        "name": "kiwix-tools_linux-x86_64-3.8.2.tar.gz",
+        "holds": "kiwix-linux-3.8.2",
+        "kind": "tar.gz",
+        "url": "https://example.invalid/kiwix-tools/3.8.2/kiwix-tools_linux-x86_64-3.8.2.tar.gz"
+      }
+    }
+  },
+  "yaml": {
+    "why": "the bundled `<process.resourcesPath>/model-manifests/runtime-sources.yaml` of each version (6.6 \"The pin\": `ctx.bundledManifestsDir`). A template: the harness replaces `{sha256:<archive>}` and `{size:<archive>}` by the sha256 (64 lower-case hex digits) and the length in bytes of the archive it built; a case that downloads and copies no archive may put any 64 lower-case hex digits and any positive integer there. `yaml:<version>` names that template so filled. Where the validator, as built, needs a key the template lacks (`kiwix_tools`'s `source_bundle`), the harness copies it from the repo's own runtime-sources.yaml; no case reads it",
+    "templates": {
+      "1.0.0": "llama_cpp:\n  version: b12110\n  builds:\n    - os: win\n      arch: x64\n      backend: vulkan\n      url: https://example.invalid/llama.cpp/b12110/llama-b12110-bin-win-vulkan-x64.zip\n      sha256: '{sha256:llama-b12110-bin-win-vulkan-x64.zip}'\n      size_bytes: {size:llama-b12110-bin-win-vulkan-x64.zip}\n      extract_to: runtime/llama.cpp/win\n    - os: win\n      arch: x64\n      backend: cpu\n      url: https://example.invalid/llama.cpp/b12110/llama-b12110-bin-win-cpu-x64.zip\n      sha256: '{sha256:llama-b12110-bin-win-cpu-x64.zip}'\n      size_bytes: {size:llama-b12110-bin-win-cpu-x64.zip}\n      extract_to: runtime/llama.cpp/win/cpu\n    - os: mac\n      arch: arm64\n      backend: metal\n      url: https://example.invalid/llama.cpp/b12110/llama-b12110-bin-macos-arm64.tar.gz\n      sha256: '{sha256:llama-b12110-bin-macos-arm64.tar.gz}'\n      size_bytes: {size:llama-b12110-bin-macos-arm64.tar.gz}\n      extract_to: runtime/llama.cpp/mac\n    - os: linux\n      arch: x64\n      backend: vulkan\n      url: https://example.invalid/llama.cpp/b12110/llama-b12110-bin-ubuntu-vulkan-x64.tar.gz\n      sha256: '{sha256:llama-b12110-bin-ubuntu-vulkan-x64.tar.gz}'\n      size_bytes: {size:llama-b12110-bin-ubuntu-vulkan-x64.tar.gz}\n      extract_to: runtime/llama.cpp/linux\n    - os: linux\n      arch: x64\n      backend: cpu\n      url: https://example.invalid/llama.cpp/b12110/llama-b12110-bin-ubuntu-x64.tar.gz\n      sha256: '{sha256:llama-b12110-bin-ubuntu-x64.tar.gz}'\n      size_bytes: {size:llama-b12110-bin-ubuntu-x64.tar.gz}\n      extract_to: runtime/llama.cpp/linux/cpu\nwhisper_cpp:\n  version: v1.8.6\n  builds:\n    - os: win\n      arch: x64\n      backend: cpu\n      url: https://example.invalid/whisper.cpp/v1.8.6/whisper-bin-x64.zip\n      sha256: '{sha256:whisper-bin-x64.zip}'\n      size_bytes: {size:whisper-bin-x64.zip}\n      extract_to: runtime/whisper.cpp/win\n    - os: mac\n      arch: arm64\n      backend: cpu\n      url: https://example.invalid/whisper.cpp/v1.8.6/whisper-cli-v1.8.6-hr1-macos-arm64.tar.gz\n      sha256: '{sha256:whisper-cli-v1.8.6-hr1-macos-arm64.tar.gz}'\n      size_bytes: {size:whisper-cli-v1.8.6-hr1-macos-arm64.tar.gz}\n      extract_to: runtime/whisper.cpp/mac\n    - os: linux\n      arch: x64\n      backend: cpu\n      url: https://example.invalid/whisper.cpp/v1.8.6/whisper-cli-v1.8.6-hr1-linux-x64.tar.gz\n      sha256: '{sha256:whisper-cli-v1.8.6-hr1-linux-x64.tar.gz}'\n      size_bytes: {size:whisper-cli-v1.8.6-hr1-linux-x64.tar.gz}\n      extract_to: runtime/whisper.cpp/linux\nkiwix_tools:\n  version: '3.8.1'\n  optional: true\n  executables: [kiwix-serve, kiwix-manage, kiwix-search]\n  builds:\n    - os: win\n      arch: x64\n      backend: cpu\n      url: https://example.invalid/kiwix-tools/3.8.1/kiwix-tools_win-x86_64-3.8.1.zip\n      sha256: '{sha256:kiwix-tools_win-x86_64-3.8.1.zip}'\n      size_bytes: {size:kiwix-tools_win-x86_64-3.8.1.zip}\n      extract_to: runtime/kiwix-tools/win\n    - os: mac\n      arch: arm64\n      backend: cpu\n      url: https://example.invalid/kiwix-tools/3.8.1/kiwix-tools_macos-arm64-3.8.1.tar.gz\n      sha256: '{sha256:kiwix-tools_macos-arm64-3.8.1.tar.gz}'\n      size_bytes: {size:kiwix-tools_macos-arm64-3.8.1.tar.gz}\n      extract_to: runtime/kiwix-tools/mac\n    - os: linux\n      arch: x64\n      backend: cpu\n      url: https://example.invalid/kiwix-tools/3.8.1/kiwix-tools_linux-x86_64-3.8.1.tar.gz\n      sha256: '{sha256:kiwix-tools_linux-x86_64-3.8.1.tar.gz}'\n      size_bytes: {size:kiwix-tools_linux-x86_64-3.8.1.tar.gz}\n      extract_to: runtime/kiwix-tools/linux\n",
+      "1.1.0": "llama_cpp:\n  version: b13000\n  builds:\n    - os: win\n      arch: x64\n      backend: vulkan\n      url: https://example.invalid/llama.cpp/b13000/llama-b13000-bin-win-vulkan-x64.zip\n      sha256: '{sha256:llama-b13000-bin-win-vulkan-x64.zip}'\n      size_bytes: {size:llama-b13000-bin-win-vulkan-x64.zip}\n      extract_to: runtime/llama.cpp/win\n    - os: win\n      arch: x64\n      backend: cpu\n      url: https://example.invalid/llama.cpp/b13000/llama-b13000-bin-win-cpu-x64.zip\n      sha256: '{sha256:llama-b13000-bin-win-cpu-x64.zip}'\n      size_bytes: {size:llama-b13000-bin-win-cpu-x64.zip}\n      extract_to: runtime/llama.cpp/win/cpu\n    - os: mac\n      arch: arm64\n      backend: metal\n      url: https://example.invalid/llama.cpp/b13000/llama-b13000-bin-macos-arm64.tar.gz\n      sha256: '{sha256:llama-b13000-bin-macos-arm64.tar.gz}'\n      size_bytes: {size:llama-b13000-bin-macos-arm64.tar.gz}\n      extract_to: runtime/llama.cpp/mac\n    - os: linux\n      arch: x64\n      backend: vulkan\n      url: https://example.invalid/llama.cpp/b13000/llama-b13000-bin-ubuntu-vulkan-x64.tar.gz\n      sha256: '{sha256:llama-b13000-bin-ubuntu-vulkan-x64.tar.gz}'\n      size_bytes: {size:llama-b13000-bin-ubuntu-vulkan-x64.tar.gz}\n      extract_to: runtime/llama.cpp/linux\n    - os: linux\n      arch: x64\n      backend: cpu\n      url: https://example.invalid/llama.cpp/b13000/llama-b13000-bin-ubuntu-x64.tar.gz\n      sha256: '{sha256:llama-b13000-bin-ubuntu-x64.tar.gz}'\n      size_bytes: {size:llama-b13000-bin-ubuntu-x64.tar.gz}\n      extract_to: runtime/llama.cpp/linux/cpu\nwhisper_cpp:\n  version: v1.8.7\n  builds:\n    - os: win\n      arch: x64\n      backend: cpu\n      url: https://example.invalid/whisper.cpp/v1.8.7/whisper-bin-x64.zip\n      sha256: '{sha256:whisper-bin-x64.zip}'\n      size_bytes: {size:whisper-bin-x64.zip}\n      extract_to: runtime/whisper.cpp/win\n    - os: mac\n      arch: arm64\n      backend: cpu\n      url: https://example.invalid/whisper.cpp/v1.8.7/whisper-cli-v1.8.7-hr1-macos-arm64.tar.gz\n      sha256: '{sha256:whisper-cli-v1.8.7-hr1-macos-arm64.tar.gz}'\n      size_bytes: {size:whisper-cli-v1.8.7-hr1-macos-arm64.tar.gz}\n      extract_to: runtime/whisper.cpp/mac\n    - os: linux\n      arch: x64\n      backend: cpu\n      url: https://example.invalid/whisper.cpp/v1.8.7/whisper-cli-v1.8.7-hr1-linux-x64.tar.gz\n      sha256: '{sha256:whisper-cli-v1.8.7-hr1-linux-x64.tar.gz}'\n      size_bytes: {size:whisper-cli-v1.8.7-hr1-linux-x64.tar.gz}\n      extract_to: runtime/whisper.cpp/linux\nkiwix_tools:\n  version: '3.8.1'\n  optional: true\n  executables: [kiwix-serve, kiwix-manage, kiwix-search]\n  builds:\n    - os: win\n      arch: x64\n      backend: cpu\n      url: https://example.invalid/kiwix-tools/3.8.1/kiwix-tools_win-x86_64-3.8.1.zip\n      sha256: '{sha256:kiwix-tools_win-x86_64-3.8.1.zip}'\n      size_bytes: {size:kiwix-tools_win-x86_64-3.8.1.zip}\n      extract_to: runtime/kiwix-tools/win\n    - os: mac\n      arch: arm64\n      backend: cpu\n      url: https://example.invalid/kiwix-tools/3.8.1/kiwix-tools_macos-arm64-3.8.1.tar.gz\n      sha256: '{sha256:kiwix-tools_macos-arm64-3.8.1.tar.gz}'\n      size_bytes: {size:kiwix-tools_macos-arm64-3.8.1.tar.gz}\n      extract_to: runtime/kiwix-tools/mac\n    - os: linux\n      arch: x64\n      backend: cpu\n      url: https://example.invalid/kiwix-tools/3.8.1/kiwix-tools_linux-x86_64-3.8.1.tar.gz\n      sha256: '{sha256:kiwix-tools_linux-x86_64-3.8.1.tar.gz}'\n      size_bytes: {size:kiwix-tools_linux-x86_64-3.8.1.tar.gz}\n      extract_to: runtime/kiwix-tools/linux\n",
+      "1.2.0": "llama_cpp:\n  version: b14000\n  builds:\n    - os: win\n      arch: x64\n      backend: vulkan\n      url: https://example.invalid/llama.cpp/b14000/llama-b14000-bin-win-vulkan-x64.zip\n      sha256: '{sha256:llama-b14000-bin-win-vulkan-x64.zip}'\n      size_bytes: {size:llama-b14000-bin-win-vulkan-x64.zip}\n      extract_to: runtime/llama.cpp/win\n    - os: win\n      arch: x64\n      backend: cpu\n      url: https://example.invalid/llama.cpp/b14000/llama-b14000-bin-win-cpu-x64.zip\n      sha256: '{sha256:llama-b14000-bin-win-cpu-x64.zip}'\n      size_bytes: {size:llama-b14000-bin-win-cpu-x64.zip}\n      extract_to: runtime/llama.cpp/win/cpu\n    - os: mac\n      arch: arm64\n      backend: metal\n      url: https://example.invalid/llama.cpp/b14000/llama-b14000-bin-macos-arm64.tar.gz\n      sha256: '{sha256:llama-b14000-bin-macos-arm64.tar.gz}'\n      size_bytes: {size:llama-b14000-bin-macos-arm64.tar.gz}\n      extract_to: runtime/llama.cpp/mac\n    - os: linux\n      arch: x64\n      backend: vulkan\n      url: https://example.invalid/llama.cpp/b14000/llama-b14000-bin-ubuntu-vulkan-x64.tar.gz\n      sha256: '{sha256:llama-b14000-bin-ubuntu-vulkan-x64.tar.gz}'\n      size_bytes: {size:llama-b14000-bin-ubuntu-vulkan-x64.tar.gz}\n      extract_to: runtime/llama.cpp/linux\n    - os: linux\n      arch: x64\n      backend: cpu\n      url: https://example.invalid/llama.cpp/b14000/llama-b14000-bin-ubuntu-x64.tar.gz\n      sha256: '{sha256:llama-b14000-bin-ubuntu-x64.tar.gz}'\n      size_bytes: {size:llama-b14000-bin-ubuntu-x64.tar.gz}\n      extract_to: runtime/llama.cpp/linux/cpu\nwhisper_cpp:\n  version: v1.8.8\n  builds:\n    - os: win\n      arch: x64\n      backend: cpu\n      url: https://example.invalid/whisper.cpp/v1.8.8/whisper-bin-x64.zip\n      sha256: '{sha256:whisper-bin-x64.zip}'\n      size_bytes: {size:whisper-bin-x64.zip}\n      extract_to: runtime/whisper.cpp/win\n    - os: mac\n      arch: arm64\n      backend: cpu\n      url: https://example.invalid/whisper.cpp/v1.8.8/whisper-cli-v1.8.8-hr1-macos-arm64.tar.gz\n      sha256: '{sha256:whisper-cli-v1.8.8-hr1-macos-arm64.tar.gz}'\n      size_bytes: {size:whisper-cli-v1.8.8-hr1-macos-arm64.tar.gz}\n      extract_to: runtime/whisper.cpp/mac\n    - os: linux\n      arch: x64\n      backend: cpu\n      url: https://example.invalid/whisper.cpp/v1.8.8/whisper-cli-v1.8.8-hr1-linux-x64.tar.gz\n      sha256: '{sha256:whisper-cli-v1.8.8-hr1-linux-x64.tar.gz}'\n      size_bytes: {size:whisper-cli-v1.8.8-hr1-linux-x64.tar.gz}\n      extract_to: runtime/whisper.cpp/linux\nkiwix_tools:\n  version: '3.8.2'\n  optional: true\n  executables: [kiwix-serve, kiwix-manage, kiwix-search]\n  builds:\n    - os: win\n      arch: x64\n      backend: cpu\n      url: https://example.invalid/kiwix-tools/3.8.2/kiwix-tools_win-x86_64-3.8.2.zip\n      sha256: '{sha256:kiwix-tools_win-x86_64-3.8.2.zip}'\n      size_bytes: {size:kiwix-tools_win-x86_64-3.8.2.zip}\n      extract_to: runtime/kiwix-tools/win\n    - os: mac\n      arch: arm64\n      backend: cpu\n      url: https://example.invalid/kiwix-tools/3.8.2/kiwix-tools_macos-arm64-3.8.2.tar.gz\n      sha256: '{sha256:kiwix-tools_macos-arm64-3.8.2.tar.gz}'\n      size_bytes: {size:kiwix-tools_macos-arm64-3.8.2.tar.gz}\n      extract_to: runtime/kiwix-tools/mac\n    - os: linux\n      arch: x64\n      backend: cpu\n      url: https://example.invalid/kiwix-tools/3.8.2/kiwix-tools_linux-x86_64-3.8.2.tar.gz\n      sha256: '{sha256:kiwix-tools_linux-x86_64-3.8.2.tar.gz}'\n      size_bytes: {size:kiwix-tools_linux-x86_64-3.8.2.tar.gz}\n      extract_to: runtime/kiwix-tools/linux\n"
+    }
+  },
+  "texts": {
+    "why": "named file contents (../owned-hashes/schema.md's `texts`): an entry `{\"t\": \"<name>\"}` is a regular file with these bytes",
+    "entries": {
+      "notices-1.0.0": {
+        "text": "drive notices 1.0.0\n",
+        "sha256": "de6a80685ce27cc9bd0424829faa3900f5e4799a111406b213c9ef6b2be54b2b",
+        "bytes": 20
+      },
+      "notices-1.1.0": {
+        "text": "drive notices 1.1.0\n",
+        "sha256": "68f76a0abf2e59aefff239d17c155cbf8f37cb1c6ad44040fa4d570cfb3b0687",
+        "bytes": 20
+      },
+      "notices-1.2.0": {
+        "text": "drive notices 1.2.0\n",
+        "sha256": "be6e187bdd971596deb447e0a97a371e2af5fc2f2724be01a335b610a86184b6",
+        "bytes": 20
+      },
+      "notices-user": {
+        "text": "drive notices the user edited\n",
+        "sha256": "6261367373cafc44be82dd18ec21c25b23ef48ab54b3f4448a393708748c4d1a",
+        "bytes": 30
+      },
+      "yaml-user": {
+        "text": "# runtime sources the user edited\n",
+        "sha256": "85c9273da5a7d502484dd96806b17978b35cf56b8cb357d61c668a44e4f3ce9f",
+        "bytes": 34
+      },
+      "keep": {
+        "text": "a file the case keeps\n",
+        "sha256": "5c363742bafffb3a5a3669ad4464543ca917b22c8b858b2a547b3f6510e0e110",
+        "bytes": 22
+      },
+      "junk": {
+        "text": "a file a cut stage left\n",
+        "sha256": "9208a67fac07a04a46eaf128a2097ec05a569a795c22719f1f8c7a42c68da9c9",
+        "bytes": 24
+      }
+    }
+  },
+  "bundle": {
+    "why": "the running version's `<process.resourcesPath>` (6.2 \"The bundled files\"; 6.5 \"The yaml and the notices\"): its yaml, its `drive-content/DRIVE-NOTICES.md` and its owned-hash table `owned-hashes.txt`. A table is given as its lines, each `path`, the sha256 of `of` (a text name, or `yaml:<version>`: that template as the harness filled it), `version` and the `shipped` mark; the harness writes them in F-29's format (../owned-hashes/world.json `tables`: the header `hilbertraum-owned-hashes 1`, then `path`, TAB, sha256, TAB, version, and TAB `shipped` where marked, each line ending in LF, sorted by path in code units, then version by SemVer precedence, then sha256). Only the two paths of 6.5's row are listed; the rest of a real table is no matter here",
+    "byVersion": {
+      "1.0.0": {
+        "model-manifests/runtime-sources.yaml": "yaml:1.0.0",
+        "drive-content/DRIVE-NOTICES.md": "notices-1.0.0",
+        "owned-hashes.txt": {
+          "table": [
+            {
+              "path": "DRIVE-NOTICES.md",
+              "of": "notices-1.0.0",
+              "version": "1.0.0",
+              "shipped": true
+            },
+            {
+              "path": "model-manifests/runtime-sources.yaml",
+              "of": "yaml:1.0.0",
+              "version": "1.0.0",
+              "shipped": true
+            }
+          ]
+        }
+      },
+      "1.1.0": {
+        "model-manifests/runtime-sources.yaml": "yaml:1.1.0",
+        "drive-content/DRIVE-NOTICES.md": "notices-1.1.0",
+        "owned-hashes.txt": {
+          "table": [
+            {
+              "path": "DRIVE-NOTICES.md",
+              "of": "notices-1.0.0",
+              "version": "1.0.0"
+            },
+            {
+              "path": "DRIVE-NOTICES.md",
+              "of": "notices-1.1.0",
+              "version": "1.1.0",
+              "shipped": true
+            },
+            {
+              "path": "model-manifests/runtime-sources.yaml",
+              "of": "yaml:1.0.0",
+              "version": "1.0.0"
+            },
+            {
+              "path": "model-manifests/runtime-sources.yaml",
+              "of": "yaml:1.1.0",
+              "version": "1.1.0",
+              "shipped": true
+            }
+          ]
+        }
+      },
+      "1.2.0": {
+        "model-manifests/runtime-sources.yaml": "yaml:1.2.0",
+        "drive-content/DRIVE-NOTICES.md": "notices-1.2.0",
+        "owned-hashes.txt": {
+          "table": [
+            {
+              "path": "DRIVE-NOTICES.md",
+              "of": "notices-1.0.0",
+              "version": "1.0.0"
+            },
+            {
+              "path": "DRIVE-NOTICES.md",
+              "of": "notices-1.1.0",
+              "version": "1.1.0"
+            },
+            {
+              "path": "DRIVE-NOTICES.md",
+              "of": "notices-1.2.0",
+              "version": "1.2.0",
+              "shipped": true
+            },
+            {
+              "path": "model-manifests/runtime-sources.yaml",
+              "of": "yaml:1.0.0",
+              "version": "1.0.0"
+            },
+            {
+              "path": "model-manifests/runtime-sources.yaml",
+              "of": "yaml:1.1.0",
+              "version": "1.1.0"
+            },
+            {
+              "path": "model-manifests/runtime-sources.yaml",
+              "of": "yaml:1.2.0",
+              "version": "1.2.0",
+              "shipped": true
+            }
+          ]
+        }
+      }
+    }
+  },
+  "bases": {
+    "why": "the drive states the cases start from, in ../handoff/schema.md's and ../owned-hashes/schema.md's words plus this folder's `copy` (schema.md). Paths with `{os}` take the host's system token; runtime folder names are written out for all three systems. A case's `set` changes a base",
+    "entries": {
+      "kit-1.0.0": {
+        "note": "a three-system Kit built from release 1 (1.0.0) and never updated: the three apps at the root, the engine of each system in release 1's `<os>/` (llama.cpp with its net on win and linux, whisper.cpp), no knowledge-pack tools, no `updates/` folder; the record the Kit builder writes (no `highest_version_seen`); the Kit's `model-manifests/runtime-sources.yaml` (release 1's yaml, filled) and `DRIVE-NOTICES.md` (release 1's notices), which no reconcile writes (6.3)",
+        "entries": {
+          "config/drive.json": {
+            "text": "{}"
+          },
+          "config/drive-release.json": {
+            "record": {
+              "format": 1,
+              "app_version": "1.0.0"
+            }
+          },
+          "model-manifests/runtime-sources.yaml": {
+            "yaml": "1.0.0"
+          },
+          "DRIVE-NOTICES.md": {
+            "t": "notices-1.0.0"
+          },
+          "HilbertRaum-1.0.0-portable.exe": {
+            "file": "app-win32-1.0.0"
+          },
+          "HilbertRaum-1.0.0-mac-arm64.app.zip": {
+            "file": "app-darwin-1.0.0"
+          },
+          "HilbertRaum-1.0.0.AppImage": {
+            "file": "app-linux-1.0.0"
+          },
+          "runtime/llama.cpp/win": {
+            "copy": "llama-win-b12110"
+          },
+          "runtime/llama.cpp/win/cpu": {
+            "copy": "llama-win-cpu-b12110"
+          },
+          "runtime/whisper.cpp/win": {
+            "copy": "whisper-win-v1.8.6"
+          },
+          "runtime/llama.cpp/mac": {
+            "copy": "llama-mac-b12110"
+          },
+          "runtime/whisper.cpp/mac": {
+            "copy": "whisper-mac-v1.8.6"
+          },
+          "runtime/llama.cpp/linux": {
+            "copy": "llama-linux-b12110"
+          },
+          "runtime/llama.cpp/linux/cpu": {
+            "copy": "llama-linux-cpu-b12110"
+          },
+          "runtime/whisper.cpp/linux": {
+            "copy": "whisper-linux-v1.8.6"
+          }
+        }
+      },
+      "updated-1.1.0": {
+        "note": "kit-1.0.0 after an update to 1.1.0 that this system confirmed at an earlier start whose hook ran whole (its per-drive part done, 6.9 \"The per-drive part\": the record names 1.1.0 and has seen it): the 1.1.0 apps at the root, the 1.0.0 apps in updates/previous/, the kept envelope of 1.1.0 (verifying, its payload's `engines` naming 1.1.0's pins), updates/confirmed/1.1.0_{os}, no updates/unconfirmed.txt, no updates/applying/; no engine of 1.1.0 installed yet",
+        "extends": "kit-1.0.0",
+        "entries": {
+          "HilbertRaum-1.0.0-portable.exe": null,
+          "HilbertRaum-1.0.0-mac-arm64.app.zip": null,
+          "HilbertRaum-1.0.0.AppImage": null,
+          "HilbertRaum-1.1.0-portable.exe": {
+            "file": "app-win32-1.1.0"
+          },
+          "HilbertRaum-1.1.0-mac-arm64.app.zip": {
+            "file": "app-darwin-1.1.0"
+          },
+          "HilbertRaum-1.1.0.AppImage": {
+            "file": "app-linux-1.1.0"
+          },
+          "updates/previous/HilbertRaum-1.0.0-portable.exe": {
+            "file": "app-win32-1.0.0"
+          },
+          "updates/previous/HilbertRaum-1.0.0-mac-arm64.app.zip": {
+            "file": "app-darwin-1.0.0"
+          },
+          "updates/previous/HilbertRaum-1.0.0.AppImage": {
+            "file": "app-linux-1.0.0"
+          },
+          "updates/applied/1.1.0.dsse.json": {
+            "envelope": {
+              "version": "1.1.0",
+              "signer": "embedded",
+              "lists": [
+                "HilbertRaum-1.1.0-portable.exe",
+                "HilbertRaum-1.1.0-mac-arm64.app.zip",
+                "HilbertRaum-1.1.0.AppImage"
+              ],
+              "engines": {
+                "llama_cpp": "b13000",
+                "whisper_cpp": "v1.8.7",
+                "kiwix_tools": "3.8.1"
+              }
+            }
+          },
+          "updates/confirmed/1.1.0_{os}": {
+            "empty": true
+          },
+          "config/drive-release.json": {
+            "record": {
+              "format": 1,
+              "app_version": "1.1.0",
+              "highest_version_seen": "1.1.0"
+            }
+          }
+        }
+      },
+      "updated-1.2.0": {
+        "note": "updated-1.1.0 after 1.1.0 installed its engine on all three systems (complete pin folders `<os>@b13000/`, with the net on win and linux, and `<os>@v1.8.7/`) and a later update to 1.2.0 this system confirmed, its hook done: the 1.2.0 apps at the root, the 1.1.0 apps in updates/previous/ (so W = 1.1.0), the kept envelopes of 1.1.0 and 1.2.0, updates/confirmed/1.2.0_{os}; no engine of 1.2.0 installed yet",
+        "extends": "updated-1.1.0",
+        "entries": {
+          "HilbertRaum-1.1.0-portable.exe": null,
+          "HilbertRaum-1.1.0-mac-arm64.app.zip": null,
+          "HilbertRaum-1.1.0.AppImage": null,
+          "HilbertRaum-1.2.0-portable.exe": {
+            "file": "app-win32-1.2.0"
+          },
+          "HilbertRaum-1.2.0-mac-arm64.app.zip": {
+            "file": "app-darwin-1.2.0"
+          },
+          "HilbertRaum-1.2.0.AppImage": {
+            "file": "app-linux-1.2.0"
+          },
+          "updates/previous/HilbertRaum-1.0.0-portable.exe": null,
+          "updates/previous/HilbertRaum-1.0.0-mac-arm64.app.zip": null,
+          "updates/previous/HilbertRaum-1.0.0.AppImage": null,
+          "updates/previous/HilbertRaum-1.1.0-portable.exe": {
+            "file": "app-win32-1.1.0"
+          },
+          "updates/previous/HilbertRaum-1.1.0-mac-arm64.app.zip": {
+            "file": "app-darwin-1.1.0"
+          },
+          "updates/previous/HilbertRaum-1.1.0.AppImage": {
+            "file": "app-linux-1.1.0"
+          },
+          "runtime/llama.cpp/win@b13000": {
+            "copy": "llama-win-b13000"
+          },
+          "runtime/llama.cpp/win@b13000/cpu": {
+            "copy": "llama-win-cpu-b13000"
+          },
+          "runtime/whisper.cpp/win@v1.8.7": {
+            "copy": "whisper-win-v1.8.7"
+          },
+          "runtime/llama.cpp/mac@b13000": {
+            "copy": "llama-mac-b13000"
+          },
+          "runtime/whisper.cpp/mac@v1.8.7": {
+            "copy": "whisper-mac-v1.8.7"
+          },
+          "runtime/llama.cpp/linux@b13000": {
+            "copy": "llama-linux-b13000"
+          },
+          "runtime/llama.cpp/linux@b13000/cpu": {
+            "copy": "llama-linux-cpu-b13000"
+          },
+          "runtime/whisper.cpp/linux@v1.8.7": {
+            "copy": "whisper-linux-v1.8.7"
+          },
+          "updates/applied/1.2.0.dsse.json": {
+            "envelope": {
+              "version": "1.2.0",
+              "signer": "embedded",
+              "lists": [
+                "HilbertRaum-1.2.0-portable.exe",
+                "HilbertRaum-1.2.0-mac-arm64.app.zip",
+                "HilbertRaum-1.2.0.AppImage"
+              ],
+              "engines": {
+                "llama_cpp": "b14000",
+                "whisper_cpp": "v1.8.8",
+                "kiwix_tools": "3.8.2"
+              }
+            }
+          },
+          "updates/confirmed/1.2.0_{os}": {
+            "empty": true
+          },
+          "config/drive-release.json": {
+            "record": {
+              "format": 1,
+              "app_version": "1.2.0",
+              "highest_version_seen": "1.2.0"
+            }
+          }
+        }
+      },
+      "went-back-1.0.0": {
+        "note": "updated-1.1.0 after 1.1.0 installed its engine on all three systems and the user went back to 1.0.0 (6.10): the 1.0.0 apps at the root, the 1.1.0 apps in updates/previous/ (the version left, W = 1.1.0), the record's app_version 1.0.0 with highest_version_seen 1.1.0, the pin folders of b13000 and v1.8.7 left as 1.1.0 wrote them",
+        "extends": "updated-1.1.0",
+        "entries": {
+          "HilbertRaum-1.1.0-portable.exe": null,
+          "HilbertRaum-1.1.0-mac-arm64.app.zip": null,
+          "HilbertRaum-1.1.0.AppImage": null,
+          "HilbertRaum-1.0.0-portable.exe": {
+            "file": "app-win32-1.0.0"
+          },
+          "HilbertRaum-1.0.0-mac-arm64.app.zip": {
+            "file": "app-darwin-1.0.0"
+          },
+          "HilbertRaum-1.0.0.AppImage": {
+            "file": "app-linux-1.0.0"
+          },
+          "updates/previous/HilbertRaum-1.0.0-portable.exe": null,
+          "updates/previous/HilbertRaum-1.0.0-mac-arm64.app.zip": null,
+          "updates/previous/HilbertRaum-1.0.0.AppImage": null,
+          "updates/previous/HilbertRaum-1.1.0-portable.exe": {
+            "file": "app-win32-1.1.0"
+          },
+          "updates/previous/HilbertRaum-1.1.0-mac-arm64.app.zip": {
+            "file": "app-darwin-1.1.0"
+          },
+          "updates/previous/HilbertRaum-1.1.0.AppImage": {
+            "file": "app-linux-1.1.0"
+          },
+          "runtime/llama.cpp/win@b13000": {
+            "copy": "llama-win-b13000"
+          },
+          "runtime/llama.cpp/win@b13000/cpu": {
+            "copy": "llama-win-cpu-b13000"
+          },
+          "runtime/whisper.cpp/win@v1.8.7": {
+            "copy": "whisper-win-v1.8.7"
+          },
+          "runtime/llama.cpp/mac@b13000": {
+            "copy": "llama-mac-b13000"
+          },
+          "runtime/whisper.cpp/mac@v1.8.7": {
+            "copy": "whisper-mac-v1.8.7"
+          },
+          "runtime/llama.cpp/linux@b13000": {
+            "copy": "llama-linux-b13000"
+          },
+          "runtime/llama.cpp/linux@b13000/cpu": {
+            "copy": "llama-linux-cpu-b13000"
+          },
+          "runtime/whisper.cpp/linux@v1.8.7": {
+            "copy": "whisper-linux-v1.8.7"
+          },
+          "config/drive-release.json": {
+            "record": {
+              "format": 1,
+              "app_version": "1.0.0",
+              "highest_version_seen": "1.1.0"
+            }
+          }
+        }
+      }
+    }
+  }
+}

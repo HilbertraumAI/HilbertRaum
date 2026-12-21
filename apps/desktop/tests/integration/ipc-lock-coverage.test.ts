@@ -258,7 +258,7 @@ const COVERED_ELSEWHERE: Record<string, string> = {
   registerDownloadIpc:
     'pre-unlock by design — model downloads run at the setup gate; its only ctx.db read is guarded behind ctx.workspace.isUnlocked()',
   registerEngineIpc:
-    'pre-unlock by design — engine-binary downloads run at the setup gate; every ctx.db read is guarded (gates()\'s allowNetwork read behind ctx.workspace.isUnlocked(), the #339 pack reconcile behind workspaceAdmitsWork). Its ocr:* channels (#410): ocr:install is refused while locked through that gates() read — ocr-install.test.ts "OCR install via IPC (#410) › refuses while the workspace is locked, before any fetch"; ocr:status / ocr:getJob / ocr:cancel read only the drive and the in-memory job'
+    'pre-unlock by design — engine-binary downloads run at the setup gate; every ctx.db read is guarded (gates()\'s allowNetwork read behind ctx.workspace.isUnlocked(), the #339 pack reconcile behind workspaceAdmitsWork). engine:installFromFiles (app-update T8.5b; never on F-14\'s list) reads no ctx.db and is refused with the word `locked` while the workspace does not admit work, before its file window opens and again after it — engine-file-way-golden.test.ts fw11 and "the order: locked before alreadyRunning" — and a lock during its copy ends its job `cancelled` (fw17). Its ocr:* channels (#410): ocr:install is refused while locked through that gates() read — ocr-install.test.ts "OCR install via IPC (#410) › refuses while the workspace is locked, before any fetch"; ocr:status / ocr:getJob / ocr:cancel read only the drive and the in-memory job'
 }
 
 // AUD-02: the two postures a content guard must refuse. Locked: the DB is closed. Mid-lock: "Lock now" keeps the DB OPEN

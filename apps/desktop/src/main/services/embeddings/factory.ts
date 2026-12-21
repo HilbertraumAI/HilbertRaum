@@ -1,7 +1,7 @@
 import type { Embedder } from './index'
 import { createMockEmbedder } from './mock'
 import { createE5Embedder } from './e5'
-import { resolveLlamaServerPath } from '../runtime/sidecar'
+import { llamaServerAtEachStart, resolveLlamaServerPath, type ProgramPath } from '../runtime/sidecar'
 import { resolveSidecarSelection } from '../select-sidecar-backed'
 import type { BoundModelStartCheck } from '../models'
 
@@ -39,7 +39,7 @@ export interface EmbedderSelectionDeps {
  * is lazy-started on first `embed()`), so this returns synchronously.
  */
 export function createSelectedEmbedder(deps: EmbedderSelectionDeps): Embedder {
-  const makeE5 = (model: EmbeddingModelInfo, binPath: string): Embedder =>
+  const makeE5 = (model: EmbeddingModelInfo, binPath: ProgramPath): Embedder =>
     createE5Embedder({
       id: model.id,
       binPath,
@@ -64,5 +64,7 @@ export function createSelectedEmbedder(deps: EmbedderSelectionDeps): Embedder {
     return createMockEmbedder()
   }
   deps.onSelect?.('e5', sel.reason)
-  return makeE5(sel.model, sel.binPath)
+  // T8.8 E1 (F-31): the program is read through the lookup at each start, never kept from this selection; the model
+  // chosen here stays this instance's for the session.
+  return makeE5(sel.model, llamaServerAtEachStart(deps.rootPath, { isDev: deps.isDev }))
 }

@@ -1182,6 +1182,10 @@ export const tr: UiCatalog<'tr'> = {
   'models.engineProblem.filesDamagedReinstall':
     'Motorun bu sürücüdeki bazı dosyaları eksik veya hasarlı. Bu dosyaları yenileriyle ' +
     'değiştirmek için motoru yeniden kurun.',
+  'models.engineProblem.pinTitle': 'Yeni yapay zekâ motorunun dosyaları hasarlı',
+  'models.engineProblem.pinVoiceTitle': 'Yeni ses motorunun dosyaları hasarlı.',
+  'models.engineProblem.pinKeepsWorking':
+    'O zamana kadar HilbertRaum mevcut motorla çalışmaya devam eder.',
   'models.engineProblem.filesDamagedAfterInstall':
     'Motor az önce kuruldu ve yine de başlayamıyor; bu yüzden sorunun nedeni büyük olasılıkla ' +
     'dosyaları değil. Başka neleri kontrol edebileceğinizi sorun giderme kılavuzu açıklar.',
@@ -1883,6 +1887,7 @@ export const tr: UiCatalog<'tr'> = {
   'diag.audit.engine_install_started': 'Motor veya araç indirmesi başlatıldı',
   'diag.audit.engine_install_finished': 'Motor veya araçlar kuruldu',
   'diag.audit.engine_install_failed': 'Motor veya araç kurulumu başarısız oldu',
+  'diag.audit.engine_install_file_started': 'Dosyadan motor kurulumu başlatıldı',
   'diag.audit.ocr_install_started': 'OCR dosyalarının indirilmesi başlatıldı',
   'diag.audit.ocr_install_finished': 'OCR dosyaları kuruldu',
   'diag.audit.ocr_install_failed': 'OCR dosyalarının kurulumu başarısız oldu',
@@ -2948,6 +2953,78 @@ export const tr: UiCatalog<'tr'> = {
     'artık {version} sürümü var. Bir bilgisayarda ilk başlatma normalden biraz daha uzun sürebilir. ' +
     'Bu mesajı kapattıktan sonra da burada belirtilen indirmeleri Yapay zekâ modeli ekranında ' +
     'başlatabilirsiniz.',
+  'updates.engine.text': 'Bu güncelleme yeni bir yapay zekâ motoru da getiriyor.',
+  'updates.engine.how':
+    'HilbertRaum bu motoru bir kez indirebilir, bunun için internet erişimi gerekir; ya da motoru ' +
+    'bir dosyadan kurabilirsiniz. O zamana kadar HilbertRaum mevcut motorla çalışmaya devam eder.',
+  'updates.engine.interrupted':
+    'Yeni yapay zekâ motorunun kurulumu geçen sefer tamamlanmadı. HilbertRaum tamamlanmamış kopyayı ' +
+    'kaldırdı ve mevcut motorla çalışmaya devam ediyor. Kurulumu yeniden başlatabilirsiniz.',
+  'updates.engine.download': 'Yapay zekâ motorunu indir',
+  'updates.engine.fromFile': 'Yapay zekâ motorunu dosyadan kur…',
+  'updates.engine.installing':
+    'Yeni yapay zekâ motoru kuruluyor… Bu işlem sürerken çalışmaya devam edebilirsiniz.',
+  'updates.engine.confirm.note':
+    'Yeni motor kurulurken modeliniz yanıt vermeye devam eder. Yalnızca HilbertRaum yeni motora ' +
+    'geçtiğinde birkaç saniye duraklar.',
+  'updates.engine.confirm.perSystem':
+    'Motor yalnızca bu bilgisayarın sistemi için kurulur. Bu sürücüde başka bir sistem (Windows, ' +
+    'Mac, Linux) için de HilbertRaum varsa, sürücüyü böyle bir bilgisayarda kullandığınızda ' +
+    'HilbertRaum o sistem için motoru sunar.',
+  'updates.engine.confirm.fileHint':
+    'Seçtiğiniz her dosya sürücüye kopyalanır ve kullanılmadan önce beklenen sağlama toplamıyla ' +
+    'karşılaştırılır. Kendi dosyalarınız değiştirilmez ve internet erişimi gerekmez.',
+  'updates.engine.confirm.fileHow':
+    'Burada listelenen dosyaları başka bir bilgisayarda gösterilen adreslerden indirin ve olduğu ' +
+    'gibi bu bilgisayara getirin. Ardından bu dosyaların hepsini, hemen sonra açılan pencerede aynı ' +
+    'anda seçin.',
+  'updates.engine.file.copying': 'Yapay zekâ motoru dosyaları sürücüye kopyalanıyor… %{pct}',
+  'updates.engine.file.wrongFile.text':
+    '{file} dosyası, HilbertRaum’un bu sürümünün ihtiyaç duyduğu yapay zekâ motoru dosyalarından ' +
+    'biri değil; bu yüzden hiçbir şey kurulmadı. Dosyalarınız değiştirilmedi.',
+  'updates.engine.file.wrongFile.textMany':
+    'Bu dosyalar, HilbertRaum’un bu sürümünün ihtiyaç duyduğu yapay zekâ motoru dosyaları arasında ' +
+    'değil; bu yüzden hiçbir şey kurulmadı: {files}. Dosyalarınız değiştirilmedi.',
+  'updates.engine.file.wrongFile.help':
+    'Dosyaları başka bir bilgisayarda, HilbertRaum’un yapay zekâ motoru için listelediği adreslerden ' +
+    'yeniden indirin; dosyaları değiştirmeyin ve arşivden çıkarmayın. HilbertRaum’un başka bir ' +
+    'sürümü veya başka bir sistem (Windows, Mac, Linux) için olan bir dosya uymaz. Ardından tüm ' +
+    'dosyaları yeniden aynı anda seçin.',
+  'updates.engine.file.missing':
+    'Yapay zekâ motoru kurulmadı, çünkü seçiminizde şu dosyalar eksikti: {files}',
+  'updates.engine.file.missing.help':
+    'Bu denemeden hiçbir şey saklanmadı. Yapay zekâ motoru için listelenen tüm dosyaları aynı ' +
+    'pencerede aynı anda seçin.',
+  'updates.engine.file.ignored':
+    'Bu dosyalar kullanılmadı, çünkü HilbertRaum’un bu sürümünün ihtiyaç duyduğu yapay zekâ motoru ' +
+    'dosyaları arasında değiller: {files}. Dosyalarınız değiştirilmedi.',
+  'updates.engine.file.locked':
+    'Yapay zekâ motoru kurulmadı, çünkü çalışma alanı kilitliydi. Çalışma alanının kilidini açın ve ' +
+    'yeniden deneyin.',
+  'updates.engine.file.alreadyRunning':
+    'Yapay zekâ motoru zaten kuruluyor. Bu işlem bitene kadar bekleyin.',
+  'updates.engine.file.notOffered':
+    'Şu anda kurulacak bir yapay zekâ motoru yok, bu yüzden hiçbir şey değiştirilmedi.',
+  'updates.engine.file.placeholderHash':
+    'HilbertRaum’un bu sürümünde yapay zekâ motoru dosyaları için sağlama toplamı yok; bu yüzden ' +
+    'hiçbir dosya kontrol edilemez ve motor bir dosyadan kurulamaz.',
+  'updates.engine.file.incomplete':
+    'Yapay zekâ motoru dosyaları kontrol edildi ancak motor bu dosyalardan çıkarılamadı, bu yüzden ' +
+    'kurulmadı. Yeniden deneyin.',
+  'updates.engine.file.fileMissing':
+    'Kopyalanan bir yapay zekâ motoru dosyası, HilbertRaum dosyayı kontrol etmek istediğinde artık ' +
+    'sürücüde değildi; bu yüzden motor kurulmadı. Sürücünün hâlâ bağlı olduğunu kontrol edin, ' +
+    'ardından yeniden deneyin. Bu durum devam ederse bu bilgisayardaki bir güvenlik programı ' +
+    '(örneğin bir virüsten koruma programı) dosyayı kaldırıyor olabilir.',
+  'updates.engine.file.copy':
+    'Seçtiğiniz dosyalardan biri okunamadı veya sürücüye kopyalanamadı, bu yüzden motor kurulmadı. ' +
+    'Dosyalarınız değiştirilmedi. Dosyaların açılabildiğini, sürücünün hâlâ bağlı olduğunu ve ' +
+    'yazmaya karşı korumalı olmadığını kontrol edin, ardından yeniden deneyin.',
+  'updates.engine.file.install':
+    'Yapay zekâ motoru kurulamadı, çünkü bu sürücüdeki dosyalar değiştirilemedi. Sürücünün hâlâ ' +
+    'bağlı olduğunu ve yazmaya karşı korumalı olmadığını kontrol edin, ardından yeniden deneyin.',
+  'updates.engine.file.internal':
+    'Yapay zekâ motoru kurulurken bir sorun oluştu, bu yüzden motor kurulmadı. Yeniden deneyin.',
   'updates.after.newModels.title.one': '{count} yeni model mevcut',
   'updates.after.newModels.title.other': '{count} yeni model mevcut',
   'updates.after.newModels.item': '{name} ({size})',
@@ -3607,6 +3684,8 @@ export const tr: UiCatalog<'tr'> = {
   'main.dialog.filterAll': 'Tüm dosyalar',
   'main.dialog.importUpdate': 'Dosyadan güncelleme kur',
   'main.dialog.filterUpdate': 'Güncelleme dosyası',
+  'main.dialog.importEngine': 'Yapay zekâ motorunu dosyadan kur',
+  'main.dialog.filterEngine': 'Yapay zekâ motoru dosyaları',
   'main.dialog.helperBlocked.title': 'Güncelleme başlatılamadı.',
   'main.dialog.helperBlocked.text':
     'Güncelleme bu bilgisayarda başlatılamadı. Bu bilgisayardaki bir güvenlik programı (örneğin bir ' +

@@ -1292,6 +1292,10 @@ export const it: UiCatalog<'it'> = {
   'models.engineProblem.filesDamagedReinstall':
     'Alcuni file del motore su questa unità mancano o sono danneggiati. Installa di nuovo il ' +
     'motore per sostituirli.',
+  'models.engineProblem.pinTitle': 'I file del nuovo motore IA sono danneggiati',
+  'models.engineProblem.pinVoiceTitle': 'I file del nuovo motore vocale sono danneggiati.',
+  'models.engineProblem.pinKeepsWorking':
+    'Nel frattempo HilbertRaum continua a funzionare con il motore usato finora.',
   'models.engineProblem.filesDamagedAfterInstall':
     'Il motore è appena stato installato e ancora non riesce ad avviarsi, quindi probabilmente ' +
     'la causa non sono i suoi file. La guida alla risoluzione dei problemi spiega cos’altro ' +
@@ -2041,6 +2045,7 @@ export const it: UiCatalog<'it'> = {
   'diag.audit.engine_install_started': 'Download del motore o degli strumenti avviato',
   'diag.audit.engine_install_finished': 'Motore o strumenti installati',
   'diag.audit.engine_install_failed': 'Installazione del motore o degli strumenti non riuscita',
+  'diag.audit.engine_install_file_started': 'Installazione del motore da file avviata',
   'diag.audit.ocr_install_started': 'Download dei file OCR avviato',
   'diag.audit.ocr_install_finished': 'File OCR installati',
   'diag.audit.ocr_install_failed': 'Installazione dei file OCR non riuscita',
@@ -3154,6 +3159,79 @@ export const it: UiCatalog<'it'> = {
     'versione {version}. Il primo avvio su un computer può richiedere un po’ più di tempo del ' +
     'solito. Dopo aver chiuso questo messaggio, puoi ancora avviare nella schermata Modello IA i ' +
     'download indicati qui.',
+  'updates.engine.text': 'Questo aggiornamento porta anche un nuovo motore IA.',
+  'updates.engine.how':
+    'HilbertRaum può scaricarlo una sola volta, il che richiede l’accesso a Internet, oppure puoi ' +
+    'installarlo da un file. Nel frattempo HilbertRaum continua a funzionare con il motore usato ' +
+    'finora.',
+  'updates.engine.interrupted':
+    'L’installazione del nuovo motore IA non è stata completata l’ultima volta. HilbertRaum ha ' +
+    'rimosso la copia incompleta e continua a funzionare con il motore usato finora. Puoi avviare di ' +
+    'nuovo l’installazione.',
+  'updates.engine.download': 'Scarica il motore IA',
+  'updates.engine.fromFile': 'Installa il motore IA da file…',
+  'updates.engine.installing':
+    'Installazione del nuovo motore IA in corso… Nel frattempo puoi continuare a lavorare.',
+  'updates.engine.confirm.note':
+    'Il tuo modello continua a rispondere mentre il nuovo motore viene installato. Si ferma per ' +
+    'qualche secondo solo quando HilbertRaum passa al nuovo motore.',
+  'updates.engine.confirm.perSystem':
+    'Il motore viene installato solo per il sistema di questo computer. Se questa unità contiene ' +
+    'HilbertRaum anche per un altro sistema (Windows, Mac, Linux), HilbertRaum propone il motore per ' +
+    'quel sistema quando usi l’unità su un computer di quel tipo.',
+  'updates.engine.confirm.fileHint':
+    'Ogni file che scegli viene copiato sull’unità e, prima dell’uso, controllato con il checksum ' +
+    'previsto. I tuoi file originali non vengono modificati e non serve l’accesso a Internet.',
+  'updates.engine.confirm.fileHow':
+    'Su un altro computer, scarica i file elencati qui dagli indirizzi indicati e portali su questo ' +
+    'computer così come sono. Poi sceglili tutti in una volta nella finestra che si apre subito dopo.',
+  'updates.engine.file.copying': 'Copia dei file del motore IA sull’unità in corso… {pct}%',
+  'updates.engine.file.wrongFile.text':
+    'Il file {file} non è uno dei file del motore IA che servono a questa versione di HilbertRaum, ' +
+    'quindi non è stato installato nulla. I tuoi file non sono stati modificati.',
+  'updates.engine.file.wrongFile.textMany':
+    'Questi file non sono tra i file del motore IA che servono a questa versione di HilbertRaum, ' +
+    'quindi non è stato installato nulla: {files}. I tuoi file non sono stati modificati.',
+  'updates.engine.file.wrongFile.help':
+    'Scarica di nuovo i file su un altro computer, dagli indirizzi che HilbertRaum indica per il ' +
+    'motore IA, e non modificarli né estrarli. Un file per un’altra versione di HilbertRaum o per un ' +
+    'altro sistema (Windows, Mac, Linux) non va bene. Poi scegli di nuovo tutti i file in una volta.',
+  'updates.engine.file.missing':
+    'Il motore IA non è stato installato perché nella tua selezione mancavano questi file: {files}',
+  'updates.engine.file.missing.help':
+    'Di questo tentativo non è stato conservato nulla. Scegli in una volta tutti i file elencati per ' +
+    'il motore IA, nella stessa finestra.',
+  'updates.engine.file.ignored':
+    'Questi file non sono stati usati perché non sono tra i file del motore IA che servono a questa ' +
+    'versione di HilbertRaum: {files}. I tuoi file non sono stati modificati.',
+  'updates.engine.file.locked':
+    'Il motore IA non è stato installato perché l’area di lavoro era bloccata. Sbloccala e riprova.',
+  'updates.engine.file.alreadyRunning':
+    'Il motore IA è già in corso di installazione. Attendi che l’installazione sia terminata.',
+  'updates.engine.file.notOffered':
+    'Al momento non c’è nessun motore IA da installare, quindi non è stato modificato nulla.',
+  'updates.engine.file.placeholderHash':
+    'Questa versione di HilbertRaum non ha un checksum per i file del motore IA, quindi nessun file ' +
+    'può essere controllato e il motore non può essere installato da un file.',
+  'updates.engine.file.incomplete':
+    'I file del motore IA sono stati controllati, ma non è stato possibile estrarne il motore, ' +
+    'quindi non è stato installato. Riprova.',
+  'updates.engine.file.fileMissing':
+    'Un file copiato del motore IA non era più sull’unità quando HilbertRaum ha cercato di ' +
+    'controllarlo, quindi il motore non è stato installato. Controlla che l’unità sia ancora ' +
+    'collegata, poi riprova. Se il problema si ripete, un programma di sicurezza su questo computer ' +
+    '(ad esempio un antivirus) potrebbe rimuovere il file.',
+  'updates.engine.file.copy':
+    'Non è stato possibile leggere uno dei file che hai scelto o copiarlo sull’unità, quindi il ' +
+    'motore non è stato installato. I tuoi file non sono stati modificati. Controlla che i file si ' +
+    'possano aprire e che l’unità sia ancora collegata e non sia protetta da scrittura, poi riprova.',
+  'updates.engine.file.install':
+    'Non è stato possibile installare il motore IA perché alcuni file su questa unità non si ' +
+    'potevano modificare. Controlla che l’unità sia ancora collegata e non sia protetta da ' +
+    'scrittura, poi riprova.',
+  'updates.engine.file.internal':
+    'Qualcosa non ha funzionato durante l’installazione del motore IA, quindi non è stato ' +
+    'installato. Riprova.',
   'updates.after.newModels.title.one': 'È disponibile {count} nuovo modello',
   'updates.after.newModels.title.many': 'Sono disponibili {count} di nuovi modelli',
   'updates.after.newModels.title.other': 'Sono disponibili {count} nuovi modelli',
@@ -3883,6 +3961,8 @@ export const it: UiCatalog<'it'> = {
   'main.dialog.filterAll': 'Tutti i file',
   'main.dialog.importUpdate': 'Installa aggiornamento da file',
   'main.dialog.filterUpdate': 'File di aggiornamento',
+  'main.dialog.importEngine': 'Installa il motore IA da file',
+  'main.dialog.filterEngine': 'File del motore IA',
   'main.dialog.helperBlocked.title': 'L’aggiornamento non è riuscito ad avviarsi.',
   'main.dialog.helperBlocked.text':
     'L’aggiornamento non è riuscito ad avviarsi su questo computer. Un programma di sicurezza su ' +

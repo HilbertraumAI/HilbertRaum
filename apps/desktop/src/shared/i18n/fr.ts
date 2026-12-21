@@ -1336,6 +1336,10 @@ export const fr: UiCatalog<'fr'> = {
   'models.engineProblem.filesDamagedReinstall':
     'Certains fichiers du moteur sur ce disque sont manquants ou endommagés. Réinstallez-le pour ' +
     'les remplacer.',
+  'models.engineProblem.pinTitle': 'Les fichiers du nouveau moteur d’IA sont endommagés',
+  'models.engineProblem.pinVoiceTitle': 'Les fichiers du nouveau moteur vocal sont endommagés.',
+  'models.engineProblem.pinKeepsWorking':
+    'En attendant, HilbertRaum continue de fonctionner avec le moteur utilisé jusqu’ici.',
   'models.engineProblem.filesDamagedAfterInstall':
     'Le moteur vient d’être installé et ne peut toujours pas démarrer\u00A0: ses fichiers ne ' +
     'sont donc probablement pas en cause. Le guide de dépannage explique quoi vérifier d’autre.',
@@ -2114,6 +2118,7 @@ export const fr: UiCatalog<'fr'> = {
   'diag.audit.engine_install_started': 'Téléchargement du moteur ou des outils lancé',
   'diag.audit.engine_install_finished': 'Moteur ou outils installés',
   'diag.audit.engine_install_failed': 'Échec de l’installation du moteur ou des outils',
+  'diag.audit.engine_install_file_started': 'Installation du moteur depuis un fichier lancée',
   'diag.audit.ocr_install_started': 'Téléchargement des fichiers OCR lancé',
   'diag.audit.ocr_install_finished': 'Fichiers OCR installés',
   'diag.audit.ocr_install_failed': 'Échec de l’installation des fichiers OCR',
@@ -3279,6 +3284,86 @@ export const fr: UiCatalog<'fr'> = {
     'Linux) dispose maintenant de la version {version}. Le premier démarrage sur un ordinateur peut ' +
     'prendre un peu plus de temps que d’habitude. Après avoir masqué ce message, vous pouvez encore ' +
     'lancer sur l’écran Modèle d’IA les téléchargements indiqués ici.',
+  'updates.engine.text': 'Cette mise à jour apporte aussi un nouveau moteur d’IA.',
+  'updates.engine.how':
+    'HilbertRaum peut le télécharger une seule fois, ce qui nécessite un accès à Internet, ou vous ' +
+    'pouvez l’installer depuis un fichier. En attendant, HilbertRaum continue de fonctionner avec le ' +
+    'moteur utilisé jusqu’ici.',
+  'updates.engine.interrupted':
+    'L’installation du nouveau moteur d’IA n’a pas été terminée la dernière fois. HilbertRaum a ' +
+    'supprimé la copie incomplète et continue de fonctionner avec le moteur utilisé jusqu’ici. Vous ' +
+    'pouvez relancer l’installation.',
+  'updates.engine.download': 'Télécharger le moteur d’IA',
+  'updates.engine.fromFile': 'Installer le moteur d’IA depuis un fichier…',
+  'updates.engine.installing':
+    'Installation du nouveau moteur d’IA… Vous pouvez continuer à travailler pendant ce temps.',
+  'updates.engine.confirm.note':
+    'Votre modèle continue de répondre pendant l’installation du nouveau moteur. Il se met en pause ' +
+    'quelques secondes, seulement quand HilbertRaum passe au nouveau moteur.',
+  'updates.engine.confirm.perSystem':
+    'Le moteur est installé uniquement pour le système de cet ordinateur. Si ce disque contient ' +
+    'aussi HilbertRaum pour un autre système (Windows, Mac, Linux), HilbertRaum propose le moteur ' +
+    'pour ce système quand vous utilisez le disque sur un tel ordinateur.',
+  'updates.engine.confirm.fileHint':
+    'Chaque fichier que vous choisissez est copié sur le disque et vérifié par rapport à sa somme de ' +
+    'contrôle attendue avant d’être utilisé. Vos propres fichiers ne sont pas modifiés, et aucun ' +
+    'accès à Internet n’est nécessaire.',
+  'updates.engine.confirm.fileHow':
+    'Sur un autre ordinateur, téléchargez les fichiers listés ici depuis les adresses indiquées, ' +
+    'puis apportez-les tels quels sur cet ordinateur. Choisissez-les ensuite tous à la fois dans la ' +
+    'fenêtre qui s’ouvre juste après.',
+  'updates.engine.file.copying': 'Copie des fichiers du moteur d’IA sur le disque… {pct}\u00A0%',
+  'updates.engine.file.wrongFile.text':
+    'Le fichier {file} ne fait pas partie des fichiers du moteur d’IA dont cette version de ' +
+    'HilbertRaum a besoin, rien n’a donc été installé. Vos fichiers n’ont pas été modifiés.',
+  'updates.engine.file.wrongFile.textMany':
+    'Ces fichiers ne font pas partie des fichiers du moteur d’IA dont cette version de HilbertRaum a ' +
+    'besoin, rien n’a donc été installé\u00A0: {files}. Vos fichiers n’ont pas été modifiés.',
+  'updates.engine.file.wrongFile.help':
+    'Téléchargez à nouveau les fichiers sur un autre ordinateur, depuis les adresses que HilbertRaum ' +
+    'indique pour le moteur d’IA, sans les modifier ni les décompresser. Un fichier pour une autre ' +
+    'version de HilbertRaum ou pour un autre système (Windows, Mac, Linux) ne convient pas. ' +
+    'Choisissez ensuite à nouveau tous les fichiers à la fois.',
+  'updates.engine.file.missing':
+    'Le moteur d’IA n’a pas été installé, car ces fichiers manquaient dans votre sélection\u00A0: ' +
+    '{files}',
+  'updates.engine.file.missing.help':
+    'Rien n’a été conservé de cette tentative. Choisissez à la fois tous les fichiers listés pour le ' +
+    'moteur d’IA, dans la même fenêtre.',
+  'updates.engine.file.ignored':
+    'Ces fichiers n’ont pas été utilisés, car ils ne font pas partie des fichiers du moteur d’IA ' +
+    'dont cette version de HilbertRaum a besoin\u00A0: {files}. Vos fichiers n’ont pas été modifiés.',
+  'updates.engine.file.locked':
+    'Le moteur d’IA n’a pas été installé, car l’espace de travail était verrouillé. ' +
+    'Déverrouillez-le, puis réessayez.',
+  'updates.engine.file.alreadyRunning':
+    'Le moteur d’IA est déjà en cours d’installation. Attendez que l’installation soit terminée.',
+  'updates.engine.file.notOffered':
+    'Il n’y a aucun moteur d’IA à installer pour le moment, rien n’a donc été modifié.',
+  'updates.engine.file.placeholderHash':
+    'Cette version de HilbertRaum n’a pas de somme de contrôle pour les fichiers du moteur d’IA, ' +
+    'donc aucun fichier ne peut être vérifié et le moteur ne peut pas être installé depuis un ' +
+    'fichier.',
+  'updates.engine.file.incomplete':
+    'Les fichiers du moteur d’IA ont été vérifiés, mais le moteur n’a pas pu en être décompressé, il ' +
+    'n’a donc pas été installé. Réessayez.',
+  'updates.engine.file.fileMissing':
+    'Un fichier copié du moteur d’IA ne se trouvait plus sur le disque quand HilbertRaum a voulu le ' +
+    'vérifier, le moteur n’a donc pas été installé. Vérifiez que le disque est toujours connecté, ' +
+    'puis réessayez. Si le problème persiste, un programme de sécurité sur cet ordinateur (un ' +
+    'antivirus, par exemple) supprime peut-être le fichier.',
+  'updates.engine.file.copy':
+    'L’un des fichiers que vous avez choisis n’a pas pu être lu ou copié sur le disque, le moteur ' +
+    'n’a donc pas été installé. Vos fichiers n’ont pas été modifiés. Vérifiez que les fichiers ' +
+    'peuvent être ouverts, que le disque est toujours connecté et qu’il n’est pas protégé en ' +
+    'écriture, puis réessayez.',
+  'updates.engine.file.install':
+    'Le moteur d’IA n’a pas pu être installé, car des fichiers de ce disque n’ont pas pu être ' +
+    'modifiés. Vérifiez que le disque est toujours connecté et qu’il n’est pas protégé en écriture, ' +
+    'puis réessayez.',
+  'updates.engine.file.internal':
+    'Un problème est survenu pendant l’installation du moteur d’IA, il n’a donc pas été installé. ' +
+    'Réessayez.',
   'updates.after.newModels.title.one': '{count} nouveau modèle est disponible',
   'updates.after.newModels.title.many': '{count} nouveaux modèles sont disponibles',
   'updates.after.newModels.title.other': '{count} nouveaux modèles sont disponibles',
@@ -4052,6 +4137,8 @@ export const fr: UiCatalog<'fr'> = {
   'main.dialog.filterAll': 'Tous les fichiers',
   'main.dialog.importUpdate': 'Installer une mise à jour depuis un fichier',
   'main.dialog.filterUpdate': 'Fichier de mise à jour',
+  'main.dialog.importEngine': 'Installer le moteur d’IA depuis un fichier',
+  'main.dialog.filterEngine': 'Fichiers du moteur d’IA',
   'main.dialog.helperBlocked.title': 'La mise à jour n’a pas pu démarrer.',
   'main.dialog.helperBlocked.text':
     'La mise à jour n’a pas pu démarrer sur cet ordinateur. Un programme de sécurité sur cet ' +

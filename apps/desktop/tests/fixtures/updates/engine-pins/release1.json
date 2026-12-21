@@ -1,0 +1,1133 @@
+{
+  "contract": "F-31's \"left alone\" half and the duties it puts on later versions (record 6.6 \"What release 1 does with another pin's folders\", \"The prune\", \"Pin-folder mode\"; 6.11 \"Duties the pin folders put on every later version (F-31)\", duties 1 to 6, and \"Free for later use, never read, cleaned or pruned by release 1\" (lines 4162 to 4185, granted by T8.0h ruling S6); 1.6 F-31: \"what release 1 does with another pin's folders (one a later version left after 'Go back' stays byte for byte); the duties it puts on later versions\"). Written from the record alone (docs/app-updates.md at d2d2241b). r1-01 to r1-06: release 1 (1.0.0, pin b12110) after a \"Go back\" from 1.1.0, beside 1.1.0's three folders; r1-07 to r1-09: the same rows read for 1.1.0 beside 1.2.0's; r1-10 to r1-21: release 1's side of each 6.11 duty and of the free list (PROVENANCE.md \"The duties\")",
+  "schema": "schema.md",
+  "cases": [
+    {
+      "id": "r1-01-start-leaves-a-later-pins-folders",
+      "why": "6.6 \"What release 1 does with another pin's folders\": \"removes only its own `<os>@<P>.new/` and `<os>@<P>.download/` (the cleanup) ... So a pin folder a later version left behind after 'Go back', its `.new` and its `.download` stay byte for byte\"; \"Release 1's start recovery touches F-24's four leftover names only\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.0.0"
+      },
+      "drive": {
+        "base": "went-back-1.0.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000.new/llama-server{exe}": {
+            "copyFile": "llama-{rt}-b13000",
+            "file": "llama-server{exe}"
+          },
+          "runtime/llama.cpp/{rt}@b13000.download/x.part": {
+            "archivePart": "llama_cpp:{rt}:b13000",
+            "bytes": 100
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000": "unchanged",
+            "runtime/llama.cpp/{rt}@b13000.new": "unchanged",
+            "runtime/llama.cpp/{rt}@b13000.download": "unchanged",
+            "runtime/whisper.cpp/{rt}@v1.8.7": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "status": {
+          "interrupted": false
+        }
+      }
+    },
+    {
+      "id": "r1-02-prune-leaves-newer-pins",
+      "why": "6.6 \"What release 1 does with another pin's folders\": \"removes another pin's folder only by the prune ..., which never removes one whose pin is newer than its own\"; 6.6 \"The prune\": \"F-31's golden for 'it leaves newer pins' folders' sets that entry, or it tests nothing\" (`updates/confirmed/1.0.0_{os}`); W = 1.1.0 (b13000, v1.8.7); b11146 is older than b12110 and not W's",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.0.0"
+      },
+      "drive": {
+        "base": "went-back-1.0.0",
+        "set": {
+          "updates/confirmed/1.0.0_{os}": {
+            "empty": true
+          },
+          "runtime/llama.cpp/{rt}@b13000.new/llama-server{exe}": {
+            "copyFile": "llama-{rt}-b13000",
+            "file": "llama-server{exe}"
+          },
+          "runtime/llama.cpp/{rt}@b13000.download/x.part": {
+            "archivePart": "llama_cpp:{rt}:b13000",
+            "bytes": 100
+          },
+          "runtime/llama.cpp/{rt}@b14000": {
+            "copy": "llama-{rt}-b14000"
+          },
+          "runtime/llama.cpp/{rt}@b14000/cpu": {
+            "copy": "llama-{rt}-cpu-b14000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "runtime/llama.cpp/{rt}@b11146": {
+            "copy": "llama-{rt}-b11146"
+          },
+          "runtime/llama.cpp/{rt}@b11146/cpu": {
+            "copy": "llama-{rt}-cpu-b11146",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000": "unchanged",
+            "runtime/llama.cpp/{rt}@b13000.new": "unchanged",
+            "runtime/llama.cpp/{rt}@b13000.download": "unchanged",
+            "runtime/whisper.cpp/{rt}@v1.8.7": "unchanged",
+            "runtime/llama.cpp/{rt}@b14000": "unchanged",
+            "runtime/llama.cpp/{rt}@b11146": "absent",
+            "runtime/llama.cpp/{rt}": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "linesOf": {
+          "engines-pruned": [
+            "r1-app {os} engines-pruned removed=1 failed=0"
+          ]
+        }
+      }
+    },
+    {
+      "id": "r1-03-a-later-pins-folder-is-not-read",
+      "why": "6.6 \"What release 1 does with another pin's folders\": \"every version from release 1 on reads only its own `<os>@<P>/` (the lookup)\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.0.0"
+      },
+      "drive": {
+        "base": "went-back-1.0.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000.new/llama-server{exe}": {
+            "copyFile": "llama-{rt}-b13000",
+            "file": "llama-server{exe}"
+          },
+          "runtime/llama.cpp/{rt}@b13000.download/x.part": {
+            "archivePart": "llama_cpp:{rt}:b13000",
+            "bytes": 100
+          }
+        }
+      },
+      "event": {
+        "resolve": [
+          "llama_cpp",
+          "whisper_cpp"
+        ],
+        "status": true
+      },
+      "expect": {
+        "runsFrom": {
+          "llama_cpp": "runtime/llama.cpp/{rt}/llama-server{exe}",
+          "whisper_cpp": "runtime/whisper.cpp/{rt}/whisper-cli{exe}"
+        },
+        "status": {
+          "llama_cpp": {
+            "installed": "b12110",
+            "relation": "same"
+          },
+          "whisper_cpp": {
+            "installed": "v1.8.6",
+            "relation": "same"
+          }
+        }
+      }
+    },
+    {
+      "id": "r1-04-a-job-writes-only-its-own-pin-folder",
+      "why": "6.6 \"What release 1 does with another pin's folders\": \"writes only its own pin folder (pin-folder mode)\"; 6.6 \"Pin-folder mode\": \"release 1 after a 'Go back' ... installs into its own pin folder\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.0.0"
+      },
+      "drive": {
+        "base": "went-back-1.0.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000.new/llama-server{exe}": {
+            "copyFile": "llama-{rt}-b13000",
+            "file": "llama-server{exe}"
+          },
+          "runtime/llama.cpp/{rt}@b13000.download/x.part": {
+            "archivePart": "llama_cpp:{rt}:b13000",
+            "bytes": 100
+          }
+        }
+      },
+      "event": {
+        "job": {
+          "families": [
+            "llama_cpp"
+          ],
+          "kind": "reinstall",
+          "way": "download"
+        }
+      },
+      "expect": {
+        "mode": "pinFolder",
+        "jobEnd": {
+          "result": "done"
+        },
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000": "unchanged",
+            "runtime/llama.cpp/{rt}@b13000.new": "unchanged",
+            "runtime/llama.cpp/{rt}@b13000.download": "unchanged",
+            "runtime/whisper.cpp/{rt}@v1.8.7": "unchanged",
+            "runtime/llama.cpp/{rt}@b12110": {
+              "installed": "llama-{rt}-b12110"
+            },
+            "runtime/llama.cpp/{rt}@b12110/cpu": {
+              "installed": "llama-{rt}-cpu-b12110",
+              "onlyOn": [
+                "win32",
+                "linux"
+              ]
+            },
+            "runtime/llama.cpp/{rt}@b12110.new": "absent",
+            "runtime/llama.cpp/{rt}@b12110.download": "absent",
+            "runtime/llama.cpp/{rt}": "unchanged"
+          },
+          "rest": "runtime"
+        }
+      }
+    },
+    {
+      "id": "r1-05-a-kit-never-updated-never-prunes",
+      "why": "6.6 \"The prune\": \"The hook's trigger needs an entry at `updates/confirmed/<running>_<system>`, which a Kit's release 1 never has, so release 1 on a Kit never updated never prunes\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.0.0"
+      },
+      "drive": {
+        "base": "kit-1.0.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b11146": {
+            "copy": "llama-{rt}-b11146"
+          },
+          "runtime/llama.cpp/{rt}@b11146/cpu": {
+            "copy": "llama-{rt}-cpu-b11146",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "runtime/llama.cpp/{rt}@b13000": {
+            "copy": "llama-{rt}-b13000"
+          },
+          "runtime/llama.cpp/{rt}@b13000/cpu": {
+            "copy": "llama-{rt}-cpu-b13000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b11146": "unchanged",
+            "runtime/llama.cpp/{rt}@b13000": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "linesOf": {
+          "engines-pruned": []
+        }
+      }
+    },
+    {
+      "id": "r1-06-re-import-finds-its-engine",
+      "why": "6.6 \"What release 1 does with another pin's folders\": \"and a re-import of that version finds its engine installed\"; 6.6 \"The pin folder ...\": \"a re-import of a version finds its engine still installed\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000": {
+            "copy": "llama-{rt}-b13000"
+          },
+          "runtime/llama.cpp/{rt}@b13000/cpu": {
+            "copy": "llama-{rt}-cpu-b13000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "runtime/whisper.cpp/{rt}@v1.8.7": {
+            "copy": "whisper-{rt}-v1.8.7"
+          }
+        }
+      },
+      "event": {
+        "resolve": [
+          "llama_cpp",
+          "whisper_cpp"
+        ],
+        "status": true
+      },
+      "expect": {
+        "runsFrom": {
+          "llama_cpp": "runtime/llama.cpp/{rt}@b13000/llama-server{exe}",
+          "whisper_cpp": "runtime/whisper.cpp/{rt}@v1.8.7/whisper-cli{exe}"
+        },
+        "status": {
+          "offered": []
+        }
+      }
+    },
+    {
+      "id": "r1-07-a-later-version-leaves-a-newer-pins-folders",
+      "why": "6.6 \"What release 1 does with another pin's folders\": \"every version from release 1 on\" (the duty F-31 puts on later versions, 1.6 F-31): 1.1.0's start (cleanup and prune: base `updated-1.1.0` holds `updates/confirmed/1.1.0_{os}`) beside 1.2.0's three folders",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b14000": {
+            "copy": "llama-{rt}-b14000"
+          },
+          "runtime/llama.cpp/{rt}@b14000/cpu": {
+            "copy": "llama-{rt}-cpu-b14000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "runtime/llama.cpp/{rt}@b14000.new/llama-server{exe}": {
+            "copyFile": "llama-{rt}-b14000",
+            "file": "llama-server{exe}"
+          },
+          "runtime/llama.cpp/{rt}@b14000.download/x.part": {
+            "archivePart": "llama_cpp:{rt}:b14000",
+            "bytes": 100
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b14000": "unchanged",
+            "runtime/llama.cpp/{rt}@b14000.new": "unchanged",
+            "runtime/llama.cpp/{rt}@b14000.download": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "linesOf": {
+          "engines-pruned": []
+        },
+        "status": {
+          "interrupted": false
+        }
+      }
+    },
+    {
+      "id": "r1-08-a-later-version-does-not-read-a-newer-pin",
+      "why": "6.6 \"What release 1 does with another pin's folders\": \"reads only its own `<os>@<P>/`\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b14000": {
+            "copy": "llama-{rt}-b14000"
+          },
+          "runtime/llama.cpp/{rt}@b14000/cpu": {
+            "copy": "llama-{rt}-cpu-b14000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "runtime/llama.cpp/{rt}@b14000.new/llama-server{exe}": {
+            "copyFile": "llama-{rt}-b14000",
+            "file": "llama-server{exe}"
+          },
+          "runtime/llama.cpp/{rt}@b14000.download/x.part": {
+            "archivePart": "llama_cpp:{rt}:b14000",
+            "bytes": 100
+          }
+        }
+      },
+      "event": {
+        "resolve": "llama_cpp"
+      },
+      "expect": {
+        "runsFrom": {
+          "llama_cpp": "runtime/llama.cpp/{rt}/llama-server{exe}"
+        }
+      }
+    },
+    {
+      "id": "r1-09-a-later-version-writes-only-its-own",
+      "why": "6.6 \"What release 1 does with another pin's folders\": \"writes only its own pin folder\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b14000": {
+            "copy": "llama-{rt}-b14000"
+          },
+          "runtime/llama.cpp/{rt}@b14000/cpu": {
+            "copy": "llama-{rt}-cpu-b14000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "runtime/llama.cpp/{rt}@b14000.new/llama-server{exe}": {
+            "copyFile": "llama-{rt}-b14000",
+            "file": "llama-server{exe}"
+          },
+          "runtime/llama.cpp/{rt}@b14000.download/x.part": {
+            "archivePart": "llama_cpp:{rt}:b14000",
+            "bytes": 100
+          }
+        }
+      },
+      "event": {
+        "job": {
+          "families": [
+            "llama_cpp"
+          ],
+          "kind": "update",
+          "way": "download"
+        }
+      },
+      "expect": {
+        "jobEnd": {
+          "result": "done"
+        },
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b14000": "unchanged",
+            "runtime/llama.cpp/{rt}@b14000.new": "unchanged",
+            "runtime/llama.cpp/{rt}@b14000.download": "unchanged",
+            "runtime/llama.cpp/{rt}@b13000": {
+              "installed": "llama-{rt}-b13000"
+            },
+            "runtime/llama.cpp/{rt}@b13000/cpu": {
+              "installed": "llama-{rt}-cpu-b13000",
+              "onlyOn": [
+                "win32",
+                "linux"
+              ]
+            },
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000.download": "absent"
+          },
+          "rest": "runtime"
+        }
+      }
+    },
+    {
+      "id": "r1-10-a-shared-pin-folder-a-later-version-wrote-is-read",
+      "why": "6.11 \"Duties the pin folders put on every later version (F-31)\" duty 1: \"treats `<os>@<pin>/` as shared by every version with that pin: for a pin that a version at the root or in `updates/previous/` also has, it writes the folder exactly as that version's own install writes it (the same layout and program names; ...), or it does not write it\"; 6.6 \"The lookup\": release 1 reads its own `<os>@<P>/` when it is complete, whoever wrote it (kiwix_tools 3.8.1 is the pin of 1.0.0 and of 1.1.0, the version in `updates/previous/`, whose install wrote the folder); T8.0h ruling S6 (rulings-1.md)",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.0.0"
+      },
+      "drive": {
+        "base": "went-back-1.0.0",
+        "set": {
+          "runtime/kiwix-tools/{rt}@3.8.1": {
+            "copy": "kiwix-{rt}-3.8.1"
+          }
+        }
+      },
+      "event": {
+        "resolve": "kiwix_tools",
+        "status": true
+      },
+      "expect": {
+        "runsFrom": {
+          "kiwix_tools": "runtime/kiwix-tools/{rt}@3.8.1/kiwix-serve{exe}"
+        },
+        "status": {
+          "kiwix_tools": {
+            "installed": "3.8.1",
+            "relation": "same"
+          }
+        }
+      }
+    },
+    {
+      "id": "r1-11-release-1-writes-a-shared-pin-folder-as-its-install-does",
+      "why": "6.11 \"Duties the pin folders put on every later version (F-31)\" duty 1: \"treats `<os>@<pin>/` as shared by every version with that pin: for a pin that a version at the root or in `updates/previous/` also has, it writes the folder exactly as that version's own install writes it (the same layout and program names; ...), or it does not write it\"; 6.6 \"Pin-folder mode\": \"release 1 after a 'Go back' ... installs into its own pin folder\"; 6.6 \"The install into the pin folder\" (the folder holds the copy's files and its marker, as release 1's install writes them); kiwix_tools 3.8.1 is also the pin of 1.1.0 in `updates/previous/`; T8.0h ruling S6 (rulings-1.md)",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.0.0"
+      },
+      "drive": {
+        "base": "went-back-1.0.0",
+        "set": {}
+      },
+      "event": {
+        "job": {
+          "families": [
+            "kiwix_tools"
+          ],
+          "kind": "install",
+          "way": "download"
+        }
+      },
+      "expect": {
+        "mode": "pinFolder",
+        "jobEnd": {
+          "result": "done"
+        },
+        "after": {
+          "paths": {
+            "runtime/kiwix-tools/{rt}@3.8.1": {
+              "installed": "kiwix-{rt}-3.8.1"
+            },
+            "runtime/kiwix-tools/{rt}@3.8.1.new": "absent",
+            "runtime/kiwix-tools/{rt}@3.8.1.download": "absent",
+            "runtime/kiwix-tools/{rt}": "absent"
+          },
+          "rest": "runtime"
+        }
+      }
+    },
+    {
+      "id": "r1-12-release-1-spells-its-pin-byte-for-byte",
+      "why": "6.11 \"Duties the pin folders put on every later version (F-31)\" duty 2: \"spells the folder `<os>@<pin>` with the pin byte for byte as its yaml's `version`, and keeps one spelling of a pin for ever (`v1.8.6` and `1.8.6` are one version and two folders)\"; 6.6 \"The pin\"; 6.6 \"Pin-folder mode\": release 1 after a \"Go back\" installs into its own pin folder, `{rt}@v1.8.6` (its yaml's `version`), beside a folder at the other spelling `{rt}@1.8.6`; T8.0h ruling S6 (rulings-1.md)",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.0.0"
+      },
+      "drive": {
+        "base": "went-back-1.0.0",
+        "set": {
+          "runtime/whisper.cpp/{rt}@1.8.6": {
+            "copy": "whisper-{rt}-v1.8.6",
+            "markerSet": {
+              "version": "1.8.6"
+            }
+          }
+        }
+      },
+      "event": {
+        "job": {
+          "families": [
+            "whisper_cpp"
+          ],
+          "kind": "reinstall",
+          "way": "download"
+        }
+      },
+      "expect": {
+        "mode": "pinFolder",
+        "jobEnd": {
+          "result": "done"
+        },
+        "after": {
+          "paths": {
+            "runtime/whisper.cpp/{rt}@v1.8.6": {
+              "installed": "whisper-{rt}-v1.8.6"
+            },
+            "runtime/whisper.cpp/{rt}@v1.8.6.new": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.6.download": "absent",
+            "runtime/whisper.cpp/{rt}@1.8.6": "unchanged",
+            "runtime/whisper.cpp/{rt}@1.8.6.new": "absent",
+            "runtime/whisper.cpp/{rt}@1.8.6.download": "absent",
+            "runtime/whisper.cpp/{rt}": "unchanged"
+          },
+          "rest": "runtime"
+        }
+      }
+    },
+    {
+      "id": "r1-13-another-spelling-of-its-pin-is-neither-cleaned-nor-pruned",
+      "why": "6.11 \"Duties the pin folders put on every later version (F-31)\" duty 2: \"spells the folder `<os>@<pin>` with the pin byte for byte as its yaml's `version`, and keeps one spelling of a pin for ever (`v1.8.6` and `1.8.6` are one version and two folders)\"; 6.6 \"The start's cleanup\": \"of the running version's own `<P>`\"; 6.6 \"The prune\": \"Another spelling of the running pin (relation `same`) is never pruned\"; the prune runs (`updates/confirmed/1.0.0_{os}` set, as r1-02); T8.0h ruling S6 (rulings-1.md)",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.0.0"
+      },
+      "drive": {
+        "base": "went-back-1.0.0",
+        "set": {
+          "updates/confirmed/1.0.0_{os}": {
+            "empty": true
+          },
+          "runtime/whisper.cpp/{rt}@1.8.6": {
+            "copy": "whisper-{rt}-v1.8.6",
+            "markerSet": {
+              "version": "1.8.6"
+            }
+          },
+          "runtime/whisper.cpp/{rt}@1.8.6.new/x": {
+            "t": "junk"
+          },
+          "runtime/whisper.cpp/{rt}@1.8.6.download/x": {
+            "t": "junk"
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "runtime/whisper.cpp/{rt}@1.8.6": "unchanged",
+            "runtime/whisper.cpp/{rt}@1.8.6.new": "unchanged",
+            "runtime/whisper.cpp/{rt}@1.8.6.download": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "linesOf": {
+          "engines-pruned": []
+        },
+        "status": {
+          "interrupted": false
+        }
+      }
+    },
+    {
+      "id": "r1-14-another-spelling-of-its-pin-is-not-read",
+      "why": "6.11 \"Duties the pin folders put on every later version (F-31)\" duty 2: \"spells the folder `<os>@<pin>` with the pin byte for byte as its yaml's `version`, and keeps one spelling of a pin for ever (`v1.8.6` and `1.8.6` are one version and two folders)\"; 6.6 \"The pin\": \"a folder at another spelling of the running pin (`v1.8.6` beside `1.8.6`, relation `same`) is neither read nor pruned\"; T8.0h ruling S6 (rulings-1.md)",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.0.0"
+      },
+      "drive": {
+        "base": "went-back-1.0.0",
+        "set": {
+          "runtime/whisper.cpp/{rt}@1.8.6": {
+            "copy": "whisper-{rt}-v1.8.6",
+            "markerSet": {
+              "version": "1.8.6"
+            }
+          }
+        }
+      },
+      "event": {
+        "resolve": "whisper_cpp",
+        "status": true
+      },
+      "expect": {
+        "runsFrom": {
+          "whisper_cpp": "runtime/whisper.cpp/{rt}/whisper-cli{exe}"
+        },
+        "status": {
+          "whisper_cpp": {
+            "installed": "v1.8.6",
+            "relation": "same"
+          }
+        }
+      }
+    },
+    {
+      "id": "r1-15-a-build-at-the-same-version-is-not-offered",
+      "why": "6.11 \"Duties the pin folders put on every later version (F-31)\" duty 3: \"gives a build that must reach updated Kits a new `version`: a copy at relation `same` is never offered\"; 6.5 \"Which families are offered\": \"A family whose chosen copy is `same`, `newer` or `unknown` is not offered (F-24: never replaced)\"; release 1's bundled yaml names another build of llama_cpp for this system under the same `version` b12110; T8.0h ruling S6 (rulings-1.md)",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.0.0"
+      },
+      "yamlChange": {
+        "llama_cpp": {
+          "build": "llama_cpp:{rt}:b12110",
+          "sha256": "the sha256 of another file (its `version` stays b12110)"
+        }
+      },
+      "drive": {
+        "base": "went-back-1.0.0",
+        "set": {}
+      },
+      "event": {
+        "start": true,
+        "status": true
+      },
+      "expect": {
+        "status": {
+          "llama_cpp": {
+            "installed": "b12110",
+            "relation": "same"
+          },
+          "offered": []
+        }
+      }
+    },
+    {
+      "id": "r1-16-release-1-removes-both-work-folders-of-its-own-pin",
+      "why": "6.11 \"Duties the pin folders put on every later version (F-31)\" duty 5: \"keeps nothing it needs at `<os>@<x>.new` or `<os>@<x>.download`: every older version removes both names of its own pin at each start and prunes them for an older pin\"; 6.6 \"The start's cleanup\": \"`<os>@<P>.new/` and `<os>@<P>.download/` of the running version's own `<P>` are removed ... When it removed a `.new` ..., the engine status's `interrupted` is set\"; kiwix_tools 3.8.1 is also the pin of 1.1.0 in `updates/previous/`; T8.0h ruling S6 (rulings-1.md)",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.0.0"
+      },
+      "drive": {
+        "base": "went-back-1.0.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b12110.new/x": {
+            "t": "junk"
+          },
+          "runtime/llama.cpp/{rt}@b12110.download/x": {
+            "t": "junk"
+          },
+          "runtime/kiwix-tools/{rt}@3.8.1.new/x": {
+            "t": "junk"
+          },
+          "runtime/kiwix-tools/{rt}@3.8.1.download/x": {
+            "t": "junk"
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b12110.new": "absent",
+            "runtime/llama.cpp/{rt}@b12110.download": "absent",
+            "runtime/kiwix-tools/{rt}@3.8.1.new": "absent",
+            "runtime/kiwix-tools/{rt}@3.8.1.download": "absent",
+            "runtime/llama.cpp/{rt}": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "status": {
+          "interrupted": true
+        }
+      }
+    },
+    {
+      "id": "r1-17-release-1-prunes-an-older-pins-work-folders",
+      "why": "6.11 \"Duties the pin folders put on every later version (F-31)\" duty 5: \"keeps nothing it needs at `<os>@<x>.new` or `<os>@<x>.download`: every older version removes both names of its own pin at each start and prunes them for an older pin\"; 6.6 \"The prune\" (b11146 and v1.8.5 are older than release 1's pins and not `W`'s, W = 1.1.0 by its kept envelope); the prune runs (`updates/confirmed/1.0.0_{os}` set, as r1-02); T8.0h ruling S6 (rulings-1.md)",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.0.0"
+      },
+      "drive": {
+        "base": "went-back-1.0.0",
+        "set": {
+          "updates/confirmed/1.0.0_{os}": {
+            "empty": true
+          },
+          "runtime/llama.cpp/{rt}@b11146.new/x": {
+            "t": "junk"
+          },
+          "runtime/llama.cpp/{rt}@b11146.download/x": {
+            "t": "junk"
+          },
+          "runtime/whisper.cpp/{rt}@v1.8.5.download/x": {
+            "t": "junk"
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b11146.new": "absent",
+            "runtime/llama.cpp/{rt}@b11146.download": "absent",
+            "runtime/whisper.cpp/{rt}@v1.8.5.download": "absent",
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "runtime/whisper.cpp/{rt}": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "linesOf": {
+          "engines-pruned": [
+            "r1-app {os} engines-pruned removed=3 failed=0"
+          ]
+        },
+        "status": {
+          "interrupted": false
+        }
+      }
+    },
+    {
+      "id": "r1-18-release-1s-prune-never-removes-its-os-folder",
+      "why": "6.11 \"Duties the pin folders put on every later version (F-31)\" duty 6: \"never moves, writes or deletes `runtime/<family>/<os>/` or anything in it while `updates/previous/` holds an app, whatever \"Go back\" shows; and no version's prune removes `<os>/` (owner 2026-12-18, O-5)\"; 6.6 \"The prune\": \"It never removes `updates/previous/` ... or `runtime/<family dir>/<os>/`\", here with an older copy (b11146) in `{rt}/`; the prune runs (`updates/confirmed/1.0.0_{os}` set, as r1-02) and removes `{rt}@b11146`; T8.0h ruling S6 (rulings-1.md)",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.0.0"
+      },
+      "drive": {
+        "base": "went-back-1.0.0",
+        "set": {
+          "updates/confirmed/1.0.0_{os}": {
+            "empty": true
+          },
+          "runtime/llama.cpp/{rt}": {
+            "copy": "llama-{rt}-b11146"
+          },
+          "runtime/llama.cpp/{rt}/cpu": {
+            "copy": "llama-{rt}-cpu-b11146",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "runtime/llama.cpp/{rt}@b11146": {
+            "copy": "llama-{rt}-b11146"
+          },
+          "runtime/llama.cpp/{rt}@b11146/cpu": {
+            "copy": "llama-{rt}-cpu-b11146",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "runtime/llama.cpp/{rt}@b11146": "absent",
+            "updates/previous": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "linesOf": {
+          "engines-pruned": [
+            "r1-app {os} engines-pruned removed=1 failed=0"
+          ]
+        }
+      }
+    },
+    {
+      "id": "r1-19-release-1-keeps-off-its-os-folder-whatever-go-back-shows",
+      "why": "6.11 \"Duties the pin folders put on every later version (F-31)\" duty 6: \"never moves, writes or deletes `runtime/<family>/<os>/` or anything in it while `updates/previous/` holds an app, whatever \"Go back\" shows; and no version's prune removes `<os>/` (owner 2026-12-18, O-5)\"; 6.6 \"Pin-folder mode: an install after an update, told from an ordinary one\": \"`updates/previous/` is a real folder holding at least one app by the root globs\" (\"`rootArtifactOf`, whatever its version\"; mode.json md03): here `previous/` holds only 1.1.0's Linux app, on every host; what \"Go back\" shows is not asserted; T8.0h ruling S6 (rulings-1.md)",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.0.0"
+      },
+      "drive": {
+        "base": "went-back-1.0.0",
+        "set": {
+          "updates/previous/HilbertRaum-1.1.0-portable.exe": null,
+          "updates/previous/HilbertRaum-1.1.0-mac-arm64.app.zip": null
+        }
+      },
+      "event": {
+        "job": {
+          "families": [
+            "llama_cpp"
+          ],
+          "kind": "reinstall",
+          "way": "download"
+        }
+      },
+      "expect": {
+        "mode": "pinFolder",
+        "jobEnd": {
+          "result": "done"
+        },
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "runtime/llama.cpp/{rt}@b12110": {
+              "installed": "llama-{rt}-b12110"
+            },
+            "runtime/llama.cpp/{rt}@b12110/cpu": {
+              "installed": "llama-{rt}-cpu-b12110",
+              "onlyOn": [
+                "win32",
+                "linux"
+              ]
+            },
+            "runtime/llama.cpp/{rt}@b12110.new": "absent",
+            "runtime/llama.cpp/{rt}@b12110.download": "absent"
+          },
+          "rest": "runtime"
+        }
+      }
+    },
+    {
+      "id": "r1-20-free-names-are-never-cleaned-or-pruned",
+      "why": "6.11 \"Free for later use, never read, cleaned or pruned by release 1: any other entry of `runtime/<family dir>/` (another system's folder name; `<os>@<x>` with another suffix; `<os>@<x>` whose `<x>` has no tag shape), and every other family folder\"; 6.6 \"The start's cleanup\"; 6.6 \"The prune\"; T8.0h ruling S2 (rulings-1.md) (a link at a name with no tag shape is not counted in `failed`); the prune runs (`updates/confirmed/1.0.0_{os}` set, as r1-02) and removes `{rt}@b11146`; T8.0h ruling S6 (rulings-1.md)",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.0.0"
+      },
+      "drive": {
+        "base": "went-back-1.0.0",
+        "set": {
+          "updates/confirmed/1.0.0_{os}": {
+            "empty": true
+          },
+          "runtime/llama.cpp/{rt}@b11146": {
+            "copy": "llama-{rt}-b11146"
+          },
+          "runtime/llama.cpp/{rt}@b11146/cpu": {
+            "copy": "llama-{rt}-cpu-b11146",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "runtime/llama.cpp/{other.rt}@b11146/x": {
+            "t": "junk"
+          },
+          "runtime/llama.cpp/{other.rt}@b12110.new/x": {
+            "t": "junk"
+          },
+          "runtime/llama.cpp/{rt}@b12110.old/x": {
+            "t": "junk"
+          },
+          "runtime/llama.cpp/{rt}@b11146.tmp/x": {
+            "t": "junk"
+          },
+          "runtime/whisper.cpp/{rt}@v1.8.6.partial/x": {
+            "t": "junk"
+          },
+          "runtime/llama.cpp/{rt}@latest/x": {
+            "t": "junk"
+          },
+          "runtime/llama.cpp/{rt}@latest.new/x": {
+            "t": "junk"
+          },
+          "runtime/whisper.cpp/{rt}@V1.8.5/x": {
+            "t": "junk"
+          },
+          "runtime/llama.cpp/{rt}@nightly": {
+            "linkTo": "elsewhere/t7"
+          },
+          "elsewhere/t7/a.txt": {
+            "t": "keep"
+          },
+          "runtime/llama.cpp-next/{rt}@b11146/x": {
+            "t": "junk"
+          },
+          "runtime/llama.cpp-next/{rt}@b11146.new/x": {
+            "t": "junk"
+          },
+          "runtime/llama.cpp-next/{rt}@b12110.download/x": {
+            "t": "junk"
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b11146": "absent",
+            "runtime/llama.cpp/{other.rt}@b11146": "unchanged",
+            "runtime/llama.cpp/{other.rt}@b12110.new": "unchanged",
+            "runtime/llama.cpp/{rt}@b12110.old": "unchanged",
+            "runtime/llama.cpp/{rt}@b11146.tmp": "unchanged",
+            "runtime/whisper.cpp/{rt}@v1.8.6.partial": "unchanged",
+            "runtime/llama.cpp/{rt}@latest": "unchanged",
+            "runtime/llama.cpp/{rt}@latest.new": "unchanged",
+            "runtime/whisper.cpp/{rt}@V1.8.5": "unchanged",
+            "runtime/llama.cpp/{rt}@nightly": "unchanged",
+            "elsewhere/t7": "unchanged",
+            "runtime/llama.cpp-next": "unchanged"
+          },
+          "rest": "runtime"
+        },
+        "linesOf": {
+          "engines-pruned": [
+            "r1-app {os} engines-pruned removed=1 failed=0"
+          ]
+        },
+        "status": {
+          "interrupted": false
+        }
+      }
+    },
+    {
+      "id": "r1-21-free-names-are-never-read",
+      "why": "6.11 \"Free for later use, never read, cleaned or pruned by release 1: any other entry of `runtime/<family dir>/` (another system's folder name; `<os>@<x>` with another suffix; `<os>@<x>` whose `<x>` has no tag shape), and every other family folder\"; 6.6 \"The lookup\" and \"What release 1 does with another pin's folders\": \"reads only its own `<os>@<P>/`\"; each free name holds a whole copy of release 1's own pin b12110, and release 1's pin folder `{rt}@b12110` is absent; T8.0h ruling S6 (rulings-1.md)",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.0.0"
+      },
+      "drive": {
+        "base": "went-back-1.0.0",
+        "set": {
+          "runtime/llama.cpp/{other.rt}@b12110": {
+            "copy": "llama-{rt}-b12110"
+          },
+          "runtime/llama.cpp/{other.rt}@b12110/cpu": {
+            "copy": "llama-{rt}-cpu-b12110",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "runtime/llama.cpp/{rt}@b12110.old": {
+            "copy": "llama-{rt}-b12110"
+          },
+          "runtime/llama.cpp/{rt}@b12110.old/cpu": {
+            "copy": "llama-{rt}-cpu-b12110",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "runtime/llama.cpp/{rt}@b12110-old": {
+            "copy": "llama-{rt}-b12110"
+          },
+          "runtime/llama.cpp/{rt}@b12110-old/cpu": {
+            "copy": "llama-{rt}-cpu-b12110",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "runtime/llama.cpp-next/{rt}@b12110": {
+            "copy": "llama-{rt}-b12110"
+          },
+          "runtime/llama.cpp-next/{rt}@b12110/cpu": {
+            "copy": "llama-{rt}-cpu-b12110",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          }
+        }
+      },
+      "event": {
+        "resolve": "llama_cpp",
+        "status": true
+      },
+      "expect": {
+        "runsFrom": {
+          "llama_cpp": "runtime/llama.cpp/{rt}/llama-server{exe}"
+        },
+        "status": {
+          "llama_cpp": {
+            "installed": "b12110",
+            "relation": "same"
+          }
+        }
+      }
+    }
+  ],
+  "notAsserted": [
+    "F-24's marker rules and \"the three duties above\" that 6.11 duty 1 names: they stand above the lines granted (4162 to 4185)",
+    "a pin of another tag shape in one family folder (6.11 duty 4): F-24's order across the two shapes is not in the lines granted; release 1's side of duty 4 is the free list's \"every other family folder\" (r1-20, r1-21)",
+    "what \"Go back\" shows (6.11 duty 6: \"whatever 'Go back' shows\"): r1-19 asserts the mode and `<os>/` only",
+    "pins F-24 cannot order (\"or one F-24 cannot order\"): F-24's order is 6.11's, outside the lines granted",
+    "release 1's start recovery (F-24's four names, T8.5c as built)",
+    "a key a case does not hold is not asserted"
+  ]
+}
