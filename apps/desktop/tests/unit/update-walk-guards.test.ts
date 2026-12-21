@@ -16,6 +16,7 @@ import {
   OTHER_APP_NAME,
   P11B_FOLDER,
   pullParent,
+  readMultiKey,
   realTemp,
   scriptChecked,
   setNetwork,
@@ -55,8 +56,9 @@ import {
 // C41), the walk's new means, which run only on the owner's box, in WSL or on a runner, so these rows are their only proof
 // in `npm test`:
 // - the walk folder `HR-P11b\T11.6` in the three folder lists (T6-O1), and nowhere the lists refuse;
-// - MS-C: only the public half of part 0's throw-away key is written (`multi-key.pub`), and the extra-key path (a build
-//   copy keyed with more than the release's keys) exists only in walk-build.mjs, which no release build runs;
+// - MS-C: only the public half of part 0's throw-away key is written (`multi-key.pub`), the bash part 0 reads only one
+//   public key from it (round 4), and the extra-key path (a build copy keyed with more than the release's keys) exists
+//   only in walk-build.mjs, which no release build runs;
 // - U-F: the other systems' apps in their groups and each system's floor, read by release 1's trust core on each system;
 // - the network switch, set and read back; the engine archives fetched only from github.com/ggml-org's release of the
 //   pin, each checked against the pinning yaml (C39, C41);
@@ -188,6 +190,28 @@ describe('MS-C: only the public half of part 0\u{2019}s test key leaves its memo
     const run = tempRoot('walk-multi-key')
     expect(() => writeMultiKey(run, value())).toThrow(GuardRefusal)
     expect(existsSync(join(run, MULTI_KEY_FILE))).toBe(false)
+  })
+
+  // Round 4 (MS-C, rulings 3): the bash part 0 trusts the box's key from the walk branch's top-level file as a second key;
+  // without the file the MS rows are NOT WALKED with that reason; a file that holds anything but one Ed25519 public key
+  // (the private half above all) builds nothing.
+  it(`reads the box\u{2019}s ${MULTI_KEY_FILE} as the one public key it holds, and its absence as MS NOT WALKED`, () => {
+    const key = makeBundleSigners().test.spki.toString('base64')
+    const run = tempRoot('walk-multi-key')
+    expect(readMultiKey(writeMultiKey(run, key))).toEqual({ key })
+    expect(readMultiKey(join(tempRoot('walk-multi-key'), MULTI_KEY_FILE))).toEqual({ absent: `MS NOT WALKED: no ${MULTI_KEY_FILE} in this checkout (the box part 0\u{2019}s public key; MS-C)` })
+  })
+
+  it.each<[string, () => string]>([
+    ['the private half (PKCS#8)', () => makeBundleSigners().test.privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64')],
+    ['the private half as PEM', () => String(makeBundleSigners().test.privateKey.export({ type: 'pkcs8', format: 'pem' }))],
+    ['a public key that is no Ed25519 key', () => generateKeyPairSync('ec', { namedCurve: 'P-256' }).publicKey.export({ type: 'spki', format: 'der' }).toString('base64')],
+    ['two keys', () => `${makeBundleSigners().test.spki.toString('base64')}\n${makeBundleSigners().test.spki.toString('base64')}`],
+    ['an empty file', () => '']
+  ])(`refuses a ${MULTI_KEY_FILE} that holds %s`, (_, text) => {
+    const file = join(tempRoot('walk-multi-key'), MULTI_KEY_FILE)
+    writeFileSync(file, text())
+    expect(() => readMultiKey(file)).toThrow(GuardRefusal)
   })
 
   // Rulings 3 (T6-O4): "the extra-key path exists only in walk-build.mjs and cannot reach a release build". A build copy

@@ -8,7 +8,7 @@ import { host } from '../helpers/apply-harness'
 import { tempRoot } from '../helpers/db-fixtures'
 import { hangBudgetMs } from '../helpers/hang-budget'
 import { REPO_ROOT, repoText } from '../helpers/repo-files'
-import { VA, VB } from '../helpers/update-walk'
+import { VA, VAP, VB } from '../helpers/update-walk'
 import { BASH_ONLY_ROWS } from '../helpers/update-walk-bash'
 
 // App-update P11a T11.1 (plan W-35 and §5 P11a; P11a entry decisions A1 and rows 3, 4, 5; CF-49, CF-92; G-4 (d);
@@ -40,6 +40,13 @@ import { BASH_ONLY_ROWS } from '../helpers/update-walk-bash'
 // (macOS only, a row outside PART_ROWS: update-walk-bash.ts's BASH_ONLY_ROWS), so their part 1 filters differ by job.
 // App-update T7.5b step 2: part 1 gains GB1 ("Go back to version {n}"), walked whole on windows-2025 and by both bash
 // jobs' part 1 filters.
+// App-update P11b T11.6 round 4 (design §2 and §6; rulings F-1, C39/C41, MS-C, RN-APFS): every checkout fetches the whole
+// history (`fetch-depth: 0`: part 0 builds vAp from VAP_YAML_REV's runtime-sources.yaml, and GB2 reads an earlier
+// release's bytes); part 1 gains GB2 (windows-2025 walks it whole); part 8, the engines after an update, runs on all four
+// jobs, each by its own filter (windows-2025 G0, EF, ED, EI and EG; windows-11-arm G0, EF and ED; macOS and Linux RN, a
+// bash-only row before EF and ED, whose roots copy its install); its pinned llama.cpp archives are the walk's own
+// downloads (C39/C41), never a step's; each bash job uploads part 0's vB and vAp for the box's U-F right after part 0
+// (walk-artifact.mjs `builds`, checked first), a second unconditional upload beside the run artifact.
 
 const WORKFLOW = '.github/workflows/update-walk.yml'
 const WALK_TEST = 'apps/desktop/tests/manual/update-walk.test.ts'
@@ -59,6 +66,11 @@ const CACHE_BUILD = 'npm run package:win -- -- --publish never'
 const ROW_CHECK = 'node scripts/release/walk-row-check.mjs $env:WALK_ROWS'
 /** A1 on windows-11-arm: the build (part 0), the import and the apply's good path (W1), one kill point (K1), the fallback (F-E). */
 const ARM_FILTERS = { '1': '(G0|W1|K1):', '3': '(G0|F-E):' } as const
+/** P11b T11.6 round 4: part 8 on each Windows job (C41), and the rows each filter selects, in the test file's order.
+ *  windows-2025: the file way, the download way, the interrupted install and Go back; windows-11-arm (the x64 app
+ *  emulated, the x64 archives): the two ways. EP, MS and MS-K need the box's USB 3 stick and WSL. */
+const PART8_FILTERS: Record<JobId, string> = { 'windows-2025': '(G0|EF|ED|EI|EG):', 'windows-11-arm': '(G0|EF|ED):' }
+const PART8_ROWS: Record<JobId, string[]> = { 'windows-2025': ['G0', 'EF', 'ED', 'EI', 'EG'], 'windows-11-arm': ['G0', 'EF', 'ED'] }
 /** The stand-in stick (D-10: no stick on CI): a fixed `subst W:` over a folder of the runner's temp folder. */
 const STICK = 'W:\\HR-P7\\T7.7b'
 /** The only steps that may continue on an error or carry a condition (review S2-1): the runner facts (a fact never fails
@@ -82,15 +94,15 @@ const POSIX_CACHE_BUILD = 'npm run package -- -- --publish never'
 const POSIX_CACHE_ENV: Record<PosixJobId, Record<string, string> | undefined> = { 'macos-15': { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }, 'ubuntu-24-04': undefined }
 /** A1 on macOS and Linux: the build (part 0), W1 and K1 (part 1), F-E (part 3); G0 (subst, decoys) is Windows-only.
  *  T8.3: H1 (the post-update hook) in part 1 on both, H4-mac (the app skills) on macOS only. T7.5b: GB1 ("Go back") in
- *  part 1 on both. */
-const POSIX_FILTERS: Record<PosixJobId, { '1': string; '3': string }> = {
-  'macos-15': { '1': '(W1|H1|GB1|K1|H4-mac):', '3': '(F-E):' },
-  'ubuntu-24-04': { '1': '(W1|H1|GB1|K1):', '3': '(F-E):' }
+ *  part 1 on both. P11b T11.6 round 4: part 8's RN (vAp's own engine install on the runner's disk), then EF and ED. */
+const POSIX_FILTERS: Record<PosixJobId, { '1': string; '3': string; '8': string }> = {
+  'macos-15': { '1': '(W1|H1|GB1|K1|H4-mac):', '3': '(F-E):', '8': '(RN|ED|EF):' },
+  'ubuntu-24-04': { '1': '(W1|H1|GB1|K1):', '3': '(F-E):', '8': '(RN|ED|EF):' }
 }
 /** The rows each filter selects, in the test file's order. */
-const POSIX_ROWS: Record<PosixJobId, { '1': string[]; '3': string[] }> = {
-  'macos-15': { '1': ['W1', 'H1', 'GB1', 'K1', 'H4-mac'], '3': ['F-E'] },
-  'ubuntu-24-04': { '1': ['W1', 'H1', 'GB1', 'K1'], '3': ['F-E'] }
+const POSIX_ROWS: Record<PosixJobId, { '1': string[]; '3': string[]; '8': string[] }> = {
+  'macos-15': { '1': ['W1', 'H1', 'GB1', 'K1', 'H4-mac'], '3': ['F-E'], '8': ['RN', 'EF', 'ED'] },
+  'ubuntu-24-04': { '1': ['W1', 'H1', 'GB1', 'K1'], '3': ['F-E'], '8': ['RN', 'EF', 'ED'] }
 }
 const POSIX_ROW_CHECK = 'node scripts/release/walk-row-check.mjs "$WALK_ROWS"'
 /** A3: the walk's two versions in each artifact's name, then the run id and its attempt. Review S3-1: the versions are
@@ -108,6 +120,9 @@ const DIAG_UPLOAD_STEP = "On a failure, upload the walk's logs and pictures, kep
 const DIAG_ID = 'walk-diag'
 const DIAG_SYSTEM: Record<PosixJobId, string> = { 'macos-15': 'macos', 'ubuntu-24-04': 'linux' }
 const DIAG_CHECK = `${ARTIFACT_SCRIPT} check "$RUNNER_TEMP/walk-diag"`
+/** P11b T11.6 round 4 (MS-C, rulings 3 T6-O4): part 0's vB and vAp for the box's U-F, named for the system, both versions,
+ *  the run and its attempt. */
+const BUILDS_VERSIONS = `vB-${VB}-vAp-${VAP}`
 
 interface Step {
   id?: string
@@ -244,7 +259,9 @@ describe('update-walk.yml: when it runs, what it may touch, what it uses (P11a T
   })
 
   // C15: the owner publishes. A run an agent's push starts reads the repository and writes nothing anywhere.
-  it('reads the repository and writes nothing: contents read at the top, no job permission, no token, secret, gh or push; each checkout drops its token', () => {
+  // P11b T11.6 ruling F-1: each job runs part 0, which builds vAp from VAP_YAML_REV's runtime-sources.yaml (git show of a
+  // commit a shallow checkout lacks), so each checkout fetches the whole history.
+  it('reads the repository and writes nothing: contents read at the top, no job permission, no token, secret, gh or push; each checkout drops its token and fetches the whole history (F-1)', () => {
     const w = workflow()
     expect(w.permissions).toEqual({ contents: 'read' })
     for (const [name, job] of Object.entries(w.jobs)) expect(job.permissions, `${name} asks for no permission of its own`).toBeUndefined()
@@ -257,7 +274,7 @@ describe('update-walk.yml: when it runs, what it may touch, what it uses (P11a T
     expect(runs.filter((l) => /(^|[\s;&|(])gh(\.exe)?\s|git\s+(push|tag)\b|\/releases\b|api\.github\.com/.test(l))).toEqual([])
     const checkouts = Object.values(w.jobs).flatMap((j) => (j.steps ?? []).filter((s) => (s.uses ?? '').startsWith('actions/checkout@')))
     expect(checkouts.length).toBe(Object.keys(JOBS).length + POSIX_JOB_IDS.length)
-    for (const c of checkouts) expect(c.with?.['persist-credentials'], JSON.stringify(c.with)).toBe(false)
+    for (const c of checkouts) expect(c.with, JSON.stringify(c.with)).toEqual({ 'persist-credentials': false, 'fetch-depth': 0 })
   })
 
   it('runs each Windows job on its pinned label, never a -latest one, in Windows PowerShell', () => {
@@ -300,7 +317,9 @@ describe('update-walk.yml: when it runs, what it may touch, what it uses (P11a T
 describe('update-walk.yml: the cache, the build and the walk (A1; CF-49; G-4 (d))', () => {
   // CF-49: @electron/get fetches SHASUMS256.txt unless the build config holds the zip's checksum; walk-build.mjs puts the
   // lockfile's there and builds behind its dead proxy, so the zip and electron-builder's tools must be cached before.
-  it('fills the caches by the release config’s portable build with the network on, never publishing, checks the cached Electron zip against the lockfile, then walks with nothing more installed or fetched', () => {
+  // P11b T11.6 (C39/C41): part 8's pinned llama.cpp archives are the walk's own downloads, made and logged by the app and
+  // the harness in a walk step, never by a step of the workflow.
+  it('fills the caches by the release config’s portable build with the network on, never publishing, checks the cached Electron zip against the lockfile, then walks with nothing more installed or fetched by a step (part 8’s engine archives are the walk’s own, C39/C41)', () => {
     for (const job of Object.keys(JOBS) as JobId[]) {
       const steps = stepsOf(job)
       const at = (line: string): number => steps.findIndex((s) => runLines(s).includes(line))
@@ -319,16 +338,18 @@ describe('update-walk.yml: the cache, the build and the walk (A1; CF-49; G-4 (d)
     expect(workflowText()).not.toMatch(/ELECTRON_BUILDER_CACHE|electron_config_cache|ELECTRON_MIRROR|ELECTRON_CACHE|_PROXY|electronDownload/i)
   })
 
-  it('walks parts 0, 1 and 2 whole on windows-2025, and A1’s five rows on windows-11-arm: part 0, then G0, W1 and K1, then G0 and F-E on the stand-in stick', () => {
+  it('walks parts 0, 1 and 2 whole on windows-2025, and A1’s five rows on windows-11-arm: part 0, then G0, W1 and K1, then G0 and F-E on the stand-in stick; then part 8 by each job’s filter (P11b T11.6, C41)', () => {
     expect(stepsOf('windows-2025').filter(isWalk).map(walkOf)).toEqual([
       { part: '0', filter: null, stick: null },
       { part: '1', filter: null, stick: null },
-      { part: '2', filter: null, stick: null }
+      { part: '2', filter: null, stick: null },
+      { part: '8', filter: PART8_FILTERS['windows-2025'], stick: null }
     ])
     expect(stepsOf('windows-11-arm').filter(isWalk).map(walkOf)).toEqual([
       { part: '0', filter: null, stick: null },
       { part: '1', filter: ARM_FILTERS['1'], stick: null },
-      { part: '3', filter: ARM_FILTERS['3'], stick: STICK }
+      { part: '3', filter: ARM_FILTERS['3'], stick: STICK },
+      { part: '8', filter: PART8_FILTERS['windows-11-arm'], stick: null }
     ])
     for (const job of Object.keys(JOBS) as JobId[]) {
       for (const s of stepsOf(job).filter(isWalk)) {
@@ -350,15 +371,24 @@ describe('update-walk.yml: the cache, the build and the walk (A1; CF-49; G-4 (d)
     }
     expect(selected('1', ARM_FILTERS['1'])).toEqual(['G0', 'W1', 'K1'])
     expect(selected('3', ARM_FILTERS['3'])).toEqual(['G0', 'F-E'])
+    // P11b T11.6 round 4: part 8's titles are its PART_ROWS with its bash-only row (RN) among them, before EF and ED: the
+    // bash jobs' EF and ED roots copy RN's install, and vitest runs a file's rows in order.
+    const eight = suites.get('8')?.tests.map((t) => t.split(':')[0]!) ?? []
+    const bashOnly = BASH_ONLY_ROWS['8'] ?? []
+    expect(bashOnly, 'part 8\u{2019}s bash-only rows').toEqual(['RN'])
+    expect(eight.filter((t) => !bashOnly.includes(t)), 'part 8\u{2019}s titles but RN are its PART_ROWS').toEqual(partRows.get('8'))
+    expect(eight.indexOf('RN') >= 0 && eight.indexOf('RN') < Math.min(eight.indexOf('EF'), eight.indexOf('ED')), `RN before EF and ED: ${eight.join(', ')}`).toBe(true)
+    for (const job of Object.keys(JOBS) as JobId[]) expect(selected('8', PART8_FILTERS[job]), job).toEqual(PART8_ROWS[job])
   })
 
   // T11.R L1 (blast-radius Q5's first half): parts 4 to 7 run on the owner's box only, so no job's row check reads them;
   // their rows' names live twice in update-walk.test.ts, as PART_ROWS (which `row` refuses a name outside of and the final
   // teardown reads) and as the `it` titles. A title renamed without its entry, or an entry with no title, drifts unseen.
-  it('names every row of parts 4 to 7 by exactly one title, and every title of those parts by one PART_ROWS entry (T11.R L1)', () => {
+  // P11b T11.6: part 8 too, whose EP, MS and MS-K run on the box only (its bash-only RN is outside PART_ROWS).
+  it('names every row of parts 4 to 8 by exactly one title, and every title of those parts by one PART_ROWS entry (T11.R L1)', () => {
     const { suites, partRows } = walkRows()
-    for (const part of ['4', '5', '6', '7']) {
-      const titles = suites.get(part)?.tests.map((t) => t.split(':')[0]!) ?? []
+    for (const part of ['4', '5', '6', '7', '8']) {
+      const titles = (suites.get(part)?.tests.map((t) => t.split(':')[0]!) ?? []).filter((t) => !(BASH_ONLY_ROWS[part] ?? []).includes(t))
       const entries = partRows.get(part) ?? []
       expect(titles.length, `part ${part} has rows`).toBeGreaterThan(0)
       expect(titles.filter((t, i) => titles.indexOf(t) !== i), `part ${part}: a title named twice`).toEqual([])
@@ -370,9 +400,10 @@ describe('update-walk.yml: the cache, the build and the walk (A1; CF-49; G-4 (d)
   // The check itself (a row that never ran, a failed or stopped row, two run folders) is walk-row-check.test.ts's.
   it('checks after the walk, by walk-row-check.mjs, that every row the job ran passed: the rows from PART_ROWS and the filters', () => {
     const { partRows } = walkRows()
+    const part8 = (job: JobId): string[] => selected('8', PART8_FILTERS[job]).map((r) => `8:${r}`)
     const expected: Record<JobId, string> = {
-      'windows-2025': ['1', '2'].flatMap((p) => (partRows.get(p) ?? []).map((r) => `${p}:${r}`)).join(' '),
-      'windows-11-arm': [...selected('1', ARM_FILTERS['1']).map((r) => `1:${r}`), ...selected('3', ARM_FILTERS['3']).map((r) => `3:${r}`)].join(' ')
+      'windows-2025': [...['1', '2'].flatMap((p) => (partRows.get(p) ?? []).map((r) => `${p}:${r}`)), ...part8('windows-2025')].join(' '),
+      'windows-11-arm': [...selected('1', ARM_FILTERS['1']).map((r) => `1:${r}`), ...selected('3', ARM_FILTERS['3']).map((r) => `3:${r}`), ...part8('windows-11-arm')].join(' ')
     }
     for (const job of Object.keys(JOBS) as JobId[]) {
       const steps = stepsOf(job)
@@ -457,7 +488,8 @@ describe('update-walk.yml: the macOS and Linux jobs (P11a T11.1b; A1, A3)', () =
 
   // CF-49 as on Windows: the cache build with the network on, the zip of this system checked, then walk-build.mjs's own
   // dead-proxy build in part 0 with nothing installed or fetched after the cache build (Linux's display tools before it).
-  it('fills the caches by the release config’s own build with the network on, never publishing, checks this system’s cached Electron zip against the lockfile, then walks with nothing more installed or fetched', () => {
+  // P11b T11.6 (C39/C41): part 8's pinned llama.cpp archives (b9849 for RN, b12110 for ED and EF) are the walk's own.
+  it('fills the caches by the release config’s own build with the network on, never publishing, checks this system’s cached Electron zip against the lockfile, then walks with nothing more installed or fetched by a step (part 8’s engine archives are the walk’s own, C39/C41)', () => {
     for (const job of POSIX_JOB_IDS) {
       const steps = stepsOf(job)
       const at = (line: string): number => steps.findIndex((s) => runLines(s).includes(line))
@@ -481,16 +513,16 @@ describe('update-walk.yml: the macOS and Linux jobs (P11a T11.1b; A1, A3)', () =
     expect(workflowText()).not.toMatch(/APPIMAGE_EXTRACT_AND_RUN/)
   })
 
-  it('walks A1’s rows, T8.3’s and T7.5b’s: part 0, then W1, H1, GB1 and K1 (and H4-mac on macOS), then F-E, each filter selecting exactly those rows, and checks after the last part that each passed', () => {
+  it('walks A1’s rows, T8.3’s and T7.5b’s: part 0, then W1, H1, GB1 and K1 (and H4-mac on macOS), then F-E, then part 8’s RN, EF and ED (P11b T11.6), each filter selecting exactly those rows, and checks after the last part that each passed', () => {
     for (const job of POSIX_JOB_IDS) {
-      expect(selected('1', POSIX_FILTERS[job]['1']), job).toEqual(POSIX_ROWS[job]['1'])
-      expect(selected('3', POSIX_FILTERS[job]['3']), job).toEqual(POSIX_ROWS[job]['3'])
-      const rows = [...selected('1', POSIX_FILTERS[job]['1']).map((r) => `1:${r}`), ...selected('3', POSIX_FILTERS[job]['3']).map((r) => `3:${r}`)].join(' ')
+      for (const part of ['1', '3', '8'] as const) expect(selected(part, POSIX_FILTERS[job][part]), `${job}: part ${part}`).toEqual(POSIX_ROWS[job][part])
+      const rows = (['1', '3', '8'] as const).flatMap((part) => selected(part, POSIX_FILTERS[job][part]).map((r) => `${part}:${r}`)).join(' ')
       const steps = stepsOf(job)
       expect(steps.filter(isWalk).map(walkOf), job).toEqual([
         { part: '0', filter: null, stick: null },
         { part: '1', filter: POSIX_FILTERS[job]['1'], stick: null },
-        { part: '3', filter: POSIX_FILTERS[job]['3'], stick: null }
+        { part: '3', filter: POSIX_FILTERS[job]['3'], stick: null },
+        { part: '8', filter: POSIX_FILTERS[job]['8'], stick: null }
       ])
       for (const s of steps.filter(isWalk)) {
         expect(s['working-directory'], job).toBe('apps/desktop')
@@ -506,21 +538,30 @@ describe('update-walk.yml: the macOS and Linux jobs (P11a T11.1b; A1, A3)', () =
   // A3: what the owner downloads for the walk on real hardware. walk-artifact.mjs packs the Kit-shaped vA drive and the
   // vB file (a tar.gz and SHA256SUMS.txt) and checks the folder for key material; the test key's private half never
   // leaves the part 0 process that made it. One artifact a job, after the row check, kept one day; none on Windows.
-  it('packs, checks for key material, then uploads one artifact a macOS or Linux job after its row check, kept one day, named for the system, the versions, the run and its attempt; the Windows jobs upload nothing', () => {
+  // P11b T11.6 round 4 (MS-C; rulings 3 T6-O4): a second unconditional upload, right after part 0, so the box's part 0
+  // (which waits for it, bounded) can sign U-F while the job walks on: part 0's vB and vAp and their builds.json
+  // (walk-artifact.mjs `builds`, checked by the same gate), kept one day.
+  it('packs, checks for key material, then uploads one artifact a macOS or Linux job after its row check, and part 0’s vB and vAp right after part 0 (MS-C), each kept one day, named for the system, the versions, the run and its attempt; the Windows jobs upload nothing', () => {
     for (const job of POSIX_JOB_IDS) {
       const steps = stepsOf(job)
       const name = `walk-${POSIX_SYSTEM[job]}-${WALK_VERSIONS}-run-`
-      const pack = steps.findIndex((s) => runLines(s)[0]?.startsWith(`${ARTIFACT_SCRIPT} pack `) === true)
-      const check = steps.findIndex((s) => runLines(s)[0]?.startsWith(`${ARTIFACT_SCRIPT} check `) === true)
-      // The run artifact's upload: the one upload with no condition (the logs' upload on a failure is the next row's).
+      const buildsName = `walk-builds-${POSIX_SYSTEM[job]}-${BUILDS_VERSIONS}-run-`
+      const runIs = (line: string): number => steps.findIndex((s) => runLines(s)[0] === line)
+      const pack = runIs(`${ARTIFACT_SCRIPT} pack --out "$RUNNER_TEMP/walk-artifact" --name "${name}$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"`)
+      const check = runIs(`${ARTIFACT_SCRIPT} check "$RUNNER_TEMP/walk-artifact"`)
+      const builds = runIs(`${ARTIFACT_SCRIPT} builds --out "$RUNNER_TEMP/walk-builds" --name "${buildsName}$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"`)
+      const buildsCheck = runIs(`${ARTIFACT_SCRIPT} check "$RUNNER_TEMP/walk-builds"`)
+      for (const i of [pack, check, builds, buildsCheck]) expect(runLines(steps[i]), `${job}: one command a step`).toHaveLength(1)
+      // The two uploads with no condition (the logs' upload on a failure is the next row's).
       const uploads = steps.flatMap((s, i) => (actionName(s.uses ?? '') === UPLOAD_ACTION && s.if === undefined ? [i] : []))
-      expect(uploads, `${job}: one upload`).toHaveLength(1)
-      const upload = uploads[0]!
+      expect(uploads, `${job}: two uploads`).toHaveLength(2)
+      const [buildsUpload, upload] = uploads as [number, number]
+      const walks = steps.flatMap((s, i) => (isWalk(s) ? [i] : []))
+      // Review S3-11 (c): the attempt in every name, so a re-run of the job never meets the first attempt's artifact.
+      expect(walks[0]! < builds && builds < buildsCheck && buildsCheck < buildsUpload && buildsUpload < walks[1]!, `${job}: part 0 ${walks[0]} < builds ${builds} < check ${buildsCheck} < upload ${buildsUpload} < part 1 ${walks[1]}`).toBe(true)
+      expect(steps[buildsUpload]?.with, job).toEqual({ name: `${buildsName}\${{ github.run_id }}-\${{ github.run_attempt }}`, path: '${{ runner.temp }}/walk-builds', 'if-no-files-found': 'error', 'retention-days': 1, 'compression-level': 0 })
       const rowCheck = steps.findIndex((s) => s.env?.WALK_ROWS !== undefined)
       expect(rowCheck < pack && pack < check && check < upload, `${job}: row check ${rowCheck} < pack ${pack} < check ${check} < upload ${upload}`).toBe(true)
-      // Review S3-11 (c): the attempt in both names, so a re-run of the job never meets the first attempt's artifact.
-      expect(runLines(steps[pack]), job).toEqual([`${ARTIFACT_SCRIPT} pack --out "$RUNNER_TEMP/walk-artifact" --name "${name}$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"`])
-      expect(runLines(steps[check]), job).toEqual([`${ARTIFACT_SCRIPT} check "$RUNNER_TEMP/walk-artifact"`])
       expect(steps[upload]?.with, job).toEqual({ name: `${name}\${{ github.run_id }}-\${{ github.run_attempt }}`, path: '${{ runner.temp }}/walk-artifact', 'if-no-files-found': 'error', 'retention-days': 1, 'compression-level': 0 })
     }
     for (const job of Object.keys(JOBS) as JobId[]) expect(stepsOf(job).filter((s) => actionName(s.uses ?? '') === UPLOAD_ACTION), job).toEqual([])

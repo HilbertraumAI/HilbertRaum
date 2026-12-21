@@ -8,6 +8,7 @@ import { makeUstarFile, ustarMember } from '../helpers/archives'
 import { tempRoot } from '../helpers/db-fixtures'
 import { hangBudgetMs } from '../helpers/hang-budget'
 import { REPO_ROOT } from '../helpers/repo-files'
+import { readMultiInput } from '../helpers/update-walk'
 
 // App-update P11a T11.1b (entry decisions A3 and row 23; G-4's note of 2026-12-15): the owner's macOS and Linux test drives,
 // made from a POSIX walk job's builds by scripts/release/walk-artifact.mjs and uploaded for one day. `pack` makes the
@@ -19,6 +20,10 @@ import { REPO_ROOT } from '../helpers/repo-files'
 // Fix round 1 (T11.1b review 1): the tar's members as strictly as the folder (S2-2), pack's paths inside the run's builds
 // folder (S2-2), the other three DER prefixes and the link row unconditional on POSIX (S3-4), the attempt in the name
 // (S3-11 (c)).
+// App-update P11b T11.6 round 4 (MS-C; rulings 3 T6-O4: "the extra macOS and Linux uploads (vAp, vB) get a digest line;
+// walk-artifact.mjs checks each new artifact"): `builds` puts part 0's vB and vAp apps and a builds.json of their names,
+// hashes and the box key they embed into a folder the box part 0 reads as one system's input for U-F (update-walk.ts's
+// `readMultiInput`, read here on the folder itself), with SHA256SUMS.txt; uploaded after part 0, before any row.
 
 const SCRIPT = join(REPO_ROOT, 'scripts', 'release', 'walk-artifact.mjs')
 const START_FILES = ['Start HilbertRaum.cmd', 'Start HilbertRaum.command', 'start-hilbertraum.sh', 'READ ME FIRST.txt']
@@ -54,20 +59,36 @@ function updateFile(members: Array<{ name: string; data: Buffer; group?: string;
   return makeUstarFile({ members: [ustarMember({ name: 'hilbertraum-release.dsse.json' }, envelope), ...members.map((m) => ustarMember({ name: m.name }, m.data))] })
 }
 
-/** What builds.json may name outside the run's builds folder (review S2-2: pack checks that each lies inside it). */
-type Outside = 'vA' | 'U-B' | 'launchers' | 'manifests'
+/** What builds.json may name outside the run's builds folder (review S2-2: pack checks that each lies inside it; round 4:
+ *  `builds` the same for vB's and vAp's apps). */
+type Outside = 'vA' | 'U-B' | 'launchers' | 'manifests' | 'vB' | 'vAp'
+
+/** The box part 0's public key as a bash part 0 records it (`multiKey`: the SPKI DER's base64). */
+const BOX_KEY = (generateKeyPairSync('ed25519').publicKey.export({ format: 'der', type: 'spki' }) as Buffer).toString('base64')
 
 /** A temp folder holding one walk run folder with part 0's builds of `os` (small stand-ins for the apps); `outside`: that
- *  one copied to a folder beside the run folder and named there by builds.json, its bytes unchanged. */
-function fakeRun(os: 'darwin' | 'linux', opts: { dropStart?: string; outside?: Outside } = {}): { temp: string; app: string; name: string } {
+ *  one copied to a folder beside the run folder and named there by builds.json, its bytes unchanged. Round 4: vB's and
+ *  vAp's apps beside vA's, and the box key the builds embed (`multiKey`, default BOX_KEY; null: no multi-key.pub in the
+ *  checkout, `multi` then MS NOT WALKED's reason); `noVap`: a builds.json from before P11b T11.6. */
+function fakeRun(
+  os: 'darwin' | 'linux',
+  opts: { dropStart?: string; outside?: Outside; multiKey?: string | null; noVap?: boolean } = {}
+): { temp: string; app: string; name: string; buildsName: string; vbApp: string; vapApp: string } {
   const temp = tempRoot('walk-artifact')
   const builds = join(temp, 'hr-walk-0123456789ab', 'builds')
   mkdirSync(join(builds, 'vA'), { recursive: true })
   writeFileSync(join(temp, 'hr-walk-0123456789ab', 'hr-walk-run.json'), '{"run":"0123456789ab"}\n')
   const app = os === 'darwin' ? 'HilbertRaum-0.1.66-e2e-mac-arm64.app.zip' : 'HilbertRaum-0.1.66-e2e.AppImage'
   const vbApp = os === 'darwin' ? 'HilbertRaum-0.1.67-e2e-mac-arm64.app.zip' : 'HilbertRaum-0.1.67-e2e.AppImage'
+  const vapApp = os === 'darwin' ? 'HilbertRaum-0.1.65-e2e-mac-arm64.app.zip' : 'HilbertRaum-0.1.65-e2e.AppImage'
   const appBytes = Buffer.from(`stand-in vA app for ${os}\n`)
   writeFileSync(join(builds, 'vA', app), appBytes)
+  const vbBytes = Buffer.from(`stand-in vB app for ${os}\n`)
+  const vapBytes = Buffer.from(`stand-in vAp app for ${os}\n`)
+  mkdirSync(join(builds, 'vB'))
+  writeFileSync(join(builds, 'vB', vbApp), vbBytes)
+  mkdirSync(join(builds, 'vAp'))
+  writeFileSync(join(builds, 'vAp', vapApp), vapBytes)
   mkdirSync(join(builds, 'launchers'))
   for (const n of START_FILES) copyFileSync(join(REPO_ROOT, 'launchers', n), join(builds, 'launchers', n))
   mkdirSync(join(builds, 'model-manifests', 'chat'), { recursive: true })
@@ -84,7 +105,14 @@ function fakeRun(os: 'darwin' | 'linux', opts: { dropStart?: string; outside?: O
   mkdirSync(join(builds, 'U-B'))
   const ubFile = join(builds, 'U-B', 'HilbertRaum_Update_0.1.67-e2e.hrupdate')
   writeFileSync(ubFile, ub)
-  const paths: Record<Outside, string> = { vA: join(builds, 'vA', app), 'U-B': ubFile, launchers: join(builds, 'launchers'), manifests: join(builds, 'model-manifests') }
+  const paths: Record<Outside, string> = {
+    vA: join(builds, 'vA', app),
+    'U-B': ubFile,
+    launchers: join(builds, 'launchers'),
+    manifests: join(builds, 'model-manifests'),
+    vB: join(builds, 'vB', vbApp),
+    vAp: join(builds, 'vAp', vapApp)
+  }
   if (opts.outside !== undefined) {
     const moved = join(temp, 'elsewhere', opts.outside, basename(paths[opts.outside]))
     mkdirSync(dirname(moved), { recursive: true })
@@ -96,15 +124,24 @@ function fakeRun(os: 'darwin' | 'linux', opts: { dropStart?: string; outside?: O
     os,
     arch: os === 'darwin' ? 'arm64' : 'x64',
     vA: { version: '0.1.66-e2e', exe: paths.vA, sha256: sha(appBytes) },
-    vB: { version: '0.1.67-e2e' },
+    vB: { version: '0.1.67-e2e', exe: paths.vB, sha256: sha(vbBytes) },
     launchers: paths.launchers,
     manifests: paths.manifests,
-    updates: { 'U-B': { file: paths['U-B'], sha256: sha(ub) } }
+    updates: { 'U-B': { file: paths['U-B'], sha256: sha(ub) } },
+    ...(opts.noVap === true
+      ? {}
+      : {
+          vAp: { version: '0.1.65-e2e', exe: paths.vAp, sha256: sha(vapBytes) },
+          multiKey: opts.multiKey === undefined ? BOX_KEY : opts.multiKey,
+          multi: opts.multiKey === null ? 'MS NOT WALKED: no multi-key file in this checkout' : 'the box part 0\u{2019}s key trusted'
+        })
   }
   writeFileSync(join(builds, 'builds.json'), JSON.stringify(manifest, null, 2))
   // Review S3-11 (c): the run's id and its attempt, so a job re-run never meets the first attempt's artifact name.
-  const name = `walk-${os === 'darwin' ? 'macos' : 'linux'}-${manifest.arch}-vA-0.1.66-e2e-vB-0.1.67-e2e-run-4242-1`
-  return { temp, app, name }
+  const system = `${os === 'darwin' ? 'macos' : 'linux'}-${manifest.arch}`
+  const name = `walk-${system}-vA-0.1.66-e2e-vB-0.1.67-e2e-run-4242-1`
+  const buildsName = `walk-builds-${system}-vB-0.1.67-e2e-vAp-0.1.65-e2e-run-4242-1`
+  return { temp, app, name, buildsName, vbApp, vapApp }
 }
 
 describe('walk-artifact.mjs pack: the owner’s test drive and the vB file, ready to copy (A3, row 23)', () => {
@@ -189,6 +226,69 @@ describe('walk-artifact.mjs pack: the owner’s test drive and the vB file, read
     const res = run(['pack', '--temp', f.temp, '--out', out, '--name', f.name])
     expect(res.err).toContain('walk-artifact: the start file READ ME FIRST.txt is a link')
     expect(res.code).toBe(1)
+    expect(existsSync(out)).toBe(false)
+  })
+})
+
+describe('walk-artifact.mjs builds: vB and vAp for the box’s U-F, each with a digest line (P11b T11.6 round 4; MS-C, T6-O4)', () => {
+  const build = (f: ReturnType<typeof fakeRun>, name = f.buildsName): { res: ReturnType<typeof run>; out: string } => {
+    const out = join(f.temp, 'builds-out')
+    return { res: run(['builds', '--temp', f.temp, '--out', out, '--name', name]), out }
+  }
+
+  // The contract is the box's: its part 0 reads the downloaded folder as `<run>\multi-in\<system>\` (readMultiInput).
+  it.each(['darwin', 'linux'] as const)('%s: a folder the box part 0 reads as this system’s input (vB, vAp, the key they embed), its SHA256SUMS.txt printed, and the gate passes it', (os) => {
+    const f = fakeRun(os)
+    const { res, out } = build(f)
+    expect(res.err).toBe('')
+    expect(res.code).toBe(0)
+    expect(readdirSync(out).sort()).toEqual(['SHA256SUMS.txt', 'builds.json', 'vAp', 'vB'])
+    const read = readMultiInput(out, os, BOX_KEY)
+    expect(read).toEqual({ input: { system: os, vB: { file: join(out, 'vB', f.vbApp), sha256: sha(Buffer.from(`stand-in vB app for ${os}\n`)) }, vAp: { file: join(out, 'vAp', f.vapApp), sha256: sha(Buffer.from(`stand-in vAp app for ${os}\n`)) } } })
+    // Nothing of the run folder's paths leaves the runner: builds.json names each app by its file name only.
+    expect(readFileSync(join(out, 'builds.json'), 'utf8')).not.toMatch(/hr-walk-|[\\/]/)
+    const files = ['builds.json', `vB/${f.vbApp}`, `vAp/${f.vapApp}`]
+    const sums = readFileSync(join(out, 'SHA256SUMS.txt'), 'utf8').trim().split('\n')
+    expect(sums.sort()).toEqual(files.map((n) => `${sha(readFileSync(join(out, ...n.split('/'))))}  ${n}`).sort())
+    for (const line of sums) expect(res.out).toContain(line)
+    expect(res.out).toContain('the box part 0\u{2019}s key trusted')
+    expect(run(['check', out]).code).toBe(0)
+  })
+
+  it('packs the builds of a checkout without the box’s key, which the box then reads as MS NOT WALKED with the reason', () => {
+    const f = fakeRun('linux', { multiKey: null })
+    const { res, out } = build(f)
+    expect(res.code).toBe(0)
+    expect(res.out).toContain('MS NOT WALKED: no multi-key file in this checkout')
+    expect(readMultiInput(out, 'linux', BOX_KEY)).toEqual({ problem: 'linux: its builds do not embed this part 0\u{2019}s key (multiKey null: that checkout had no box key)' })
+  })
+
+  it.each([
+    ['a name that is not the run’s', (f: ReturnType<typeof fakeRun>) => build(f, f.buildsName.replace('vAp-0.1.65', 'vAp-0.1.64')), 'walk-artifact: the name is not walk-builds-linux-x64-vB-0.1.67-e2e-vAp-0.1.65-e2e-run-<run id>-<attempt>'],
+    ['a vAp changed since part 0', (f: ReturnType<typeof fakeRun>) => (writeFileSync(join(f.temp, 'hr-walk-0123456789ab', 'builds', 'vAp', f.vapApp), 'changed'), build(f)), 'walk-artifact: the vAp app is not the one part 0 built'],
+    ['a vB changed since part 0', (f: ReturnType<typeof fakeRun>) => (writeFileSync(join(f.temp, 'hr-walk-0123456789ab', 'builds', 'vB', f.vbApp), 'changed'), build(f)), 'walk-artifact: the vB app is not the one part 0 built']
+  ] as const)('refuses %s, writing nothing', (_label, make, said) => {
+    const f = fakeRun('linux')
+    const { res, out } = make(f)
+    expect(res.code).toBe(1)
+    expect(res.err).toContain(said)
+    expect(existsSync(out)).toBe(false)
+  })
+
+  it.each([
+    ['vB', 'the vB app'],
+    ['vAp', 'the vAp app']
+  ] as const)('refuses a builds.json whose %s lies outside the run’s builds folder', (outside, what) => {
+    const { res, out } = build(fakeRun('linux', { outside }))
+    expect(res.code).toBe(1)
+    expect(res.err).toContain(`walk-artifact: builds.json names ${what} outside the run's builds folder`)
+    expect(existsSync(out)).toBe(false)
+  })
+
+  it('refuses the builds of a part 0 that made no vAp (before P11b T11.6)', () => {
+    const { res, out } = build(fakeRun('linux', { noVap: true }))
+    expect(res.code).toBe(1)
+    expect(res.err).toContain("walk-artifact: the run's builds.json names no vAp or no box key line (multiKey, multi)")
     expect(existsSync(out)).toBe(false)
   })
 })

@@ -1,13 +1,18 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createHash } from 'node:crypto'
-import { mkdirSync, renameSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readlinkSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tempRoot } from '../helpers/db-fixtures'
 import { hangBudgetMs } from '../helpers/hang-budget'
 import {
+  engineFolders,
+  GuardRefusal,
+  LAST_VARIABLE,
+  lastPart,
   MULTI_IN,
   nap,
   OTHER_APP_NAME,
+  pinFolderProblems,
   rmRefusal,
   Run,
   StartStall,
@@ -40,6 +45,11 @@ import {
 // - watchEngineFolders (EP, EI): an install's work names (`.download`, `.new`, the pin folder) with their sightings.
 // - waitMultiInputs (MS-C, T6-O4): the bounded wait for the other systems' builds; the bound out or a build that does
 //   not trust part 0's key is MS NOT WALKED, never a part 0 failure.
+// T11.6 round 3 (part 8, the engine rows):
+// - lastPart: HILBERTRAUM_UPDATE_WALK_LAST takes part 8, so part 8's run can end in the final teardown.
+// - pinFolderProblems (rulings 3 fact 1, checks 1 to 3 of every engine row, on the box and the runners): the pin folder
+//   complete under its own marker (its cpu net too), no work folder left, every other engine folder byte-identical (a
+//   link in it, Linux's `.so` names, read as its target: round 4).
 
 describe('statedMinutes: the restart dialog\u{2019}s minutes from the worst run (Q2)', () => {
   it.each<[string, number, number]>([
@@ -203,6 +213,92 @@ describe('watchEngineFolders: an engine install\u{2019}s work names as they come
   })
 })
 
+describe('lastPart: the walk\u{2019}s last part, from 3 to 8 (Q12; T11.6: part 8 can be the last)', () => {
+  const withLast = <T>(value: string | undefined, f: () => T): T => {
+    const saved = process.env[LAST_VARIABLE]
+    if (value === undefined) delete process.env[LAST_VARIABLE]
+    else process.env[LAST_VARIABLE] = value
+    try {
+      return f()
+    } finally {
+      if (saved === undefined) delete process.env[LAST_VARIABLE]
+      else process.env[LAST_VARIABLE] = saved
+    }
+  }
+  it.each<[string | undefined, number]>([
+    [undefined, 3],
+    ['8', 8]
+  ])('%s names part %i', (value, part) => {
+    expect(withLast(value, lastPart)).toBe(part)
+  })
+  it.each(['2', '9'])('refuses %s', (value) => {
+    expect(() => withLast(value, lastPart)).toThrow(GuardRefusal)
+  })
+})
+
+describe('pinFolderProblems: an engine row\u{2019}s checks 1 to 3 after an install of b12110 (rulings 3 fact 1; record \u{a7}6.6)', () => {
+  const sha = (text: string): string => createHash('sha256').update(text).digest('hex')
+  const MARKER = '.hilbertraum-runtime.json'
+  /** A marked copy: its files and a marker naming `version` and each file's sha256. */
+  const copy = (dir: string, version: string, files: Record<string, string>): void => {
+    mkdirSync(dir, { recursive: true })
+    for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text)
+    writeFileSync(join(dir, MARKER), JSON.stringify({ version, binaries: Object.fromEntries(Object.entries(files).map(([n, t]) => [n, sha(t)])) }))
+  }
+  /** `runtime\llama.cpp` with b9849 in `win\` and a sibling, read before the install; then the install's pin folder
+   *  (main and cpu net) written as the app writes it; `change` is the fault a row puts in after. */
+  const installed = (change: (dir: string) => void = () => undefined): string[] => {
+    const dir = tempRoot('walk-pin-folder')
+    copy(join(dir, 'win'), 'b9849', { 'llama-server.exe': 'b9849 server', 'ggml.dll': 'b9849 lib' })
+    copy(join(dir, 'win@b99999'), 'b99999', { 'llama-server.exe': 'a sibling' })
+    const before = engineFolders(dir)
+    copy(join(dir, 'win@b12110'), 'b12110', { 'llama-server.exe': 'b12110 server', 'ggml.dll': 'b12110 lib' })
+    copy(join(dir, 'win@b12110', 'cpu'), 'b12110', { 'llama-server.exe': 'b12110 cpu server' })
+    change(dir)
+    return pinFolderProblems(dir, 'win', 'b12110', before)
+  }
+
+  it('finds nothing wrong with a complete pin folder beside an untouched win\\ and sibling', () => {
+    expect(installed()).toEqual([])
+  })
+
+  it.each<[string, (dir: string) => void, RegExp]>([
+    ['no pin folder', (d) => rmSync(join(d, 'win@b12110'), { recursive: true }), /^win@b12110 is missing$/],
+    ['a marker of another version', (d) => copy(join(d, 'win@b12110'), 'b9849', { 'llama-server.exe': 'b12110 server' }), /^win@b12110: its marker names b9849, not b12110$/],
+    ['a recorded file missing', (d) => rmSync(join(d, 'win@b12110', 'ggml.dll')), /^win@b12110: ggml\.dll is missing$/],
+    ['a recorded file with other bytes', (d) => writeFileSync(join(d, 'win@b12110', 'ggml.dll'), 'short'), /^win@b12110: ggml\.dll differs from its marker$/],
+    ['the cpu net short', (d) => rmSync(join(d, 'win@b12110', 'cpu', 'llama-server.exe')), /^win@b12110\\cpu: llama-server\.exe is missing$/],
+    ['a .new left', (d) => mkdirSync(join(d, 'win@b12110.new')), /^win@b12110\.new is left$/],
+    ['a .download left', (d) => mkdirSync(join(d, 'win@b12110.download')), /^win@b12110\.download is left$/],
+    ['win\\ written', (d) => writeFileSync(join(d, 'win', 'ggml.dll'), 'b12110 lib'), /^win changed: ggml\.dll$/],
+    ['a file added to win\\', (d) => writeFileSync(join(d, 'win', 'extra.dll'), 'x'), /^win changed: extra\.dll$/],
+    ['win\\ gone', (d) => rmSync(join(d, 'win'), { recursive: true }), /^win is gone$/],
+    ['a sibling changed', (d) => writeFileSync(join(d, 'win@b99999', 'llama-server.exe'), 'pruned'), /^win@b99999 changed: llama-server\.exe$/],
+    ['another new folder', (d) => mkdirSync(join(d, 'win@b12111')), /^a new entry win@b12111$/]
+  ])('names %s', (_label, change, problem) => {
+    const problems = installed(change)
+    expect(problems.filter((p) => problem.test(p)), JSON.stringify(problems)).toHaveLength(1)
+  })
+
+  // T11.6 round 4 (ED-l, EF-l, RN on ubuntu-24-04): Linux's engine folders hold links (the `.so` names, T11.3l 6.13's
+  // "links kept"), which W3's `treeHashes` refuses. engineFolders reads a link as its target, never through it.
+  it('reads a link in an engine folder as its target, and names one pointed elsewhere', () => {
+    const dir = tempRoot('walk-pin-links')
+    copy(join(dir, 'linux'), 'b9849', { 'libggml.so.0': 'b9849 lib' })
+    mkdirSync(join(dir, 'linux', 'one'))
+    mkdirSync(join(dir, 'linux', 'two'))
+    // A junction on Windows (no privilege needed), a plain link elsewhere (the type is ignored there).
+    symlinkSync(join(dir, 'linux', 'one'), join(dir, 'linux', 'libs'), 'junction')
+    const before = engineFolders(dir)
+    expect(before.get('linux')?.get('libs'), 'the link as its target').toBe(`link ${readlinkSync(join(dir, 'linux', 'libs'))}`)
+    copy(join(dir, 'linux@b12110'), 'b12110', { 'libggml.so.0': 'b12110 lib' })
+    expect(pinFolderProblems(dir, 'linux', 'b12110', before)).toEqual([])
+    unlinkSync(join(dir, 'linux', 'libs'))
+    symlinkSync(join(dir, 'linux', 'two'), join(dir, 'linux', 'libs'), 'junction')
+    expect(pinFolderProblems(dir, 'linux', 'b12110', before)).toEqual(['linux changed: libs'])
+  })
+})
+
 describe('waitMultiInputs: MS-C\u{2019}s bounded wait for the other systems\u{2019} builds (T6-O4)', () => {
   const KEY = 'MCowBQYDK2VwAyEA'.padEnd(60, 'A')
   /** A clock the wait's naps move on, and a hook after each nap. */
@@ -212,10 +308,10 @@ describe('waitMultiInputs: MS-C\u{2019}s bounded wait for the other systems\u{20
     return { now: () => t, wait: async (ms: number) => ((t += ms), afterNap(++naps)) }
   }
   /** `<run>\multi-in\<system>\` as the orchestrator leaves it: builds.json, vB\ and vAp\, then `ready`. */
-  function arrive(run: string, system: OtherApp['system'], o: { key?: string; vBBytes?: string; recorded?: string } = {}): void {
+  function arrive(run: string, system: OtherApp['system'], o: { key?: string | null; vBBytes?: string; recorded?: string } = {}): void {
     const dir = join(run, MULTI_IN, system)
     const sha = (text: string): string => createHash('sha256').update(text).digest('hex')
-    const facts: Record<string, unknown> = { os: system, multiKey: o.key ?? KEY }
+    const facts: Record<string, unknown> = { os: system, multiKey: o.key === undefined ? KEY : o.key }
     for (const [label, version] of [['vB', VB], ['vAp', VAP]] as const) {
       const name = OTHER_APP_NAME[system](version)
       mkdirSync(join(dir, label), { recursive: true })
@@ -267,7 +363,9 @@ describe('waitMultiInputs: MS-C\u{2019}s bounded wait for the other systems\u{20
   })
 
   it.each<[string, Parameters<typeof arrive>[2], RegExp]>([
-    ['Linux builds that embed another key', { key: 'another' }, /MS NOT WALKED: linux: its builds do not embed this part 0\u{2019}s key/u],
+    ['Linux builds that embed another key', { key: 'another' }, /MS NOT WALKED: linux: its builds do not embed this part 0\u{2019}s key \(multiKey another key\)/u],
+    // Round 4: the bash checkout carried no multi-key.pub (its builds.json says multiKey null), said so, not "another key".
+    ['Linux builds of a checkout without the box\u{2019}s key', { key: null }, /MS NOT WALKED: linux: its builds do not embed this part 0\u{2019}s key \(multiKey null: that checkout had no box key\)/u],
     ['a Linux vB whose bytes are not its record\u{2019}s', { vBBytes: 'changed', recorded: 'linux vB' }, /MS NOT WALKED: linux: vB[\\/]HilbertRaum-0\.1\.67-e2e\.AppImage reads sha256 [0-9a-f]{64}, not its part 0/]
   ])('answers MS NOT WALKED for %s', async (_, o, said) => {
     const run = tempRoot('walk-multi-in')

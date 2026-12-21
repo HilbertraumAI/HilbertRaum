@@ -1781,11 +1781,19 @@ export const MULTI_POLL_MS = 30_000
  * died with that part 0). Answers the file.
  */
 export function writeMultiKey(runDir: string, publicKey: string): string {
-  const der = Buffer.from(publicKey, 'base64')
+  if (!onePublicKey(publicKey)) refuse(`MS-C: only an Ed25519 public key (SPKI) is written to ${MULTI_KEY_FILE}; nothing written`)
+  const file = join(runDir, MULTI_KEY_FILE)
+  fs.rmSync(file, { force: true })
+  fs.writeFileSync(file, `${publicKey}\n`, { flag: 'wx' })
+  return file
+}
+/** Whether `text` is the base64 of one Ed25519 public key (SPKI DER, re-exported to the same bytes) and of no private key. */
+function onePublicKey(text: string): boolean {
+  const der = Buffer.from(text, 'base64')
   let isPublic = false
   try {
     const key = createPublicKey({ key: der, format: 'der', type: 'spki' })
-    isPublic = key.asymmetricKeyType === 'ed25519' && key.export({ type: 'spki', format: 'der' }).equals(der) && der.toString('base64') === publicKey
+    isPublic = key.asymmetricKeyType === 'ed25519' && key.export({ type: 'spki', format: 'der' }).equals(der) && der.toString('base64') === text
   } catch {
     isPublic = false
   }
@@ -1796,11 +1804,20 @@ export function writeMultiKey(runDir: string, publicKey: string): string {
   } catch {
     isPrivate = false
   }
-  if (!isPublic || isPrivate) refuse(`MS-C: only an Ed25519 public key (SPKI) is written to ${MULTI_KEY_FILE}; nothing written`)
-  const file = join(runDir, MULTI_KEY_FILE)
-  fs.rmSync(file, { force: true })
-  fs.writeFileSync(file, `${publicKey}\n`, { flag: 'wx' })
-  return file
+  return isPublic && !isPrivate
+}
+/**
+ * MS-C (round 4, rulings 3): the box part 0's public key as the walk branch carries it (`multi-key.pub` at the checkout's
+ * top), which the bash part 0 adds as its builds' second key, so that U-F (signed by the box) verifies on that system.
+ * Answers the key; without the file, `absent` is MS NOT WALKED's reason (the box's MS rows then read it from the bash
+ * builds.json). A file that holds anything but one Ed25519 public key on its one line (a private key above all) is a
+ * guard's refusal: nothing is built. Reads only.
+ */
+export function readMultiKey(file: string): { key: string } | { absent: string } {
+  if (!fs.existsSync(file)) return { absent: `MS NOT WALKED: no ${MULTI_KEY_FILE} in this checkout (the box part 0\u{2019}s public key; MS-C)` }
+  const text = fs.readFileSync(file, 'utf8').replace(/\r?\n$/, '')
+  if (text.includes('\n') || !onePublicKey(text)) refuse(`MS-C: ${MULTI_KEY_FILE} holds no single Ed25519 public key (SPKI, base64, one line); nothing is built`)
+  return { key: text }
 }
 
 /** One other system's builds for U-F and the MS row: its vB and vAp root artifacts, each as its part 0 recorded it. */
@@ -1825,7 +1842,9 @@ export function readMultiInput(dir: string, system: OtherApp['system'], publicKe
   }
   if (m === null) return { problem: `${system}: no builds.json that reads as a JSON object` }
   if (m.os !== system) return { problem: `${system}: its builds.json names the system ${JSON.stringify(m.os)}` }
-  if (m.multiKey !== publicKey) return { problem: `${system}: its builds do not embed this part 0\u{2019}s key (multiKey ${m.multiKey === undefined ? 'absent' : 'another key'})` }
+  // Round 4: a bash part 0 whose checkout carried no multi-key.pub records multiKey null (its builds.json's `multi` says why).
+  const which = m.multiKey === undefined ? 'absent' : m.multiKey === null ? 'null: that checkout had no box key' : 'another key'
+  if (m.multiKey !== publicKey) return { problem: `${system}: its builds do not embed this part 0\u{2019}s key (multiKey ${which})` }
   const take = (label: 'vB' | 'vAp', version: string): { file: string; sha256: string } | string => {
     const b = m![label] as { exe?: unknown; sha256?: unknown } | undefined
     const name = typeof b?.exe === 'string' ? (b.exe.split(/[\\/]/).pop() ?? '') : ''
@@ -2044,6 +2063,92 @@ export function watchEngineFolders(dir: string, os: string, pin: string, everyMs
       return out
     }
   }
+}
+
+/** An engine copy's install marker (runtime-download.ts stageEngineInstall: written last inside a staged copy). */
+const ENGINE_MARKER = '.hilbertraum-runtime.json'
+/** An engine folder's tree for `engineFolders`: each file's sha256, each folder `dir`, and each link (Linux's `.so` names,
+ *  T11.3l 6.13's "links kept") as `link <its target>`, never followed (W3's `treeHashes` refuses a link). Reads only. */
+function engineTree(dir: string): Map<string, string> {
+  const out = new Map<string, string>()
+  const walk = (rel: string): void => {
+    for (const e of fs.readdirSync(join(dir, ...rel.split('/').filter((x) => x !== '')), { withFileTypes: true })) {
+      const r = rel === '' ? e.name : `${rel}/${e.name}`
+      const path = join(dir, ...r.split('/'))
+      const st = fs.lstatSync(path)
+      if (st.isSymbolicLink()) out.set(r, `link ${fs.readlinkSync(path)}`)
+      else if (st.isDirectory()) {
+        out.set(r, 'dir')
+        walk(r)
+      } else out.set(r, fileSha(path) ?? 'not read')
+    }
+  }
+  walk('')
+  return out
+}
+/** Every top-level entry of `llamaDir` (`<root>\runtime\llama.cpp`) with its tree's hashes (`engineTree`; a file or a
+ *  link as one entry under the name ''): what `pinFolderProblems` compares after an install. Reads only. */
+export function engineFolders(llamaDir: string): Map<string, Map<string, string>> {
+  const out = new Map<string, Map<string, string>>()
+  if (!fs.existsSync(llamaDir)) return out
+  for (const e of fs.readdirSync(llamaDir, { withFileTypes: true })) {
+    const path = join(llamaDir, e.name)
+    if (e.isSymbolicLink()) out.set(e.name, new Map([['', `link ${fs.readlinkSync(path)}`]]))
+    else out.set(e.name, e.isDirectory() ? engineTree(path) : new Map([['', fileSha(path) ?? 'not read']]))
+  }
+  return out
+}
+/**
+ * Rulings 3 fact 1, checks 1 to 3 of every engine row (design §2; record §6.6's pin-folder mode): after an install of
+ * `pin` on `os` under `llamaDir`, (1) the pin folder `<os>@<pin>` is complete, every file its marker records there with
+ * the marker's sha256 (and so is its `cpu` net, when it has one); (2) each marker names `pin`; no `<os>@<pin>.new` or
+ * `.download` is left; (3) every entry of `before` (`engineFolders` before the install: `<os>`, a sibling, an earlier
+ * pin folder) is byte-identical, and nothing new stands beside the pin folder. Answers the problems, empty when all
+ * hold. Reads only. Check 4, the app's own engine check, is the row's (through the app).
+ */
+export function pinFolderProblems(llamaDir: string, os: string, pin: string, before: ReadonlyMap<string, ReadonlyMap<string, string>>): string[] {
+  const p: string[] = []
+  const name = `${os}@${pin}`
+  const marked = (dir: string, what: string): void => {
+    let m: { version?: unknown; binaries?: unknown } | null = null
+    try {
+      m = JSON.parse(fs.readFileSync(join(dir, ENGINE_MARKER), 'utf8')) as { version?: unknown; binaries?: unknown }
+    } catch {
+      m = null
+    }
+    if (m === null || typeof m !== 'object') {
+      p.push(`${what}: no marker`)
+      return
+    }
+    if (m.version !== pin) p.push(`${what}: its marker names ${String(m.version)}, not ${pin}`)
+    const files = m.binaries !== null && typeof m.binaries === 'object' ? Object.entries(m.binaries as Record<string, unknown>) : []
+    if (files.length === 0) p.push(`${what}: its marker records no file`)
+    for (const [key, sha] of files) {
+      const seen = fileSha(join(dir, ...key.split('/')))
+      if (seen === null) p.push(`${what}: ${key} is missing`)
+      else if (typeof sha !== 'string' || seen !== sha.toLowerCase()) p.push(`${what}: ${key} differs from its marker`)
+    }
+  }
+  const dir = join(llamaDir, name)
+  if (!fs.existsSync(dir)) p.push(`${name} is missing`)
+  else {
+    marked(dir, name)
+    if (fs.existsSync(join(dir, 'cpu'))) marked(join(dir, 'cpu'), `${name}\\cpu`)
+  }
+  for (const work of ['.new', '.download']) if (fs.existsSync(join(llamaDir, `${name}${work}`))) p.push(`${name}${work} is left`)
+  const now = engineFolders(llamaDir)
+  for (const [entry, hashes] of before) {
+    const seen = now.get(entry)
+    if (seen === undefined) {
+      p.push(`${entry} is gone`)
+      continue
+    }
+    const changed = [...hashes].filter(([rel, sha]) => seen.get(rel) !== sha).map(([rel]) => rel)
+    const added = [...seen.keys()].filter((rel) => !hashes.has(rel))
+    if (changed.length + added.length > 0) p.push(`${entry} changed: ${[...changed, ...added].slice(0, 5).join(', ')}`)
+  }
+  for (const entry of now.keys()) if (entry !== name && !before.has(entry) && !entry.startsWith(`${name}.`)) p.push(`a new entry ${entry}`)
+  return p
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -2464,11 +2569,11 @@ export function checkSubst(letter: string, dir: string): void {
 // ---------------------------------------------------------------------------------------------------------------------
 // The timing leg's means (P11a T11.8; G-39, W-6; T11.8 design.md §2 as ruled in design-rulings.md)
 
-/** Q12: the walk's last part (LAST_VARIABLE, 3 to 7; unset: 3). */
+/** Q12: the walk's last part (LAST_VARIABLE, 3 to 8, P11b T11.6's part 8 the latest; unset: 3). */
 export function lastPart(): number {
   const value = process.env[LAST_VARIABLE]
   if (value === undefined || value === '') return 3
-  if (!/^[3-7]$/.test(value)) refuse(`${LAST_VARIABLE} is no part from 3 to 7`)
+  if (!/^[3-8]$/.test(value)) refuse(`${LAST_VARIABLE} is no part from 3 to 8`)
   return Number(value)
 }
 

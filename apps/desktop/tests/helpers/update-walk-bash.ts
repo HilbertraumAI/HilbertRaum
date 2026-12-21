@@ -2,13 +2,18 @@
 // T11.1b design.md): the means tests/manual/update-walk.test.ts walks A1's rows with on macOS (arm64) and Linux (x64).
 // Only W1, K1 and F-E (and part 0's builds) run there, and since app-update T8.3 H1 (the post-update hook on each
 // system's own start) and, on macOS, H4-mac (the app skills from the bundle), and since T7.5b GB1 ("Go back" through
-// each system's own apply.sh and start); every other row of the walk is Windows-only and refuses on a bash host by name
+// each system's own apply.sh and start), and since P11b T11.6 part 8's ED and EF (the engine update into the pin folder,
+// by the download and by the file way) and RN (vAp's own engine install on the runner's own disk: RN-APFS on macOS,
+// T11.3l 6.13 on Linux); every other row of the walk is Windows-only and refuses on a bash host by name
 // (`bashRowRefusal`).
 //
 // What it holds:
 // - part 0's bash builds (`makeBashBuilds`): walk-build.mjs's `mac-arm64` or `linux-x64` target of vA 0.1.66-e2e, vB
-//   0.1.67-e2e and the stub, and two update files (U-B, U-S) of the walk's shape for this system, signed by a key made
-//   in this process and never written (the same rule as update-walk.ts's `makeBuilds`), each read back by the trust core;
+//   0.1.67-e2e, vAp 0.1.65-e2e (P11b T11.6: VAP_YAML_REV's engine pins) and the stub, and two update files (U-B, U-S) of
+//   the walk's shape for this system, signed by a key made in this process and never written (the same rule as
+//   update-walk.ts's `makeBuilds`), each read back by the trust core; MS-C (round 4): the builds also trust the box part
+//   0's public key when the checkout carries it (`multi-key.pub`, `readMultiKey`), and builds.json names it (`multiKey`)
+//   or why not (`multi`), so the box's part 0 can sign U-F for this system's vB and vAp (the job uploads them);
 // - the starts: SF, the root's start file as a user starts it (Linux: the file itself, by its `#!` line and execute bit,
 //   as a double-click or `./start-hilbertraum.sh` does; macOS: `/bin/bash <file>`, while the apply's `open` takes the
 //   `.command` as a user's double-click does; T11.1b review S3-8); BX, a bare start with the walk profile and a DevTools
@@ -73,9 +78,15 @@ import {
   type Root,
   type Run,
   type UpdateFacts,
+  type WalkBuilt,
+  MULTI_KEY_FILE,
+  RUNTIME_YAML,
   START_FILES,
   UPDATE_FILE,
   VA,
+  VAP,
+  VAP_YAML_REV,
+  VAP_YAML_SHA256,
   VB,
   WALK_PACKAGE,
   appWriter,
@@ -83,6 +94,7 @@ import {
   asarPackageName,
   at,
   buildsDrift,
+  committedBytes,
   fileSha,
   findRun,
   freePort,
@@ -93,24 +105,29 @@ import {
   newRun,
   Page,
   payloadText,
+  readMultiKey,
   redact,
   scrubbedEnv,
   sha256,
-  updateFileBytes
+  updateFileBytes,
+  yamlProblems
 } from './update-walk'
 
 export type BashOs = 'darwin' | 'linux'
 /** The bash walk's host: macOS on arm64 or Linux on x64 (A1), else null. */
 export const BASH_OS: BashOs | null = process.platform === 'darwin' && process.arch === 'arm64' ? 'darwin' : process.platform === 'linux' && process.arch === 'x64' ? 'linux' : null
 export const IS_BASH_WALK_HOST = BASH_OS !== null
-/** The rows on macOS and Linux: A1's, T8.3's H1 (the post-update hook on each system's own start) and H4-mac, and
- *  T7.5b's GB1 ("Go back" on each system's own apply.sh and start); every other row is Windows-only. */
-export const BASH_WALK_ROWS = ['W1', 'K1', 'F-E', 'H1', 'H4-mac', 'GB1'] as const
+/** The rows on macOS and Linux: A1's, T8.3's H1 (the post-update hook on each system's own start) and H4-mac, T7.5b's
+ *  GB1 ("Go back" on each system's own apply.sh and start), and P11b T11.6 part 8's RN, ED and EF; every other row is
+ *  Windows-only. */
+export const BASH_WALK_ROWS = ['W1', 'K1', 'F-E', 'H1', 'H4-mac', 'GB1', 'RN', 'ED', 'EF'] as const
 /** Rows of a part that only a bash job walks, outside the test file's PART_ROWS (so the Windows final teardown never waits
- *  for them): T8.3's H4-mac (T8.1's check 4, the app skills on macOS), which the Linux job skips. */
-export const BASH_ONLY_ROWS: Readonly<Record<string, readonly string[]>> = { '1': ['H4-mac'] }
+ *  for them): T8.3's H4-mac (T8.1's check 4, the app skills on macOS), which the Linux job skips; T11.6's RN (vAp's own
+ *  engine install on the runner's own disk: RN-APFS on macOS, T11.3l 6.13 on Linux), whose install the part's ED and EF
+ *  then copy (one download a run). */
+export const BASH_ONLY_ROWS: Readonly<Record<string, readonly string[]>> = { '1': ['H4-mac'], '8': ['RN'] }
 export const bashRowRefusal = (name: string): string =>
-  `${name} is a Windows-only row of the walk: on macOS and Linux it walks the rows ${BASH_WALK_ROWS.join(', ')} only (P11a A1, app-update T8.3, T7.5b)`
+  `${name} is a Windows-only row of the walk: on macOS and Linux it walks the rows ${BASH_WALK_ROWS.join(', ')} only (P11a A1, app-update T8.3, T7.5b, P11b T11.6)`
 export const BASH_UPDATES = ['U-B', 'U-S'] as const
 export type BashUpdateId = (typeof BASH_UPDATES)[number]
 
@@ -366,10 +383,19 @@ export interface BashManifest {
   launchers: string
   apply: string
   manifests: string
+  /** P11b T11.6: vAp (VAP_YAML_REV's engine pins) and the model manifests its roots get (this checkout's, with that
+   *  revision's runtime-sources.yaml). */
+  vAp: BashBuild
+  manifestsAp: string
+  /** MS-C (round 4): the box part 0's public key these builds trust beside their own (`readMultiKey`), or null; the box's
+   *  `readMultiInput` takes this system's builds for U-F only when it is the box's key. */
+  multiKey: string | null
+  /** MS-C: `the box part 0's key trusted`, or MS NOT WALKED's reason. */
+  multi: string
 }
 interface WalkBuildModule {
   makeBuildCopy(o: { repo: string; rev: string; root: string; publicKeys: string[]; name?: string }): Promise<{ dir: string; commit: string; remove(): void }>
-  buildWalkApps(o: { repo: string; dir: string; apps: Array<{ version: string; stub?: boolean }>; target: string }): Promise<{ builds: Array<{ kind: string; version: string; exe: string; asar: string }> }>
+  buildWalkApps(o: { repo: string; dir: string; apps: Array<{ version: string; stub?: boolean; yamlRev?: string }>; target: string }): Promise<{ builds: WalkBuilt[] }>
   processesInside(dir: string): Array<{ pid: number; command: string }>
 }
 type Members = Parameters<typeof payloadText>[2]
@@ -394,15 +420,28 @@ export async function makeBashBuilds(run: Run, os: BashOs): Promise<BashManifest
   const walkBuild = (await import(pathToFileURL(join(REPO_ROOT, 'scripts', 'release', 'walk-build.mjs')).href)) as WalkBuildModule
   const signers = makeBundleSigners()
   const publicKey = signers.test.spki.toString('base64')
+  // MS-C (round 4): the box part 0's public key from the walk branch's top level, trusted beside this part 0's own; the
+  // builds' own key signs U-B and U-S here, the box's signs U-F there. Its private half is never anywhere but the box's
+  // part 0's memory.
+  const boxKey = readMultiKey(join(REPO_ROOT, MULTI_KEY_FILE))
+  const multiKey = 'key' in boxKey ? boxKey.key : null
+  const multi = 'key' in boxKey ? `the box part 0\u{2019}s key trusted (${MULTI_KEY_FILE})` : boxKey.absent
+  run.log(`part 0 (MS-C): ${multi}`)
   fs.mkdirSync(run.builds)
   const t0 = Date.now()
-  const copy = await walkBuild.makeBuildCopy({ repo: REPO_ROOT, rev: 'HEAD', root: run.dir, publicKeys: [publicKey], name: 'copy' })
+  const copy = await walkBuild.makeBuildCopy({ repo: REPO_ROOT, rev: 'HEAD', root: run.dir, publicKeys: multiKey === null ? [publicKey] : [publicKey, multiKey], name: 'copy' })
   run.time('make-build', Date.now() - t0)
   const t1 = Date.now()
   const target = os === 'darwin' ? 'mac-arm64' : 'linux-x64'
-  const built = (await walkBuild.buildWalkApps({ repo: REPO_ROOT, dir: copy.dir, apps: [{ version: '0.1.66' }, { version: '0.1.67' }, { version: '0.1.67', stub: true }], target })).builds
-  run.time(`build vA, vB and the stub (${target})`, Date.now() - t1)
-  const keep = (label: 'vA' | 'vB' | 'stub', kind: string, version: string): BashBuild => {
+  // P11b T11.6: vAp bundles VAP_YAML_REV's engine pins (the checkout must hold that commit: fetch-depth 0, ruling F-1).
+  const apps = [{ version: '0.1.66' }, { version: '0.1.67' }, { version: '0.1.65', yamlRev: VAP_YAML_REV }, { version: '0.1.67', stub: true }]
+  const built = (await walkBuild.buildWalkApps({ repo: REPO_ROOT, dir: copy.dir, apps, target })).builds
+  run.time(`build vA, vB, vAp and the stub (${target})`, Date.now() - t1)
+  const head = sha256(committedBytes(copy.commit, RUNTIME_YAML))
+  const wrongYaml = yamlProblems(built, head)
+  if (wrongYaml.length > 0) throw new Error(`part 0: ${wrongYaml.join('; ')}`)
+  run.log(`part 0: the bundled runtime-sources.yaml: vAp ${VAP_YAML_SHA256} (${VAP_YAML_REV}), every other build ${head} (${copy.commit})`)
+  const keep = (label: 'vA' | 'vB' | 'vAp' | 'stub', kind: string, version: string): BashBuild => {
     const b = built.find((x) => x.kind === kind && x.version === version)
     if (!b) throw new Error(`walk-build made no ${kind} ${version}`)
     if (basename(b.exe) !== appName(os, version)) throw new Error(`walk-build named ${basename(b.exe)}, not ${appName(os, version)}`)
@@ -416,15 +455,21 @@ export async function makeBashBuilds(run: Run, os: BashOs): Promise<BashManifest
   }
   const vA = keep('vA', 'app', VA)
   const vB = keep('vB', 'app', VB)
+  const vAp = keep('vAp', 'app', VAP)
   const stub = keep('stub', 'stub', VB)
   const launchers = join(run.builds, 'launchers')
   const apply = join(run.builds, 'apply')
   const manifests = join(run.builds, 'model-manifests')
+  const manifestsAp = join(run.builds, 'model-manifests-vAp')
   fs.mkdirSync(launchers)
   fs.mkdirSync(apply)
   for (const name of START_FILES) fs.copyFileSync(join(REPO_ROOT, 'launchers', name), join(launchers, name), fs.constants.COPYFILE_EXCL)
   for (const name of ['apply.cmd', 'apply.sh']) fs.copyFileSync(join(REPO_ROOT, 'launchers', 'apply', name), join(apply, name), fs.constants.COPYFILE_EXCL)
   fs.cpSync(join(REPO_ROOT, 'model-manifests'), manifests, { recursive: true, errorOnExist: true })
+  fs.cpSync(manifests, manifestsAp, { recursive: true, errorOnExist: true })
+  const apYaml = committedBytes(VAP_YAML_REV, RUNTIME_YAML)
+  if (sha256(apYaml) !== VAP_YAML_SHA256) throw new Error(`part 0: ${VAP_YAML_REV}'s runtime-sources.yaml reads ${sha256(apYaml)}, not ${VAP_YAML_SHA256}`)
+  fs.writeFileSync(join(manifestsAp, 'runtime-sources.yaml'), apYaml)
   const updatesDir = join(REPO_ROOT, 'apps', 'desktop', 'src', 'main', 'services', 'updates')
   const envelope = (await import(pathToFileURL(join(updatesDir, 'envelope.ts')).href)) as {
     parseKeySet(text: string): { valid: boolean; keys: unknown[] }
@@ -446,6 +491,11 @@ export async function makeBashBuilds(run: Run, os: BashOs): Promise<BashManifest
     if (verified.verified !== true) throw new Error(`${id}: the trust core does not verify its envelope`)
     const accepted = payload.checkPayload(verified, { runningVersion: version.parseSemver(VA), driveAppVersion: null, rootApps: [], maxVersion: null, now: Date.now(), uiLanguage: 'en', os, osVersion: release(), glibc })
     if (accepted.accepted !== true) throw new Error(`${id}: the trust core refuses its payload for ${os}: ${JSON.stringify(accepted.refusal)}`)
+    // P11b T11.6: vAp imports U-B (part 8's ED and EF), so U-B must read as an update for it too.
+    if (id === 'U-B') {
+      const forAp = payload.checkPayload(envelope.verifyEnvelope(member0, keySet.keys, VAP), { runningVersion: version.parseSemver(VAP), driveAppVersion: null, rootApps: [], maxVersion: null, now: Date.now(), uiLanguage: 'en', os, osVersion: release(), glibc })
+      if (forAp.accepted !== true) throw new Error(`U-B: the trust core refuses its payload on ${os} for vAp ${VAP}: ${JSON.stringify(forAp.refusal)}`)
+    }
     fs.mkdirSync(join(run.builds, id))
     const file = join(run.builds, id, UPDATE_FILE)
     fs.writeFileSync(file, bytes, { flag: 'wx' })
@@ -459,9 +509,9 @@ export async function makeBashBuilds(run: Run, os: BashOs): Promise<BashManifest
     await nap(500)
   }
   copy.remove()
-  const manifest: BashManifest = { run: run.id, commit: copy.commit, publicKey, os, arch: os === 'darwin' ? 'arm64' : 'x64', vA, vB, stub, updates, launchers, apply, manifests }
+  const manifest: BashManifest = { run: run.id, commit: copy.commit, publicKey, os, arch: os === 'darwin' ? 'arm64' : 'x64', vA, vB, stub, updates, launchers, apply, manifests, vAp, manifestsAp, multiKey, multi }
   fs.writeFileSync(join(run.builds, 'builds.json'), `${JSON.stringify(manifest, null, 2)}\n`, { flag: 'wx' })
-  for (const b of [vA, vB, stub]) if (asarPackageName(b.asar) !== WALK_PACKAGE) throw new Error(`${b.exe}: its app.asar is not ${WALK_PACKAGE}`)
+  for (const b of [vA, vB, vAp, stub]) if (asarPackageName(b.asar) !== WALK_PACKAGE) throw new Error(`${b.exe}: its app.asar is not ${WALK_PACKAGE}`)
   return manifest
 }
 
@@ -592,6 +642,23 @@ export const LINUX_WAYS: ReadonlyArray<{ name: string; keys: readonly PickKey[] 
   { name: 'ctrl+A, the path, alt+O (the Open button)', keys: [pressed('ctrl-a', 'ctrl+a'), typedPath, pressed('alt-o', 'alt+o')] },
   { name: 'ctrl+L, the path, Return', keys: [pressed('ctrl-l', 'ctrl+l'), typedPath, pressed('return', 'Return')] },
   { name: 'alt+Home, ctrl+A, the path, Return', keys: [pressed('alt-home', 'alt+Home'), pressed('ctrl-a', 'ctrl+a'), typedPath, pressed('return', 'Return')] }
+]
+/** A pause inside a way (xdotool's own `sleep`): the chooser reads the folder it moved to before the next key. */
+const settle: PickKey = { stage: 'settle', args: () => ['sleep', '1.5'] }
+/** P11b T11.6 (EF on Linux): several files of one folder through GTK 3's chooser (the engine files dialog has
+ *  `multiSelections`), the path given being the folder's, ending in `/`. Way 1 as LINUX_WAYS's way 1 on the folder (the
+ *  Open button on a folder moves into it and keeps the dialog), then ctrl+L, which hides the location entry and focuses the
+ *  file list, ctrl+A (every row of the folder: the walk's pick folder holds the plan's archives only) and the Open button;
+ *  way 2 the same with Return for the move. Not yet walked (round 4): the pictures of each stage are its evidence. */
+export const LINUX_MANY_WAYS: ReadonlyArray<{ name: string; keys: readonly PickKey[] }> = [
+  {
+    name: 'ctrl+L, the folder, alt+O, ctrl+L, ctrl+A, alt+O',
+    keys: [pressed('ctrl-l', 'ctrl+l'), typedPath, pressed('alt-o', 'alt+o'), settle, pressed('ctrl-l-list', 'ctrl+l'), pressed('ctrl-a', 'ctrl+a'), pressed('alt-o-files', 'alt+o')]
+  },
+  {
+    name: 'ctrl+L, ctrl+A, the folder, Return, ctrl+L, ctrl+A, alt+O',
+    keys: [pressed('ctrl-l', 'ctrl+l'), pressed('ctrl-a-entry', 'ctrl+a'), typedPath, pressed('return', 'Return'), settle, pressed('ctrl-l-list', 'ctrl+l'), pressed('ctrl-a', 'ctrl+a'), pressed('alt-o-files', 'alt+o')]
+  }
 ]
 /** The visible windows a stage's log line names, at most. */
 const MAX_WINDOWS = 16
@@ -763,12 +830,13 @@ export class BashWalk {
     this.run.log(`the walk profile was removed (${when})`)
   }
 
-  /** macOS: the walk's two unpack folders (and their partial siblings) removed by name when nothing runs from them. */
+  /** macOS: the walk's unpack folders (vA's, vB's and, P11b T11.6, vAp's; and their partial siblings) removed by name
+   *  when nothing runs from them. */
   removeCaches(when: string): string[] {
     if (this.os !== 'darwin') return []
     const problems: string[] = []
     const all = psList()
-    for (const version of [VA, VB]) {
+    for (const version of [VA, VB, VAP]) {
       const cache = macCache(version)
       if (all.some((p) => p.args.startsWith(`${cache}/`))) {
         problems.push(`a process still runs from the ${version} unpack folder (${when})`)
@@ -844,16 +912,20 @@ export class BashRow {
     this.note(`step ${n} done (${Math.round((Date.now() - this.started) / 1000)} s into the row)`)
   }
 
-  /** A new root (B5): `<run>/<row>`, the vA artifact, the start files (the bash ones executable), config, manifests. */
-  root(): Root {
+  /** A new root (B5): `<run>/<row>`, the vA artifact (P11b T11.6, `exe: 'vAp'`: vAp's, with the model manifests its
+   *  roots get), the start files (the bash ones executable), config, manifests. */
+  root(opts: { exe?: 'vA' | 'vAp' } = {}): Root {
     const m = this.walk.manifest()
+    const ap = opts.exe === 'vAp'
+    const build = ap ? m.vAp : m.vA
     const dir = join(this.run.dir, this.name)
     if (!fs.existsSync(join(this.run.dir, RUN_MARKER))) throw new Error('the run folder lacks its marker')
     fs.mkdirSync(dir)
     const root: Root = { row: this.name, leg: 'A', dir, letter: null, path: dir, runDir: this.run.dir }
     this.roots.push(root)
-    fs.copyFileSync(m.vA.exe, at(root, appName(this.os, VA)), fs.constants.COPYFILE_EXCL)
-    if (this.os === 'linux') fs.chmodSync(at(root, appName(this.os, VA)), 0o755)
+    const app = at(root, appName(this.os, build.version))
+    fs.copyFileSync(build.exe, app, fs.constants.COPYFILE_EXCL)
+    if (this.os === 'linux') fs.chmodSync(app, 0o755)
     for (const name of START_FILES) {
       fs.copyFileSync(join(m.launchers, name), at(root, name), fs.constants.COPYFILE_EXCL)
       if (EXECUTABLE_START.includes(name)) fs.chmodSync(at(root, name), 0o755)
@@ -861,9 +933,9 @@ export class BashRow {
     fs.mkdirSync(at(root, 'config'))
     fs.writeFileSync(at(root, 'config', 'drive.json'), '{}')
     fs.writeFileSync(at(root, 'config', 'policy.json'), '{"workspace":{"encryption_required":true}}')
-    fs.cpSync(m.manifests, at(root, 'model-manifests'), { recursive: true, errorOnExist: true })
+    fs.cpSync(ap ? m.manifestsAp : m.manifests, at(root, 'model-manifests'), { recursive: true, errorOnExist: true })
     fs.mkdirSync(at(root, 'models'))
-    this.note(`root made (${this.os})`)
+    this.note(`root made (${this.os}${ap ? `; vAp ${VAP}` : ''})`)
     return root
   }
 
@@ -1070,7 +1142,7 @@ export class BashRow {
   /** The native open dialog of `app` answered with `path` (design.md "Import"): "closed: …" when it went, else what
    *  failed and within which bound (review S2-1). macOS: the picker script within `ms` (raw, above its own 120 s).
    *  Linux: the ways of `LINUX_WAYS` in turn, with the evidence of each stage (T11.1b fix round 2). */
-  async pick(app: AppRun, path: string, title: string, ms = PICK_SCRIPT_MS): Promise<string> {
+  async pick(app: AppRun, path: string, title: string, ms = PICK_SCRIPT_MS, ways: typeof LINUX_WAYS = LINUX_WAYS): Promise<string> {
     if (this.os === 'darwin') {
       const r = runBounded('osascript', [join(this.walk.park, 'pick.applescript'), String(app.mainPid), path, title], process.env, ms)
       return r.out === '' ? `the picker script said nothing (exit ${String(r.code)})` : r.out
@@ -1094,7 +1166,7 @@ export class BashRow {
     this.displayEvidence(n, 'found')
     const goneMs = testBudgetMs(15_000)
     const problems: string[] = []
-    for (const [i, way] of LINUX_WAYS.entries()) {
+    for (const [i, way] of ways.entries()) {
       const tag = `way${i + 1}`
       this.run.log(`${this.name} pick ${n}: way ${i + 1} (${way.name}) on the dialog ${wid} named "${title}"`)
       const unfocused = await this.focusDialog(wid, env)
@@ -1135,7 +1207,21 @@ export class BashRow {
       problems.push(`way ${i + 1}: the dialog stayed ${secs(goneMs)} s after its last key`)
     }
     this.displayEvidence(n, 'gave-up')
-    return `stayed: the dialog ${wid} is still there after ways 1 to ${LINUX_WAYS.length} (${problems.join('; ')}); pick ${n}'s pictures ${this.name}-pick-${n}-*.png in the walk's logs folder`
+    return `stayed: the dialog ${wid} is still there after ways 1 to ${ways.length} (${problems.join('; ')}); pick ${n}'s pictures ${this.name}-pick-${n}-*.png in the walk's logs folder`
+  }
+
+  /** P11b T11.6 (EF): the files of `files` (every one in one folder, which holds them only) through an open dialog with
+   *  several selections: one file as `pick`; more on Linux by LINUX_MANY_WAYS on their folder; macOS has one llama.cpp
+   *  archive a pin, so more is refused there. */
+  async pickMany(app: AppRun, files: readonly string[], title: string): Promise<string> {
+    if (files.length === 0) throw new Error(`${this.name}: no file to pick`)
+    if (files.length === 1) return this.pick(app, files[0]!, title)
+    const folder = dirname(files[0]!)
+    if (files.some((f) => dirname(f) !== folder)) throw new Error(`${this.name}: the files of one pick lie in one folder`)
+    const listed = fs.readdirSync(folder).sort()
+    if (listed.join('/') !== files.map((f) => basename(f)).sort().join('/')) throw new Error(`${this.name}: the pick folder holds ${listed.join(', ')}, not the files only`)
+    if (this.os === 'darwin') throw new Error(`${this.name}: macOS picks one engine archive (its pin has one)`)
+    return this.pick(app, `${folder}/`, title, PICK_SCRIPT_MS, LINUX_MANY_WAYS)
   }
 
   /** Linux: the walk's display for xdotool and import. */
@@ -1271,7 +1357,7 @@ export class BashRow {
       if (mi.error === null && fuse.length === 0) out.push('none')
       out.push('', 'The mains the walk takes for each root and version (walkMains), with their tie:')
       for (const root of this.roots) {
-        for (const version of [VA, VB]) {
+        for (const version of [VA, VB, VAP]) {
           const ties = linuxMainTies(at(root, appName(this.os, version)), all, mi.mounts, readEnviron)
           out.push(`${root.row} ${version}: ${ties.length === 0 ? 'none' : ties.map((t) => `${t.pid} by ${t.way}, ${t.how}`).join('; ')}`)
         }
@@ -1430,7 +1516,7 @@ export class BashRow {
         problems.push(`an apply still ran: ${apply.pid}`)
         killTree(apply.pid)
       }
-      for (const version of [VA, VB]) {
+      for (const version of [VA, VB, VAP]) {
         for (const pid of walkMains(this.os, root, version)) {
           this.note(`CLEAN quits ${version}'s main ${pid}`)
           await this.quit({ kind: 'RS', exe: '', stubPid: pid, mainPid: pid, tree: [pid], unpack: '', port: null, page: null, windowMs: 0, windowAt: 0, title: '' })
@@ -1482,6 +1568,8 @@ export interface BashFacts {
   /** The root's start files' inode numbers before the press. */
   startInodes: Map<string, bigint | null>
   launchers: string
+  /** The version the update goes from: VA unless given (P11b T11.6: VAP, part 8's roots). */
+  from?: string
 }
 export const inodeOf = (path: string): bigint | null => {
   try {
@@ -1513,10 +1601,10 @@ export function checkH(f: BashFacts, lines: string[]): string[] {
 export function checkB2(f: BashFacts, lines: string[]): string[] {
   const p: string[] = []
   const w = applyWriter(VB)
-  if (count(f, lines, w, 'moved', `os=${f.os} dir=out version=${VA}`) !== 1) p.push('B-2: no moved dir=out line')
+  if (count(f, lines, w, 'moved', `os=${f.os} dir=out version=${f.from ?? VA}`) !== 1) p.push('B-2: no moved dir=out line')
   if (lines.some((l) => osLine(f.os, l, w, 'moved') && l.includes(' dir=in '))) p.push('B-2: a moved dir=in line')
   if (rootApps(f).length > 0) p.push(`B-2: the root holds ${rootApps(f).join(', ')}`)
-  if (fileSha(at(f.root, 'updates', 'previous', appName(f.os, VA))) !== f.fromSha) p.push('B-2: previous/ holds no vA')
+  if (fileSha(at(f.root, 'updates', 'previous', appName(f.os, f.from ?? VA))) !== f.fromSha) p.push(`B-2: previous/ holds no ${f.from ?? VA}`)
   if (!fs.existsSync(at(f.root, 'updates', 'staging', VB, 'files', appName(f.os, VB)))) p.push('B-2: the staged member is gone')
   if (!fs.existsSync(at(f.root, 'updates', 'applying', 'journal.txt'))) p.push('B-2: no applying/journal.txt')
   let unconfirmed = ''
@@ -1543,14 +1631,14 @@ export function checkT(f: BashFacts, lines: string[]): string[] {
   if (last === null || !/^applied \S+ [0-9A-Za-z]+( |$)/.test(last) || last.split(/\s+/)[1] !== VB) p.push(`T: the last result is ${String(last)}`)
   try {
     const applied = JSON.parse(fs.readFileSync(at(f.root, 'updates', 'applied', `${VB}.json`), 'utf8')) as { from?: Record<string, string> }
-    if (applied.from?.[f.os] !== VA) p.push(`T: applied/${VB}.json from.${f.os} is ${String(applied.from?.[f.os])}`)
+    if (applied.from?.[f.os] !== (f.from ?? VA)) p.push(`T: applied/${VB}.json from.${f.os} is ${String(applied.from?.[f.os])}`)
   } catch {
     p.push(`T: no updates/applied/${VB}.json`)
   }
   const apps = rootApps(f)
   if (apps.length !== 1 || apps[0] !== appName(f.os, VB)) p.push(`T: the root apps are ${apps.join(', ') || 'none'}`)
   else if (fileSha(at(f.root, appName(f.os, VB))) !== f.toSha) p.push('T: the root vB is not the payload\u{2019}s')
-  if (fileSha(at(f.root, 'updates', 'previous', appName(f.os, VA))) !== f.fromSha) p.push('T: previous/ holds no vA')
+  if (fileSha(at(f.root, 'updates', 'previous', appName(f.os, f.from ?? VA))) !== f.fromSha) p.push(`T: previous/ holds no ${f.from ?? VA}`)
   // The start files the vB carries replaced the root's (spike 3: the macOS apply opens the new .command): new inodes,
   // the launchers' bytes, the bash ones executable.
   for (const n of START_FILES) {

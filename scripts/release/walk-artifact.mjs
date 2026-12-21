@@ -3,6 +3,7 @@
 // from a POSIX update-walk job, made ready to copy, and the check that nothing private is in what that job uploads.
 //
 //   node scripts/release/walk-artifact.mjs pack --out <folder> --name <name> [--temp <folder>]
+//   node scripts/release/walk-artifact.mjs builds --out <folder> --name <name> [--temp <folder>]
 //   node scripts/release/walk-artifact.mjs check <folder>
 //
 // `pack` reads part 0's builds (`builds/builds.json` of the one walk run folder `hr-walk-<12 hex>` in the temp folder, the
@@ -19,6 +20,14 @@
 // vB carries `start-hilbertraum.command` (installed as `Start HilbertRaum.command`: the macOS apply opens it, spike 3),
 // `start-hilbertraum.sh` and this system's vB app, each member's bytes as its payload lists them.
 //
+// `builds` (P11b T11.6 round 4; MS-C, rulings 3 T6-O4) reads the same run's builds.json, which round 4's bash part 0 also
+// fills with `vAp` and the box key line (`multiKey`, the box part 0's public key its builds embed, or null when the
+// checkout carried none; `multi`, the line that says which), and writes into the new, empty folder `--out` the input the
+// box's part 0 reads for its multi-system build (U-F): `vB/<vB app>`, `vAp/<vAp app>`, a builds.json naming each app by
+// its file name only (no path of the runner's), and SHA256SUMS.txt over the three, printed with the `multi` line. Before
+// it writes, it checks each app's name, that it lies in the run's builds folder (real paths), that its sha256 is part
+// 0's, and that `--name` is `walk-builds-<macos|linux>-<arch>-vB-<vB>-vAp-<vAp>-run-<digits>-<digits>`.
+//
 // `check` is the gate before the upload (the artifact is public for its one day): it fails when the folder lies in a walk
 // run folder (where the process that held the walk's private key ran; the key itself is never written), when anything in
 // it is named like a run folder, is a link or no plain file or folder, has a key file's name, or holds private-key
@@ -34,7 +43,7 @@
 // Exit codes: 0 done · 1 refused or failed (one line) · 2 usage.
 
 import { createHash } from 'node:crypto'
-import { createReadStream, createWriteStream, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { constants, copyFileSync, createReadStream, createWriteStream, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { Readable, Transform } from 'node:stream'
@@ -43,7 +52,7 @@ import { createGunzip, createGzip } from 'node:zlib'
 import { fileURLToPath } from 'node:url'
 
 const TOOL = 'walk-artifact'
-const USAGE = `${TOOL}: usage: node scripts/release/walk-artifact.mjs pack --out <folder> --name <name> [--temp <folder>] | check <folder>`
+const USAGE = `${TOOL}: usage: node scripts/release/walk-artifact.mjs pack|builds --out <folder> --name <name> [--temp <folder>] | check <folder>`
 const RUN_FOLDER = /^hr-walk-[0-9a-f]{12}$/
 export const START_FILES = Object.freeze(['Start HilbertRaum.cmd', 'Start HilbertRaum.command', 'start-hilbertraum.sh', 'READ ME FIRST.txt'])
 const EXECUTABLE_START = new Set(['Start HilbertRaum.command', 'start-hilbertraum.sh'])
@@ -222,7 +231,10 @@ function treeEntries(dir, as) {
   return entries
 }
 
-async function pack({ temp, out, name }) {
+/** The one walk run folder with builds in the temp folder (`temp`, or the real temp folder), its builds.json (a bash
+ *  walk's: os, arch, vA, vB) and its builds folder's real path; `name` checked against `label(m)` + `<run id>-<attempt>`
+ *  (`label` may refuse a builds.json short of what its command needs). */
+function runBuilds(temp, name, label) {
   const folder = temp === null ? realpathSync.native(tmpdir()) : resolve(temp)
   const runs = readdirSync(folder).filter((n) => RUN_FOLDER.test(n) && statSync(join(folder, n, 'builds', 'builds.json'), { throwIfNoEntry: false })?.isFile())
   if (runs.length !== 1) refuse(`one walk run folder with builds expected in ${folder}, ${runs.length} found`)
@@ -235,13 +247,26 @@ async function pack({ temp, out, name }) {
   if (!['darwin', 'linux'].includes(m?.os) || !/^(arm64|x64)$/.test(m?.arch ?? '') || !VERSION.test(m?.vA?.version ?? '') || !VERSION.test(m?.vB?.version ?? '')) {
     refuse("the run's builds.json is not a bash walk's (os, arch, vA, vB)")
   }
-  const label = `walk-${m.os === 'darwin' ? 'macos' : 'linux'}-${m.arch}-vA-${m.vA.version}-vB-${m.vB.version}-run-`
-  if (typeof name !== 'string' || !name.startsWith(label) || !/^[0-9]+-[0-9]+$/.test(name.slice(label.length))) refuse(`the name is not ${label}<run id>-<attempt>`)
+  const prefix = label(m)
+  if (typeof name !== 'string' || !name.startsWith(prefix) || !/^[0-9]+-[0-9]+$/.test(name.slice(prefix.length))) refuse(`the name is not ${prefix}<run id>-<attempt>`)
+  return { m, builds: realpathSync.native(join(folder, runs[0], 'builds')) }
+}
+/** The empty output folder `out` (made), outside every walk run folder. */
+function outFolder(out) {
+  const target = resolve(out)
+  mkdirSync(target, { recursive: true })
+  if (readdirSync(target).length > 0) refuse(`${target} is not empty`)
+  const inRun = runFolderOf(realpathSync.native(target))
+  if (inRun !== null) refuse(`the output folder lies in the walk run folder ${inRun}`)
+  return target
+}
+
+async function pack({ temp, out, name }) {
+  const { m, builds } = runBuilds(temp, name, (b) => `walk-${b.os === 'darwin' ? 'macos' : 'linux'}-${b.arch}-vA-${b.vA.version}-vB-${b.vB.version}-run-`)
   const ub = m.updates?.['U-B']
   if (typeof m.vA.exe !== 'string' || basename(m.vA.exe) !== appName(m.os, m.vA.version)) refuse(`the vA app is not named ${appName(m.os, m.vA.version)}`)
   // Review S2-2: everything packed lies in this run's builds folder (part 0's), as builds.json names it; checked by the
   // real paths, so a link out of the folder does not pass.
-  const builds = realpathSync.native(join(folder, runs[0], 'builds'))
   for (const [path, what] of [[m.vA.exe, 'the vA app'], [ub?.file, 'the vB file'], [m.launchers, 'the start files'], [m.manifests, 'the model manifests']]) {
     if (!insideReal(builds, path)) refuse(`builds.json names ${what} outside the run's builds folder`)
   }
@@ -255,11 +280,7 @@ async function pack({ temp, out, name }) {
   if (typeof ub?.file !== 'string' || (await fileSha(ub.file)) !== ub.sha256) refuse('the vB file is not the one part 0 signed')
   const carries = provePayload(readFileSync(ub.file), m.os, m.vB.version)
 
-  const target = resolve(out)
-  mkdirSync(target, { recursive: true })
-  if (readdirSync(target).length > 0) refuse(`${target} is not empty`)
-  const inRun = runFolderOf(realpathSync.native(target))
-  if (inRun !== null) refuse(`the output folder lies in the walk run folder ${inRun}`)
+  const target = outFolder(out)
   const drive = 'test-drive'
   const entries = [
     { name: drive, type: '5', mode: 0o755 },
@@ -277,6 +298,44 @@ async function pack({ temp, out, name }) {
   writeFileSync(join(target, 'SHA256SUMS.txt'), `${lines.join('\n')}\n`, { flag: 'wx' })
   say(`${TOOL}: ${carries}`)
   say(`${TOOL}: ${tarName}: ${statSync(join(target, tarName)).size} bytes; SHA256SUMS.txt:`)
+  for (const line of lines) say(line)
+}
+
+// ---- builds
+
+/** P11b T11.6 round 4 (MS-C; rulings 3 T6-O4): part 0's vB and vAp apps for the box's multi-system build (see the header). */
+async function buildsPack({ temp, out, name }) {
+  const { m, builds } = runBuilds(temp, name, (b) => {
+    // Checked before the name, which names vAp's version: a part 0 from before round 4 made no vAp and wrote no key line.
+    if (!VERSION.test(b.vAp?.version ?? '') || !(b.multiKey === null || typeof b.multiKey === 'string') || typeof b.multi !== 'string') {
+      refuse("the run's builds.json names no vAp or no box key line (multiKey, multi)")
+    }
+    return `walk-builds-${b.os === 'darwin' ? 'macos' : 'linux'}-${b.arch}-vB-${b.vB.version}-vAp-${b.vAp.version}-run-`
+  })
+  const apps = []
+  for (const label of ['vB', 'vAp']) {
+    const { exe, version, sha256 } = m[label]
+    const want = appName(m.os, version)
+    if (typeof exe !== 'string' || basename(exe) !== want) refuse(`the ${label} app is not named ${want}`)
+    if (!insideReal(builds, exe)) refuse(`builds.json names the ${label} app outside the run's builds folder`)
+    if ((await fileSha(exe)) !== sha256) refuse(`the ${label} app is not the one part 0 built`)
+    apps.push({ label, exe, version, sha256, rel: `${label}/${want}` })
+  }
+
+  const target = outFolder(out)
+  const reduced = { os: m.os, arch: m.arch, multiKey: m.multiKey, multi: m.multi }
+  for (const a of apps) {
+    mkdirSync(join(target, a.label))
+    copyFileSync(a.exe, join(target, ...a.rel.split('/')), constants.COPYFILE_EXCL)
+    if ((await fileSha(join(target, ...a.rel.split('/')))) !== a.sha256) refuse(`the ${a.label} app changed while it was copied`)
+    reduced[a.label] = { version: a.version, exe: basename(a.rel), sha256: a.sha256 }
+  }
+  const json = `${JSON.stringify(reduced, null, 2)}\n`
+  writeFileSync(join(target, 'builds.json'), json, { flag: 'wx' })
+  const lines = [`${createHash('sha256').update(json).digest('hex')}  builds.json`, ...apps.map((a) => `${a.sha256}  ${a.rel}`)]
+  writeFileSync(join(target, 'SHA256SUMS.txt'), `${lines.join('\n')}\n`, { flag: 'wx' })
+  say(`${TOOL}: ${m.multi}`)
+  say(`${TOOL}: ${name}: vB ${m.vB.version} and vAp ${m.vAp.version} for ${m.os}; SHA256SUMS.txt:`)
   for (const line of lines) say(line)
 }
 
@@ -428,7 +487,7 @@ async function check(dir) {
 function parseArgs(argv) {
   const [command, ...rest] = argv
   if (command === 'check') return rest.length === 1 && rest[0] !== '' ? { command, dir: rest[0] } : null
-  if (command !== 'pack') return null
+  if (command !== 'pack' && command !== 'builds') return null
   const o = { command, temp: null, out: null, name: null }
   for (let i = 0; i < rest.length; i += 2) {
     const key = { '--temp': 'temp', '--out': 'out', '--name': 'name' }[rest[i]]
@@ -446,6 +505,7 @@ async function main(argv) {
   }
   try {
     if (args.command === 'pack') await pack(args)
+    else if (args.command === 'builds') await buildsPack(args)
     else await check(args.dir)
     return 0
   } catch (err) {
