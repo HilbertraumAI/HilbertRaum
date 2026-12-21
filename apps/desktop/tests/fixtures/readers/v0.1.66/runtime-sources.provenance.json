@@ -1,0 +1,13 @@
+{
+  "bundle": "runtime-sources.cjs",
+  "entry": "apps/desktop/src/shared/runtime-sources.ts",
+  "tag": "v0.1.66",
+  "commit": "c62a45f24d99917060c5bd2e002b23ed8ce6c652",
+  "bundler": "vite 6.4.6 (library mode, CommonJS, node:* imports only)",
+  "vite_path": "node_modules/vite",
+  "recipe": "scripts/release/snapshot-readers.mjs",
+  "command": "node scripts/release/snapshot-readers.mjs --tag v0.1.66 --out apps/desktop/tests/fixtures/readers/v0.1.66 --entry apps/desktop/src/main/services/db.ts=open-database.cjs --entry apps/desktop/src/main/services/fts.ts=fts-query.cjs --entry apps/desktop/src/shared/runtime-sources.ts=runtime-sources.cjs",
+  "node": "v24.23.0",
+  "created": "2026-12-21T07:02:34.698Z",
+  "runs_on": "the loading process's own Node and node:sqlite, not the tag's Electron"
+}
