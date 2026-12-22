@@ -4696,8 +4696,10 @@ instead:
     no version, each `staged.json` under `updates/staging/`); and for "Go back" the names and kinds of
     the entries in `updates/previous/`, the running version's markers in `updates/confirmed/`,
     `config/drive-release.json` and the app's own two bundled apply scripts (an `lstat` each). It reads
-    them at most once per 250 ms and nothing while a run, a discard or a hand-off goes, and writes
-    nothing;
+    them at most once per 250 ms; only those for the offers, the notices and "Go back" are read again
+    sooner, when the update's state in this process has changed since (the start step or the work after
+    an update moved on, for example). It reads nothing while a run, a discard or a hand-off goes, and
+    writes nothing;
   - `updates:cancel` reads and writes nothing on the drive; the run it stops removes its own staging
     folders;
   - `updates:discardStaged` reads at its start what `updates:status` reads, lists the root, `updates/`

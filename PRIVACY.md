@@ -262,10 +262,11 @@ nothing in HilbertRaum sends it anywhere.
 
 The other small files HilbertRaum keeps in the drive's `updates` folder about an update are not
 encrypted either. For example, `updates/last-result.txt` holds how each update ended, as a fixed word,
-with the version and a random number, and, when an update or a going back could not start, the system's
-name and the time the computer was last started. `updates/applying/handoff.txt`, which is there while
-an update or a going back is being installed, holds versions, numbers and fixed words, the system's
-name and the time the computer was last started. Neither holds a file name, a path, your text or a
+with the version and a random number, and, when an update or a going back could not start, which system
+it was (Windows, Mac or Linux) and the time the computer was last started.
+`updates/applying/handoff.txt`, which is there while an update or a going back is being installed,
+holds versions, numbers and fixed words, which system it was (Windows, Mac or Linux) and the time the
+computer was last started. Neither holds the computer's name, a file name, a path, your text or a
 password.
 
 **Copy update details for support** (in Settings → Updates, on the unlock screen and in the update

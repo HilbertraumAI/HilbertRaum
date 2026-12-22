@@ -1095,8 +1095,9 @@ goldenCases('§6.5 golden: the engine offer\u{2019}s status (engine-offer/offer.
 goldenCases('§6.5 golden: the drive\u{2019}s yaml and notices after an engine job (engine-offer/definitions.json; record §6.5 "The yaml and the notices", §6.3)', casesOf('engine-offer/definitions.json'))
 
 // The census (the wave review's L-6): a case that another system's folders or links describe is skipped here, and a skip
-// is green. So each system names its own: every other case above runs there (or skips for a link this host cannot make,
-// `canMake`). rv03 and rv05, junctions by volume, are proved on Windows only.
+// is green. So each system names its own: every other case above is one it runs. The row compares the cases' own systems
+// with the lists; it does not see a skip for this host's sake (a link it cannot make, `canMake`; another architecture,
+// `ARCH_OK`). rv03 and rv05, junctions by volume, are proved on Windows only.
 const ANOTHER_SYSTEMS: Record<Os, string[]> = {
   win32: ['lk04-mac-has-no-net', 'rv02-real-folder-no-net', 'rv04-link-at-cpu', 'rv06-link-at-the-entry', 'df02-second-system-finds-equal-bytes', 'df06-a-link-at-the-name-kept'],
   darwin: [
@@ -1106,7 +1107,7 @@ const ANOTHER_SYSTEMS: Record<Os, string[]> = {
   ],
   linux: ['cp16-marker-held', 'lk04-mac-has-no-net', 'rv02-real-folder-no-net', 'rv03-junction-by-volume-at-cpu', 'rv05-junction-by-volume-at-the-entry', 'in12-a-rename-still-refused']
 }
-it('F-31 golden: every case above but the named ones of another system runs on this one', () => {
+it('F-31 golden: the cases above that are not for this system are exactly the ones named for it', () => {
   expect(GOLDEN_CASES.filter((c) => !runsHere(c)).map((c) => c.id)).toEqual(ANOTHER_SYSTEMS[OS])
 })
 

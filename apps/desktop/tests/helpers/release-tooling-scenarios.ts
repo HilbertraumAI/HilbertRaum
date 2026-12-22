@@ -10,7 +10,7 @@ import { describe, expect, vi } from 'vitest'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash, randomBytes, sign, type KeyObject } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import * as bundle from '../../src/main/services/updates/bundle'
@@ -555,6 +555,8 @@ export interface CdOptions {
   readonly updateAddress?: string
   /** A commit after the release tag, at HEAD, whose `shared/update-address.ts` is this text. */
   readonly headUpdateAddress?: string
+  /** The clone lists `shared/update-address.ts` at the release tag but lacks its content (`git clone --filter=blob:none`). */
+  readonly addressNotInClone?: boolean
   /** A keys.json in the commit before the wave, which every recorded tag names. */
   readonly preWaveKeys?: Buffer
   /** A refs/replace/ entry in the clone that replaces release 1's keys.json blob by one holding these public halves. */
@@ -619,6 +621,7 @@ function cdCheckout(o: CdOptions, version: string, tag: string): { checkout: str
     headList: o.headList ?? null,
     updateAddress: o.updateAddress ?? null,
     headUpdateAddress: o.headUpdateAddress ?? null,
+    addressNotInClone: o.addressNotInClone ?? false,
     preWaveKeys: b64(o.preWaveKeys),
     replaceRelease1Keys: b64(o.replaceRelease1Keys),
     unfetched: o.unfetched ?? null
@@ -674,6 +677,11 @@ function cdCheckout(o: CdOptions, version: string, tag: string): { checkout: str
   if (o.headUpdateAddress !== undefined) {
     put(UPDATE_ADDRESS_FILE, o.headUpdateAddress)
     commit('the addresses after the release tag')
+  }
+  if (o.addressNotInClone === true) {
+    // The blob's own loose object: unlinkSync throws where git had packed it, so the row never runs on a whole clone.
+    const blob = git('rev-parse', `refs/tags/${tag}:${UPDATE_ADDRESS_FILE}`).trim()
+    unlinkSync(join(checkout, '.git', 'objects', blob.slice(0, 2), blob.slice(2)))
   }
   if (o.replaceRelease1Keys !== undefined) {
     const real = git('rev-parse', `refs/tags/${RELEASE1}:${KEYS_JSON_PATH.join('/')}`).trim()

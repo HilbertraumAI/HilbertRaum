@@ -1579,11 +1579,12 @@ When going back can't be done right now, the message starts with "HilbertRaum ca
 version {version} right now. You keep using version {runningVersion}." (when HilbertRaum knows the
 version it would go back to) and goes on with one of the codes of the first two tables, with the same
 advice (for example `UPD-SYNCED-FOLDER`, `UPD-CANT-WRITE-DRIVE`, `UPD-DRIVE-READ-ONLY`,
-`UPD-DRIVE-FULL`, `UPD-POLICY-MANAGED` or `UPD-POLICY-INVALID`: a drive whose policy manages updates,
-or whose policy file can't be read, can't go back either). `UPD-IN-PROGRESS` reads differently when
-the unfinished change is itself a going back: "Going back to the previous version was started on this
-drive and isn’t finished yet. It has to be finished first.", with the advice to choose **Continue
-going back to version {version}** (below). The codes of going back itself:
+`UPD-DRIVE-FULL`, `UPD-POLICY-MANAGED` or `UPD-POLICY-INVALID`). The drive's policy counts here as it
+does for an update: a drive whose policy blocks updates, or holds an invalid value for them, can't go
+back either; a policy file that is missing or can't be read doesn't stop it. `UPD-IN-PROGRESS` reads
+differently when the unfinished change is itself a going back: "Going back to the previous version was
+started on this drive and isn’t finished yet. It has to be finished first.", with the advice to choose
+**Continue going back to version {version}** (below). The codes of going back itself:
 
 | Reference | What it means | What to do |
 |---|---|---|

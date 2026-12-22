@@ -38,7 +38,9 @@
 //    addresses the tagged tree holds (record §3.3; O4, O15; the wave review's M-1): shared/update-address.ts is read from
 //    git at the release tag's commit, and an UPDATE_ADDRESS, REGISTRATION_ADDRESS or SUPPORT_CONTACT with a host on the
 //    reserved `.invalid` domain (the placeholder until P11c types the owner's), or one the tool cannot read there, is
-//    refused; a tag whose tree has no such file gets a line. Not checked: that a typed address answers;
+//    refused; so is one of the three written twice, any other line but a `//` comment that holds such a host, and a
+//    module the tagged tree lists but this checkout does not hold (a partial clone). A tag whose tree has no such file
+//    gets a line. Not checked: that a typed address answers;
 // 2. the draft (`gh release view`): a draft of that tag, every asset uploaded with GitHub's sha256 (every kind, T5.3
 //    review m-4); for `diy`, every published v* tag in the checkout (T5.3 re-check N-1), flagged pre-release, carrying
 //    no envelope and no update file (each holds an envelope), then approved (CI's payload, which release.yml puts on
@@ -347,12 +349,23 @@ function commitOf(checkout, rev) {
     return null
   }
 }
-/** The blob `path` at the commit `commit`, or null when the tree there holds no such file (git exit 128). */
+/**
+ * The blob `path` at the commit `commit`, or null on git's exit 128: the tree there holds no such file, or the clone does
+ * not hold the file's content (a partial clone; GIT_NO_LAZY_FETCH). A caller that lets null pass asks treeLists first.
+ */
 function blobAt(checkout, commit, path, what) {
   try {
     return git(checkout, ['cat-file', 'blob', `${commit}:${path}`])
   } catch (err) {
     if (err?.status === 128) return null
+    refuse(`${what} cannot be read from the checkout (${gitFault(err)})`)
+  }
+}
+/** Whether the tree at the commit `commit` lists `path`, whether or not the clone holds its content. */
+function treeLists(checkout, commit, path, what) {
+  try {
+    return git(checkout, ['ls-tree', '--full-tree', '--name-only', commit, '--', path]).length > 0
+  } catch (err) {
     refuse(`${what} cannot be read from the checkout (${gitFault(err)})`)
   }
 }
@@ -520,22 +533,31 @@ async function loadUpdateAddress() {
 
 /**
  * The owner's addresses in the tagged tree (step 1), read as text at `commit`, the release tag's: never the tool's own
- * tree's, which may be newer. A tag from before the module holds no address, said in a line.
+ * tree's, which may be newer. A tag from before the module holds no address, said in a line; a module the tree lists and
+ * this checkout does not hold is refused, not taken for one. The text is not parsed, so what could hide an address from
+ * the three reads is refused too: a constant's line written twice (one of them in a block comment, say), and a
+ * placeholder host on any other line but a `//` comment (a fourth address).
  */
 function checkTypedAddresses(io, checkout, commit, tag) {
   const where = `${UPDATE_ADDRESS_MODULE} at ${tag}`
+  const untyped = "no release of any kind ships before the owner's addresses are typed (record §3.3; O4, O15)"
   const bytes = blobAt(checkout, commit, UPDATE_ADDRESS_MODULE, where)
   if (bytes === null) {
+    if (treeLists(checkout, commit, UPDATE_ADDRESS_MODULE, where)) refuse(`${where}: the tag holds this file, but the checkout does not hold its content (a partial clone): run the check from a full clone`)
     io.print(`${TOOL}: ${where}: no such file, so no address to check`)
     return
   }
   const text = bytes.toString('utf8')
   const typed = TYPED_ADDRESSES.map((name) => {
-    const value = new RegExp(`^export const ${name}(?:: string)? = (['"])(.+)\\1;?$`, 'm').exec(text)?.[2]
-    if (value === undefined) refuse(`${where}: ${name} cannot be read (the tool reads one line: export const ${name} = '<address>')`)
-    if (PLACEHOLDER_HOST.test(value)) refuse(`${where}: ${name} is still the placeholder ${value}: no release of any kind ships before the owner's addresses are typed (record §3.3; O4, O15)`)
+    const found = [...text.matchAll(new RegExp(`^export const ${name}(?:: string)? = (['"])(.+)\\1;?$`, 'gm'))]
+    if (found.length === 0) refuse(`${where}: ${name} cannot be read (the tool reads one line: export const ${name} = '<address>')`)
+    if (found.length > 1) refuse(`${where}: ${name} is written ${found.length} times, and the tool cannot tell which one the app holds: write it once`)
+    const value = found[0][2]
+    if (PLACEHOLDER_HOST.test(value)) refuse(`${where}: ${name} is still the placeholder ${value}: ${untyped}`)
     return `${name} ${value}`
   })
+  const other = text.split('\n').find((line) => !/^\s*\/\//.test(line) && PLACEHOLDER_HOST.test(line))
+  if (other !== undefined) refuse(`${where}: a placeholder still stands in the line ${other.trim()}: ${untyped}`)
   io.print(`${TOOL}: ${where}: ${typed.join(', ')}`)
 }
 
@@ -1348,11 +1370,11 @@ export const HELP = `check-draft: the pre- and post-publish check of a GitHub re
       [--mirror <base>]
 
 pre    before the publish click: the checkout's tags against GitHub's, the owner's three addresses in the tagged tree
-       (every kind: none may be a placeholder), the draft, its assets (--assets: a folder
-       holding every asset of the draft, the envelope and the update files included), the envelope under every key
-       set a Kit may embed, CI's payload on the draft (kit and fix: the envelope's payload byte for byte), the
-       payload and its kind, the floors, the engine fields, the stand-in snapshot over every
-       update file, the RFC 3161 timestamps, the update walk, the link block and the make_latest decision.
+       (every kind: none may be a placeholder), the draft, its assets (--assets: a folder holding every asset of the
+       draft, the envelope and the update files included), the envelope under every key set a Kit may embed, CI's
+       payload on the draft (kit and fix: the envelope's payload byte for byte), the payload and its kind, the
+       floors, the engine fields, the stand-in snapshot over every update file, the RFC 3161 timestamps, the update
+       walk, the link block and the make_latest decision.
 post   after every publish, a DIY one included: the checkout's tags against GitHub's, every published asset against
        the folder the pre-publish check approved (--assets, kit and fix), the Latest pointer, what
        releases/latest/download serves, every published asset re-hashed from its public address, and the mirror.

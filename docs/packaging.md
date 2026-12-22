@@ -2151,9 +2151,12 @@ node --no-warnings scripts/release/check-draft.mjs pre --tag v<version> --kind k
   - `check-draft: approved for publishing: v<version> (kit)`.
 - The exit code is 0.
 - **STOP** at any refusal (one line that ends `not approved`, exit 1). The common ones:
-  - `… is still the placeholder …`: the tag holds an address the owner has not typed yet. The check refuses
-    this for every kind, a DIY release included, and there is no flag for it. The tag cannot be changed:
-    delete the draft, type the addresses through a pull request and release the next version number.
+  - `… is still the placeholder …` or `… a placeholder still stands in the line …`: the tag holds an address
+    the owner has not typed yet. The check refuses this for every kind, a DIY release included, and there is
+    no flag for it. The tag cannot be changed: delete the draft, type the addresses through a pull request
+    and release the next version number.
+  - `… the checkout does not hold its content (a partial clone) …`: the tag checkout is no full clone. Make
+    it again as in step 6 and run the check again; the draft and the tag stay.
   - `… is not above Latest …`: the kind is wrong, or the number is.
   - a floor is raised: such a release is never offered to the Kit channel. It goes to a floor line.
   - no green update walk on the tag's commit. Run the walk. `--walk-waiver "<reason>"` is your
@@ -2182,7 +2185,8 @@ node --no-warnings scripts/release/check-draft.mjs pre --tag v<version> --kind k
   release's title and notes can still be edited under the setting; the withdrawal playbook retitles
   a release)
 - **Before release 1's click:** the verifier's contract vectors have passed on the release's Electron
-  version (item 21 of the "Manual pre-ship checklist" below).
+  version (item 21 of the "Manual pre-ship checklist" below; task T11.15 runs them, not you). **STOP** if
+  you have no result from it, or if one vector failed.
 - A Kit release: "Set as a pre-release" **unticked**, "Set as the latest release" **ticked**. (Where
   the form shows the second box, on the draft or only at the click, was not seen in the dry run:
   check on the first real draft.)
@@ -2382,7 +2386,8 @@ These of its steps belong to the engine release:
 
 A practice run with a throw-away key exists: `check-draft --help` documents its override. It is not
 part of this checklist, it approves nothing (a passing dry run ends with exit code 3), and it refuses
-every tag that starts with `v`.
+every tag that starts with `v`. It refuses a placeholder address as a real check does, so its tag's tree
+must hold three typed addresses.
 
 #### The owner's open questions
 
@@ -2803,16 +2808,26 @@ both. Delete them too before that final check, or do not browse `workspace/` and
    gate for release 1, before its publish click).** What release 1's verifier answers is frozen for
    ever. The tests check it on Node's OpenSSL only, while the app runs on Electron's BoringSSL, and the
    two are known to differ in rare cases ([`security-model.md`](security-model.md) "Update trust"). The
-   vectors last ran under Electron at 43.8.10, on Windows ([`app-updates.md`](app-updates.md) §10.7
-   "Where they run"); the app has moved to a newer Electron since. Once release 1's final apps are
-   built, run every vector under `apps/desktop/tests/fixtures/updates/vectors/` (`spec/`, `negative/`
-   and `positive/`, 1,047 today) in the main process of a packaged app on exactly those apps' Electron
-   version (`electronVersion` in `electron-builder.yml` at the tag), with the verifier's modules from the
-   tag and each vector routed as §10.7 says. The release build's fuses let it run no script of ours
-   ("Electron fuses" above), so, as in P4, a small probe app packaged on the same Electron stands in for
-   it. **Pass** = every vector gives the answer its `expect` holds, the same as on Node. Record the
-   Electron version, the number of vectors and the result with the release. If Electron changes again
-   before the click, run it again. (open: the probe app and its runner are not in the repository)
+   vectors last ran under Electron at 43.8.10, on Windows x64 ([`app-updates.md`](app-updates.md) §10.7
+   "Where they run"); the app has moved to a newer Electron since.
+   - **Who and when:** the update wave's orchestrator (task T11.15), not the owner, once release 1's
+     final apps are built.
+   - **What:** every vector under `apps/desktop/tests/fixtures/updates/vectors/` (`spec/`, `negative/`
+     and `positive/`, 1,047 today) in the main process of a packaged app on exactly those apps' Electron
+     version (`electronVersion` in `electron-builder.yml` at the tag), with the verifier's modules from
+     the tag and each vector routed as §10.7 says.
+   - **With what:** the release build's fuses let it run no script of ours ("Electron fuses" above), so,
+     as in P4, a small probe app packaged on the same Electron stands in for it. **The probe app and its
+     runner are not in the repository: they are built again for release 1**, after the recipe in P4's
+     working papers, which are kept outside the repository.
+   - **On which system:** Windows x64, as in P4. The vectors have not run under Electron on a Mac or on
+     Linux, and this item does not cover those two.
+   - **Pass** = every vector gives the answer its `expect` holds, the same as on Node.
+   - **On a failure** (one vector answers otherwise, or the probe app cannot be built or run) **release 1
+     is not published**: nobody clicks, and the result goes back to the orchestrator.
+   - **Where the result is written:** in [`app-updates.md`](app-updates.md) §10.7 "Where they run", in
+     release 1's docs commit: the Electron version, the system, the number of vectors and the result. If
+     Electron changes again before the click, it runs again.
 
 ### Platform verification of the app scheme and the fuses (#560, #562)
 

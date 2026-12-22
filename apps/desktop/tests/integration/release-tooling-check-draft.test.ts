@@ -301,14 +301,42 @@ describeTools('check-draft pre: the owner’s addresses at the release tag (reco
     ['a Kit release whose update address is', { updateAddress: addressModule({ UPDATE_ADDRESS: 'https://updates.invalid' }) }, placeholder('v1.2.0', 'UPDATE_ADDRESS', 'https://updates.invalid')],
     ['a fix release whose registration address, with a path, is', { kind: 'fix', version: '1.0.1', updateAddress: addressModule({ REGISTRATION_ADDRESS: 'https://updates.invalid/register' }) }, placeholder('v1.0.1', 'REGISTRATION_ADDRESS', 'https://updates.invalid/register')],
     ['a DIY release whose support contact, an email address, is', { kind: 'diy', updateFiles: [], updateAddress: addressModule({ SUPPORT_CONTACT: 'help@updates.invalid' }) }, placeholder('v1.2.0', 'SUPPORT_CONTACT', 'help@updates.invalid')],
-    ['a release tagged before the addresses were typed, which HEAD holds typed: its update address is', { updateAddress: addressModule({ UPDATE_ADDRESS: 'https://updates.invalid' }), headUpdateAddress: addressModule() }, placeholder('v1.2.0', 'UPDATE_ADDRESS', 'https://updates.invalid')]
+    ['a release tagged before the addresses were typed, which HEAD holds typed: its update address is', { updateAddress: addressModule({ UPDATE_ADDRESS: 'https://updates.invalid' }), headUpdateAddress: addressModule() }, placeholder('v1.2.0', 'UPDATE_ADDRESS', 'https://updates.invalid')],
+    [
+      'a release whose module holds a fourth address, of a name the tool does not know, that is',
+      { updateAddress: `${addressModule()}export const FEEDBACK_ADDRESS = 'mailto:help@updates.invalid'\n` },
+      `${UPDATE_ADDRESS_FILE} at v1.2.0: a placeholder still stands in the line export const FEEDBACK_ADDRESS = 'mailto:help@updates.invalid': no release of any kind ships before the owner's addresses are typed (record §3.3; O4, O15)`
+    ]
   ])('refuses %s on the reserved .invalid domain', async (_name, options, why) => {
     await refusedCheck(cdWorld('address', options), why)
   })
 
-  it('refuses an address module it cannot read a constant of, rather than passing it by', async () => {
-    const w = cdWorld('address-unread', { updateAddress: addressModule().replace('export const SUPPORT_CONTACT = ', 'export const SUPPORT_CONTACT =\n  ') })
-    await refusedCheck(w, `${UPDATE_ADDRESS_FILE} at v1.2.0: SUPPORT_CONTACT cannot be read (the tool reads one line: export const SUPPORT_CONTACT = '<address>')`)
+  it('refuses a dry run whose update address is on the reserved .invalid domain: the throw-away key passes no address by', async () => {
+    const throwaway = makeBundleSigner()
+    const w = cdWorld('address-dry-run', { tag: 'dryrun-1.2.0', signers: [throwaway], walk: 'missing', updateAddress: addressModule({ UPDATE_ADDRESS: 'https://updates.invalid' }) })
+    const keys = join(w.root, 'throwaway-keys.json')
+    writeFileSync(keys, keysJsonText([throwaway.spki]))
+    await refusedCheck(w, placeholder('dryrun-1.2.0', 'UPDATE_ADDRESS', 'https://updates.invalid'), { throwawayKeys: keys, walkWaiver: 'a dry run' })
+  })
+
+  it.each<[string, CdOptions, string]>([
+    [
+      'it cannot read a constant of',
+      { updateAddress: addressModule().replace('export const SUPPORT_CONTACT = ', 'export const SUPPORT_CONTACT =\n  ') },
+      "SUPPORT_CONTACT cannot be read (the tool reads one line: export const SUPPORT_CONTACT = '<address>')"
+    ],
+    [
+      'that writes a constant twice, the first time in a block comment',
+      { updateAddress: `/*\nexport const SUPPORT_CONTACT = 'help@old.example.org'\n*/\n${addressModule()}` },
+      'SUPPORT_CONTACT is written 2 times, and the tool cannot tell which one the app holds: write it once'
+    ],
+    [
+      'the tagged tree holds and the clone does not (a partial clone), which HEAD holds typed',
+      { updateAddress: addressModule({ UPDATE_ADDRESS: 'https://updates.invalid' }), headUpdateAddress: addressModule(), addressNotInClone: true },
+      'the tag holds this file, but the checkout does not hold its content (a partial clone): run the check from a full clone'
+    ]
+  ])('refuses an address module %s, rather than passing it by', async (_name, options, why) => {
+    await refusedCheck(cdWorld('address-unread', options), `${UPDATE_ADDRESS_FILE} at v1.2.0: ${why}`)
   })
 
   it('approves a DIY draft whose three addresses are typed, and prints them', async () => {

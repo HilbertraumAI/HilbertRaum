@@ -1886,6 +1886,7 @@ describe('repo hygiene — once release 1 is tagged, its own readers are tested 
   /** What `snapshots`, reader-snapshots.test.ts's text, still owes the repository's release 1. */
   const owed = (repo: string, snapshots: string): string[] => {
     const tag = release1Behind(repo)
+    // The one form read is `'<tag>'` at the line's end: any other (`null` too) counts as not set, so it can only be red.
     const named = /^const RELEASE_1_TAG(?:: string \| null)? = '([^']+)'$/m.exec(snapshots)?.[1] ?? null
     return tag === null || named === tag ? [] : [`release 1 is tagged ${tag}, and RELEASE_1_TAG in reader-snapshots.test.ts is ${named ?? 'not set'}: cut its reader snapshots and set it (T11.14)`]
   }

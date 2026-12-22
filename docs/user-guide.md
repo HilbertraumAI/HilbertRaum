@@ -1547,7 +1547,9 @@ HilbertRaum says "Version {version} of HilbertRaum is still on this drive. If ve
 back to version {version}**: in **Settings → Updates**, on the unlock screen under **Updates and
 help…**, and on the card it shows when it could not start. It is offered once the new version has
 started properly on any computer; after a normal start it can take a moment to appear, while
-HilbertRaum finishes its work on the drive after the update.
+HilbertRaum finishes its work on the drive after the update. On a drive whose policy blocks updates,
+or holds an invalid value for them, HilbertRaum doesn't go back either; a missing or damaged policy
+file doesn't stop it (**Managing updates**, below).
 
 Before it goes back, HilbertRaum asks as it does before an update: when a document task is running,
 **Let it finish first** or **Go back anyway**; when review changes could not be saved, **Try again**,
@@ -1632,7 +1634,8 @@ prepared update can’t be installed on this computer right now. It stays prepar
 
 **Go back to version {version}** reads the policy as well: a block refuses it with
 `UPD-POLICY-MANAGED`, and a value that is not valid with `UPD-POLICY-INVALID`. `max_version` does not
-limit it.
+limit it, and a missing or damaged `config/policy.json` does not stop it, just as it does not stop an
+update.
 
 **What a block does not do.** It stops new imports, **Restart and update** and **Go back to version
 {version}**, but it does not remove an update that was prepared on the drive before: that one stays

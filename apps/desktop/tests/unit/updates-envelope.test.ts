@@ -273,7 +273,9 @@ describe('keys.json and keys.ts: the key set this build embeds (record §2.7)', 
 
   // F-3's golden value (the wave review's M-7): the row above compares keys.json with itself, so a key swapped or dropped
   // after the ceremony would pass it. The list of ids comes from the ceremony's record (its form: {"keyIds": ["<64 hex>",
-  // …]}), never from keys.json; it lies in a golden folder, so golden-fixtures.sha256 locks its bytes (repo-hygiene.test.ts).
+  // …]}), never from keys.json; it lies in a golden folder, so golden-fixtures.sha256 holds its hash (repo-hygiene.test.ts).
+  // That makes a change three edits (keys.json, the list, its hash), not impossible: one pull request that makes all three
+  // stays green, and only its review sees it. No CI step compares the list or the manifest with the branch it merges into.
   // Until the ceremony there is no key and no list.
   it('the embedded keys are exactly the locked list’s, tests/fixtures/updates/release-key-ids.json: a key enters keys.json only with it', () => {
     const list = join(DESKTOP_ROOT, 'tests', 'fixtures', 'updates', 'release-key-ids.json')

@@ -396,7 +396,7 @@ describe('skills tool-run IPC (S11b)', () => {
   // The other half of G-34 (a), a later version's duty (record §7.7, "Anything that hangs off a statement or invoice needs
   // that row stamped above release 1's number first"; the wave review's M-5): a corrected figure on a row that still
   // carries this build's own number is read again from the document, and the correction goes with it.
-  it.each(EXTRACT_BUTTONS)('$button on a $row under this build’s own number reads the document again: the corrected figure is gone', async ({ harness, tool, tables, correct }) => {
+  it.each(EXTRACT_BUTTONS)('$button on this build’s own $row reads the document again: the corrected figure is gone', async ({ harness, tool, tables, correct }) => {
     const { db, skillInstallId, conversationId } = harness()
     // The rows in reading order, without the ids and times each reading makes anew.
     const reading = (): unknown[][] =>
