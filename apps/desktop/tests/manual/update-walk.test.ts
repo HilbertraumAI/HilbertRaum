@@ -7801,9 +7801,9 @@ async function s5p3(r: Row): Promise<void> {
     const sf = await r.appFrom(root, exeName(VB), t0, 'SF')
     await confirmed(r, p, sf)
     await r.quit(sf)
+    // No confBx: `updated` belongs to the start that newly confirmed (K5 read 7), here SF's or the pulled apply's own vB.
     const vb = await r.bare(root, at(root, exeName(VB)))
     await english(vb)
-    await confBx(r, p, vb)
     await toShell(r, vb)
     expect(await docListed(vb), 'S5-P3: the document is listed after the pull').toBe(true)
     await r.quit(vb)
@@ -7894,12 +7894,13 @@ async function s5e(r: Row, n: number): Promise<void> {
     const s = await engineState(next)
     const v = llamaOf(s)
     r.note(`S5-E${n}: ${version}\u{2019}s engine status ${JSON.stringify({ missing: s.missingFamilies, llama: v ?? null })}`)
+    // First, so that a quarantine in win\ stops the row as one instead of failing it as the app's fault.
+    await avStop(r, [winDir(root)], `S5-E${n}: win\\ after the pull`)
     expect([v?.relation, v?.installed, s.missingFamilies.includes('llama_cpp')], `S5-E${n}: the engine reads normal for ${version}`).toEqual([version === VB ? 'older' : 'current', fromPins().pin, false])
     expect(engineFolders(llamaDir(root)), `S5-E${n}: every engine folder byte-identical (no engine job ran)`).toEqual(before)
     const definitions = definitionsState(root)
     r.note(`S5-E${n}: the drive definitions ${JSON.stringify(definitions)}`)
     expect(definitions, `S5-E${n}: the yaml still vAp\u{2019}s, no DRIVE-NOTICES.md (only a done pin-folder job writes them)`).toEqual({ 'DRIVE-NOTICES.md': 'absent', 'DRIVE-NOTICES.md.tmp': 'absent', [RUNTIME_YAML]: VAP_YAML_SHA256, [`${RUNTIME_YAML}.tmp`]: 'absent' })
-    await avStop(r, [winDir(root)], `S5-E${n}: win\\ after the pull`)
     await appLog(r, next, 'end')
     await r.quit(next)
     r.step(3)
@@ -8624,10 +8625,11 @@ async function ro(r: Row): Promise<void> {
     const until = Date.now() + 6 * MIN
     while (fs.existsSync(at(root, 'updates', 'applying')) && Date.now() < until) await nap(200)
     expect(checkT(p.f, lines(r, p)), 'RO S4 4.11: T after the start file').toEqual([])
+    // On the start that newly confirms: a later one reads `updated` null (K5 read 7).
+    await confBx(r, p, ap)
     await r.quit(ap)
     const vb = await r.bare(root, at(root, exeName(VB)))
     await english(vb)
-    await confBx(r, p, vb)
     await toShell(r, vb)
     expect(await docListed(vb), 'RO S4 4.11: the document is listed').toBe(true)
     await r.quit(vb)
