@@ -1361,8 +1361,8 @@ anything yet:
 To see which app the launcher would start **without** starting it, run it with `/check` on
 Windows (`"Start HilbertRaum.cmd" /check` in a Command Prompt opened at the drive root) or
 `--check` on macOS/Linux (`./"Start HilbertRaum.command" --check`, `./start-hilbertraum.sh
---check`). It prints the drive root, the folder of model descriptions the app will read
-(`model-manifests` on the drive), the app it resolved and the drive's support log
+--check`). It prints the drive root, the drive's folder of model descriptions (`model-manifests`; the
+app reads its own descriptions first), the app it resolved and the drive's support log
 (`updates/update.log`, or "none on this drive"), then "Nothing was started". It moves, writes and
 starts nothing, so it names the app at the drive's top level, and that is not always the one a
 start would start: while an update is in progress (`updates/applying/` exists) a start resumes the

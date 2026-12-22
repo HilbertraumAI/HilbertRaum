@@ -53,7 +53,8 @@ folder):
   workspace like any other document, in `workspace/documents/`)
 - Generated outputs
 - Local debug/audit logs
-- App settings- Hardware check history (up to eight records of the computers this drive has been checked on —
+- App settings
+- Hardware check history (up to eight records of the computers this drive has been checked on —
   processor, memory, graphics card, the model that was recommended, and when — plus the
   graphics-card probe and where each model last landed; no computer names, user names or serial
   numbers; nothing is sent anywhere)
@@ -242,6 +243,9 @@ stopped it, the error code and the name of the system call that failed), one at 
 an update over to the scripts that install it (refused, cancelled, started, or why it could not
 start, with the time the start took) and when it removes the folder of a finished or stuck update,
 one when a newly installed version first opens on a system (or finds that record stale or damaged),
+one for each step of the work HilbertRaum does on its own files after an update, after a new AI engine
+is installed and when you go back to the previous version (versions, counts and fixed words, and, when
+an error stopped it, the error code and the name of the system call that failed),
 and one when an update message is first shown (its reference code). Each of these lines carries
 its time, to the second. The start files on the drive (`Start HilbertRaum` and its Mac and Linux
 twins) and the scripts that install an update add short lines of their own: what they did at a start
@@ -255,6 +259,14 @@ such a variable's value, no line holds a file name, a path, your text, a passwor
 error message, but anyone who holds the drive can read the log without your password,
 including when the app was started and when someone tried to unlock it. It stays on the drive, and
 nothing in HilbertRaum sends it anywhere.
+
+The other small files HilbertRaum keeps in the drive's `updates` folder about an update are not
+encrypted either. For example, `updates/last-result.txt` holds how each update ended, as a fixed word,
+with the version and a random number, and, when an update or a going back could not start, the system's
+name and the time the computer was last started. `updates/applying/handoff.txt`, which is there while
+an update or a going back is being installed, holds versions, numbers and fixed words, the system's
+name and the time the computer was last started. Neither holds a file name, a path, your text or a
+password.
 
 **Copy update details for support** (in Settings → Updates, on the unlock screen and in the update
 messages) puts plain English text on your clipboard, for you to paste into a message to support;

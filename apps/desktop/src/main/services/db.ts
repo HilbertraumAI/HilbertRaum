@@ -1487,8 +1487,8 @@ const LAST_WRITER_KEY = 'last_writer'
 
 /**
  * The second field of the `last_writer` value `<app version>;<applied_through>` (F-10, Δ-P2-3): a token without `;` whose
- * meaning the migration framework defines (P10, T10.3, which replaces this value). There is no release before release 1,
- * so this interim value never ships.
+ * meaning the migration framework defines (P10, T10.3). Release 1 ships `interim`: this writer has no numbered steps,
+ * and a later framework reads the token as "before the framework" (owner 2026-12-20, C21; docs/app-updates.md §7.4).
  */
 export const LAST_WRITER_APPLIED_THROUGH = 'interim'
 

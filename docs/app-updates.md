@@ -3175,7 +3175,7 @@ step (1)'s place, **A3**, the events); §5.7 "PR-7b's offer and notice values" (
 the offer, where the offers show, the unlock card, the notice channel and its `notice` line, "Last update
 attempt" and CF-71, `UPD-UPDATED`, older than the drive and its notice, the copy button's codes, the
 confirmation module); the ranks inside the outcome rank (§5.7); `UPD-SYNCED-FOLDER`'s row (§5.8); the
-policy's two moments (§8.1, R-2); the audit events (§8.6); the walk builds' profile (§10.4).
+policy's moments (§8.1, R-2); the audit events (§8.6); the walk builds' profile (§10.4).
 
 **Open for PR-7b** (set at PR-7b's re-check, in T7.1's value pass; the owner sees them before T7.1's
 brief; not values of PR-7a): none since T7.0f (2026-12-10). _Was:_
@@ -4122,7 +4122,9 @@ what a later release may change freely and what only behind `min_app_version` or
   (`<process.resourcesPath>/app-skills`, `resolveAppSkillsDir`; a dev build: the checkout's), never from the
   drive's `app-skills/`, which only the sell gate and a build older than release 1 read (§6.2, §9.5) (as built in PR-8a, T8.1 `34545cea`;
   rewritten by T8.Da, CF-26; _Was:_ "app skills read from the drive's `app-skills/` only", the code on master
-  before P8); `kind` is the
+  before P8, and at this bullet's end "**G-40 (b):** this reader is the drive's `app-skills/` as on master;
+  release 1 carries P8, whose W-24 bundles the app skills (§6.2), so P8 rewrites this sentence as built",
+  T2.7's F-25 review 2, M-5); `kind` is the
   closed set `instruction` / `tool`, checked before `compatibility.minAppVersion`, so a new kind is
   invalid whatever version it declares, except W-65's typed case: a skill that fails validation but
   declares a well-formed `minAppVersion` above the app is counted as made for a newer version; a
@@ -4146,9 +4148,7 @@ what a later release may change freely and what only behind `min_app_version` or
   is no JSON, or lacks or mistypes a member, falls back member by member to release 1's defaults (the
   v1 permission ceiling, no minimum), so no row can fail the list (`storedManifest`, `registry.ts`); and
   a delete removes files only for a `user` row whose `path` is a bare folder name inside `user-skills/`
-  (`ownFolderToDelete`, `installer.ts`), else only the row. **G-40 (b):** this reader is the drive's
-  `app-skills/` as on master; release 1 carries P8, whose W-24 bundles the app skills (§6.2), so P8
-  rewrites this sentence as built (T2.7's F-25 review 2, M-5).
+  (`ownFolderToDelete`, `installer.ts`), else only the row.
 
 **The golden sets** (`apps/desktop/tests/fixtures/readers/`, each with its `PROVENANCE.md`):
 
@@ -4301,7 +4301,9 @@ release 1 reads that as a pin folder's name and prunes it when that pin is older
 2026-12-20, C32; T8.8 r1 n3; _Was:_ "`<os>@<x>` with another suffix", without the exception).
 
 **Release rules for skills (F-25).** The new version bundles its app skills and never rewrites the drive's
-`app-skills/` (W-24, §6.2), so release 1 always meets the skills its Kit shipped. A skill of a new
+`app-skills/` (W-24, §6.2), and release 1 reads the app skills of its own bundle only, so after "Go back"
+too it runs the skills it shipped with (_Was:_ "so release 1 always meets the skills its Kit shipped",
+the reason before P8). A skill of a new
 `kind` reaches release 1 only as a user skill; one that declares a well-formed
 `compatibility.minAppVersion` (exactly `MAJOR.MINOR.PATCH`) above release 1 is counted as made for a
 newer version, any other is invalid there. A `minAppVersion` is always plain `MAJOR.MINOR.PATCH`:
@@ -4638,7 +4640,8 @@ How to read a line: **Code** names the file and function release 1's behavior li
 `apps/desktop/src/`. **Proof** names the test that pins it, below `apps/desktop/tests/`, by file and
 row title. The bracket at the end names the source of the duty: "F-27 review" is the first review of
 the list as T2.11 wrote it, "F-27 R1" and "F-27 R2" its two later reviews (each duty against the code;
-what the list missed), all P2 working papers outside the repo. "The stamp" is the database's
+what the list missed), all P2 working papers outside the repo; "the wave review" is P12's. A line that
+says **Accepted residual** in place of a proof has no test. "The stamp" is the database's
 `PRAGMA user_version`; "the data key" is the key a version-2 descriptor wraps. File names are those of
 the workspace database, `hilbertraum.sqlite`.
 
@@ -4693,8 +4696,9 @@ workspace rows too, are in §6.11, except W-65's line in the group "Knowledge pa
   in release 1, so a row is reset, served or pruned when it should not be.
   Code: `main/services/chat.ts` (the turn queries, `ORDER BY created_at, rowid`);
   `main/services/skills/run.ts` `latestBankStatementId`; `main/services/audit.ts` `pruneAuditEvents`;
-  `main/services/ingestion/index.ts` `reconcileStuckDocuments`. Proof: none for a time in another form.
-  [F-27 R1 m-8]
+  `main/services/ingestion/index.ts` `reconcileStuckDocuments`. Accepted residual: no row feeds release 1
+  a time in another form. Review holds a later writer to `toISOString()`. [F-27 R1 m-8; the wave review's
+  M-5]
 - **Nothing in a schema object release 1 meets that its SQLite lacks.** Release 1 runs every statement
   on the SQLite built into its own runtime (the version is recorded at the Kit tag, §7.6). A trigger,
   generated column, `CHECK` or index expression on a table release 1 reads or writes runs inside
@@ -5068,8 +5072,9 @@ workspace rows too, are in §6.11, except W-65's line in the group "Knowledge pa
   its own in a column of its own.
   Code: `main/services/ingestion/index.ts` `toStatus`, `listDocuments` (`status != 'deleted'`);
   `main/services/rag/index.ts` and `main/services/skills/scope-documents.ts` (`d.status = 'indexed'`);
-  `renderer/screens/documents/format.tsx` `isRetryableFailure`. Proof: none yet for a value release 1
-  does not know. [F-27 review M-5 (a); F-27 R2 m-7]
+  `renderer/screens/documents/format.tsx` `isRetryableFailure`. Accepted residual: no row feeds release 1
+  an unknown `documents.status`. Review holds a later writer to the seven values. [F-27 review M-5 (a);
+  F-27 R2 m-7; the wave review's M-5]
 - **Work left in progress is reset by release 1.** Whenever its documents list is read while nothing
   of its own runs, release 1 resets what it finds in progress. A document that is `queued`,
   `extracting`, `chunking` or `embedding` becomes `failed` with the reason "interrupted". A
@@ -5231,8 +5236,9 @@ workspace rows too, are in §6.11, except W-65's line in the group "Knowledge pa
   `normalizeItemKind`, `normalizeBlockKind`, `normalizeLinkOrigin`, `normalizeRelation`;
   `main/services/chat.ts` `rowToConversation`, `rowToMessage`, `parseTruncationCause`;
   `main/services/ingestion/index.ts` `treeStatusOf`, `extractStatusOf`, `prepareDocument` (the reset to
-  `stale`); `main/services/vision/history.ts` `clearImageSessions`. Proof: none feeds a value release 1
-  does not know. [F-27 R2 M-7, R1 m-7; R2 re-check 1 n-1; R1 re-check 1 r-1, r-2]
+  `stale`); `main/services/vision/history.ts` `clearImageSessions`. Accepted residual: no row feeds
+  release 1 an unknown value in these columns. Review holds a later writer to the closed sets. [F-27 R2
+  M-7, R1 m-7; R2 re-check 1 n-1; R1 re-check 1 r-1, r-2; the wave review's M-5]
 - **`runtime_events` is a short log, not a store.** Whenever release 1 records an event and the table
   would hold more than 5,250 rows, it deletes all but the newest 5,000, ordered by `created_at` as text
   and then rowid, whatever the event type. Its Settings → Diagnostics "Export" writes every kept row's
@@ -5360,9 +5366,10 @@ answers, default titles, the benchmark warnings (§7.6, F-26).
   document's rows, and the corrections on them go too.
   Code: `main/services/skills/tool-runs.ts` (the two Extract runs, `replaceExisting`);
   `main/services/skills/run.ts` `deleteBankStatementsForDocument`, `deleteInvoicesForDocument`.
-  Proof: none yet for an equal stamp: the rows of `integration/skills-run.test.ts`, "G-34 (a) — no bank
-  extraction ever runs over a newer version’s statement", show the guard holding for a newer stamp
-  only. [T2.13 (b); R1 M-4]
+  Proof: `integration/skills-tool-run-ipc.test.ts`, "$button on a $row under this build’s own number reads
+  the document again: the corrected figure is gone" (an equal stamp) and "$button on a newer version’s
+  $row: the run ends done with the stored count, every row as stored" (a higher one). [T2.13 (b); R1 M-4;
+  the wave review's M-5]
 - **A user's own choice is never kept only in a column release 1 writes.** On a newer version's rows
   release 1 still writes `bank_transactions.category_id`, `bank_statements.categorized_by_model`,
   `bank_transactions.reconciled` and `invoices.totals_reconciled` when the user runs Categorize, asks a
@@ -5385,9 +5392,10 @@ answers, default titles, the benchmark warnings (§7.6, F-26).
   cascading key would make release 1's re-index delete them), keyed by the document and a stable row
   identity. It removes its own orphans after release 1 deletes a document.
   Code: `main/services/skills/run.ts` `purgeSkillDataForDocument` (what release 1 deletes: its own
-  tables only). Proof: none yet for a re-index or a delete; `integration/db-schema-meta.test.ts`, "N5: a
-  key and a table this build does not know survive two opens, value for value", shows only that such a
-  table survives an open. [T2.13 (g'), D-7]
+  tables only). Proof: `integration/invoice-audit-ia1.test.ts`, "%s removes the document’s statement and
+  keeps a later version’s own table of corrections, row for row" (a re-index and a delete);
+  `integration/db-schema-meta.test.ts`, "N5: a key and a table this build does not know survive two opens,
+  value for value" (an open). [T2.13 (g'), D-7; the wave review's M-5]
 - **Doubt is said only through the values release 1 knows.** Release 1 hedges an invoice answer only on
   exactly `'suspect'` and `'suspect-confirmed'` in `invoices.text_quality`, compared exactly
   (`'SUSPECT'` reads as normal text); any other value reads as normal text. Two sibling columns of
@@ -5803,10 +5811,12 @@ The `updates.max_version` table:
 - **When it is read**: from disk at every call, outside `loadPolicy`'s cache (the full audit's F-30,
   §12.4), so an administrator's
   edit counts without a restart, even one that keeps the file's size and time; a developer build and a
-  packaged one read it alike. **The policy is read from disk at two moments: an import, and "Restart
-  and update" (right after an import or at a later start, in Settings or on the unlock screen).
+  packaged one read it alike. **The policy is read from disk at three moments: an import, "Restart
+  and update" (right after an import or at a later start, in Settings or on the unlock screen) and "Go
+  back to version {n}" (§6.10 "Its answers before the lock": `install` alone, never `max_version`).
   "Continue the update" reads no policy** (R-2, T7.0f; §5.4 "Continue the update": no policy gate; CF-31's
-  names are the glossary's; _Was:_ "Its callers are P6's import and P7's 'Restart and update' and
+  names are the glossary's; "Go back" since P8, T7.5b, _Was:_ "at two moments: an import, and 'Restart and
+  update' …"; before T7.0f, _Was:_ "Its callers are P6's import and P7's 'Restart and update' and
   'Continue the update' (CF-31 aligns the moments' names)"). `updates:status` also reads it, to show
   it, never to decide; in P3 only the sell gate reads it (§9.5). **Once
   `updates/applying/` exists the policy no longer stops it**: the start files parse nothing and
@@ -6509,6 +6519,11 @@ a supported tag are the `requires` of that tag's own published envelope (T5.3 Q3
      `keys.json` does not read or holds a key (T5.3 re-check 2). A partial clone answers "absent" for
      every tag's `keys.json` and is not refused: the ritual asks for a full clone (T5.8 checklist, S-1;
      a follow-up issue).
+   - **The owner's addresses, for every kind** (`kit`, `fix`, `diy`, and in a dry run; the wave review's
+     M-1). The check reads `shared/update-address.ts` from git at the release tag and refuses the draft
+     while `UPDATE_ADDRESS`, `REGISTRATION_ADDRESS` or `SUPPORT_CONTACT` there still has a host on
+     `.invalid`, the placeholders of §3.3, or cannot be read; else it prints the three. A tag from before
+     that file existed gets a line and is not refused. Not checked: that an address answers.
    - **The key sets.** "Up to the release" means the published stable releases **below** the release's
      version from the oldest supported tag on: the listed tags and the published releases between
      them. **`check-draft` does not verify under the release's own key set when a supported tag is in
@@ -6567,9 +6582,9 @@ a supported tag are the `requires` of that tag's own published envelope (T5.3 Q3
      file's Authenticode digest; other assets are not read. An unsigned `.exe` passes with a line
      today; once the certificate exists (O6) a Kit release's unsigned app is to be refused (P11c's,
      with T5.9).
-   - **Then** the link block for the buyer email (§3.2: the per-version page under `UPDATE_ADDRESS`,
-     with a warning while that is the placeholder), the `make_latest` decision for the kind, and the
-     approval.
+   - **Then** the link block for the buyer email (§3.2: the per-version page under the `UPDATE_ADDRESS`
+     of the tree the tool runs from, with a warning while that one is the placeholder), the `make_latest`
+     decision for the kind, and the approval.
    - **Not compared by any step:** `SHA256SUMS.txt`'s content, the SBOM's content, an asset left on
      the draft that the payload does not name (it must still be the folder's file), two drafts under
      one tag, and what the owner smoke-tested (the check holds the folder to the draft, the signer the

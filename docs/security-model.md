@@ -528,9 +528,9 @@ found and read, not that it parsed.)
   file's size and time still counts), answering tokens only (`install`: `allowed`, `managed` or
   `invalid`; the `max_version` cap; `file`: `read`, `none` or `unreadable`). A junk value, `null`
   included, blocks as `invalid`; `false` blocks as `managed`, whatever else the block says. The
-  update import reads them (at every import, and for the update status the screens show), and so
-  does the sell gate (a Kit whose policy reads `invalid` is refused); installing an update, which
-  they also govern, is not built yet.
+  update import reads them (at every import, and for the update status the screens show), "Restart and
+  update" and "Go back to version {n}" read them again before they start, and so does the sell gate (a
+  Kit whose policy reads `invalid` is refused).
 - **The damaged-file exception (G-14).** Where `loadPolicy` fails closed, `readUpdatePolicy` does
   the opposite on purpose: a missing `policy.json` on a prepared drive, or a damaged one (empty, not
   JSON, not an object, a folder, a read error, over 1 MiB), keeps installing **allowed** and answers
@@ -4569,9 +4569,10 @@ build made before it; refusing an empty set at sale belongs to the sell gate and
 encoding of one of Ed25519's small-order points, or a non-canonical encoding. Under a small-order key
 a signature made without any private key can verify, and whether it does depends on the crypto library:
 measured in P4, Node 24.13's OpenSSL, on which the tests and the release tools run, accepts such
-signatures, and Electron 43.8.10's BoringSSL, which the app runs on, refuses them. A non-canonical
-key encoding is refused together with the small-order ones. Release 1 refuses the key itself rather
-than rest a frozen rule on a library's behaviour. A key made by an Ed25519 key generator is never weak.
+signatures, and the BoringSSL of Electron 43.8.10, which the app ran on when this was measured, refuses
+them. A non-canonical key encoding is refused together with the small-order ones. Release 1 refuses the
+key itself rather than rest a frozen rule on a library's behaviour. A key made by an Ed25519 key
+generator is never weak.
 The rule does not make a key the owner's: a key whose private half is public reads as valid and
 verifies in both libraries, and the key proof below keeps such a key out.
 
@@ -4689,8 +4690,14 @@ instead:
     (deleted again unless another program holds it), `staging/` and its folders, the `cleared` line of
     `last-result.txt`, and its `update.log` line;
   - `updates:status` reads the drive root's listing, `updates/` (`lstat` and the real-folder test) and
-    `updates/applying/` (one `lstat`), `config/policy.json`'s update keys and `config/kit-support.txt`,
-    at most once per 250 ms and nothing while a run or a discard goes, and writes nothing;
+    `updates/applying/` (one `lstat`), `config/policy.json`'s update keys and `config/kit-support.txt`;
+    for the offers and the notices, `updates/last-result.txt` and `updates/last-result.seen`, and while
+    `updates/applying/` stands its `handoff.txt` and `finish-<n>` markers (and, when `handoff.txt` names
+    no version, each `staged.json` under `updates/staging/`); and for "Go back" the names and kinds of
+    the entries in `updates/previous/`, the running version's markers in `updates/confirmed/`,
+    `config/drive-release.json` and the app's own two bundled apply scripts (an `lstat` each). It reads
+    them at most once per 250 ms and nothing while a run, a discard or a hand-off goes, and writes
+    nothing;
   - `updates:cancel` reads and writes nothing on the drive; the run it stops removes its own staging
     folders;
   - `updates:discardStaged` reads at its start what `updates:status` reads, lists the root, `updates/`
