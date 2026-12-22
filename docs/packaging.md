@@ -1927,8 +1927,10 @@ key file, `<run id>` the release run's number, `<mirror base>` the mirror's http
   `{ "tag": "v<version>", "first_kit_build": "YYYY-MM-DD", "support_end": "YYYY-MM" }`. Add an entry
   in the first bump after a Kit batch was built from a tag. `support_end` is the latest
   `kit-support.txt` month of any Kit built from it. Until the first batch the list stays `[]`.
-- The update address: the first bump off 0.1.66 fails CI while the address is still the placeholder.
-  Release 1's copy pull request types the real one (O15).
+- The update page, the registration page and the support contact (`shared/update-address.ts`) must answer
+  before the tag, since every copy of the release names them. No test opens them: open
+  `https://hilbertraum.ai/updates/from/<version>` and the registration page, and write one message to
+  the contact.
 - `scripts/release/owned-hashes.txt`: run `node scripts/release/owned-hashes.mjs` (about 2 minutes; it
   needs the `v*` tags, so a clone that has them) and commit the table it writes ([`app-updates.md`](app-updates.md)
   §6.3 "Its build"). The table only grows. The release workflow's payload job runs
@@ -2118,8 +2120,8 @@ gh api -X DELETE repos/HilbertraumAI/HilbertRaum/releases/assets/<asset id>
   `check-draft` never approves a Kit or fix release that is still flagged pre-release. (The dry run's
   practice draft was made by hand without the flag, so it had no such step.)
 - For a Kit release, put this line first in the draft's notes: "Kit owners: install the `.hrupdate`
-  file through Settings → Updates; see <the update address>". Offer buyers one file, the one for all
-  systems. (`release.yml` does not write this line yet.)
+  file through Settings → Updates; see https://hilbertraum.ai/updates". Offer buyers one file, the
+  one for all systems. (`release.yml` does not write this line yet.)
 - Fetch the tags, then run the check:
 ```
 git -C <tag checkout> fetch --tags --prune-tags
