@@ -1218,7 +1218,7 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
       expect(
         within(region).getByText(
           'If you have such a drive, quit this copy and double-click Start HilbertRaum on the drive, then install the ' +
-            'update there. Otherwise, download the new version from https://update-address.invalid/from/0.1.66 and use ' +
+            'update there. Otherwise, download the new version from https://hilbertraum.ai/updates/from/0.1.66 and use ' +
             'it in place of this copy.'
         )
       ).toBeVisible()
@@ -1260,7 +1260,7 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
       'documents, chats or passwords. Another program or a person may have written into those files too: HilbertRaum ' +
       'removes the user names and folders of this computer that it recognizes from their lines, as well as it can, but ' +
       'parts of a path, a file name or a name can remain.'
-    const CONTACT = 'Paste them into a message to support: https://support-contact.invalid'
+    const CONTACT = 'Paste them into a message to support: support@hilbertraum.ai'
     const COPIED = t('en', 'diag.copied')
     const BLOCK = 'HilbertRaum support details\nReference: none\n'
     const DETAILS: SupportDetailsAnswer = { kind: 'details', text: BLOCK }

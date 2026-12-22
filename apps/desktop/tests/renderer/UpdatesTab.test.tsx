@@ -73,7 +73,7 @@ const POLICY_UNREADABLE_TEXT =
   'This drive’s policy file (config/policy.json) is missing or can’t be read. Updates can still be installed.'
 const AGE_TEXT =
   'According to this computer’s date, this version of HilbertRaum is 10 months old. Newer versions, if there are any, ' +
-  'are listed at https://update-address.invalid/from/0.0.0-test.'
+  'are listed at https://hilbertraum.ai/updates/from/0.0.0-test.'
 
 const FACTS: ImportUpdateFacts = { version: '0.2.0', issued: null, summary: null }
 
@@ -123,13 +123,13 @@ describe('Settings → Updates — the version card and how updates arrive', () 
     const arrive = screen.getByRole('heading', { name: 'How you get updates' }).closest('section') as HTMLElement
     expect(
       within(arrive).getByText(
-        'New versions are listed at https://update-address.invalid. If that page can’t be reached, use ' +
+        'New versions are listed at https://hilbertraum.ai/updates. If that page can’t be reached, use ' +
           'https://github.com/HilbertraumAI/HilbertRaum/releases.'
       )
     ).toBeVisible()
     const announce = within(arrive).queryByText(
       'We announce important updates by email. If you didn’t buy this drive directly from us, register at ' +
-        'https://registration-address.invalid to be told about security updates. Only an email address is needed.'
+        'https://hilbertraum.ai/register to be told about security updates. Only an email address is needed.'
     )
     if (kit) expect(announce).toBeVisible()
     else expect(announce).not.toBeInTheDocument()
@@ -172,7 +172,7 @@ describe('Settings → Updates — the line in the import button’s place (reco
       'UPD-NOT-A-DRIVE',
       'This copy of HilbertRaum isn’t running from a drive that was set up for HilbertRaum, so it can’t install update files.',
       'If you have such a drive, quit this copy and double-click Start HilbertRaum on the drive, then install the update ' +
-        'there. Otherwise, download the new version from https://update-address.invalid/from/0.0.0-test and use it in ' +
+        'there. Otherwise, download the new version from https://hilbertraum.ai/updates/from/0.0.0-test and use it in ' +
         'place of this copy.'
     ],
     [
@@ -398,7 +398,7 @@ describe('Settings → Updates — a run and its answers (record §3.5)', () => 
       'This file’s signature is not valid, so HilbertRaum can’t confirm that it is a genuine HilbertRaum update. Nothing ' +
         'was installed. Your workspace is unchanged.',
       null,
-      'Delete this file, and download the update file from https://update-address.invalid.'
+      'Delete this file, and download the update file from https://hilbertraum.ai/updates.'
     ],
     [
       'UPD-DRIVE-FULL with both sizes known',
@@ -414,7 +414,7 @@ describe('Settings → Updates — a run and its answers (record §3.5)', () => 
         'can’t be installed on this computer.',
       null,
       'You can keep using version 0.1.66 of HilbertRaum on this computer. To install the update, this computer’s system ' +
-        'has to be updated first. More at https://update-address.invalid/from/0.1.66.'
+        'has to be updated first. More at https://hilbertraum.ai/updates/from/0.1.66.'
     ],
     [
       'UPD-SAME-OR-OLDER',
@@ -422,7 +422,7 @@ describe('Settings → Updates — a run and its answers (record §3.5)', () => 
       'This update file contains version 0.1.60 of HilbertRaum. That is not newer than what this drive already has, so ' +
         'there is nothing to install. You are using version 0.1.66.',
       null,
-      'If you’re looking for a version newer than 0.1.66, see https://update-address.invalid.'
+      'If you’re looking for a version newer than 0.1.66, see https://hilbertraum.ai/updates.'
     ],
     // App-update T7.9 part B (record §5.7 "Older than the drive", "The older-than-drive notice"; rulings Q14): an import
     // refused because the drive has a newer version of HilbertRaum shows the deck's text in the import box, `{version}`
@@ -666,7 +666,7 @@ describe('Settings → Updates — one notice at a time (record §5.7)', () => {
         `According to this computer’s date (${today}), this version of HilbertRaum is 6 years old, and the support period ` +
           'stated at purchase has ended: it ran until the end of June 2021. If the date is wrong, correct it in this ' +
           'computer’s settings. HilbertRaum keeps working as it is. Newer versions, if there are any, are listed at ' +
-          'https://update-address.invalid/from/0.0.0-test.'
+          'https://hilbertraum.ai/updates/from/0.0.0-test.'
       )
     ).toBeVisible()
     expect(screen.getByText('Reference: UPD-SUPPORT-ENDED-LONG-AGO')).toBeInTheDocument()
@@ -693,7 +693,7 @@ describe('Settings → Updates — Copy update details for support (app-update T
     'chats or passwords. Another program or a person may have written into those files too: HilbertRaum removes the ' +
     'user names and folders of this computer that it recognizes from their lines, as well as it can, but parts of a ' +
     'path, a file name or a name can remain.'
-  const CONTACT = 'Paste them into a message to support: https://support-contact.invalid'
+  const CONTACT = 'Paste them into a message to support: support@hilbertraum.ai'
   const COPIED = 'Copied to clipboard'
   const BLOCK = 'HilbertRaum support details\nReference: none\n'
   const DETAILS: SupportDetailsAnswer = { kind: 'details', text: BLOCK }
@@ -2141,7 +2141,7 @@ describe('Settings → Updates — the hand-off’s answers, where the button wa
       'This update needs Windows version 10.0.22000 or newer. This computer has Windows version 10.0.19045, so the update ' +
         'can’t be installed on this computer.',
       'You can keep using version 0.1.66 of HilbertRaum on this computer. To install the update, this computer’s system ' +
-        'has to be updated first. More at https://update-address.invalid/from/0.1.66.'
+        'has to be updated first. More at https://hilbertraum.ai/updates/from/0.1.66.'
     ],
     [
       { code: 'UPD-CANT-CHECK-LINUX-FLOOR', params: { runningVersion: '0.1.66' } },
@@ -2157,7 +2157,7 @@ describe('Settings → Updates — the hand-off’s answers, where the button wa
       { code: 'UPD-SAME-OR-OLDER', params: { version: '0.1.60', runningVersion: '0.1.66', driveVersion: null } },
       'This update file contains version 0.1.60 of HilbertRaum. That is not newer than what this drive already has, so ' +
         'there is nothing to install. You are using version 0.1.66.',
-      'If you’re looking for a version newer than 0.1.66, see https://update-address.invalid.'
+      'If you’re looking for a version newer than 0.1.66, see https://hilbertraum.ai/updates.'
     ],
     [
       { code: 'UPD-UNKNOWN-SIGNER', params: { runningVersion: '0.1.66' } },
