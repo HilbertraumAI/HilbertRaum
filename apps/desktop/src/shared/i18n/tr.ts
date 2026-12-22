@@ -3051,7 +3051,7 @@ export const tr: UiCatalog<'tr'> = {
   'updates.engine.file.voice.alreadyRunning':
     'Zaten bir kurulum sürüyor. Bitmesini bekleyin, ardından yeniden deneyin.',
   'updates.engine.file.voice.busy':
-    'Ses motoru şu anda kullanımda (bir içe aktarma veya dikte sürüyor). Bu işlem bittiğinde ' +
+    'Ses motoru şu anda kullanımda (örneğin bir içe aktarma veya dikte için). Bu işlem bittiğinde ' +
     'kurulumu yeniden deneyin.',
   'updates.engine.file.voice.notOffered':
     'Şu anda kurulacak bir ses motoru yok, bu yüzden hiçbir şey değiştirilmedi.',
@@ -3071,6 +3071,10 @@ export const tr: UiCatalog<'tr'> = {
     'olduğunu ve yazmaya karşı korumalı olmadığını kontrol edin, ardından yeniden deneyin.',
   'updates.engine.file.voice.internal':
     'Ses motoru kurulurken bir sorun oluştu, bu yüzden motor kurulmadı. Yeniden deneyin.',
+  'updates.engine.voice.installing':
+    'Yeni ses motoru kuruluyor… Bu işlem sürerken çalışmaya devam edebilirsiniz.',
+  'updates.engine.voice.copying': 'Ses motoru dosyaları sürücüye kopyalanıyor… %{pct}',
+  'updates.engine.voice.fromFile': 'Ses motorunu dosyadan kur…',
   'updates.after.newModels.title.one': '{count} yeni model mevcut',
   'updates.after.newModels.title.other': '{count} yeni model mevcut',
   'updates.after.newModels.item': '{name} ({size})',

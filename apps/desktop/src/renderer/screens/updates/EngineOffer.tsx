@@ -107,10 +107,13 @@ const END_LINES: Partial<Record<EngineFileEnd['reason'], MessageKey>> = {
 }
 
 /**
- * #1118: the texts of the file way that name the AI engine, and the same texts for the voice engine. A job that installs
- * the voice engine alone reads the second; a job with the chat engine (alone, or both engines) the first.
+ * #1118: the texts of an engine job that name the AI engine, and the same texts for the voice engine. A job that installs
+ * the voice engine alone reads the second; a job with the chat engine (alone, or both engines) the first. All are the
+ * file way's but `updates.engine.installing`, which a download shows too.
  */
 const VOICE_LINES: Partial<Record<MessageKey, MessageKey>> = {
+  'updates.engine.installing': 'updates.engine.voice.installing',
+  'updates.engine.file.copying': 'updates.engine.voice.copying',
   'updates.engine.file.wrongFile.text': 'updates.engine.file.voice.wrongFile.text',
   'updates.engine.file.wrongFile.textMany': 'updates.engine.file.voice.wrongFile.textMany',
   'updates.engine.file.wrongFile.help': 'updates.engine.file.voice.wrongFile.help',
@@ -128,8 +131,11 @@ const VOICE_LINES: Partial<Record<MessageKey, MessageKey>> = {
   'updates.engine.file.internal': 'updates.engine.file.voice.internal'
 }
 
-/** The file way's text `key` for a job of `families`: the voice engine's own when the job installs that engine alone. */
-function fileLineKey(key: MessageKey, families: readonly string[]): MessageKey {
+/**
+ * The text `key` for a job (or a request) of `families`: the voice engine's own when it installs that engine alone. A job
+ * that names no families keeps the AI engine's.
+ */
+export function engineLineKey(key: MessageKey, families: readonly string[] = []): MessageKey {
   const voiceAlone = families.includes('whisper_cpp') && !families.includes('llama_cpp')
   return voiceAlone ? (VOICE_LINES[key] ?? key) : key
 }
@@ -162,13 +168,13 @@ function spaceFigures(space: NonNullable<EngineFileEnd['space']>, lang: UiLangua
 
 /** The line a refusal of the file way shows, before a job exists: `families` are the ones it was asked to install. */
 export function engineFileRefusalLine(word: EngineFileRefusal, families: readonly string[], t: Translator): string {
-  return t(fileLineKey(REFUSAL_LINES[word] ?? 'updates.engine.file.internal', families))
+  return t(engineLineKey(REFUSAL_LINES[word] ?? 'updates.engine.file.internal', families))
 }
 
 /** `ignored`'s line, named under the done line or under `updates.engine.file.missing`. */
 function ignoredLine(job: EngineDownloadJob, t: Translator, lang: UiLanguage): string[] {
   const ignored = job.ignored ?? []
-  return ignored.length > 0 ? [t(fileLineKey('updates.engine.file.ignored', job.families ?? []), { files: namesList(ignored, lang) })] : []
+  return ignored.length > 0 ? [t(engineLineKey('updates.engine.file.ignored', job.families), { files: namesList(ignored, lang) })] : []
 }
 
 /**
@@ -180,7 +186,7 @@ export function engineJobEndLines(job: EngineDownloadJob, t: Translator, lang: U
   const end = job.fileEnd
   if (end === undefined || end.reason === 'cancelled' || job.status === 'done') return []
   // #1118: each text by the engine the job installs.
-  const line = (key: MessageKey, params?: Record<string, string>): string => t(fileLineKey(key, job.families ?? []), params)
+  const line = (key: MessageKey, params?: Record<string, string>): string => t(engineLineKey(key, job.families), params)
   const missing = (names: readonly string[]): string[] =>
     names.length > 0 ? [line('updates.engine.file.missing', { files: namesList(names, lang) }), ...ignoredLine(job, t, lang)] : []
   switch (end.reason) {
@@ -427,7 +433,7 @@ export function EngineOfferControls({ offer, gate, installingLine }: EngineOffer
     const pct = j.totalBytes && j.totalBytes > 0 ? Math.min(100, Math.round((j.receivedBytes / j.totalBytes) * 100)) : null
     controls = (
       <>
-        {installingLine && <p>{t('updates.engine.installing')}</p>}
+        {installingLine && <p>{t(engineLineKey('updates.engine.installing', j.families))}</p>}
         <Progress
           label={
             j.status === 'extracting'
@@ -436,7 +442,7 @@ export function EngineOfferControls({ offer, gate, installingLine }: EngineOffer
                 ? t('models.engine.verifying')
                 : j.way === 'file'
                   ? // T8.5b: the file way copies (the bytes copied of the bytes to copy), then unpacks as built.
-                    t('updates.engine.file.copying', { pct: pct ?? 0 })
+                    t(engineLineKey('updates.engine.file.copying', j.families), { pct: pct ?? 0 })
                   : pct != null
                     ? t('models.engine.progress', { pct })
                     : t('models.engine.downloadingNoTotal')

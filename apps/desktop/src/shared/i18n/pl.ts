@@ -3240,8 +3240,8 @@ export const pl: UiCatalog<'pl'> = {
   'updates.engine.file.voice.alreadyRunning':
     'Trwa już instalacja. Zaczekaj, aż się zakończy, a potem spróbuj ponownie.',
   'updates.engine.file.voice.busy':
-    'Silnik mowy jest teraz w użyciu (trwa import lub dyktowanie). Spróbuj ponownie zainstalować ' +
-    'silnik, gdy praca się zakończy.',
+    'Silnik mowy jest teraz w użyciu (trwa na przykład import lub dyktowanie). Spróbuj ponownie ' +
+    'zainstalować silnik, gdy praca się zakończy.',
   'updates.engine.file.voice.notOffered':
     'W tej chwili nie ma silnika mowy do zainstalowania, więc niczego nie zmieniono.',
   'updates.engine.file.voice.placeholderHash':
@@ -3261,6 +3261,10 @@ export const pl: UiCatalog<'pl'> = {
     'spróbuj ponownie.',
   'updates.engine.file.voice.internal':
     'Podczas instalacji silnika mowy coś poszło nie tak, więc go nie zainstalowano. Spróbuj ponownie.',
+  'updates.engine.voice.installing':
+    'Instalowanie nowego silnika mowy… Możesz w tym czasie dalej pracować.',
+  'updates.engine.voice.copying': 'Kopiowanie plików silnika mowy na dysk… {pct}%',
+  'updates.engine.voice.fromFile': 'Zainstaluj silnik mowy z pliku…',
   'updates.after.newModels.title.one': '{count} nowy model jest dostępny',
   'updates.after.newModels.title.few': '{count} nowe modele są dostępne',
   'updates.after.newModels.title.many': '{count} nowych modeli jest dostępnych',

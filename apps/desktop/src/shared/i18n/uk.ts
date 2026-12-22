@@ -3224,8 +3224,8 @@ export const uk: UiCatalog<'uk'> = {
   'updates.engine.file.voice.alreadyRunning':
     'Уже триває встановлення. Дочекайтеся його завершення, а потім спробуйте ще раз.',
   'updates.engine.file.voice.busy':
-    'Рушій мовлення зараз використовується (триває імпорт або диктування). Спробуйте встановити його ' +
-    'ще раз, коли все завершиться.',
+    'Рушій мовлення зараз використовується (наприклад, для імпорту або диктування). Спробуйте ' +
+    'встановити його ще раз, коли все завершиться.',
   'updates.engine.file.voice.notOffered':
     'Зараз немає рушія мовлення для встановлення, тому нічого не змінено.',
   'updates.engine.file.voice.placeholderHash':
@@ -3245,6 +3245,10 @@ export const uk: UiCatalog<'uk'> = {
   'updates.engine.file.voice.internal':
     'Під час встановлення рушія мовлення щось пішло не так, тому його не встановлено. Спробуйте ще ' +
     'раз.',
+  'updates.engine.voice.installing':
+    'Встановлення нового рушія мовлення… Поки це триває, ви можете працювати далі.',
+  'updates.engine.voice.copying': 'Копіювання файлів рушія мовлення на диск… {pct}%',
+  'updates.engine.voice.fromFile': 'Встановити рушій мовлення з файлу…',
   'updates.after.newModels.title.one': 'Доступна {count} нова модель',
   'updates.after.newModels.title.few': 'Доступні {count} нові моделі',
   'updates.after.newModels.title.many': 'Доступно {count} нових моделей',

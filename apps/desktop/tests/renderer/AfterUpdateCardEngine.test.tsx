@@ -437,9 +437,11 @@ describe('the engine offer: the rows card-engine.json does not reach', () => {
   /**
    * ce07's offer up to its consent by `way`'s button (real time), then the fake clock; the confirm button. T8.5b: the file
    * way's job is the one `engine:installFromFiles` answers, and its Cancel answers the file job's `cancelled` end.
+   * `offered`: other families than ce07's (both).
    */
-  async function toConfirm(way: MessageKey): Promise<HTMLElement> {
-    const c = byId('ce07-during-the-download')
+  async function toConfirm(way: MessageKey, offered?: string[]): Promise<HTMLElement> {
+    const ce07 = byId('ce07-during-the-download')
+    const c: EngineCase = offered === undefined ? ce07 : { ...ce07, engine: { ...ce07.engine, offered } }
     const cancelled: EngineDownloadJob = { ...jobOf('cancelled', c.engine.offered), way: 'file', fileEnd: { reason: 'cancelled' } }
     await start(c, way === 'updates.engine.fromFile' ? { cancelEngineDownload: vi.fn(async () => cancelled) } : {})
     await userEvent.setup().click(within(partTwo()!).getByRole('button', { name: en(way) }))
@@ -463,6 +465,17 @@ describe('the engine offer: the rows card-engine.json does not reach', () => {
     expect(ear.texts).toEqual([en('updates.engine.installing')])
   })
 
+  it.each(WAYS)('the voice engine alone (%s): the installing line names it, shown and said (#1118)', async (way) => {
+    const confirm = await toConfirm(way, ['whisper_cpp'])
+    const ear = heard()
+    fireEvent.click(confirm)
+    await settle()
+    expect(within(partTwo()!).getByText(en('updates.engine.voice.installing'))).toBeInTheDocument()
+    await advance(340)
+    ear.stop()
+    expect(ear.texts).toEqual([en('updates.engine.voice.installing')])
+  })
+
   it.each(WAYS)('W-1 (%s): a job that ends before it has stood 300 ms (its Cancel at 200 ms) is never said, and the two buttons stand again', async (way) => {
     const confirm = await toConfirm(way)
     const ear = heard()
@@ -471,7 +484,7 @@ describe('the engine offer: the rows card-engine.json does not reach', () => {
     await advance(200)
     fireEvent.click(cancelIn(partTwo(), way === 'updates.engine.fromFile' ? 'file' : 'download')!)
     await settle()
-    expect(window.api.cancelEngineDownload).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(window.api.cancelEngineDownload).mock.calls).toEqual([['job-1']])
     await advance(1000)
     ear.stop()
     expect(ear.texts).toEqual([])

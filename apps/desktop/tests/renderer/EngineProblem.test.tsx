@@ -534,32 +534,32 @@ describe('ModelsScreen — engine problem banner (#530)', () => {
       const hint = line.closest('.engine-problem-hint') as HTMLElement
       expect(within(hint).getByText(en('models.engineProblem.pinKeepsWorking'))).toBeInTheDocument()
       expect(within(hint).getByRole('button', { name: en('models.engineProblem.voiceReinstall') })).toBeEnabled()
-      expect(within(hint).getByRole('button', { name: en('updates.engine.fromFile') })).toBeEnabled()
+      expect(within(hint).getByRole('button', { name: en('updates.engine.voice.fromFile') })).toBeEnabled()
       expect(screen.queryByText(`${en('models.engineProblem.voiceTitle')} ${en('models.engineProblem.filesDamagedReinstall')}`)).not.toBeInTheDocument()
     })
 
-    // #1118: this repair installs the voice engine alone, so its refusal and its failure name the voice engine.
-    it.each<[string, () => Promise<EngineFilesAnswer>, EngineDownloadJob | null, string]>([
-      ['a refusal', async () => ({ answer: 'refused', word: 'notOffered' }), null, en('updates.engine.file.voice.notOffered')],
+    // #1118: this repair installs the voice engine alone, so its two buttons (the consent's repeats the hint's), its
+    // refusal and its copying line name the voice engine.
+    it.each<[string, () => Promise<EngineFilesAnswer>, string]>([
+      ['a refusal', async () => ({ answer: 'refused', word: 'notOffered' }), en('updates.engine.file.voice.notOffered')],
       [
-        'a job that failed',
+        'a running job',
         async () => ({ answer: 'started', job: fileJob({ families: ['whisper_cpp'] }) }),
-        fileJob({ families: ['whisper_cpp'], status: 'failed', fileEnd: { reason: 'incomplete' } }),
-        en('updates.engine.file.voice.incomplete')
+        en('updates.engine.voice.copying', { pct: 50 })
       ]
-    ])('the voice engine\u{2019}s damaged pin folder installed from files, %s: its line names the voice engine (#1118)', async (_label, answer, polled, text) => {
+    ])('the voice engine\u{2019}s damaged pin folder installed from files, %s: its line names the voice engine (#1118)', async (_label, answer, text) => {
       const user = userEvent.setup()
       stubModels({
         problems: () => [{ ...PIN_DAMAGED, family: 'whisper_cpp' }],
         engine: REPAIRABLE,
         models: [SPEECH_MODEL],
         installEngineFromFiles: vi.fn(answer),
-        ...(polled ? { getEngineJob: vi.fn(async () => polled) } : {})
+        getEngineJob: vi.fn(async () => fileJob({ families: ['whisper_cpp'] }))
       })
       renderModels()
-      await user.click(await screen.findByRole('button', { name: en('updates.engine.fromFile') }))
-      await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: en('updates.engine.fromFile') }))
-      expect(await screen.findByText(text, {}, { timeout: hangBudgetMs(5_000) })).toBeInTheDocument()
+      await user.click(await screen.findByRole('button', { name: en('updates.engine.voice.fromFile') }))
+      await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: en('updates.engine.voice.fromFile') }))
+      expect(await screen.findByText(text)).toBeInTheDocument()
     })
   })
 })

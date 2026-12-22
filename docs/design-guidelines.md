@@ -2514,9 +2514,9 @@ macOS notice's values", §3.7, §5.7, §5.8, §8.4. Cite this section as **§11.
   `app-updates.md` §3.7 "What a screen reader hears, and where the focus goes". Since app-update P8
   (PR-8b) the "After the update" card's engine part follows the same rule: an engine job started from
   the card is said as `updates.engine.installing` ("Installing the new AI engine… You can keep
-  working.") only once it has stood `PASSING_STATE_MS` (300 ms), and never when the job ends first; a
-  job already running when the card mounts is not news (`AfterUpdateCard.tsx`; `app-updates.md` §6.5
-  "The card's part (2)").
+  working."; for the voice engine alone `updates.engine.voice.installing`) only once it has stood
+  `PASSING_STATE_MS` (300 ms), and never when the job ends first; a job already running when the card
+  mounts is not news (`AfterUpdateCard.tsx`; `app-updates.md` §6.5 "The card's part (2)").
 
 **As built.** `renderer/screens/settings/UpdatesTab.tsx` (the cards "This version", "Install an
 update", the prepared update with "Don't install this update", "How you get updates", and "Copy update

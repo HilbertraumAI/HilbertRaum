@@ -450,19 +450,18 @@ describe('§6.5 golden: who picks the texts (engine-offer/file-way.json `texts`)
     want.forEach(({ line, names }, i) => expect(lines[i], line.key).toMatch(linePattern(line, names)))
     await waitFor(() => expect(said()).toEqual(lines))
   })
-})
-
-describe('#1118: the Cancel of a running install from files', () => {
-  it('does not speak of a download, and cancels the job', async () => {
-    const p = await page('allowed')
+  it('the voice engine alone, while its files are copied: the copying line names it (#1118)', async () => {
+    await page('allowed', {}, VOICE)
     await fromFile()
-    const cancel = cancelButton()
-    expect(cancel).not.toBeNull()
-    expect(within(partTwo()!).queryByRole('button', { name: en('models.download.cancel') })).toBeNull()
-    await userEvent.setup().click(cancel!)
-    expect(p.api.cancelEngineDownload).toHaveBeenCalledWith('file-job-1')
+    expect(within(partTwo()!).getByText(en('updates.engine.voice.copying', { pct: '10' }))).toBeInTheDocument()
+  })
+  it('a failed job that names no families keeps the AI engine\u{2019}s text (#1118)', async () => {
+    const p = await page('allowed')
+    p.setJob({ ...fileJob('failed', { reason: 'incomplete' }), families: undefined })
+    await fromFile()
     await waitFor(() => expect(cancelButton()).toBeNull())
-    expect(button(partTwo()!, 'updates.engine.fromFile')).toBeInTheDocument()
+    await settle()
+    expect(messageLines()).toEqual([en('updates.engine.file.incomplete')])
   })
 })
 

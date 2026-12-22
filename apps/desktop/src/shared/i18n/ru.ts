@@ -3212,7 +3212,7 @@ export const ru: UiCatalog<'ru'> = {
   'updates.engine.file.voice.alreadyRunning':
     'Уже идет установка. Дождитесь ее завершения, а затем попробуйте еще раз.',
   'updates.engine.file.voice.busy':
-    'Голосовой движок сейчас занят (идет импорт или диктовка). Повторите установку, когда он ' +
+    'Голосовой движок сейчас занят (например, импортом или диктовкой). Повторите установку, когда он ' +
     'освободится.',
   'updates.engine.file.voice.notOffered':
     'Сейчас нет голосового движка для установки, поэтому ничего не изменено.',
@@ -3233,6 +3233,10 @@ export const ru: UiCatalog<'ru'> = {
   'updates.engine.file.voice.internal':
     'Во время установки голосового движка что-то пошло не так, поэтому он не установлен. Попробуйте ' +
     'еще раз.',
+  'updates.engine.voice.installing':
+    'Установка нового голосового движка… Пока это выполняется, вы можете продолжать работу.',
+  'updates.engine.voice.copying': 'Копирование файлов голосового движка на диск… {pct}%',
+  'updates.engine.voice.fromFile': 'Установить голосовой движок из файла…',
   'updates.after.newModels.title.one': 'Доступна {count} новая модель',
   'updates.after.newModels.title.few': 'Доступны {count} новые модели',
   'updates.after.newModels.title.many': 'Доступно {count} новых моделей',

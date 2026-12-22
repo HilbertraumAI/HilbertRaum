@@ -3153,7 +3153,7 @@ export const nl: UiCatalog<'nl'> = {
   'updates.engine.file.voice.alreadyRunning':
     'Er loopt al een installatie. Wacht tot die klaar is en probeer het dan opnieuw.',
   'updates.engine.file.voice.busy':
-    'De spraakengine is op dit moment in gebruik (er is een import bezig of er wordt gedicteerd). ' +
+    'De spraakengine is op dit moment in gebruik (bijvoorbeeld voor een import of om te dicteren). ' +
     'Probeer de installatie opnieuw als dat klaar is.',
   'updates.engine.file.voice.notOffered':
     'Er is op dit moment geen spraakengine om te installeren, dus er is niets gewijzigd.',
@@ -3176,6 +3176,10 @@ export const nl: UiCatalog<'nl'> = {
   'updates.engine.file.voice.internal':
     'Er ging iets mis tijdens het installeren van de spraakengine, dus de engine is niet ' +
     'geïnstalleerd. Probeer het opnieuw.',
+  'updates.engine.voice.installing':
+    'De nieuwe spraakengine installeren… Je kunt doorwerken terwijl dit bezig is.',
+  'updates.engine.voice.copying': 'De bestanden van de spraakengine naar de schijf kopiëren… {pct}%',
+  'updates.engine.voice.fromFile': 'Spraakengine installeren vanuit bestand…',
   'updates.after.newModels.title.one': 'Er is {count} nieuw model beschikbaar',
   'updates.after.newModels.title.other': 'Er zijn {count} nieuwe modellen beschikbaar',
   'updates.after.newModels.item': '{name} ({size})',

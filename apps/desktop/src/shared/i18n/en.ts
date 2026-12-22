@@ -3203,7 +3203,7 @@ export const en = {
   'updates.engine.file.voice.alreadyRunning':
     'An installation is already running. Wait until it has finished, then try again.',
   'updates.engine.file.voice.busy':
-    'The voice engine is in use right now (an import or a voice dictation is running). Try the ' +
+    'The voice engine is in use right now (for an import or a dictation, for example). Try the ' +
     'installation again when it has finished.',
   'updates.engine.file.voice.notOffered':
     'There is no voice engine to install right now, so nothing was changed.',
@@ -3224,6 +3224,11 @@ export const en = {
   'updates.engine.file.voice.internal':
     'Something went wrong while the voice engine was being installed, so it wasn’t installed. Please ' +
     'try again.',
+  // #1118: the running lines and the button for the voice engine alone. Not under `updates.engine.file.voice`, whose
+  // texts are the lawyer's to read (SECURITY_TEXT, tests/helpers/i18n-review-export.ts).
+  'updates.engine.voice.installing': 'Installing the new voice engine… You can keep working.',
+  'updates.engine.voice.copying': 'Copying the voice engine files onto the drive… {pct}%',
+  'updates.engine.voice.fromFile': 'Install voice engine from a file…',
   'updates.after.newModels.title.one': '{count} new model is available',
   'updates.after.newModels.title.other': '{count} new models are available',
   'updates.after.newModels.item': '{name} ({size})',

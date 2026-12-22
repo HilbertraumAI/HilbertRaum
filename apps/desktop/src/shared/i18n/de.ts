@@ -3256,8 +3256,8 @@ export const de: Record<keyof typeof en, string> = {
     'Es läuft bereits eine Installation. Warte, bis sie abgeschlossen ist, und versuch es dann noch ' +
     'einmal.',
   'updates.engine.file.voice.busy':
-    'Die Sprach-Engine wird gerade verwendet (ein Import oder ein Diktat läuft). Versuch die ' +
-    'Installation noch einmal, wenn das abgeschlossen ist.',
+    'Die Sprach-Engine wird gerade verwendet (zum Beispiel für einen Import oder ein Diktat). ' +
+    'Versuch die Installation noch einmal, wenn das abgeschlossen ist.',
   'updates.engine.file.voice.notOffered':
     'Im Moment gibt es keine Sprach-Engine zu installieren, deshalb wurde nichts geändert.',
   'updates.engine.file.voice.placeholderHash':
@@ -3278,6 +3278,10 @@ export const de: Record<keyof typeof en, string> = {
   'updates.engine.file.voice.internal':
     'Bei der Installation der Sprach-Engine ist etwas schiefgelaufen, deshalb wurde sie nicht ' +
     'installiert. Bitte versuch es noch einmal.',
+  'updates.engine.voice.installing':
+    'Die neue Sprach-Engine wird installiert… Du kannst währenddessen weiterarbeiten.',
+  'updates.engine.voice.copying': 'Sprach-Engine-Dateien werden auf das Laufwerk kopiert… {pct}\u00A0%',
+  'updates.engine.voice.fromFile': 'Sprach-Engine aus Datei installieren…',
   'updates.after.newModels.title.one': '{count} neues Modell ist verfügbar',
   'updates.after.newModels.title.other': '{count} neue Modelle sind verfügbar',
   'updates.after.newModels.item': '{name} ({size})',

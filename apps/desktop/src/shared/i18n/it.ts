@@ -3259,7 +3259,7 @@ export const it: UiCatalog<'it'> = {
   'updates.engine.file.voice.alreadyRunning':
     'È già in corso un’installazione. Attendi che sia terminata, poi riprova.',
   'updates.engine.file.voice.busy':
-    'Il motore vocale è in uso in questo momento (è in corso un’importazione o una dettatura). ' +
+    'Il motore vocale è in uso in questo momento (ad esempio per un’importazione o una dettatura). ' +
     'Riprova l’installazione quando avrà finito.',
   'updates.engine.file.voice.notOffered':
     'Al momento non c’è nessun motore vocale da installare, quindi non è stato modificato nulla.',
@@ -3281,6 +3281,10 @@ export const it: UiCatalog<'it'> = {
   'updates.engine.file.voice.internal':
     'Qualcosa non ha funzionato durante l’installazione del motore vocale, quindi non è stato ' +
     'installato. Riprova.',
+  'updates.engine.voice.installing':
+    'Installazione del nuovo motore vocale in corso… Nel frattempo puoi continuare a lavorare.',
+  'updates.engine.voice.copying': 'Copia dei file del motore vocale sull’unità in corso… {pct}%',
+  'updates.engine.voice.fromFile': 'Installa il motore vocale da file…',
   'updates.after.newModels.title.one': 'È disponibile {count} nuovo modello',
   'updates.after.newModels.title.many': 'Sono disponibili {count} di nuovi modelli',
   'updates.after.newModels.title.other': 'Sono disponibili {count} nuovi modelli',

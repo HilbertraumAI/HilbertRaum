@@ -6,7 +6,14 @@ import { computeDownloadGate } from '../../lib/downloadGate'
 import { fmtDiskGb, fmtDiskSize } from '@shared/format'
 import type { AfterUpdateChange, AfterUpdateInfo, EngineDownloadJob, PolicyStatus } from '@shared/types'
 import type { UpdatesStatus } from '@shared/updates/import-types'
-import { EngineOfferControls, engineFileRefusalLine, engineJobDoneLines, engineJobEndLines, useEngineOffer } from './EngineOffer'
+import {
+  EngineOfferControls,
+  engineFileRefusalLine,
+  engineJobDoneLines,
+  engineJobEndLines,
+  engineLineKey,
+  useEngineOffer
+} from './EngineOffer'
 import { PASSING_STATE_MS } from './ImportControl'
 import { StatusRegion, type Said } from './StatusRegion'
 import { isKit } from './SupportCopy'
@@ -201,9 +208,10 @@ export function AfterUpdateCard({ place, status: given, slot, onNavigate, onEngi
     if (liveJobId === null || liveJobId === seenJob.current) return
     seenJob.current = liveJobId
     if (!part2ShownRef.current) return
+    const installing = t(engineLineKey('updates.engine.installing', offer.job?.families))
     installingWait.current = setTimeout(() => {
       installingWait.current = null
-      setSaid({ lines: [t('updates.engine.installing')] })
+      setSaid({ lines: [installing] })
     }, PASSING_STATE_MS)
   }, [liveJobId])
   useEffect(
