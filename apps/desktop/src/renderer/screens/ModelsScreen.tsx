@@ -28,8 +28,10 @@ import { AfterUpdateCard } from './updates/AfterUpdateCard'
 import {
   EngineOfferControls,
   engineFileRefusalLine,
+  engineJobCancelKey,
   engineJobDoneLines,
   engineJobEndLines,
+  engineLineKey,
   engineOfferTitleKey,
   useEngineOffer
 } from './updates/EngineOffer'
@@ -691,7 +693,7 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
       const answer = await window.api.installEngineFromFiles({ families })
       if (!mountedRef.current) return
       if (answer.answer === 'started') setEngineJob(answer.job)
-      else if (answer.answer === 'refused') setError(engineFileRefusalLine(answer.word, t))
+      else if (answer.answer === 'refused') setError(engineFileRefusalLine(answer.word, families, t))
     } catch (e) {
       if (mountedRef.current) setError(friendlyIpcError(e))
     }
@@ -1549,6 +1551,8 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
     const job = engineJobFor(engineJob, problem.family)
     const voice = problem.family === 'whisper_cpp'
     const installKey: MessageKey = voice ? 'models.engineProblem.voiceReinstall' : 'models.engineProblem.reinstall'
+    // #1118: the repair from files installs this one engine, so its button (and the consent's, which repeats it) names it.
+    const fromFileKey: MessageKey = voice ? 'updates.engine.voice.fromFile' : 'updates.engine.fromFile'
     return {
       control: engineJobControls({
         job,
@@ -1560,8 +1564,10 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
         // the offer's file way (`update`, the plan main's file way runs), then main's file window.
         ...(problem.pinFolder === true
           ? {
-              fromFiles: () =>
-                void askEngine({ families: [problem.family], update: true }, installKey, 'updates.engine.fromFile', 'file')
+              fromFiles: {
+                labelKey: fromFileKey,
+                onStart: () => void askEngine({ families: [problem.family], update: true }, installKey, fromFileKey, 'file')
+              }
             }
           : {})
       }),
@@ -1581,10 +1587,11 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
     primary: boolean
     onStart: () => void
     /**
-     * T8.8 E13: "Install AI engine from a file…" after the download's button (a damaged pin folder's notice): no
-     * network, so the download gate leaves it enabled. A file job shows the file way's lines, never its own message.
+     * T8.8 E13: "Install AI engine from a file…" (or the voice engine's) after the download's button (a damaged pin
+     * folder's notice): no network, so the download gate leaves it enabled. A file job shows the file way's lines, never
+     * its own message.
      */
-    fromFiles?: () => void
+    fromFiles?: { labelKey: MessageKey; onStart: () => void }
   }): JSX.Element {
     const j = opts.job
     const live = j != null && ENGINE_JOB_LIVE.has(j.status)
@@ -1605,7 +1612,7 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
                 ? t('models.engine.verifying')
                 : j.way === 'file'
                   ? // T8.8 E13: the file way copies, as the offer's controls say it.
-                    t('updates.engine.file.copying', { pct: pct ?? 0 })
+                    t(engineLineKey('updates.engine.file.copying', j.families), { pct: pct ?? 0 })
                   : pct != null
                     ? t('models.engine.progress', { pct })
                     : t('models.engine.downloadingNoTotal')
@@ -1629,7 +1636,7 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
               .catch((e) => mountedRef.current && setError(friendlyIpcError(e)))
           }
         >
-          {t('models.download.cancel')}
+          {t(engineJobCancelKey(j))}
         </Button>
       </>
     ) : (
@@ -1656,8 +1663,8 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
           </p>
         )}
         {opts.fromFiles && (
-          <Button size="sm" disabled={otherLive} onClick={opts.fromFiles}>
-            {t('updates.engine.fromFile')}
+          <Button size="sm" disabled={otherLive} onClick={opts.fromFiles.onStart}>
+            {t(opts.fromFiles.labelKey)}
           </Button>
         )}
       </>

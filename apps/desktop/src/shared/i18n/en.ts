@@ -2440,7 +2440,7 @@ export const en = {
   'diag.system.imagesSize': 'Image history size',
   'diag.system.loadFailed': 'System details could not be loaded yet. Try reopening this tab.',
   'diag.paths.title': 'Paths',
-  'diag.paths.prepared': 'Prepared drive',
+  'diag.paths.prepared': 'Drive set up for HilbertRaum',
   'diag.paths.yes': 'Yes',
   'diag.paths.noFallback': 'No (app-data fallback)',
   'diag.paths.writable': 'Writable',
@@ -3132,6 +3132,7 @@ export const en = {
     'On another computer, download the files listed here from the addresses shown, and bring them to ' +
     'this computer as they are. Then choose all of them at once in the window that opens next.',
   'updates.engine.file.copying': 'Copying the AI engine files onto the drive… {pct}%',
+  'updates.engine.file.cancel': 'Cancel installation',
   'updates.engine.file.wrongFile.text':
     '{file} is not one of the AI engine files this version of HilbertRaum needs, so nothing was ' +
     'installed. Your files were not changed.',
@@ -3177,6 +3178,57 @@ export const en = {
   'updates.engine.file.internal':
     'Something went wrong while the AI engine was being installed, so it wasn’t installed. Please ' +
     'try again.',
+  // #1118: the same texts for an install of the voice engine alone. An install of both engines keeps the ones above.
+  // `alreadyRunning` names no engine: the installation that runs may be another engine's.
+  'updates.engine.file.voice.wrongFile.text':
+    '{file} is not one of the voice engine files this version of HilbertRaum needs, so nothing was ' +
+    'installed. Your files were not changed.',
+  'updates.engine.file.voice.wrongFile.textMany':
+    'These files are not among the voice engine files this version of HilbertRaum needs, so nothing ' +
+    'was installed: {files}. Your files were not changed.',
+  'updates.engine.file.voice.wrongFile.help':
+    'Download the files again on another computer, from the addresses HilbertRaum lists for the ' +
+    'voice engine, and don’t change or unpack them. A file for another version of HilbertRaum or for ' +
+    'another system (Windows, Mac, Linux) doesn’t fit. Then choose all of the files at once again.',
+  'updates.engine.file.voice.missing':
+    'The voice engine wasn’t installed, because these files were missing from your choice: {files}',
+  'updates.engine.file.voice.missing.help':
+    'Nothing was kept from this try. Choose all of the files listed for the voice engine at once, in ' +
+    'the same window.',
+  'updates.engine.file.voice.ignored':
+    'These files were not used, because they are not among the voice engine files this version of ' +
+    'HilbertRaum needs: {files}. Your files were not changed.',
+  'updates.engine.file.voice.locked':
+    'The voice engine wasn’t installed, because the workspace was locked. Unlock it and try again.',
+  'updates.engine.file.voice.alreadyRunning':
+    'An installation is already running. Wait until it has finished, then try again.',
+  'updates.engine.file.voice.busy':
+    'The voice engine is in use right now (for an import or a dictation, for example). Try the ' +
+    'installation again when it has finished.',
+  'updates.engine.file.voice.notOffered':
+    'There is no voice engine to install right now, so nothing was changed.',
+  'updates.engine.file.voice.placeholderHash':
+    'This version of HilbertRaum has no checksum for the voice engine files, so a file can’t be ' +
+    'checked and the engine can’t be installed from a file.',
+  'updates.engine.file.voice.incomplete':
+    'The voice engine files were checked, but the engine couldn’t be unpacked from them, so it ' +
+    'wasn’t installed. Please try again.',
+  'updates.engine.file.voice.fileMissing':
+    'A copied voice engine file was no longer on the drive when HilbertRaum went to check it, so the ' +
+    'engine wasn’t installed. Check that the drive is still connected, then try again. If this keeps ' +
+    'happening, a security program on this computer (an antivirus program, for example) may be ' +
+    'removing the file.',
+  'updates.engine.file.voice.install':
+    'The voice engine couldn’t be installed, because files on this drive couldn’t be changed. Check ' +
+    'that the drive is still connected and isn’t write-protected, then try again.',
+  'updates.engine.file.voice.internal':
+    'Something went wrong while the voice engine was being installed, so it wasn’t installed. Please ' +
+    'try again.',
+  // #1118: the running lines and the button for the voice engine alone. Not under `updates.engine.file.voice`, whose
+  // texts are the lawyer's to read (SECURITY_TEXT, tests/helpers/i18n-review-export.ts).
+  'updates.engine.voice.installing': 'Installing the new voice engine… You can keep working.',
+  'updates.engine.voice.copying': 'Copying the voice engine files onto the drive… {pct}%',
+  'updates.engine.voice.fromFile': 'Install voice engine from a file…',
   'updates.after.newModels.title.one': '{count} new model is available',
   'updates.after.newModels.title.other': '{count} new models are available',
   'updates.after.newModels.item': '{name} ({size})',

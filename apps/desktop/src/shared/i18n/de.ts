@@ -2404,7 +2404,7 @@ export const de: Record<keyof typeof en, string> = {
   'diag.system.loadFailed':
     'Systemdetails konnten noch nicht geladen werden. Öffne den Tab noch einmal.',
   'diag.paths.title': 'Pfade',
-  'diag.paths.prepared': 'Vorbereitetes Laufwerk',
+  'diag.paths.prepared': 'Laufwerk für HilbertRaum eingerichtet',
   'diag.paths.yes': 'Ja',
   'diag.paths.noFallback': 'Nein (App-Daten-Fallback)',
   'diag.paths.writable': 'Beschreibbar',
@@ -3178,6 +3178,7 @@ export const de: Record<keyof typeof en, string> = {
     'herunter und bring sie unverändert an diesen Computer. Wähle sie dann alle auf einmal in dem ' +
     'Fenster aus, das sich als Nächstes öffnet.',
   'updates.engine.file.copying': 'KI-Engine-Dateien werden auf das Laufwerk kopiert… {pct}\u00A0%',
+  'updates.engine.file.cancel': 'Installation abbrechen',
   'updates.engine.file.wrongFile.text':
     '{file} gehört nicht zu den KI-Engine-Dateien, die diese Version von HilbertRaum braucht. ' +
     'Deshalb wurde nichts installiert. Deine Dateien wurden nicht verändert.',
@@ -3228,6 +3229,59 @@ export const de: Record<keyof typeof en, string> = {
   'updates.engine.file.internal':
     'Bei der Installation der KI-Engine ist etwas schiefgelaufen, deshalb wurde sie nicht ' +
     'installiert. Bitte versuch es noch einmal.',
+  'updates.engine.file.voice.wrongFile.text':
+    '{file} gehört nicht zu den Sprach-Engine-Dateien, die diese Version von HilbertRaum braucht. ' +
+    'Deshalb wurde nichts installiert. Deine Dateien wurden nicht verändert.',
+  'updates.engine.file.voice.wrongFile.textMany':
+    'Diese Dateien gehören nicht zu den Sprach-Engine-Dateien, die diese Version von HilbertRaum ' +
+    'braucht, deshalb wurde nichts installiert: {files}. Deine Dateien wurden nicht verändert.',
+  'updates.engine.file.voice.wrongFile.help':
+    'Lade die Dateien an einem anderen Computer noch einmal herunter, von den Adressen, die ' +
+    'HilbertRaum für die Sprach-Engine aufführt, und ändere oder entpacke sie nicht. Eine Datei für ' +
+    'eine andere Version von HilbertRaum oder für ein anderes System (Windows, Mac, Linux) passt ' +
+    'nicht. Wähle danach wieder alle Dateien auf einmal aus.',
+  'updates.engine.file.voice.missing':
+    'Die Sprach-Engine wurde nicht installiert, weil diese Dateien in deiner Auswahl gefehlt haben: ' +
+    '{files}',
+  'updates.engine.file.voice.missing.help':
+    'Von diesem Versuch wurde nichts behalten. Wähle alle Dateien, die für die Sprach-Engine ' +
+    'aufgeführt sind, auf einmal im selben Fenster aus.',
+  'updates.engine.file.voice.ignored':
+    'Diese Dateien wurden nicht verwendet, weil sie nicht zu den Sprach-Engine-Dateien gehören, die ' +
+    'diese Version von HilbertRaum braucht: {files}. Deine Dateien wurden nicht verändert.',
+  'updates.engine.file.voice.locked':
+    'Die Sprach-Engine wurde nicht installiert, weil der Arbeitsbereich gesperrt war. Entsperre ihn ' +
+    'und versuch es noch einmal.',
+  'updates.engine.file.voice.alreadyRunning':
+    'Es läuft bereits eine Installation. Warte, bis sie abgeschlossen ist, und versuch es dann noch ' +
+    'einmal.',
+  'updates.engine.file.voice.busy':
+    'Die Sprach-Engine wird gerade verwendet (zum Beispiel für einen Import oder ein Diktat). ' +
+    'Versuch die Installation noch einmal, wenn das abgeschlossen ist.',
+  'updates.engine.file.voice.notOffered':
+    'Im Moment gibt es keine Sprach-Engine zu installieren, deshalb wurde nichts geändert.',
+  'updates.engine.file.voice.placeholderHash':
+    'Diese Version von HilbertRaum hat keine Prüfsumme für die Sprach-Engine-Dateien. Deshalb lässt ' +
+    'sich keine Datei prüfen, und die Engine lässt sich nicht aus einer Datei installieren.',
+  'updates.engine.file.voice.incomplete':
+    'Die Sprach-Engine-Dateien wurden geprüft, aber die Engine ließ sich daraus nicht entpacken und ' +
+    'wurde deshalb nicht installiert. Bitte versuch es noch einmal.',
+  'updates.engine.file.voice.fileMissing':
+    'Eine kopierte Sprach-Engine-Datei war nicht mehr auf dem Laufwerk, als HilbertRaum sie prüfen ' +
+    'wollte. Deshalb wurde die Engine nicht installiert. Prüf, ob das Laufwerk noch angeschlossen ' +
+    'ist, und versuch es dann noch einmal. Wenn das immer wieder passiert, entfernt vielleicht ein ' +
+    'Sicherheitsprogramm auf diesem Computer (zum Beispiel ein Virenscanner) die Datei.',
+  'updates.engine.file.voice.install':
+    'Die Sprach-Engine ließ sich nicht installieren, weil sich Dateien auf diesem Laufwerk nicht ' +
+    'ändern ließen. Prüf, ob das Laufwerk noch angeschlossen und nicht schreibgeschützt ist, und ' +
+    'versuch es dann noch einmal.',
+  'updates.engine.file.voice.internal':
+    'Bei der Installation der Sprach-Engine ist etwas schiefgelaufen, deshalb wurde sie nicht ' +
+    'installiert. Bitte versuch es noch einmal.',
+  'updates.engine.voice.installing':
+    'Die neue Sprach-Engine wird installiert… Du kannst währenddessen weiterarbeiten.',
+  'updates.engine.voice.copying': 'Sprach-Engine-Dateien werden auf das Laufwerk kopiert… {pct}\u00A0%',
+  'updates.engine.voice.fromFile': 'Sprach-Engine aus Datei installieren…',
   'updates.after.newModels.title.one': '{count} neues Modell ist verfügbar',
   'updates.after.newModels.title.other': '{count} neue Modelle sind verfügbar',
   'updates.after.newModels.item': '{name} ({size})',
