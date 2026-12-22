@@ -72,9 +72,12 @@ const built = (b: BuiltValue): string => b.prefix + b.fill.repeat(b.length - b.p
 
 /** The app version `main/index.ts` hands the stamp (`app.getVersion()` reads this file), independent of the code under test. */
 const PACKAGE_VERSION = (JSON.parse(readFileSync(join(DESKTOP_ROOT, 'package.json'), 'utf8')) as { version: string }).version
+/** The applied-through token release 1 ships (F-10; record §7.4: a later version reads it as "before the framework"), from
+ *  the locked fixture, never from the constant under test (the wave review's M-3). */
+const TOKEN = F10.reader.readable.find((r) => r.case === 'a stamp as release 1 writes it')!.appliedThrough!
 /** The rows release 1 leaves in `schema_meta` (F-10): the fixture's, with its value template filled in for this build. */
 const fill = (template: string, version: string): string =>
-  template.replace('<app version>', version).replace('<applied_through>', LAST_WRITER_APPLIED_THROUGH)
+  template.replace('<app version>', version).replace('<applied_through>', TOKEN)
 const ROWS = F10.rows.map((r) => ({ key: r.key, value: fill(r.value, PACKAGE_VERSION) }))
 /** What release 1 writes into `last_writer` (F-10): the version, one `;`, then the applied-through token. */
 const STAMP = ROWS[0]!.value
@@ -164,13 +167,13 @@ describe('schema_meta and the last_writer stamp (app-update T2.2, F-10)', () => 
   })
 
   it('N2: the stamp is `<package.json version>;<LAST_WRITER_APPLIED_THROUGH>`, also at the plaintext start; with no version set, no stamp', () => {
-    // The applied-through token (P10 replaces its value): non-empty printable ASCII, no space, no `;`.
-    expect(LAST_WRITER_APPLIED_THROUGH).toMatch(/^[\x21-\x3a\x3c-\x7e]+$/)
+    // The locked token, not only its character set: the files release 1 stamps keep it for good.
+    expect(LAST_WRITER_APPLIED_THROUGH).toBe(TOKEN)
     const { db, stamp } = openDatabaseWithStamp(freshPath('schema-meta-n2'))
     try {
       expect(stamp).toEqual({ written: true, previous: null })
       expect(metaRows(db)).toEqual([{ key: 'last_writer', value: STAMP }])
-      expect(parseLastWriter(metaRows(db)[0]!.value)).toEqual({ appVersion: PACKAGE_VERSION, appliedThrough: LAST_WRITER_APPLIED_THROUGH })
+      expect(parseLastWriter(metaRows(db)[0]!.value)).toEqual({ appVersion: PACKAGE_VERSION, appliedThrough: TOKEN })
     } finally {
       db.close()
     }

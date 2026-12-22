@@ -551,6 +551,10 @@ export interface CdOptions {
   readonly untagged?: boolean
   /** A commit after the release tag, at HEAD, whose supported-tags.json holds these entries. */
   readonly headList?: ReadonlyArray<Record<string, unknown>>
+  /** `shared/update-address.ts` at the release commit, as text; none by default (a tag from before the module). */
+  readonly updateAddress?: string
+  /** A commit after the release tag, at HEAD, whose `shared/update-address.ts` is this text. */
+  readonly headUpdateAddress?: string
   /** A keys.json in the commit before the wave, which every recorded tag names. */
   readonly preWaveKeys?: Buffer
   /** A refs/replace/ entry in the clone that replaces release 1's keys.json blob by one holding these public halves. */
@@ -594,6 +598,8 @@ export function tagPayload(version: string, requires: Record<string, string> | u
   return bytesOf(p)
 }
 
+/** The module that holds the owner's addresses (record §3.3), read by the check at the release tag. */
+export const UPDATE_ADDRESS_FILE = 'apps/desktop/src/shared/update-address.ts'
 /** The throw-away clones by their shape (the options that change a commit or a tag): rows only read them. */
 const cdCheckouts = new Map<string, { checkout: string; remoteCommits: Map<string, string> }>()
 /** The test key whose public half `keys` holds first (the signer of a tag's published envelope). */
@@ -611,6 +617,8 @@ function cdCheckout(o: CdOptions, version: string, tag: string): { checkout: str
     ownKeys: b64(o.ownKeys),
     untagged: o.untagged ?? false,
     headList: o.headList ?? null,
+    updateAddress: o.updateAddress ?? null,
+    headUpdateAddress: o.headUpdateAddress ?? null,
     preWaveKeys: b64(o.preWaveKeys),
     replaceRelease1Keys: b64(o.replaceRelease1Keys),
     unfetched: o.unfetched ?? null
@@ -655,12 +663,17 @@ function cdCheckout(o: CdOptions, version: string, tag: string): { checkout: str
   put(KEYS_JSON_PATH.join('/'), keysJsonText(o.ownKeys ?? TEST_KEYS.map((k) => k.spki)))
   const supported = o.supported ?? [{ tag: RELEASE1, first_kit_build: '2027-01-20', support_end: '2029-12' }]
   put(SUPPORTED_FILE.join('/'), Buffer.isBuffer(supported) ? supported : `${JSON.stringify(supported, null, 2)}\n`)
+  if (o.updateAddress !== undefined) put(UPDATE_ADDRESS_FILE, o.updateAddress)
   commit('the release commit')
   const releaseCommit = git('rev-parse', 'HEAD').trim()
   if (!o.untagged) git('tag', tag)
   if (o.headList !== undefined) {
     put(SUPPORTED_FILE.join('/'), `${JSON.stringify(o.headList, null, 2)}\n`)
     commit('after the release tag')
+  }
+  if (o.headUpdateAddress !== undefined) {
+    put(UPDATE_ADDRESS_FILE, o.headUpdateAddress)
+    commit('the addresses after the release tag')
   }
   if (o.replaceRelease1Keys !== undefined) {
     const real = git('rev-parse', `refs/tags/${RELEASE1}:${KEYS_JSON_PATH.join('/')}`).trim()

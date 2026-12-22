@@ -1040,7 +1040,10 @@ async function runCase(c: Case): Promise<void> {
 
 const runsHere = (c: Case): boolean => (c.host?.os ?? ['win32']).includes(OS) || c.expectByOs?.[OS] !== undefined
 
+/** Every case handed to `goldenCases`, for the census below them. */
+const GOLDEN_CASES: Case[] = []
 function goldenCases(title: string, cases: readonly Case[]): void {
+  GOLDEN_CASES.push(...cases)
   describe.skipIf(!ARCH_OK)(title, () => {
     it.for(cases.map((c) => [c.id, c] as const))('%s', { timeout: testBudgetMs(40_000) }, async ([, c], ctx) => {
       if (!runsHere(c) || !canMake(c)) return ctx.skip()
@@ -1090,6 +1093,22 @@ goldenCases('F-31 golden: the prune (engine-pins/prune.json; record §6.6 "The p
 goldenCases('F-31 golden: release 1 and later versions with another pin\u{2019}s folders (engine-pins/release1.json; record §6.6, §6.11)', casesOf('engine-pins/release1.json'))
 goldenCases('§6.5 golden: the engine offer\u{2019}s status (engine-offer/offer.json; record §6.5 "When the offer stands", "Which families are offered")', casesOf('engine-offer/offer.json'))
 goldenCases('§6.5 golden: the drive\u{2019}s yaml and notices after an engine job (engine-offer/definitions.json; record §6.5 "The yaml and the notices", §6.3)', casesOf('engine-offer/definitions.json'))
+
+// The census (the wave review's L-6): a case that another system's folders or links describe is skipped here, and a skip
+// is green. So each system names its own: every other case above runs there (or skips for a link this host cannot make,
+// `canMake`). rv03 and rv05, junctions by volume, are proved on Windows only.
+const ANOTHER_SYSTEMS: Record<Os, string[]> = {
+  win32: ['lk04-mac-has-no-net', 'rv02-real-folder-no-net', 'rv04-link-at-cpu', 'rv06-link-at-the-entry', 'df02-second-system-finds-equal-bytes', 'df06-a-link-at-the-name-kept'],
+  darwin: [
+    'cp16-marker-held', 'lk01-pin-folder-and-its-net', 'lk02-pin-folder-net-from-release-1', 'lk03-no-net-anywhere', 'lk06-net-of-a-pin-folder-not-chosen',
+    'rv01-real-folder-marker-first', 'rv03-junction-by-volume-at-cpu', 'rv05-junction-by-volume-at-the-entry', 'rv08-switch-removes-a-real-entry',
+    'in12-a-rename-still-refused', 'in13-every-build-of-the-family', 'of11-the-net-is-older', 'df02-second-system-finds-equal-bytes'
+  ],
+  linux: ['cp16-marker-held', 'lk04-mac-has-no-net', 'rv02-real-folder-no-net', 'rv03-junction-by-volume-at-cpu', 'rv05-junction-by-volume-at-the-entry', 'in12-a-rename-still-refused']
+}
+it('F-31 golden: every case above but the named ones of another system runs on this one', () => {
+  expect(GOLDEN_CASES.filter((c) => !runsHere(c)).map((c) => c.id)).toEqual(ANOTHER_SYSTEMS[OS])
+})
 
 // ---- §6.5 "The yaml and the notices (T8.4, B3)": the rows definitions.json does not reach. Each is a df case's job on
 // its drive with one change to the drive or the bundle; the expected values are §6.3's rule for one path and its way of
