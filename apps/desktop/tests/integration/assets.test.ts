@@ -653,7 +653,10 @@ describe('runtime install marker (.hilbertraum-runtime.json, Phase 14)', () => {
     ['1.8.6', 'v1.8.6', 0],
     ['3.8', '3.8.1', -1],
     ['b9849', 'v1.8.6', null], // a build counter cannot be ordered against a release
-    ['nightly', 'b11146', null]
+    ['nightly', 'b11146', null],
+    // F-24: each tag is read with the blanks around it trimmed, in both shapes and on both sides.
+    [' b9849 ', 'b11146', -1],
+    ['v1.8.6', ' v1.8.6 ', 0]
   ])('compareRuntimeVersions(%s, %s) = %s (#516)', (installed, pinned, order) => {
     expect(compareRuntimeVersions(installed, pinned)).toBe(order)
   })

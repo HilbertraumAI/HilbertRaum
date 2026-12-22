@@ -1475,8 +1475,8 @@ meanwhile; on a Mac a Terminal window unpacks the new version at its first start
 unplug the drive until HilbertRaum is open again. If it hasn't opened again after that time,
 double-click **Start HilbertRaum** on the drive. An update that was cut short (the drive pulled, the
 computer switched off) goes on at the next start from the drive, or when you choose **Continue the
-update**. If the new version doesn't open properly in three starts from the drive, the launcher goes
-back to the version before it, which then says so. Every message about an update, with what to do,
+update**. If the new version hasn't opened properly after two starts from the drive, the third start
+goes back to the version before it, which then says so. Every message about an update, with what to do,
 is listed in [`troubleshooting.md`](troubleshooting.md), "Update messages and their reference codes".
 
 You can also install an update on the unlock screen, without unlocking (**Updates and help…**). **Copy update details for support** puts plain text about the drive's update
@@ -1547,7 +1547,9 @@ HilbertRaum says "Version {version} of HilbertRaum is still on this drive. If ve
 back to version {version}**: in **Settings → Updates**, on the unlock screen under **Updates and
 help…**, and on the card it shows when it could not start. It is offered once the new version has
 started properly on any computer; after a normal start it can take a moment to appear, while
-HilbertRaum finishes its work on the drive after the update.
+HilbertRaum finishes its work on the drive after the update. On a drive whose policy blocks updates,
+or holds an invalid value for them, HilbertRaum doesn't go back either; a missing or damaged policy
+file doesn't stop it (**Managing updates**, below).
 
 Before it goes back, HilbertRaum asks as it does before an update: when a document task is running,
 **Let it finish first** or **Go back anyway**; when review changes could not be saved, **Try again**,
@@ -1593,9 +1595,9 @@ can’t install update files." (`UPD-NOT-AVAILABLE`), whatever the policy says; 
 carry the keys. The lines below show only where the import could otherwise run.
 
 **Where you set it.** The `updates` entry of the drive's own `config/policy.json`. HilbertRaum reads
-it at every import and at every **Restart and update**, so a change counts without a restart, and it
-applies to that drive only. An update file never contains `config/policy.json`, so an update leaves
-your setting as it is.
+it at every import, at every **Restart and update** and at every **Go back to version {version}**, so
+a change counts without a restart, and it applies to that drive only. An update file never contains
+`config/policy.json`, so an update leaves your setting as it is.
 
 - **Block updates:** set `"allow_user_install": false`. On a Kit, keep `"allow_online_check": true`
   beside it (a reserved name: this version reads no value of it and makes no online check):
@@ -1630,17 +1632,22 @@ below the prepared update's version refuses it with `UPD-ABOVE-MAX-VERSION`, aft
 prepared update can’t be installed on this computer right now. It stays prepared on this drive."
 (`updates.restart.recheckLead`).
 
-**What a block does not do.** It stops new imports and **Restart and update**, but it does not remove
-an update that was prepared on the drive before: that one stays until someone chooses **Don’t install
-this update** (in **Settings → Updates** or the unlock screen's sheet), which the policy does not
-block. And it does not stop an update that has already started: once **Restart and update** has handed
-the update to the update scripts (the drive's `updates/applying/` folder exists), the launcher and
-**Continue the update** finish it whatever the policy says, because a half-done update must finish.
-So set the block before anyone chooses **Restart and update**, or remove the prepared update. A
-damaged or missing `policy.json` lifts
-the block, on purpose, so that a damaged file can never stop a signed repair; the notice and the
-Diagnostics line make that visible. And a block is a management setting, not a security boundary:
-whoever can write to the drive can also change the file.
+**Go back to version {version}** reads the policy as well: a block refuses it with
+`UPD-POLICY-MANAGED`, and a value that is not valid with `UPD-POLICY-INVALID`. `max_version` does not
+limit it, and a missing or damaged `config/policy.json` does not stop it, just as it does not stop an
+update.
+
+**What a block does not do.** It stops new imports, **Restart and update** and **Go back to version
+{version}**, but it does not remove an update that was prepared on the drive before: that one stays
+until someone chooses **Don’t install this update** (in **Settings → Updates** or the unlock screen's
+sheet), which the policy does not block. And it does not stop an update that has already started: once
+**Restart and update** has handed the update to the update scripts (the drive's `updates/applying/`
+folder exists), the launcher and **Continue the update** finish it whatever the policy says, because a
+half-done update must finish. The same holds for a going back that has already started. So set the
+block before anyone chooses **Restart and update**, or remove the prepared update. A damaged or missing
+`policy.json` lifts the block, on purpose, so that a damaged file can never stop a signed repair; the
+notice and the Diagnostics line make that visible. And a block is a management setting, not a security
+boundary: whoever can write to the drive can also change the file.
 
 **The update files.** Each release made for Kits carries one update file for all systems,
 `HilbertRaum_Update_<version>.hrupdate`: the file buyers are offered, and the one to use for a drive
@@ -1657,9 +1664,10 @@ two systems.
 `"allow_user_install": false`, set it to `true`; on a drive limited by `max_version`, raise
 `max_version` to that version), import the update file and choose **Restart and update**, wait
 until HilbertRaum has opened again and says "HilbertRaum was updated to version …", then set the block
-again. Each drive reads only its own `config/policy.json`, so a drive you did not open this way stays
-blocked. To keep users from installing an update they prepared themselves before the block, remove it
-with **Don’t install this update**.
+again. With `"allow_user_install": false` set again, a user can't go back to the previous version
+either, so set it only once the new version works for them. Each drive reads only its own
+`config/policy.json`, so a drive you did not open this way stays blocked. To keep users from installing
+an update they prepared themselves before the block, remove it with **Don’t install this update**.
 
 **Computers that control what may run.** The update runs on the computer where **Restart and update**
 is chosen (or where the drive is next started, for an update that was cut short). There it needs two
@@ -1669,7 +1677,8 @@ where there is no `bash`, on a Mac and on Linux), and the new version's app must
 from the drive's top level. When the script cannot start (an application-control rule or an antivirus
 program blocks it), the user sees `UPD-HELPER-BLOCKED`: the drive keeps the version it has, and the
 update can be tried again or finished on another computer. When the new app cannot start, the
-launcher goes back to the previous version after three starts and the user sees `UPD-FALLBACK`.
+launcher goes back to the previous version at the third start from the drive, and the user sees
+`UPD-FALLBACK`.
 
 **The files' hashes, per Kit release.** Each release made for Kits publishes
 `hilbertraum-release-payload.json` on its release page. Its `files` list gives the name, size and

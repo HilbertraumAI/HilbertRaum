@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { execFileSync } from 'node:child_process'
 import { createHash, generateKeyPairSync } from 'node:crypto'
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve, sep } from 'node:path'
@@ -13,6 +13,8 @@ import { guardChildStdio } from '../../src/main/services/runtime/sidecar'
 import { supportedExtensions } from '../../src/main/services/ingestion/parsers'
 import { ENCRYPTED_DOC_SUFFIX } from '../../src/main/services/workspace-vault'
 import { readKeysFile } from '../../src/main/services/updates/bundle-check'
+import { compareSemver, parseSemver } from '../../src/main/services/updates/version'
+import { tempRoot } from '../helpers/db-fixtures'
 import { I18N_DIR, catalogOf } from '../helpers/i18n-catalogs'
 import { DESKTOP_ROOT, REPO_ROOT, filesUnder, repoText } from '../helpers/repo-files'
 
@@ -1806,12 +1808,13 @@ describe("repo hygiene — no ignore rule drops the update wave's release tools 
 // rerun reproduces a descriptor (its salt and key are random), so their bytes are locked here. The manifest
 // tests/fixtures/golden-fixtures.sha256 is `sha256sum` text: `<64 hex>  <path under tests/fixtures/, forward slashes>`,
 // LF only (fixtures are stored byte for byte, `.gitattributes`, so a CRLF line would be committed as one), sorted by
-// path, one line per file. Every top-level folder a line names is a golden folder (vault-golden/ and readers/ always
-// are): each of its files needs a line, so a fixture cannot join, change or go missing unseen. A later phase adds lines
-// only. By hand: `cd apps/desktop/tests/fixtures && sha256sum -c golden-fixtures.sha256`.
+// path, one line per file. The folders of ALWAYS_GOLDEN are golden whatever the manifest says, so deleting a folder's
+// last line unlocks nothing (the wave review's L-5), and so is every other top-level folder a line names: each file of a
+// golden folder needs a line, so a fixture cannot join, change or go missing unseen. A later phase adds lines only.
+// By hand: `cd apps/desktop/tests/fixtures && sha256sum -c golden-fixtures.sha256`.
 describe('repo hygiene — every golden fixture matches the sha256 manifest (T2.8)', () => {
   const fixtures = join(DESKTOP_ROOT, 'tests', 'fixtures')
-  const ALWAYS_GOLDEN = ['readers', 'vault-golden']
+  const ALWAYS_GOLDEN = ['display-map', 'readers', 'release-tooling', 'schema-meta', 'updates', 'vault-golden']
   const LINE = /^([0-9a-f]{64}) {2}((?:[A-Za-z0-9_.@+-]+\/)+[A-Za-z0-9_.@+-]+)$/
 
   it('lists every file of the golden folders once, with the sha256 of its bytes', () => {
@@ -1843,6 +1846,88 @@ describe('repo hygiene — every golden fixture matches the sha256 manifest (T2.
     }
     expect(problems).toEqual([])
     expect(ALWAYS_GOLDEN.every((dir) => paths.some((p) => p.startsWith(`${dir}/`)))).toBe(true) // never an empty lock
+  })
+})
+
+// App-update T11.14 (the wave review's L-7): reader-snapshots.test.ts runs release 1's own readers only once its
+// RELEASE_1_TAG names release 1's tag, and skips those rows until then, so a forgotten step would stay green. Release 1 is
+// the lowest v<version> tag whose keys.json holds a key (record §9.3 step 4). A tag on HEAD itself asks for nothing: the
+// release's own test run, on its tag, comes before a snapshot of it can be cut. The first row speaks in a clone that has
+// fetched the tag and its history, so in a full run on a developer's computer, and never in CI: CI's checkouts are one
+// commit deep and hold no tag but the one they were started for, on HEAD. git is asked for local objects only.
+describe('repo hygiene — once release 1 is tagged, its own readers are tested (app-update T11.14)', () => {
+  const KEYS = 'apps/desktop/src/main/services/updates/keys.json'
+  /** git in `cwd`, whatever repository a git hook's environment names, fetching nothing a partial clone lacks. */
+  const git = (cwd: string, args: string[], input = '', more: NodeJS.ProcessEnv = {}): string => {
+    const env: NodeJS.ProcessEnv = { ...process.env, GIT_NO_LAZY_FETCH: '1', ...more }
+    for (const name of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE']) delete env[name]
+    return execFileSync('git', args, { cwd, encoding: 'utf8', env, input, stdio: ['pipe', 'pipe', 'pipe'] })
+  }
+
+  /** Release 1 among the tags behind HEAD, or null. */
+  const release1Behind = (repo: string): string | null => {
+    const tags = git(repo, ['for-each-ref', '--merged=HEAD', '--no-contains=HEAD', '--format=%(refname:strip=2)', 'refs/tags/v*'])
+      .split('\n')
+      .flatMap((line) => {
+        const semver = parseSemver(line.trim().slice(1))
+        return semver === null ? [] : [{ tag: line.trim(), semver }]
+      })
+      .sort((a, b) => compareSemver(a.semver, b.semver))
+    // One answer per tag, in order: the blob's id, or `<name> missing` for a tag from before keys.json.
+    const blobs = git(repo, ['cat-file', '--batch-check=%(objectname)'], tags.map(({ tag }) => `refs/tags/${tag}:${KEYS}\n`).join('')).split('\n')
+    const keyed = tags.find((_, i) => {
+      if (!/^[0-9a-f]{40,64}$/.test(blobs[i])) return false
+      const read = readKeysFile(Buffer.from(git(repo, ['cat-file', 'blob', blobs[i]])))
+      return read.valid && read.keys.length > 0
+    })
+    return keyed?.tag ?? null
+  }
+
+  /** What `snapshots`, reader-snapshots.test.ts's text, still owes the repository's release 1. */
+  const owed = (repo: string, snapshots: string): string[] => {
+    const tag = release1Behind(repo)
+    // The one form read is `'<tag>'` at the line's end: any other (`null` too) counts as not set, so it can only be red.
+    const named = /^const RELEASE_1_TAG(?:: string \| null)? = '([^']+)'$/m.exec(snapshots)?.[1] ?? null
+    return tag === null || named === tag ? [] : [`release 1 is tagged ${tag}, and RELEASE_1_TAG in reader-snapshots.test.ts is ${named ?? 'not set'}: cut its reader snapshots and set it (T11.14)`]
+  }
+
+  let inCheckout = false
+  try {
+    inCheckout = git(REPO_ROOT, ['rev-parse', '--is-inside-work-tree']).trim() === 'true'
+  } catch {
+    inCheckout = false // no git checkout (a source tarball): no tag to read
+  }
+  it.skipIf(!inCheckout)('reader-snapshots.test.ts names release 1 as soon as its tag lies behind HEAD', () => {
+    expect(owed(REPO_ROOT, readFileSync(join(DESKTOP_ROOT, 'tests', 'integration', 'reader-snapshots.test.ts'), 'utf8'))).toEqual([])
+  })
+
+  it('in a repository of its own: a tag without a key and the tag on HEAD ask for nothing; the first keyed tag behind HEAD asks for its name', () => {
+    const root = tempRoot('hygiene-release-1')
+    const repo = join(root, 'repo')
+    writeFileSync(join(root, 'gitconfig'), '')
+    mkdirSync(dirname(join(repo, KEYS)), { recursive: true })
+    const run = (...args: string[]): string =>
+      git(repo, ['-c', 'user.name=hygiene-test', '-c', 'user.email=hygiene-test@example.invalid', ...args], '', { GIT_CONFIG_GLOBAL: join(root, 'gitconfig'), GIT_CONFIG_NOSYSTEM: '1' })
+    const committed = readKeysFile(readFileSync(join(REPO_ROOT, KEYS)))
+    const marker = committed.valid ? committed.value.slice(0, committed.value.indexOf(':') + 1) : expect.unreachable('the committed keys.json does not read')
+    const key = generateKeyPairSync('ed25519').publicKey.export({ type: 'spki', format: 'der' }).toString('base64')
+    const commit = (keys: string, tag?: string): void => {
+      writeFileSync(join(repo, KEYS), `${JSON.stringify({ key_set: marker + keys }, null, 2)}\n`)
+      run('add', '-A')
+      run('commit', '-q', '--allow-empty', '-m', tag ?? 'after the release')
+      if (tag !== undefined) run('tag', tag)
+    }
+    const naming = (value: string): string => `const RELEASE_1_TAG: string | null = ${value}\n`
+    const asks = (named: string): string[] => [`release 1 is tagged v0.2.0, and RELEASE_1_TAG in reader-snapshots.test.ts is ${named}: cut its reader snapshots and set it (T11.14)`]
+    run('init', '-q')
+    commit('', 'v0.1.67')
+    commit(key, 'v0.2.0')
+    expect(owed(repo, naming('null'))).toEqual([])
+    commit(key, 'v0.10.0')
+    commit(key)
+    expect(owed(repo, naming('null'))).toEqual(asks('not set'))
+    expect(owed(repo, naming("'v0.10.0'"))).toEqual(asks('v0.10.0'))
+    expect(owed(repo, naming("'v0.2.0'"))).toEqual([])
   })
 })
 

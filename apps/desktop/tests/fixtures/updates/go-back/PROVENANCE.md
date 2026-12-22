@@ -80,3 +80,12 @@ failed. No other case changes.
 adds only a Windows root app (`HilbertRaum-1.2.0-portable.exe`), which is "a root artifact of this system" (record
 5.7 "Older than the drive", `:2739`) only on Windows; on macOS and Linux the running app is not older than the drive
 and the case cannot hold. It now carries `"host": { "os": "win32" }`. Its expected values stand.
+
+**Added and corrected, 2026-12-22 (P13 R3; owner answer C53; Opus 5.6, after the code):** C53: "Go back" follows the
+same rule as an update: refused on a managed drive and with an invalid policy value, allowed with a missing or damaged
+policy file. `answers.json` gains `ga21-policy-file-missing-or-damaged` (a `config/policy.json` cut off in the middle ->
+`confirm`, 1.0.0, no line; the missing file is `ready` itself, which holds none, as in `ga17`), and `ga15`'s `why` no
+longer says that a drive whose policy file cannot be read may not go back; its expected values stand. The app behaved
+so before C53 and is unchanged, and its policy reader and hand-off were read before this case was written, so the case
+is not independent of the code; its values are stated from C53 and record 6.10 "Its answers before the lock" as
+corrected that day. No other case changes.

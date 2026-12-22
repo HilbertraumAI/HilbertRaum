@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type { Db } from '../../src/main/services/db'
-import { createQueuedDocument, documentsDir, processDocument, reindexDocument } from '../../src/main/services/ingestion'
+import { createQueuedDocument, deleteDocument, documentsDir, processDocument, reindexDocument } from '../../src/main/services/ingestion'
 import { buildDocumentSegmentReader } from '../../src/main/ipc/documentSegments'
 import type { AppContext } from '../../src/main/services/context'
 import { createMockEmbedder } from '../../src/main/services/embeddings/mock'
@@ -196,5 +196,27 @@ describe('invoice-audit IA-1 (P-1) — re-index purges skill rows so a content c
         n: number
       }).n
     ).toBe(0)
+  })
+
+  // A later version's duty (docs/app-updates.md §7.7, "Corrections live where release 1 never deletes them"; the wave
+  // review's M-5): it may keep a user's corrections in a table of its own, with no foreign key onto this build's rows and
+  // keyed by the document, because this build's re-index and delete empty its own tables only.
+  it.each<[string, (h: Ingested) => unknown]>([
+    ['a re-index', (h) => reindexDocument(h.db, h.storeDir, h.docId, DEPS)],
+    ['a delete', (h) => deleteDocument(h.db, h.storeDir, h.docId)]
+  ])('%s removes the document’s statement and keeps a later version’s own table of corrections, row for row', async (_name, act) => {
+    const h = await ingest(BANK_V1, 'statement.txt')
+    h.db.exec('CREATE TABLE later_corrections (document_id TEXT NOT NULL, row_key TEXT NOT NULL, new_value TEXT NOT NULL)')
+    h.db.prepare('INSERT INTO later_corrections VALUES (?, ?, ?)').run(h.docId, '2026-01-02|Grocery|1', '-49.90')
+    h.db
+      .prepare('INSERT INTO bank_statements (id, document_id, created_at) VALUES (?, ?, ?)')
+      .run(randomUUID(), h.docId, new Date().toISOString())
+
+    await act(h)
+
+    expect(h.db.prepare('SELECT * FROM bank_statements').all()).toEqual([])
+    expect(h.db.prepare('SELECT * FROM later_corrections').all()).toEqual([
+      { document_id: h.docId, row_key: '2026-01-02|Grocery|1', new_value: '-49.90' }
+    ])
   })
 })

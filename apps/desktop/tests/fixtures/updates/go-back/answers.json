@@ -352,7 +352,7 @@
     },
     {
       "id": "ga15-policy-invalid",
-      "why": "\"install: invalid -> UPD-POLICY-INVALID\" (O-3: a drive whose policy file cannot be read may not go back)",
+      "why": "\"install: invalid -> UPD-POLICY-INVALID\" (owner 2026-12-22, C53: the same rule as for an update; a missing or damaged policy file is no invalid value, ga21)",
       "host": {
         "policy": {
           "install": "invalid"
@@ -506,6 +506,27 @@
         "log": [
           "r1-app {os} handoff-aborted version=1.1.0"
         ],
+        "after": {
+          "rest": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "ga21-policy-file-missing-or-damaged",
+      "why": "owner 2026-12-22, C53: missing or damaged policy file: the going back goes on (6.10 \"Its answers before the lock\": it reads install: allowed, so the press goes on to the dialog). Damaged here: the file ends in the middle of its updates block, after a false that must not be read. Missing: ready holds no config/policy.json, and ga17 answers confirm on it",
+      "drive": {
+        "base": "ready",
+        "set": {
+          "config/policy.json": {
+            "text": "{ \"updates\": { \"allow_user_install\": false"
+          }
+        }
+      },
+      "expect": {
+        "answer": "confirm",
+        "token": "<uuid>",
+        "version": "1.0.0",
+        "log": [],
         "after": {
           "rest": "unchanged"
         }

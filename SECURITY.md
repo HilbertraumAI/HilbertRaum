@@ -79,8 +79,9 @@ HilbertRaum is a **local-first, offline** application. Full details live in
   proof with each real key and a check of the key count the app reports, both planned before each
   release that embeds the keys, cover the rest
   ([`docs/known-limitations.md`](docs/known-limitations.md) "App updates: the trust core" has the
-  limits). This version holds the check, but no key yet and nothing that imports an update file.
-  Report a suspected problem with an update file as any other vulnerability (above).
+  limits). This version can import update files, but it holds no key yet, and without a key it offers
+  no import and refuses every update file. Report a suspected problem with an update file as any other
+  vulnerability (above).
 - **User skill packs are treated as untrusted input** — a drop-in `SKILL.md` pack is third-party
   content, so it is size-gated on import (over-cap packs are rejected) and its tools run through the
   same audited bridge with a **frozen document scope they cannot widen**.

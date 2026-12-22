@@ -2291,8 +2291,10 @@ const NON_GRAMMATICAL: Readonly<Record<string, { reason: string; keys: readonly 
       // carrying its unit symbol.
       'updates.after.newModels.item',
       'updates.after.models.redownload',
-      // App-update T8.5b: the file way's copy progress, "{pct}%", as models.engine.progress writes it.
-      'updates.engine.file.copying'
+      // App-update T8.5b: the file way's copy progress, "{pct}%", as models.engine.progress writes it (and #1118's, for
+      // the voice engine alone).
+      'updates.engine.file.copying',
+      'updates.engine.voice.copying'
     ]
   },
   amount: {

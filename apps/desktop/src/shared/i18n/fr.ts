@@ -2206,7 +2206,7 @@ export const fr: UiCatalog<'fr'> = {
   'diag.app.stopped': 'Arrêté',
   'diag.app.acceleration': 'Accélération',
   'diag.app.runtimeBuild': 'Version du moteur d’exécution',
-  'diag.app.noInstallMarker': 'aucun marqueur d’installation (disque préparé manuellement)',
+  'diag.app.noInstallMarker': 'aucun marqueur d’installation (disque configuré manuellement)',
   'diag.app.engineVersions': 'Versions des moteurs',
   'diag.engineVersion.older': '{engine} {installed}, cette application attend la version {pinned}',
   'diag.engineVersion.newer':
@@ -2525,7 +2525,7 @@ export const fr: UiCatalog<'fr'> = {
   'diag.system.loadFailed':
     'Les informations système n’ont pas encore pu être chargées. Essayez de rouvrir cet onglet.',
   'diag.paths.title': 'Chemins',
-  'diag.paths.prepared': 'Disque préparé',
+  'diag.paths.prepared': 'Disque configuré pour HilbertRaum',
   'diag.paths.yes': 'Oui',
   'diag.paths.noFallback': 'Non (repli sur le dossier de données de l’application)',
   'diag.paths.writable': 'Accessible en écriture',
@@ -3313,6 +3313,7 @@ export const fr: UiCatalog<'fr'> = {
     'puis apportez-les tels quels sur cet ordinateur. Choisissez-les ensuite tous à la fois dans la ' +
     'fenêtre qui s’ouvre juste après.',
   'updates.engine.file.copying': 'Copie des fichiers du moteur d’IA sur le disque… {pct}\u00A0%',
+  'updates.engine.file.cancel': 'Annuler l’installation',
   'updates.engine.file.wrongFile.text':
     'Le fichier {file} ne fait pas partie des fichiers du moteur d’IA dont cette version de ' +
     'HilbertRaum a besoin, rien n’a donc été installé. Vos fichiers n’ont pas été modifiés.',
@@ -3364,6 +3365,59 @@ export const fr: UiCatalog<'fr'> = {
   'updates.engine.file.internal':
     'Un problème est survenu pendant l’installation du moteur d’IA, il n’a donc pas été installé. ' +
     'Réessayez.',
+  'updates.engine.file.voice.wrongFile.text':
+    'Le fichier {file} ne fait pas partie des fichiers du moteur vocal dont cette version de ' +
+    'HilbertRaum a besoin, rien n’a donc été installé. Vos fichiers n’ont pas été modifiés.',
+  'updates.engine.file.voice.wrongFile.textMany':
+    'Ces fichiers ne font pas partie des fichiers du moteur vocal dont cette version de HilbertRaum ' +
+    'a besoin, rien n’a donc été installé\u00A0: {files}. Vos fichiers n’ont pas été modifiés.',
+  'updates.engine.file.voice.wrongFile.help':
+    'Téléchargez à nouveau les fichiers sur un autre ordinateur, depuis les adresses que HilbertRaum ' +
+    'indique pour le moteur vocal, sans les modifier ni les décompresser. Un fichier pour une autre ' +
+    'version de HilbertRaum ou pour un autre système (Windows, Mac, Linux) ne convient pas. ' +
+    'Choisissez ensuite à nouveau tous les fichiers à la fois.',
+  'updates.engine.file.voice.missing':
+    'Le moteur vocal n’a pas été installé, car ces fichiers manquaient dans votre sélection\u00A0: ' +
+    '{files}',
+  'updates.engine.file.voice.missing.help':
+    'Rien n’a été conservé de cette tentative. Choisissez à la fois tous les fichiers listés pour le ' +
+    'moteur vocal, dans la même fenêtre.',
+  'updates.engine.file.voice.ignored':
+    'Ces fichiers n’ont pas été utilisés, car ils ne font pas partie des fichiers du moteur vocal ' +
+    'dont cette version de HilbertRaum a besoin\u00A0: {files}. Vos fichiers n’ont pas été modifiés.',
+  'updates.engine.file.voice.locked':
+    'Le moteur vocal n’a pas été installé, car l’espace de travail était verrouillé. ' +
+    'Déverrouillez-le, puis réessayez.',
+  'updates.engine.file.voice.alreadyRunning':
+    'Une installation est déjà en cours. Attendez qu’elle soit terminée, puis réessayez.',
+  'updates.engine.file.voice.busy':
+    'Le moteur vocal est actuellement utilisé (pour une importation ou une dictée, par exemple). ' +
+    'Relancez l’installation une fois l’opération terminée.',
+  'updates.engine.file.voice.notOffered':
+    'Il n’y a aucun moteur vocal à installer pour le moment, rien n’a donc été modifié.',
+  'updates.engine.file.voice.placeholderHash':
+    'Cette version de HilbertRaum n’a pas de somme de contrôle pour les fichiers du moteur vocal, ' +
+    'donc aucun fichier ne peut être vérifié et le moteur ne peut pas être installé depuis un ' +
+    'fichier.',
+  'updates.engine.file.voice.incomplete':
+    'Les fichiers du moteur vocal ont été vérifiés, mais le moteur n’a pas pu en être décompressé, ' +
+    'il n’a donc pas été installé. Réessayez.',
+  'updates.engine.file.voice.fileMissing':
+    'Un fichier copié du moteur vocal ne se trouvait plus sur le disque quand HilbertRaum a voulu le ' +
+    'vérifier, le moteur n’a donc pas été installé. Vérifiez que le disque est toujours connecté, ' +
+    'puis réessayez. Si le problème persiste, un programme de sécurité sur cet ordinateur (un ' +
+    'antivirus, par exemple) supprime peut-être le fichier.',
+  'updates.engine.file.voice.install':
+    'Le moteur vocal n’a pas pu être installé, car des fichiers de ce disque n’ont pas pu être ' +
+    'modifiés. Vérifiez que le disque est toujours connecté et qu’il n’est pas protégé en écriture, ' +
+    'puis réessayez.',
+  'updates.engine.file.voice.internal':
+    'Un problème est survenu pendant l’installation du moteur vocal, il n’a donc pas été installé. ' +
+    'Réessayez.',
+  'updates.engine.voice.installing':
+    'Installation du nouveau moteur vocal… Vous pouvez continuer à travailler pendant ce temps.',
+  'updates.engine.voice.copying': 'Copie des fichiers du moteur vocal sur le disque… {pct}\u00A0%',
+  'updates.engine.voice.fromFile': 'Installer le moteur vocal depuis un fichier…',
   'updates.after.newModels.title.one': '{count} nouveau modèle est disponible',
   'updates.after.newModels.title.many': '{count} nouveaux modèles sont disponibles',
   'updates.after.newModels.title.other': '{count} nouveaux modèles sont disponibles',

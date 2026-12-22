@@ -1,7 +1,7 @@
 import { afterEach, describe, it, expect, vi } from 'vitest'
 import { spawnSync } from 'node:child_process'
 import { createHash, createPublicKey, generateKeyPairSync, sign, verify, type KeyObject } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import {
@@ -269,6 +269,18 @@ describe('keys.json and keys.ts: the key set this build embeds (record §2.7)', 
     if (read.valid && read.keys.length === 0) expect(bytes.toString('utf8')).toBe(`{\n  "key_set": "${MARKER}"\n}\n`)
     expect(embeddedKeySet.valid).toBe(true)
     expect(embeddedKeySet.keys.map((k) => k.id)).toEqual(read.valid ? read.keys.map((k) => k.id) : null)
+  })
+
+  // F-3's golden value (the wave review's M-7): the row above compares keys.json with itself, so a key swapped or dropped
+  // after the ceremony would pass it. The list of ids comes from the ceremony's record (its form: {"keyIds": ["<64 hex>",
+  // …]}), never from keys.json; it lies in a golden folder, so golden-fixtures.sha256 holds its hash (repo-hygiene.test.ts).
+  // That makes a change three edits (keys.json, the list, its hash), not impossible: one pull request that makes all three
+  // stays green, and only its review sees it. No CI step compares the list or the manifest with the branch it merges into.
+  // Until the ceremony there is no key and no list.
+  it('the embedded keys are exactly the locked list’s, tests/fixtures/updates/release-key-ids.json: a key enters keys.json only with it', () => {
+    const list = join(DESKTOP_ROOT, 'tests', 'fixtures', 'updates', 'release-key-ids.json')
+    const locked = existsSync(list) ? (JSON.parse(readFileSync(list, 'utf8')) as { keyIds: string[] }).keyIds : []
+    expect(embeddedKeySet.keys.map((k) => k.id).sort(), `write ${list} from the key ceremony's record, never from keys.json`).toEqual([...locked].sort())
   })
 
   afterEach(() => {
