@@ -736,6 +736,9 @@ export async function makeBashBuilds(run: Run, os: BashOs): Promise<BashManifest
 // its title or its dialog subrole. Every read of the sheet or the windows in a loop is inside `try` (T11.1b fix round 3:
 // walk run 6's update pick died on "AppleEvent handler failed (-10000)" from the last loop's `exists sheet` while the
 // sheet closed); a loop names System Events' last error when a read failed, and one whose every read failed says so.
+// A sheet or panel still there 10 s and 20 s after the last Return gets the app to the front and that key once more each
+// (hosted run 50949293137: one Return of the file way's update pick was lost, and the app got no file); the answer says
+// so, and which program was in front.
 const OSASCRIPT_PICK = `on run argv
 \tset thePid to (item 1 of argv) as integer
 \tset thePath to item 2 of argv
@@ -790,12 +793,18 @@ const OSASCRIPT_PICK = `on run argv
 \t\tkeystroke return
 \t\tset misses to 0
 \t\tset lastError to ""
-\t\trepeat 120 times
+\t\tset retryNote to ""
+\t\trepeat with turn from 1 to 120
 \t\t\ttry
 \t\t\t\tif found is "sheet" then
-\t\t\t\t\tif not (exists sheet 1 of window 1 of p) then return "closed: the sheet is gone"
+\t\t\t\t\tif not (exists sheet 1 of window 1 of p) then return "closed: the sheet is gone" & retryNote
 \t\t\t\telse
-\t\t\t\t\tif (count of (windows of p whose name is theTitle)) = 0 and (count of (windows of p whose subrole is "AXDialog")) = 0 then return "closed: the dialog is gone"
+\t\t\t\t\tif (count of (windows of p whose name is theTitle)) = 0 and (count of (windows of p whose subrole is "AXDialog")) = 0 then return "closed: the dialog is gone" & retryNote
+\t\t\t\tend if
+\t\t\t\tif turn is 40 or turn is 80 then
+\t\t\t\t\tset retryNote to retryNote & " (Return pressed again; in front: " & (name of first process whose frontmost is true) & ")"
+\t\t\t\t\tset frontmost of p to true
+\t\t\t\t\tkeystroke return
 \t\t\t\tend if
 \t\t\ton error errText number errNum
 \t\t\t\tset misses to misses + 1
@@ -804,8 +813,8 @@ const OSASCRIPT_PICK = `on run argv
 \t\t\tdelay 0.25
 \t\tend repeat
 \t\tif misses is 120 then return "stayed: the " & found & " was never read in 30 s (System Events: " & lastError & ")"
-\t\tif misses > 0 then return "stayed: the " & found & " is still there after 30 s (" & misses & " of 120 reads failed; System Events: " & lastError & ")"
-\t\treturn "stayed: the " & found & " is still there after 30 s"
+\t\tif misses > 0 then return "stayed: the " & found & " is still there after 30 s (" & misses & " of 120 reads failed; System Events: " & lastError & ")" & retryNote
+\t\treturn "stayed: the " & found & " is still there after 30 s" & retryNote
 \tend tell
 end run
 `
@@ -1511,6 +1520,7 @@ export class BashRow {
   async pick(app: AppRun, path: string, title: string, ms = PICK_SCRIPT_MS, ways: typeof LINUX_WAYS = LINUX_WAYS): Promise<string> {
     if (this.os === 'darwin') {
       const r = runBounded('osascript', [join(this.walk.park, 'pick.applescript'), String(app.mainPid), path, title], process.env, ms)
+      if (r.out.includes('pressed again')) this.note(`the open dialog: ${r.out}`)
       return r.out === '' ? `the picker script said nothing (exit ${String(r.code)})` : r.out
     }
     const n = ++this.picks
