@@ -217,7 +217,9 @@ export function AfterUpdateCard({ place, status: given, slot, onNavigate, onEngi
     if (offer.error !== null && part2ShownRef.current) setSaid({ lines: [offer.error] })
   }, [offer.error])
   useEffect(() => {
-    if (offer.refusal !== null && part2ShownRef.current) setSaid({ lines: [engineFileRefusalLine(offer.refusal, t)] })
+    if (offer.refusal !== null && part2ShownRef.current) {
+      setSaid({ lines: [engineFileRefusalLine(offer.refusal.word, offer.refusal.families, t)] })
+    }
   }, [offer.refusal])
 
   // The AI Model screen draws its engine notice only once the card says part (2) is not here (§6.5 "Never both").

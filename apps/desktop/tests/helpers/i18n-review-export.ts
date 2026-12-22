@@ -417,7 +417,11 @@ export const SECURITY_TEXT: readonly string[] = [
   'updates.engine.file.fileMissing',
   'updates.engine.file.copy',
   'updates.engine.file.install',
-  'updates.engine.file.internal'
+  'updates.engine.file.internal',
+  // #1118: the same refusals and failures when the voice engine alone is installed from files: not an engine file (one,
+  // several, help), files missing (text, help), unused, locked, already running, in use, not offered, no checksum, not
+  // unpacked, copied file gone, drive files not changed, something went wrong.
+  'updates.engine.file.voice'
 ]
 
 const isSecurityText = (key: string): boolean =>

@@ -1974,7 +1974,7 @@ export const tr: UiCatalog<'tr'> = {
   'diag.app.stopped': 'Çalışmıyor',
   'diag.app.acceleration': 'Hızlandırma',
   'diag.app.runtimeBuild': 'Motor derlemesi',
-  'diag.app.noInstallMarker': 'kurulum işareti yok (elle hazırlanmış sürücü)',
+  'diag.app.noInstallMarker': 'kurulum işareti yok (elle yapılandırılmış sürücü)',
   'diag.app.engineVersions': 'Motor sürümleri',
   'diag.engineVersion.older': '{engine} {installed}, bu uygulamanın beklediği sürüm: {pinned}',
   'diag.engineVersion.newer':
@@ -2252,7 +2252,7 @@ export const tr: UiCatalog<'tr'> = {
   'diag.system.loadFailed':
     'Sistem ayrıntıları henüz yüklenemedi. Bu sekmeyi yeniden açmayı deneyin.',
   'diag.paths.title': 'Konumlar',
-  'diag.paths.prepared': 'Hazırlanmış sürücü',
+  'diag.paths.prepared': 'HilbertRaum için yapılandırılmış sürücü',
   'diag.paths.yes': 'Evet',
   'diag.paths.noFallback': 'Hayır (uygulama verileri klasörü kullanılıyor)',
   'diag.paths.writable': 'Yazılabilir',
@@ -2979,6 +2979,7 @@ export const tr: UiCatalog<'tr'> = {
     'gibi bu bilgisayara getirin. Ardından bu dosyaların hepsini, hemen sonra açılan pencerede aynı ' +
     'anda seçin.',
   'updates.engine.file.copying': 'Yapay zekâ motoru dosyaları sürücüye kopyalanıyor… %{pct}',
+  'updates.engine.file.cancel': 'Kurulumu iptal et',
   'updates.engine.file.wrongFile.text':
     '{file} dosyası, HilbertRaum’un bu sürümünün ihtiyaç duyduğu yapay zekâ motoru dosyalarından ' +
     'biri değil; bu yüzden hiçbir şey kurulmadı. Dosyalarınız değiştirilmedi.',
@@ -3025,6 +3026,51 @@ export const tr: UiCatalog<'tr'> = {
     'bağlı olduğunu ve yazmaya karşı korumalı olmadığını kontrol edin, ardından yeniden deneyin.',
   'updates.engine.file.internal':
     'Yapay zekâ motoru kurulurken bir sorun oluştu, bu yüzden motor kurulmadı. Yeniden deneyin.',
+  'updates.engine.file.voice.wrongFile.text':
+    '{file} dosyası, HilbertRaum’un bu sürümünün ihtiyaç duyduğu ses motoru dosyalarından biri ' +
+    'değil; bu yüzden hiçbir şey kurulmadı. Dosyalarınız değiştirilmedi.',
+  'updates.engine.file.voice.wrongFile.textMany':
+    'Bu dosyalar, HilbertRaum’un bu sürümünün ihtiyaç duyduğu ses motoru dosyaları arasında değil; ' +
+    'bu yüzden hiçbir şey kurulmadı: {files}. Dosyalarınız değiştirilmedi.',
+  'updates.engine.file.voice.wrongFile.help':
+    'Dosyaları başka bir bilgisayarda, HilbertRaum’un ses motoru için listelediği adreslerden ' +
+    'yeniden indirin; dosyaları değiştirmeyin ve arşivden çıkarmayın. HilbertRaum’un başka bir ' +
+    'sürümü veya başka bir sistem (Windows, Mac, Linux) için olan bir dosya uymaz. Ardından tüm ' +
+    'dosyaları yeniden aynı anda seçin.',
+  'updates.engine.file.voice.missing':
+    'Ses motoru kurulmadı, çünkü seçiminizde şu dosyalar eksikti: {files}',
+  'updates.engine.file.voice.missing.help':
+    'Bu denemeden hiçbir şey saklanmadı. Ses motoru için listelenen tüm dosyaları aynı pencerede ' +
+    'aynı anda seçin.',
+  'updates.engine.file.voice.ignored':
+    'Bu dosyalar kullanılmadı, çünkü HilbertRaum’un bu sürümünün ihtiyaç duyduğu ses motoru ' +
+    'dosyaları arasında değiller: {files}. Dosyalarınız değiştirilmedi.',
+  'updates.engine.file.voice.locked':
+    'Ses motoru kurulmadı, çünkü çalışma alanı kilitliydi. Çalışma alanının kilidini açın ve yeniden ' +
+    'deneyin.',
+  'updates.engine.file.voice.alreadyRunning':
+    'Zaten bir kurulum sürüyor. Bitmesini bekleyin, ardından yeniden deneyin.',
+  'updates.engine.file.voice.busy':
+    'Ses motoru şu anda kullanımda (bir içe aktarma veya dikte sürüyor). Bu işlem bittiğinde ' +
+    'kurulumu yeniden deneyin.',
+  'updates.engine.file.voice.notOffered':
+    'Şu anda kurulacak bir ses motoru yok, bu yüzden hiçbir şey değiştirilmedi.',
+  'updates.engine.file.voice.placeholderHash':
+    'HilbertRaum’un bu sürümünde ses motoru dosyaları için sağlama toplamı yok; bu yüzden hiçbir ' +
+    'dosya kontrol edilemez ve motor bir dosyadan kurulamaz.',
+  'updates.engine.file.voice.incomplete':
+    'Ses motoru dosyaları kontrol edildi ancak motor bu dosyalardan çıkarılamadı, bu yüzden ' +
+    'kurulmadı. Yeniden deneyin.',
+  'updates.engine.file.voice.fileMissing':
+    'Kopyalanan bir ses motoru dosyası, HilbertRaum dosyayı kontrol etmek istediğinde artık sürücüde ' +
+    'değildi; bu yüzden motor kurulmadı. Sürücünün hâlâ bağlı olduğunu kontrol edin, ardından ' +
+    'yeniden deneyin. Bu durum devam ederse bu bilgisayardaki bir güvenlik programı (örneğin bir ' +
+    'virüsten koruma programı) dosyayı kaldırıyor olabilir.',
+  'updates.engine.file.voice.install':
+    'Ses motoru kurulamadı, çünkü bu sürücüdeki dosyalar değiştirilemedi. Sürücünün hâlâ bağlı ' +
+    'olduğunu ve yazmaya karşı korumalı olmadığını kontrol edin, ardından yeniden deneyin.',
+  'updates.engine.file.voice.internal':
+    'Ses motoru kurulurken bir sorun oluştu, bu yüzden motor kurulmadı. Yeniden deneyin.',
   'updates.after.newModels.title.one': '{count} yeni model mevcut',
   'updates.after.newModels.title.other': '{count} yeni model mevcut',
   'updates.after.newModels.item': '{name} ({size})',

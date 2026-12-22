@@ -222,9 +222,11 @@ const enText = (key: MessageKey): string | RegExp => {
     .join('')
   return new RegExp(`^${source}$`)
 }
-/** The running job's Cancel (its progress line stands) in `scope`, or null. */
-const cancelIn = (scope: HTMLElement | null): HTMLElement | null =>
-  scope === null ? null : within(scope).queryByRole('button', { name: en('models.download.cancel') })
+/** The running job's Cancel (its progress line stands) in `scope`, by the job's way (#1118: its own label), or null. */
+const cancelIn = (scope: HTMLElement | null, way: 'download' | 'file'): HTMLElement | null =>
+  scope === null
+    ? null
+    : within(scope).queryByRole('button', { name: en(way === 'file' ? 'updates.engine.file.cancel' : 'models.download.cancel') })
 
 /** Part (2): the section that opens with `updates.engine.text` (no heading of its own). */
 function partTwo(): HTMLElement | null {
@@ -396,9 +398,9 @@ describe('the engine offer in the window (T8.5a part B; after-update/card-engine
       if (job.way === 'file') s.setJob(fileJobOf(job, families))
       else if (job.ended === 'done') s.setJob(jobOf('done', families))
       await startWay(partTwo()!, job.way === 'file' ? 'updates.engine.fromFile' : 'updates.engine.download')
-      await waitFor(() => expect(cancelIn(wrapper())).not.toBeNull())
+      await waitFor(() => expect(cancelIn(wrapper(), job.way)).not.toBeNull())
       if (job.ended !== undefined) {
-        await waitFor(() => expect(cancelIn(wrapper())).toBeNull())
+        await waitFor(() => expect(cancelIn(wrapper(), job.way)).toBeNull())
         await settle()
       }
     }
@@ -467,7 +469,7 @@ describe('the engine offer: the rows card-engine.json does not reach', () => {
     fireEvent.click(confirm)
     await settle()
     await advance(200)
-    fireEvent.click(cancelIn(partTwo())!)
+    fireEvent.click(cancelIn(partTwo(), way === 'updates.engine.fromFile' ? 'file' : 'download')!)
     await settle()
     expect(window.api.cancelEngineDownload).toHaveBeenCalledTimes(1)
     await advance(1000)
@@ -584,7 +586,7 @@ describe('the AI Model screen\u{2019}s engine notice by engine-offer/offer.json 
     await start({ ...base, engine: { ...base.engine, interrupted: true }, expect: {} })
     expect(within(engineNotice()!).getByText(en('updates.engine.interrupted'))).toBeInTheDocument()
     await download(engineNotice()!)
-    await waitFor(() => expect(cancelIn(engineNotice())).not.toBeNull())
+    await waitFor(() => expect(cancelIn(engineNotice(), 'download')).not.toBeNull())
     expect(within(engineNotice()!).queryByText(en('updates.engine.interrupted'))).toBeNull()
   })
 })

@@ -2134,7 +2134,7 @@ export const pl: UiCatalog<'pl'> = {
   'diag.app.stopped': 'Zatrzymany',
   'diag.app.acceleration': 'Akceleracja',
   'diag.app.runtimeBuild': 'Kompilacja silnika',
-  'diag.app.noInstallMarker': 'brak znacznika instalacji (dysk przygotowany ręcznie)',
+  'diag.app.noInstallMarker': 'brak znacznika instalacji (dysk skonfigurowany ręcznie)',
   'diag.app.engineVersions': 'Wersje silników',
   'diag.engineVersion.older': '{engine} {installed}, ta aplikacja oczekuje wersji {pinned}',
   'diag.engineVersion.newer':
@@ -2432,7 +2432,7 @@ export const pl: UiCatalog<'pl'> = {
   'diag.system.loadFailed':
     'Nie udało się jeszcze wczytać informacji o systemie. Spróbuj ponownie otworzyć tę kartę.',
   'diag.paths.title': 'Ścieżki',
-  'diag.paths.prepared': 'Przygotowany dysk',
+  'diag.paths.prepared': 'Dysk skonfigurowany dla aplikacji HilbertRaum',
   'diag.paths.yes': 'Tak',
   'diag.paths.noFallback': 'Nie (używany jest zapasowy folder danych aplikacji)',
   'diag.paths.writable': 'Możliwość zapisu',
@@ -3169,6 +3169,7 @@ export const pl: UiCatalog<'pl'> = {
     'Na innym komputerze pobierz wymienione tutaj pliki z podanych adresów i przenieś je bez zmian ' +
     'na ten komputer. Następnie wybierz je wszystkie naraz w oknie, które otworzy się zaraz potem.',
   'updates.engine.file.copying': 'Kopiowanie plików silnika AI na dysk… {pct}%',
+  'updates.engine.file.cancel': 'Anuluj instalację',
   'updates.engine.file.wrongFile.text':
     'Plik {file} nie należy do plików silnika AI, których potrzebuje ta wersja HilbertRaum, więc ' +
     'niczego nie zainstalowano. Twoich plików nie zmieniono.',
@@ -3215,6 +3216,51 @@ export const pl: UiCatalog<'pl'> = {
     'spróbuj ponownie.',
   'updates.engine.file.internal':
     'Podczas instalacji silnika AI coś poszło nie tak, więc go nie zainstalowano. Spróbuj ponownie.',
+  'updates.engine.file.voice.wrongFile.text':
+    'Plik {file} nie należy do plików silnika mowy, których potrzebuje ta wersja HilbertRaum, więc ' +
+    'niczego nie zainstalowano. Twoich plików nie zmieniono.',
+  'updates.engine.file.voice.wrongFile.textMany':
+    'Te pliki nie należą do plików silnika mowy, których potrzebuje ta wersja HilbertRaum, więc ' +
+    'niczego nie zainstalowano: {files}. Twoich plików nie zmieniono.',
+  'updates.engine.file.voice.wrongFile.help':
+    'Pobierz pliki ponownie na innym komputerze z adresów, które HilbertRaum podaje dla silnika ' +
+    'mowy, i nie zmieniaj ich ani nie rozpakowuj. Plik dla innej wersji HilbertRaum lub dla innego ' +
+    'systemu (Windows, Mac, Linux) nie pasuje. Następnie ponownie wybierz wszystkie pliki naraz.',
+  'updates.engine.file.voice.missing':
+    'Silnika mowy nie zainstalowano, ponieważ w twoim wyborze brakowało tych plików: {files}',
+  'updates.engine.file.voice.missing.help':
+    'Z tej próby niczego nie zachowano. Wybierz naraz wszystkie pliki wymienione dla silnika mowy, w ' +
+    'tym samym oknie.',
+  'updates.engine.file.voice.ignored':
+    'Tych plików nie użyto, ponieważ nie należą do plików silnika mowy, których potrzebuje ta wersja ' +
+    'HilbertRaum: {files}. Twoich plików nie zmieniono.',
+  'updates.engine.file.voice.locked':
+    'Silnika mowy nie zainstalowano, ponieważ obszar roboczy był zablokowany. Odblokuj go i spróbuj ' +
+    'ponownie.',
+  'updates.engine.file.voice.alreadyRunning':
+    'Trwa już instalacja. Zaczekaj, aż się zakończy, a potem spróbuj ponownie.',
+  'updates.engine.file.voice.busy':
+    'Silnik mowy jest teraz w użyciu (trwa import lub dyktowanie). Spróbuj ponownie zainstalować ' +
+    'silnik, gdy praca się zakończy.',
+  'updates.engine.file.voice.notOffered':
+    'W tej chwili nie ma silnika mowy do zainstalowania, więc niczego nie zmieniono.',
+  'updates.engine.file.voice.placeholderHash':
+    'Ta wersja HilbertRaum nie ma sumy kontrolnej dla plików silnika mowy, więc nie można sprawdzić ' +
+    'żadnego pliku ani zainstalować silnika z pliku.',
+  'updates.engine.file.voice.incomplete':
+    'Pliki silnika mowy zostały sprawdzone, ale nie udało się rozpakować z nich silnika, więc go nie ' +
+    'zainstalowano. Spróbuj ponownie.',
+  'updates.engine.file.voice.fileMissing':
+    'Skopiowanego pliku silnika mowy nie było już na dysku, gdy aplikacja HilbertRaum chciała go ' +
+    'sprawdzić, więc silnika nie zainstalowano. Sprawdź, czy dysk jest nadal podłączony, a potem ' +
+    'spróbuj ponownie. Jeśli problem się powtarza, być może program zabezpieczający na tym ' +
+    'komputerze (na przykład program antywirusowy) usuwa ten plik.',
+  'updates.engine.file.voice.install':
+    'Nie udało się zainstalować silnika mowy, ponieważ nie udało się zmienić plików na tym dysku. ' +
+    'Sprawdź, czy dysk jest nadal podłączony i czy nie jest zabezpieczony przed zapisem, a potem ' +
+    'spróbuj ponownie.',
+  'updates.engine.file.voice.internal':
+    'Podczas instalacji silnika mowy coś poszło nie tak, więc go nie zainstalowano. Spróbuj ponownie.',
   'updates.after.newModels.title.one': '{count} nowy model jest dostępny',
   'updates.after.newModels.title.few': '{count} nowe modele są dostępne',
   'updates.after.newModels.title.many': '{count} nowych modeli jest dostępnych',

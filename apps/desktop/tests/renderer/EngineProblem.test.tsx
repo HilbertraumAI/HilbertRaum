@@ -488,6 +488,9 @@ describe('ModelsScreen — engine problem banner (#530)', () => {
       expect(installEngineFromFiles).toHaveBeenCalledWith({ families: ['llama_cpp'] })
       // Its progress is this notice's, and Check again waits for it.
       expect(await within(notice).findByText(en('updates.engine.file.copying', { pct: 50 }))).toBeInTheDocument()
+      // #1118: its Cancel does not speak of a download.
+      expect(within(notice).getByRole('button', { name: en('updates.engine.file.cancel') })).toBeEnabled()
+      expect(within(notice).queryByRole('button', { name: en('models.download.cancel') })).not.toBeInTheDocument()
       expect(within(notice).getByRole('button', { name: en('models.engineProblem.check') })).toBeDisabled()
     })
 
@@ -533,6 +536,30 @@ describe('ModelsScreen — engine problem banner (#530)', () => {
       expect(within(hint).getByRole('button', { name: en('models.engineProblem.voiceReinstall') })).toBeEnabled()
       expect(within(hint).getByRole('button', { name: en('updates.engine.fromFile') })).toBeEnabled()
       expect(screen.queryByText(`${en('models.engineProblem.voiceTitle')} ${en('models.engineProblem.filesDamagedReinstall')}`)).not.toBeInTheDocument()
+    })
+
+    // #1118: this repair installs the voice engine alone, so its refusal and its failure name the voice engine.
+    it.each<[string, () => Promise<EngineFilesAnswer>, EngineDownloadJob | null, string]>([
+      ['a refusal', async () => ({ answer: 'refused', word: 'notOffered' }), null, en('updates.engine.file.voice.notOffered')],
+      [
+        'a job that failed',
+        async () => ({ answer: 'started', job: fileJob({ families: ['whisper_cpp'] }) }),
+        fileJob({ families: ['whisper_cpp'], status: 'failed', fileEnd: { reason: 'incomplete' } }),
+        en('updates.engine.file.voice.incomplete')
+      ]
+    ])('the voice engine\u{2019}s damaged pin folder installed from files, %s: its line names the voice engine (#1118)', async (_label, answer, polled, text) => {
+      const user = userEvent.setup()
+      stubModels({
+        problems: () => [{ ...PIN_DAMAGED, family: 'whisper_cpp' }],
+        engine: REPAIRABLE,
+        models: [SPEECH_MODEL],
+        installEngineFromFiles: vi.fn(answer),
+        ...(polled ? { getEngineJob: vi.fn(async () => polled) } : {})
+      })
+      renderModels()
+      await user.click(await screen.findByRole('button', { name: en('updates.engine.fromFile') }))
+      await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: en('updates.engine.fromFile') }))
+      expect(await screen.findByText(text, {}, { timeout: hangBudgetMs(5_000) })).toBeInTheDocument()
     })
   })
 })

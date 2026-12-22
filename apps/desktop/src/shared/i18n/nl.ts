@@ -2334,7 +2334,7 @@ export const nl: UiCatalog<'nl'> = {
   'diag.system.loadFailed':
     'De systeemgegevens konden nog niet worden geladen. Probeer dit tabblad opnieuw te openen.',
   'diag.paths.title': 'Paden',
-  'diag.paths.prepared': 'Voorbereide schijf',
+  'diag.paths.prepared': 'Schijf ingesteld voor HilbertRaum',
   'diag.paths.yes': 'Ja',
   'diag.paths.noFallback': 'Nee (de map met appgegevens wordt gebruikt)',
   'diag.paths.writable': 'Beschrijfbaar',
@@ -3077,6 +3077,7 @@ export const nl: UiCatalog<'nl'> = {
     'ze ongewijzigd naar deze computer. Kies ze daarna allemaal tegelijk in het venster dat ' +
     'vervolgens opengaat.',
   'updates.engine.file.copying': 'De bestanden van de AI-engine naar de schijf kopiëren… {pct}%',
+  'updates.engine.file.cancel': 'Installatie annuleren',
   'updates.engine.file.wrongFile.text':
     'Het bestand {file} hoort niet bij de bestanden van de AI-engine die deze versie van HilbertRaum ' +
     'nodig heeft, dus er is niets geïnstalleerd. Je bestanden zijn niet gewijzigd.',
@@ -3127,6 +3128,54 @@ export const nl: UiCatalog<'nl'> = {
   'updates.engine.file.internal':
     'Er ging iets mis tijdens het installeren van de AI-engine, dus de engine is niet geïnstalleerd. ' +
     'Probeer het opnieuw.',
+  'updates.engine.file.voice.wrongFile.text':
+    'Het bestand {file} hoort niet bij de bestanden van de spraakengine die deze versie van ' +
+    'HilbertRaum nodig heeft, dus er is niets geïnstalleerd. Je bestanden zijn niet gewijzigd.',
+  'updates.engine.file.voice.wrongFile.textMany':
+    'Deze bestanden horen niet bij de bestanden van de spraakengine die deze versie van HilbertRaum ' +
+    'nodig heeft, dus er is niets geïnstalleerd: {files}. Je bestanden zijn niet gewijzigd.',
+  'updates.engine.file.voice.wrongFile.help':
+    'Download de bestanden opnieuw op een andere computer, van de adressen die HilbertRaum voor de ' +
+    'spraakengine vermeldt, en wijzig ze niet en pak ze niet uit. Een bestand voor een andere versie ' +
+    'van HilbertRaum of voor een ander systeem (Windows, Mac, Linux) past niet. Kies daarna opnieuw ' +
+    'alle bestanden tegelijk.',
+  'updates.engine.file.voice.missing':
+    'De spraakengine is niet geïnstalleerd, omdat deze bestanden in je selectie ontbraken: {files}',
+  'updates.engine.file.voice.missing.help':
+    'Van deze poging is niets bewaard. Kies alle bestanden die voor de spraakengine worden vermeld ' +
+    'tegelijk, in hetzelfde venster.',
+  'updates.engine.file.voice.ignored':
+    'Deze bestanden zijn niet gebruikt, omdat ze niet horen bij de bestanden van de spraakengine die ' +
+    'deze versie van HilbertRaum nodig heeft: {files}. Je bestanden zijn niet gewijzigd.',
+  'updates.engine.file.voice.locked':
+    'De spraakengine is niet geïnstalleerd, omdat de werkruimte was vergrendeld. Ontgrendel de ' +
+    'werkruimte en probeer het opnieuw.',
+  'updates.engine.file.voice.alreadyRunning':
+    'Er loopt al een installatie. Wacht tot die klaar is en probeer het dan opnieuw.',
+  'updates.engine.file.voice.busy':
+    'De spraakengine is op dit moment in gebruik (er is een import bezig of er wordt gedicteerd). ' +
+    'Probeer de installatie opnieuw als dat klaar is.',
+  'updates.engine.file.voice.notOffered':
+    'Er is op dit moment geen spraakengine om te installeren, dus er is niets gewijzigd.',
+  'updates.engine.file.voice.placeholderHash':
+    'Deze versie van HilbertRaum heeft geen controlesom voor de bestanden van de spraakengine, dus ' +
+    'er kan geen bestand worden gecontroleerd en de engine kan niet vanuit een bestand worden ' +
+    'geïnstalleerd.',
+  'updates.engine.file.voice.incomplete':
+    'De bestanden van de spraakengine zijn gecontroleerd, maar de engine kon er niet uit worden ' +
+    'uitgepakt en is daarom niet geïnstalleerd. Probeer het opnieuw.',
+  'updates.engine.file.voice.fileMissing':
+    'Een gekopieerd bestand van de spraakengine stond niet meer op de schijf toen HilbertRaum het ' +
+    'wilde controleren, dus de engine is niet geïnstalleerd. Controleer of de schijf nog is ' +
+    'aangesloten en probeer het dan opnieuw. Blijft dit gebeuren, dan verwijdert misschien een ' +
+    'beveiligingsprogramma op deze computer (bijvoorbeeld een antivirusprogramma) het bestand.',
+  'updates.engine.file.voice.install':
+    'De spraakengine kon niet worden geïnstalleerd, omdat bestanden op deze schijf niet konden ' +
+    'worden gewijzigd. Controleer of de schijf nog is aangesloten en niet tegen schrijven is ' +
+    'beveiligd, en probeer het dan opnieuw.',
+  'updates.engine.file.voice.internal':
+    'Er ging iets mis tijdens het installeren van de spraakengine, dus de engine is niet ' +
+    'geïnstalleerd. Probeer het opnieuw.',
   'updates.after.newModels.title.one': 'Er is {count} nieuw model beschikbaar',
   'updates.after.newModels.title.other': 'Er zijn {count} nieuwe modellen beschikbaar',
   'updates.after.newModels.item': '{name} ({size})',

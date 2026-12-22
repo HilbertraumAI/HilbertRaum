@@ -78,7 +78,8 @@ const namesOf = (list: readonly Named[]): string[] => list.filter((n) => onHost(
 const FAMILIES = ['llama_cpp', 'whisper_cpp'] as const
 const RUNNING = '1.1.0'
 
-function offeredStatus(): EngineStatus {
+/** `families` offered (older than the version's own); the other engine is up to date. */
+function offeredStatus(families: readonly string[]): EngineStatus {
   return {
     installed: true,
     available: true,
@@ -88,11 +89,11 @@ function offeredStatus(): EngineStatus {
     engineVersions: FAMILIES.map((family) => ({
       family,
       optional: false,
-      installed: 'b12110',
+      installed: families.includes(family) ? 'b12110' : 'b13000',
       installedBackend: 'cpu',
       pinned: 'b13000',
       pinnedBackend: 'cpu',
-      relation: 'older' as const
+      relation: families.includes(family) ? ('older' as const) : ('current' as const)
     })),
     afterUpdate: true,
     interrupted: false
@@ -121,7 +122,12 @@ function previewOf(families: readonly string[]): EngineDownloadPreview {
 }
 
 /** A job of the file way: running (copying) or ended with main's end word and values. */
-function fileJob(status: EngineDownloadJob['status'], fileEnd?: EngineFileEnd, ignored?: string[]): EngineDownloadJob {
+function fileJob(
+  status: EngineDownloadJob['status'],
+  fileEnd?: EngineFileEnd,
+  ignored?: string[],
+  families: readonly string[] = FAMILIES
+): EngineDownloadJob {
   return {
     jobId: 'file-job-1',
     status,
@@ -131,7 +137,7 @@ function fileJob(status: EngineDownloadJob['status'], fileEnd?: EngineFileEnd, i
     binaryPath: null,
     // The job's own message is never what the window shows for this way.
     error: status === 'failed' ? 'A JOB MESSAGE THE WINDOW NEVER SHOWS' : null,
-    families: [...FAMILIES],
+    families: [...families],
     update: true,
     way: 'file',
     ...(fileEnd ? { fileEnd } : {}),
@@ -152,24 +158,26 @@ interface Page {
   setJob: (job: EngineDownloadJob) => void
 }
 
-/** A new start of the renderer on Home with the card's part (2) standing (both families offered). */
-async function page(gate: Gate, over: Partial<PreloadApi> = {}): Promise<Page> {
+/** A new start of the renderer on Home with the card's part (2) standing (both families offered, or `families`). */
+async function page(gate: Gate, over: Partial<PreloadApi> = {}, families: readonly string[] = FAMILIES): Promise<Page> {
   vi.resetModules()
   const { I18nProvider } = await import('../../src/renderer/i18n')
   const { HomeScreen } = await import('../../src/renderer/screens/HomeScreen')
-  let next: EngineDownloadJob = fileJob('downloading')
+  let next: EngineDownloadJob = fileJob('downloading', undefined, undefined, families)
   const api: Partial<PreloadApi> = {
     updatesStatus: vi.fn(async () => updatesStatus({ runningVersion: RUNNING, drive: preparedDrive({ updated: null }) })),
     updatesNotice: vi.fn<PreloadApi['updatesNotice']>(async () => ({ kind: 'noted' })),
     afterUpdate: vi.fn(async () => ({ version: RUNNING, newModels: [], changes: [] })),
     onAfterUpdateChanged: vi.fn(() => () => {}),
     getPolicy: vi.fn(async () => GATE[gate]()),
-    getEngineStatus: vi.fn(async () => offeredStatus()),
+    getEngineStatus: vi.fn(async () => offeredStatus(families)),
     getEnginePlan: vi.fn(async (request) => previewOf(request?.families ?? [])),
     downloadEngine: vi.fn(async () => fileJob('downloading')),
-    installEngineFromFiles: vi.fn(async (): Promise<EngineFilesAnswer> => ({ answer: 'started', job: fileJob('downloading') })),
+    installEngineFromFiles: vi.fn(
+      async (): Promise<EngineFilesAnswer> => ({ answer: 'started', job: fileJob('downloading', undefined, undefined, families) })
+    ),
     getEngineJob: vi.fn(async () => next),
-    cancelEngineDownload: vi.fn(async () => fileJob('cancelled', { reason: 'cancelled' })),
+    cancelEngineDownload: vi.fn(async () => fileJob('cancelled', { reason: 'cancelled' }, undefined, families)),
     ...over
   }
   stubHomeApi(api)
@@ -201,6 +209,9 @@ function partTwo(): HTMLElement | null {
   return shown === null ? null : (within(shown).queryByText(en('updates.engine.text'))?.closest('section') ?? null)
 }
 const button = (scope: HTMLElement, key: MessageKey): HTMLElement => within(scope).getByRole('button', { name: en(key) })
+/** The running job's Cancel, by the file way's own label (#1118): null once the job has ended. */
+const cancelButton = (): HTMLElement | null =>
+  within(partTwo() ?? document.body).queryByRole('button', { name: en('updates.engine.file.cancel') })
 
 /** The file way through the window: the part's button, the consent, its confirm (the way's own button). */
 async function fromFile(): Promise<void> {
@@ -298,7 +309,7 @@ describe('§6.5 golden: the file way in the window (engine-offer/file-way.json `
     if (c.expect.jobEnd) p.setJob(endedJob(c))
     await fromFile()
     expect(p.api.installEngineFromFiles).toHaveBeenCalledWith({ families: [...FAMILIES] })
-    if (c.expect.jobEnd) await waitFor(() => expect(within(partTwo() ?? document.body).queryByRole('button', { name: en('models.download.cancel') })).toBeNull())
+    if (c.expect.jobEnd) await waitFor(() => expect(cancelButton()).toBeNull())
     await settle()
     // The job's own message never shows (the window picks the text from the word).
     expect(screen.queryByText('A JOB MESSAGE THE WINDOW NEVER SHOWS')).toBeNull()
@@ -333,19 +344,21 @@ describe('§6.5 golden: the file way in the window (engine-offer/file-way.json `
 describe('§6.5 golden: who picks the texts (engine-offer/file-way.json `texts`)', () => {
   const IS_KEY = /^[a-z][A-Za-z]*(\.[A-Za-z]+)+$/
   /** The lines the window shows for a word: a refusal before a job, or a job's end. */
-  async function linesFor(word: string, kind: 'refused' | 'jobEnd'): Promise<string[]> {
+  async function linesFor(word: string, kind: 'refused' | 'jobEnd', families: readonly string[] = FAMILIES): Promise<string[]> {
     const [reason, why] = word.split(' ')
     const over: Partial<PreloadApi> =
       kind === 'refused' ? { installEngineFromFiles: vi.fn(async () => ({ answer: 'refused' as const, word: reason as 'locked' })) } : {}
-    const p = await page('allowed', over)
+    const p = await page('allowed', over, families)
     if (kind === 'jobEnd') {
       const end: EngineFileEnd = { reason: reason as EngineFileEnd['reason'], ...(why ? { why: why as 'busy' } : {}), ...(reason === 'noSpace' ? { space: { neededBytes: 2_000_000, freeBytes: 1_000_000 } } : {}) }
-      p.setJob(fileJob(reason === 'cancelled' ? 'cancelled' : 'failed', end))
+      p.setJob(fileJob(reason === 'cancelled' ? 'cancelled' : 'failed', end, undefined, families))
     }
     await fromFile()
-    await waitFor(() => expect(within(partTwo()!).queryByRole('button', { name: en('models.download.cancel') })).toBeNull())
+    await waitFor(() => expect(cancelButton()).toBeNull())
     await settle()
     const lines = messageLines()
+    // A result is said at once, in the words the part shows.
+    if (lines.length > 0) await waitFor(() => expect(said()).toEqual(lines))
     cleanup()
     return lines
   }
@@ -369,12 +382,87 @@ describe('§6.5 golden: who picks the texts (engine-offer/file-way.json `texts`)
     const p = await page('allowed')
     p.setJob({ ...fileJob('failed', { reason, missing: ['a.zip'], ...(reason === 'wrongFiles' ? { files: ['w.zip'] } : {}) }), ignored: ['notes.txt'] })
     await fromFile()
-    await waitFor(() => expect(within(partTwo()!).queryByRole('button', { name: en('models.download.cancel') })).toBeNull())
+    await waitFor(() => expect(cancelButton()).toBeNull())
     await settle()
     const lines = messageLines()
     const missingAt = lines.findIndex((l) => linePattern({ key: 'updates.engine.file.missing' }, ['a.zip']).test(l))
     expect(missingAt).toBeGreaterThanOrEqual(0)
     expect(lines.slice(missingAt + 1).some((l) => linePattern({ key: 'updates.engine.file.ignored' }, ['notes.txt']).test(l))).toBe(true)
+  })
+
+  // #1118: the golden's jobs install both engines, and keep the texts above. A job of the voice engine alone is told
+  // about the voice engine. Left out here: the words whose text names no engine (`copy`, `noSpace`, `filesInUse`,
+  // `noSources`), and `noHostBuild`, which the record holds to be unreachable.
+  const VOICE = ['whisper_cpp'] as const
+  it.each([
+    ['refused', 'locked', 'updates.engine.file.voice.locked'],
+    ['refused', 'alreadyRunning', 'updates.engine.file.voice.alreadyRunning'],
+    ['refused', 'updateBusy', 'updates.engine.file.voice.busy'],
+    ['refused', 'notOffered', 'updates.engine.file.voice.notOffered'],
+    ['refused', 'placeholderHash', 'updates.engine.file.voice.placeholderHash'],
+    ['jobEnd', 'incomplete', 'updates.engine.file.voice.incomplete'],
+    ['jobEnd', 'install', 'updates.engine.file.voice.install'],
+    ['jobEnd', 'fileMissing', 'updates.engine.file.voice.fileMissing'],
+    ['jobEnd', 'internal', 'updates.engine.file.voice.internal'],
+    ['jobEnd', 'notReplaced busy', 'updates.engine.file.voice.busy'],
+    ['jobEnd', 'notReplaced locked', 'updates.engine.file.voice.locked']
+  ] as const)('the voice engine alone, %s %s: %s (#1118)', async (kind, word, key) => {
+    expect(await linesFor(word, kind, VOICE)).toEqual([en(key)])
+  })
+  it.each<[string, EngineFileEnd, string[], Array<{ line: Line; names: string[] }>]>([
+    [
+      'one wrong file, one missing, one not used',
+      { reason: 'wrongFiles', files: ['w.zip'], missing: ['a.zip'] },
+      ['notes.txt'],
+      [
+        { line: { key: 'updates.engine.file.voice.wrongFile.text', params: { file: 'w.zip' } }, names: [] },
+        { line: { key: 'updates.engine.file.voice.wrongFile.help' }, names: [] },
+        { line: { key: 'updates.engine.file.voice.missing' }, names: ['a.zip'] },
+        { line: { key: 'updates.engine.file.voice.ignored' }, names: ['notes.txt'] }
+      ]
+    ],
+    [
+      'several wrong files',
+      { reason: 'wrongFiles', files: ['v.zip', 'w.zip'], missing: [] },
+      [],
+      [
+        { line: { key: 'updates.engine.file.voice.wrongFile.textMany' }, names: ['v.zip', 'w.zip'] },
+        { line: { key: 'updates.engine.file.voice.wrongFile.help' }, names: [] }
+      ]
+    ],
+    [
+      'a file missing',
+      { reason: 'missing', missing: ['a.zip'] },
+      [],
+      [
+        { line: { key: 'updates.engine.file.voice.missing' }, names: ['a.zip'] },
+        { line: { key: 'updates.engine.file.voice.missing.help' }, names: [] }
+      ]
+    ]
+  ])('the voice engine alone, %s: its own lines, and said (#1118)', async (_label, end, ignored, want) => {
+    const p = await page('allowed', {}, VOICE)
+    p.setJob(fileJob('failed', end, ignored, VOICE))
+    await fromFile()
+    await waitFor(() => expect(cancelButton()).toBeNull())
+    await settle()
+    const lines = messageLines()
+    expect(lines.length).toBe(want.length)
+    want.forEach(({ line, names }, i) => expect(lines[i], line.key).toMatch(linePattern(line, names)))
+    await waitFor(() => expect(said()).toEqual(lines))
+  })
+})
+
+describe('#1118: the Cancel of a running install from files', () => {
+  it('does not speak of a download, and cancels the job', async () => {
+    const p = await page('allowed')
+    await fromFile()
+    const cancel = cancelButton()
+    expect(cancel).not.toBeNull()
+    expect(within(partTwo()!).queryByRole('button', { name: en('models.download.cancel') })).toBeNull()
+    await userEvent.setup().click(cancel!)
+    expect(p.api.cancelEngineDownload).toHaveBeenCalledWith('file-job-1')
+    await waitFor(() => expect(cancelButton()).toBeNull())
+    expect(button(partTwo()!, 'updates.engine.fromFile')).toBeInTheDocument()
   })
 })
 

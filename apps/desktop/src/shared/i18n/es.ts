@@ -2089,7 +2089,7 @@ export const es: UiCatalog<'es'> = {
   'diag.app.stopped': 'Detenido',
   'diag.app.acceleration': 'Aceleración',
   'diag.app.runtimeBuild': 'Compilación del motor',
-  'diag.app.noInstallMarker': 'sin marca de instalación (unidad preparada a mano)',
+  'diag.app.noInstallMarker': 'sin marca de instalación (unidad configurada a mano)',
   'diag.app.engineVersions': 'Versiones de los motores',
   'diag.engineVersion.older': '{engine} {installed}, esta aplicación espera {pinned}',
   'diag.engineVersion.newer':
@@ -2387,7 +2387,7 @@ export const es: UiCatalog<'es'> = {
     'Todavía no se pudieron cargar los detalles del sistema. Prueba a volver a abrir esta ' +
     'pestaña.',
   'diag.paths.title': 'Rutas',
-  'diag.paths.prepared': 'Unidad preparada',
+  'diag.paths.prepared': 'Unidad configurada para HilbertRaum',
   'diag.paths.yes': 'Sí',
   'diag.paths.noFallback': 'No (se usa la carpeta de datos de la aplicación)',
   'diag.paths.writable': 'Se puede escribir',
@@ -3138,6 +3138,7 @@ export const es: UiCatalog<'es'> = {
     'tráelos a este equipo tal como están. Después, elígelos todos a la vez en la ventana que se ' +
     'abre a continuación.',
   'updates.engine.file.copying': 'Copiando los archivos del motor de IA a la unidad… {pct}\u00A0%',
+  'updates.engine.file.cancel': 'Cancelar instalación',
   'updates.engine.file.wrongFile.text':
     'El archivo {file} no es uno de los archivos del motor de IA que necesita esta versión de ' +
     'HilbertRaum, así que no se instaló nada. Tus archivos no se modificaron.',
@@ -3187,6 +3188,54 @@ export const es: UiCatalog<'es'> = {
     'intentarlo.',
   'updates.engine.file.internal':
     'Algo salió mal durante la instalación del motor de IA, así que no se instaló. Vuelve a ' +
+    'intentarlo.',
+  'updates.engine.file.voice.wrongFile.text':
+    'El archivo {file} no es uno de los archivos del motor de voz que necesita esta versión de ' +
+    'HilbertRaum, así que no se instaló nada. Tus archivos no se modificaron.',
+  'updates.engine.file.voice.wrongFile.textMany':
+    'Estos archivos no están entre los archivos del motor de voz que necesita esta versión de ' +
+    'HilbertRaum, así que no se instaló nada: {files}. Tus archivos no se modificaron.',
+  'updates.engine.file.voice.wrongFile.help':
+    'Descarga de nuevo los archivos en otro equipo, desde las direcciones que HilbertRaum indica ' +
+    'para el motor de voz, y no los modifiques ni los descomprimas. Un archivo para otra versión de ' +
+    'HilbertRaum o para otro sistema (Windows, Mac, Linux) no sirve. Después, elige de nuevo todos ' +
+    'los archivos a la vez.',
+  'updates.engine.file.voice.missing':
+    'El motor de voz no se instaló porque faltaban estos archivos en tu selección: {files}',
+  'updates.engine.file.voice.missing.help':
+    'No se conservó nada de este intento. Elige a la vez todos los archivos que aparecen para el ' +
+    'motor de voz, en la misma ventana.',
+  'updates.engine.file.voice.ignored':
+    'Estos archivos no se usaron porque no están entre los archivos del motor de voz que necesita ' +
+    'esta versión de HilbertRaum: {files}. Tus archivos no se modificaron.',
+  'updates.engine.file.voice.locked':
+    'El motor de voz no se instaló porque el espacio de trabajo estaba bloqueado. Desbloquéalo y ' +
+    'vuelve a intentarlo.',
+  'updates.engine.file.voice.alreadyRunning':
+    'Ya hay una instalación en curso. Espera a que termine y vuelve a intentarlo.',
+  'updates.engine.file.voice.busy':
+    'El motor de voz está en uso ahora mismo (hay una importación o un dictado en curso). Vuelve a ' +
+    'intentar la instalación cuando termine.',
+  'updates.engine.file.voice.notOffered':
+    'Ahora mismo no hay ningún motor de voz que instalar, así que no se modificó nada.',
+  'updates.engine.file.voice.placeholderHash':
+    'Esta versión de HilbertRaum no tiene ninguna suma de comprobación para los archivos del motor ' +
+    'de voz, así que no se puede comprobar ningún archivo y el motor no se puede instalar desde un ' +
+    'archivo.',
+  'updates.engine.file.voice.incomplete':
+    'Los archivos del motor de voz se comprobaron, pero no se pudo descomprimir el motor a partir de ' +
+    'ellos, así que no se instaló. Vuelve a intentarlo.',
+  'updates.engine.file.voice.fileMissing':
+    'Un archivo copiado del motor de voz ya no estaba en la unidad cuando HilbertRaum fue a ' +
+    'comprobarlo, así que el motor no se instaló. Comprueba que la unidad siga conectada. Después, ' +
+    'vuelve a intentarlo. Si vuelve a ocurrir, puede que un programa de seguridad de este equipo ' +
+    '(por ejemplo, un antivirus) esté eliminando el archivo.',
+  'updates.engine.file.voice.install':
+    'El motor de voz no se pudo instalar porque no se pudieron modificar archivos de esta unidad. ' +
+    'Comprueba que la unidad siga conectada y no esté protegida contra escritura. Después, vuelve a ' +
+    'intentarlo.',
+  'updates.engine.file.voice.internal':
+    'Algo salió mal durante la instalación del motor de voz, así que no se instaló. Vuelve a ' +
     'intentarlo.',
   'updates.after.newModels.title.one': 'Hay {count} modelo nuevo disponible',
   'updates.after.newModels.title.many': 'Hay {count} de modelos nuevos disponibles',

@@ -106,6 +106,39 @@ const END_LINES: Partial<Record<EngineFileEnd['reason'], MessageKey>> = {
   internal: 'updates.engine.file.internal'
 }
 
+/**
+ * #1118: the texts of the file way that name the AI engine, and the same texts for the voice engine. A job that installs
+ * the voice engine alone reads the second; a job with the chat engine (alone, or both engines) the first.
+ */
+const VOICE_LINES: Partial<Record<MessageKey, MessageKey>> = {
+  'updates.engine.file.wrongFile.text': 'updates.engine.file.voice.wrongFile.text',
+  'updates.engine.file.wrongFile.textMany': 'updates.engine.file.voice.wrongFile.textMany',
+  'updates.engine.file.wrongFile.help': 'updates.engine.file.voice.wrongFile.help',
+  'updates.engine.file.missing': 'updates.engine.file.voice.missing',
+  'updates.engine.file.missing.help': 'updates.engine.file.voice.missing.help',
+  'updates.engine.file.ignored': 'updates.engine.file.voice.ignored',
+  'updates.engine.file.locked': 'updates.engine.file.voice.locked',
+  'updates.engine.file.alreadyRunning': 'updates.engine.file.voice.alreadyRunning',
+  'main.engine.updateBusy': 'updates.engine.file.voice.busy',
+  'updates.engine.file.notOffered': 'updates.engine.file.voice.notOffered',
+  'updates.engine.file.placeholderHash': 'updates.engine.file.voice.placeholderHash',
+  'updates.engine.file.incomplete': 'updates.engine.file.voice.incomplete',
+  'updates.engine.file.fileMissing': 'updates.engine.file.voice.fileMissing',
+  'updates.engine.file.install': 'updates.engine.file.voice.install',
+  'updates.engine.file.internal': 'updates.engine.file.voice.internal'
+}
+
+/** The file way's text `key` for a job of `families`: the voice engine's own when the job installs that engine alone. */
+function fileLineKey(key: MessageKey, families: readonly string[]): MessageKey {
+  const voiceAlone = families.includes('whisper_cpp') && !families.includes('llama_cpp')
+  return voiceAlone ? (VOICE_LINES[key] ?? key) : key
+}
+
+/** The label of a running engine job's Cancel (#1118): an install from files downloads nothing. */
+export function engineJobCancelKey(job: EngineDownloadJob): MessageKey {
+  return job.way === 'file' ? 'updates.engine.file.cancel' : 'models.download.cancel'
+}
+
 /** File names as one list in the interface language ("a, b, c"). */
 function namesList(names: readonly string[], lang: UiLanguage): string {
   return new Intl.ListFormat(lang, { style: 'long', type: 'unit' }).format(names)
@@ -127,14 +160,15 @@ function spaceFigures(space: NonNullable<EngineFileEnd['space']>, lang: UiLangua
   return { needed, free }
 }
 
-/** The line a refusal of the file way shows, before a job exists. */
-export function engineFileRefusalLine(word: EngineFileRefusal, t: Translator): string {
-  return t(REFUSAL_LINES[word] ?? 'updates.engine.file.internal')
+/** The line a refusal of the file way shows, before a job exists: `families` are the ones it was asked to install. */
+export function engineFileRefusalLine(word: EngineFileRefusal, families: readonly string[], t: Translator): string {
+  return t(fileLineKey(REFUSAL_LINES[word] ?? 'updates.engine.file.internal', families))
 }
 
 /** `ignored`'s line, named under the done line or under `updates.engine.file.missing`. */
-function ignoredLine(ignored: readonly string[] | undefined, t: Translator, lang: UiLanguage): string[] {
-  return ignored && ignored.length > 0 ? [t('updates.engine.file.ignored', { files: namesList(ignored, lang) })] : []
+function ignoredLine(job: EngineDownloadJob, t: Translator, lang: UiLanguage): string[] {
+  const ignored = job.ignored ?? []
+  return ignored.length > 0 ? [t(fileLineKey('updates.engine.file.ignored', job.families ?? []), { files: namesList(ignored, lang) })] : []
 }
 
 /**
@@ -145,31 +179,33 @@ export function engineJobEndLines(job: EngineDownloadJob, t: Translator, lang: U
   if (job.way !== 'file') return job.status === 'failed' && job.error ? [job.error] : []
   const end = job.fileEnd
   if (end === undefined || end.reason === 'cancelled' || job.status === 'done') return []
+  // #1118: each text by the engine the job installs.
+  const line = (key: MessageKey, params?: Record<string, string>): string => t(fileLineKey(key, job.families ?? []), params)
   const missing = (names: readonly string[]): string[] =>
-    names.length > 0 ? [t('updates.engine.file.missing', { files: namesList(names, lang) }), ...ignoredLine(job.ignored, t, lang)] : []
+    names.length > 0 ? [line('updates.engine.file.missing', { files: namesList(names, lang) }), ...ignoredLine(job, t, lang)] : []
   switch (end.reason) {
     case 'wrongFiles': {
       const files = end.files ?? []
       const text =
         files.length === 1
-          ? t('updates.engine.file.wrongFile.text', { file: files[0]! })
-          : t('updates.engine.file.wrongFile.textMany', { files: namesList(files, lang) })
-      return [text, t('updates.engine.file.wrongFile.help'), ...missing(end.missing ?? [])]
+          ? line('updates.engine.file.wrongFile.text', { file: files[0]! })
+          : line('updates.engine.file.wrongFile.textMany', { files: namesList(files, lang) })
+      return [text, line('updates.engine.file.wrongFile.help'), ...missing(end.missing ?? [])]
     }
     case 'missing':
-      return [...missing(end.missing ?? []), t('updates.engine.file.missing.help')]
+      return [...missing(end.missing ?? []), line('updates.engine.file.missing.help')]
     case 'noSpace':
-      return [end.space ? t('main.engine.notEnoughSpace', spaceFigures(end.space, lang)) : t('updates.engine.file.internal')]
+      return [end.space ? line('main.engine.notEnoughSpace', spaceFigures(end.space, lang)) : line('updates.engine.file.internal')]
     case 'notReplaced':
-      return [t(end.why === 'locked' ? 'updates.engine.file.locked' : 'main.engine.updateBusy')]
+      return [line(end.why === 'locked' ? 'updates.engine.file.locked' : 'main.engine.updateBusy')]
     default:
-      return [t(END_LINES[end.reason] ?? 'updates.engine.file.internal')]
+      return [line(END_LINES[end.reason] ?? 'updates.engine.file.internal')]
   }
 }
 
 /** The lines a job of the offer that succeeded says at once: the done line by parts, and the file way's `ignored` under it. */
 export function engineJobDoneLines(job: EngineDownloadJob, t: Translator, lang: UiLanguage): string[] {
-  return [t(engineOfferDoneKey(job.families ?? [])), ...(job.way === 'file' ? ignoredLine(job.ignored, t, lang) : [])]
+  return [t(engineOfferDoneKey(job.families ?? [])), ...(job.way === 'file' ? ignoredLine(job, t, lang) : [])]
 }
 
 export interface EngineOffer {
@@ -187,8 +223,8 @@ export interface EngineOffer {
   readonly live: boolean
   /** A start refused before a job existed (the gates, another engine job), as main words it. */
   readonly error: string | null
-  /** T8.5b: the file way refused before a job existed, by its word (the window's text for it). */
-  readonly refusal: EngineFileRefusal | null
+  /** T8.5b: the file way refused before a job existed, by its word and the families asked for (the window's text). */
+  readonly refusal: { readonly word: EngineFileRefusal; readonly families: readonly RuntimeFamily[] } | null
   /** The consent a way's button opened (the existing #843 dialog, T8.5b: for either way), or null. */
   readonly consent: {
     readonly preview: EngineDownloadPreview
@@ -215,7 +251,7 @@ export function useEngineOffer(active: boolean, onEnded?: (job: EngineDownloadJo
   const [problems, setProblems] = useState<readonly string[] | null>(null)
   const [job, setJob] = useState<EngineDownloadJob | null>(offerJob)
   const [error, setError] = useState<string | null>(null)
-  const [refusal, setRefusal] = useState<EngineFileRefusal | null>(null)
+  const [refusal, setRefusal] = useState<EngineOffer['refusal']>(null)
   const [consent, setConsent] = useState<EngineOffer['consent']>(null)
   const mounted = useRef(true)
   const activeRef = useRef(active)
@@ -333,7 +369,7 @@ export function useEngineOffer(active: boolean, onEnded?: (job: EngineDownloadJo
       .then(() => window.api.installEngineFromFiles({ families: [...asked.families] }))
       .then((answer) => {
         if (answer.answer === 'started') publish(answer.job)
-        else if (answer.answer === 'refused' && mounted.current) setRefusal(answer.word)
+        else if (answer.answer === 'refused' && mounted.current) setRefusal({ word: answer.word, families: asked.families })
       }, failed)
   }
 
@@ -409,7 +445,7 @@ export function EngineOfferControls({ offer, gate, installingLine }: EngineOffer
           max={pct != null && j.status === 'downloading' ? (j.totalBytes ?? undefined) : undefined}
         />
         <Button size="sm" onClick={offer.cancelJob}>
-          {t('models.download.cancel')}
+          {t(engineJobCancelKey(j))}
         </Button>
       </>
     )
@@ -420,7 +456,7 @@ export function EngineOfferControls({ offer, gate, installingLine }: EngineOffer
       offer.error !== null
         ? [offer.error]
         : offer.refusal !== null
-          ? [engineFileRefusalLine(offer.refusal, t)]
+          ? [engineFileRefusalLine(offer.refusal.word, offer.refusal.families, t)]
           : j !== null
             ? engineJobEndLines(j, t, lang)
             : []

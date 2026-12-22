@@ -28,6 +28,7 @@ import { AfterUpdateCard } from './updates/AfterUpdateCard'
 import {
   EngineOfferControls,
   engineFileRefusalLine,
+  engineJobCancelKey,
   engineJobDoneLines,
   engineJobEndLines,
   engineOfferTitleKey,
@@ -691,7 +692,7 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
       const answer = await window.api.installEngineFromFiles({ families })
       if (!mountedRef.current) return
       if (answer.answer === 'started') setEngineJob(answer.job)
-      else if (answer.answer === 'refused') setError(engineFileRefusalLine(answer.word, t))
+      else if (answer.answer === 'refused') setError(engineFileRefusalLine(answer.word, families, t))
     } catch (e) {
       if (mountedRef.current) setError(friendlyIpcError(e))
     }
@@ -1629,7 +1630,7 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
               .catch((e) => mountedRef.current && setError(friendlyIpcError(e)))
           }
         >
-          {t('models.download.cancel')}
+          {t(engineJobCancelKey(j))}
         </Button>
       </>
     ) : (
