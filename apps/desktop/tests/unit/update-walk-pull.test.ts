@@ -22,6 +22,7 @@ describe('pullParent: the pull stick\u{2019}s walk folder, refused unless a pull
     ['a stick holding only the walk folder\u{2019}s parent and System Volume Information', PULL, ['HR-P11a', 'System Volume Information']],
     ['a fresh stick (no walk folder yet)', PULL, ['System Volume Information']],
     ['an empty stick', PULL, []],
+    ['a stick Windows repaired after a pull (its recovered fragments)', PULL, ['System Volume Information', 'HR-P11a', 'FOUND.000', 'FOUND.001']],
     ['the names in another case', 'g:\\HR-P11a\\T11.8', ['hr-p11a', 'SYSTEM VOLUME INFORMATION']],
     ['a stick that got F:', 'F:\\HR-P11a\\T11.8', ['HR-P11a']]
   ])('lets through %s', (_, folder, top) => {
@@ -73,6 +74,7 @@ describe('pullParent: the pull stick\u{2019}s walk folder, refused unless a pull
     ['another walk folder', ['HR-P11a', 'HR-P7']],
     ['a name that only begins with the parent\u{2019}s', ['HR-P11a-old']],
     ['a file at the top level', ['HR-P11a', 'notes.txt']],
+    ['a name that only begins like a repair\u{2019}s folder', ['HR-P11a', 'FOUND.000-photos']],
     ['a recycle bin', ['HR-P11a', '$RECYCLE.BIN', 'System Volume Information']]
   ])('refuses a top level holding %s', (_, top) => {
     expect(() => pullParent(PULL, { ...STICK, top })).toThrow(GuardRefusal)

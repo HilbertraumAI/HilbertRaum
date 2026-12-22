@@ -2755,14 +2755,17 @@ export interface PullDrive {
 }
 /** The names a pull stick's top level may hold (C4, brief-impl-3 change 1; P11b T11.6's `HR-P11b`), lower-cased. */
 const PULL_TOP = new Set(['hr-p11a', 'hr-p11b', 'system volume information'])
+/** The folders a Windows repair of the stick makes for the fragments it recovers (`FOUND.000`, `FOUND.001`, …; hidden
+ *  system folders). On this stick they are pieces of the walk's own files, so they do not stop part 7 (P11b T11.3b). */
+const REPAIR_TOP = /^found\.\d{3}$/i
 /**
  * Part 7's pull stick (P11a T11.8 C4, brief-impl-3 change 1, which replaces rulings Q9's backup of a folder on F:): the
  * folder PULL_VARIABLE names is a walk parent only as `<letter>:\HR-P11a\T11.8` or (P11b T11.6, T6-O1)
  * `<letter>:\HR-P11b\T11.6`, never on C: (no stick), D: (a real Kit) or E: (the USB 3 stick, never pulled). With
  * `drive` (a root's making, G0): the drive must be removable, its disk hold that one volume and no other partition that
  * can hold data (T11.R S3-9: a pull cuts the whole disk, and a second partition is not seen at the letter's top level),
- * and its top level hold nothing but the walk's folders `HR-P11a` and `HR-P11b` and `System Volume Information`, so a
- * pull can damage nothing else on it. Throws GuardRefusal; answers the folder. Pure.
+ * and its top level hold nothing but the walk's folders `HR-P11a` and `HR-P11b`, `System Volume Information` and a
+ * Windows repair's `FOUND.nnn` folders, so a pull can damage nothing else on it. Throws GuardRefusal; answers the folder. Pure.
  */
 export function pullParent(folder: string, drive?: PullDrive): string {
   if (!/^[A-Za-z]:\\(HR-P11a\\T11\.8|HR-P11b\\T11\.6)$/.test(folder)) refuse(`${PULL_VARIABLE} is not <letter>:\\HR-P11a\\T11.8 or <letter>:\\${P11B_FOLDER}`)
@@ -2771,7 +2774,7 @@ export function pullParent(folder: string, drive?: PullDrive): string {
   if (drive === undefined) return folder
   if (drive.type !== 'Removable') refuse(`the pull stick\u{2019}s drive ${letter}: is no removable drive (${drive.type === '' ? 'its type not read' : drive.type})`)
   if (drive.partitions !== 1) refuse(`the pull stick\u{2019}s disk holds ${drive.partitions === null ? 'partitions that were not read' : `${drive.partitions} partitions that can hold data`}, not the one of ${letter}: alone (a pull cuts them all)`)
-  const other = drive.top.filter((name) => !PULL_TOP.has(name.toLowerCase()))
+  const other = drive.top.filter((name) => !PULL_TOP.has(name.toLowerCase()) && !REPAIR_TOP.test(name))
   if (other.length > 0) refuse(`the pull stick\u{2019}s top level holds more than HR-P11a, HR-P11b and System Volume Information: ${other.length} other (${other.slice(0, 5).join(', ')})`)
   return folder
 }
