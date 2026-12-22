@@ -183,7 +183,7 @@ describe('W-39: the SQLite floor and this leg (T11.7; P11b ruling OQ-3)', () => 
   const floorText = FLOOR instanceof Error ? '(floor.json unreadable)' : floorOf(FLOOR)
   it.skipIf(ABOVE_FLOOR)(
     `W2 (b): this leg's SQLite ${HOST_SQLITE} is not above the floor ${floorText}, so W1 ran on the floor's features${
-      ABOVE_FLOOR ? `: skipped, ${HOST_SQLITE} is above the floor (OQ-3: another CI leg runs at the floor)` : ''
+      ABOVE_FLOOR ? `: skipped, ${HOST_SQLITE} is above the floor, so W1 here says nothing about the floor; a leg at the floor must run it, and no row checks that one does (OQ-3)` : ''
     }`,
     () => {
       if (FLOOR instanceof Error) throw FLOOR

@@ -45,7 +45,8 @@
 # own install on exFAT, the update with CF-61's folder fsyncs, the download into the pin folder, r1-4), XF-R5 (Install
 # the AI engine again beside two siblings) and XF-RM (the swap killed at its four points). Linux installs exfatprogs
 # before npm ci only when mkfs.exfat is missing, and a failed install fails nothing: a Linux runner that cannot mount
-# the image as exfat (FUSE's fuseblk is refused) walks each image row NOT WALKED, with its reason.
+# the image as exfat (FUSE's fuseblk is refused) walks each image row NOT WALKED, with its reason. The row check prints
+# such a row and fails the job (T11.Rb L4), unless the exFAT step itself found mkfs.exfat or the exfat module missing.
 #
 # MAC-10 (the T11.0 review's disposition): the macOS facts step runs the record's two full-drive states (a first count
 # with launch-count.txt absent, a counter fallback with last-result.txt absent) under /bin/bash 3.2 against the real
@@ -861,8 +862,10 @@ jobs:
       # P11b T11.6 round 4b-3 (cut B; rulings 3 K-O1): part 8's image rows make an exFAT file system with mkfs.exfat and
       # mount it with the kernel's own exfat driver, never FUSE. exfatprogs from Ubuntu's own sources only when the image
       # lacks mkfs.exfat, the display step's way; a failed install fails nothing (the walk then writes each image row NOT
-      # WALKED with its reason, and the job's other rows still decide). The kernel and its exfat module are printed.
+      # WALKED with its reason, and the job's other rows still decide). The kernel and its exfat module are printed. What is
+      # missing goes to the row check (`missing`, empty when nothing is): only that lets a NOT WALKED image row pass it.
       - name: The exFAT tools for part 8's image rows, with the network on
+        id: walk-exfat
         timeout-minutes: 5
         run: |
           if command -v mkfs.exfat >/dev/null; then
@@ -871,6 +874,10 @@ jobs:
             sudo apt-get update || echo "apt-get update failed (exit $?): a source could not be read; the install decides"
             sudo apt-get install -y --no-install-recommends exfatprogs || echo "exfatprogs was not installed (exit $?): part 8's image rows are NOT WALKED"
           fi
+          missing=''
+          modinfo -F filename exfat >/dev/null 2>&1 || missing="the kernel's exfat module"
+          command -v mkfs.exfat >/dev/null || missing="mkfs.exfat${missing:+ and $missing}"
+          echo "missing=$missing" >> "$GITHUB_OUTPUT"
           echo "kernel $(uname -r 2>/dev/null || echo unknown); its exfat module: $(modinfo -F filename exfat 2>/dev/null || echo 'none found by modinfo')"
           echo "mkfs.exfat: $(command -v mkfs.exfat || echo "none, so part 8's image rows are NOT WALKED")"
       - name: Install from the lockfile
@@ -949,6 +956,7 @@ jobs:
         timeout-minutes: 5
         env:
           WALK_ROWS: '1:W1 1:H1 1:GB1 1:K1 3:F-E 8:RN 8:EF 8:ED 8:XF-PIN 8:XF-R5 8:XF-RM'
+          WALK_EXFAT_MISSING: '${{ steps.walk-exfat.outputs.missing }}'
         run: node scripts/release/walk-row-check.mjs "$WALK_ROWS"
       - name: Pack the Kit-shaped vA drive and the vB file (A3)
         timeout-minutes: 10

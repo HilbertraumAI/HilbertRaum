@@ -547,7 +547,10 @@ describe('update-walk.yml: the macOS and Linux jobs (P11a T11.1b; A1, A3)', () =
       }
       const check = steps.findIndex((s) => s.env?.WALK_ROWS !== undefined)
       expect(check, `${job}: the row check follows the last walk part`).toBe(lastWalk(steps) + 1)
-      expect(steps[check]?.env?.WALK_ROWS, job).toBe(rows)
+      // T11.Rb L4: a NOT WALKED image row passes the check only for what Linux's exFAT step found missing; macOS, whose
+      // image needs no such tool, has no such way out.
+      const exfat = steps.find((s) => s.name === EXFAT_STEP)
+      expect(steps[check]?.env, job).toEqual({ WALK_ROWS: rows, ...(job === 'ubuntu-24-04' ? { WALK_EXFAT_MISSING: `\${{ steps.${exfat?.id}.outputs.missing }}` } : {}) })
       expect(runLines(steps[check]), job).toEqual([POSIX_ROW_CHECK])
     }
   })
@@ -658,8 +661,9 @@ interface DisplayCase {
   exfat?: number
 }
 const displayStep = (c: DisplayCase): ReturnType<typeof aptStep> => aptStep(DISPLAY_STEP, c)
-/** The Linux job's step named `name`, its own script run as the comment above says. */
-function aptStep(name: string, c: DisplayCase): { code: number | null; out: string; err: string; apt: string[] } {
+/** The Linux job's step named `name`, its own script run as the comment above says; `outputs` is what it wrote to
+ *  GITHUB_OUTPUT (a file of its own here, never the one of the CI job this suite runs in). */
+function aptStep(name: string, c: DisplayCase): { code: number | null; out: string; err: string; apt: string[]; outputs: string } {
   const step = stepsOf('ubuntu-24-04').find((s) => s.name === name)
   expect(step?.run, name).toBeTypeOf('string')
   const dir = tempRoot('walk-display-step').split('\\').join('/')
@@ -700,17 +704,19 @@ function aptStep(name: string, c: DisplayCase): { code: number | null; out: stri
   if (c.have.includes('xdotool')) stub('xdotool', xdotool)
   if (c.have.includes('import')) stub('import', '#!/bin/bash\n')
   if (c.have.includes('mkfs.exfat')) stub('mkfs.exfat', '#!/bin/bash\n')
+  if (c.have.includes('modinfo')) stub('modinfo', '#!/bin/bash\necho /lib/modules/exfat.ko.zst\n')
   writeFileSync(`${dir}/step.sh`, step!.run!)
+  writeFileSync(`${dir}/outputs.txt`, '')
   const env: Record<string, string | undefined> = { ...process.env }
   for (const k of Object.keys(env)) if (/^path$/i.test(k)) delete env[k]
   const res = spawnSync(bash!, ['--noprofile', '--norc', '-eo', 'pipefail', `${dir}/step.sh`], {
     encoding: 'utf8',
     timeout: hangBudgetMs(30_000),
     windowsHide: true,
-    env: { ...env, PATH: bin, STUB_LOG: `${dir}/apt.txt`, STUB_DIR: bin, APT_UPDATE: String(c.update), APT_INSTALL: String(c.install), APT_ADDS: c.adds ? '1' : '0', APT_PICTURES: String(c.pictures ?? 0), APT_EXFAT: String(c.exfat ?? 0) }
+    env: { ...env, PATH: bin, GITHUB_OUTPUT: `${dir}/outputs.txt`, STUB_LOG: `${dir}/apt.txt`, STUB_DIR: bin, APT_UPDATE: String(c.update), APT_INSTALL: String(c.install), APT_ADDS: c.adds ? '1' : '0', APT_PICTURES: String(c.pictures ?? 0), APT_EXFAT: String(c.exfat ?? 0) }
   })
   const apt = existsSync(`${dir}/apt.txt`) ? readFileSync(`${dir}/apt.txt`, 'utf8').trim().split('\n') : []
-  return { code: res.status, out: String(res.stdout ?? ''), err: String(res.stderr ?? ''), apt }
+  return { code: res.status, out: String(res.stdout ?? ''), err: String(res.stderr ?? ''), apt, outputs: readFileSync(`${dir}/outputs.txt`, 'utf8') }
 }
 
 describe.skipIf(bash === null)('update-walk.yml: the Linux display-tools step, run by bash with stub apt-get and sudo (run 4)', () => {
@@ -786,27 +792,39 @@ describe.skipIf(bash === null)('update-walk.yml: the Linux display-tools step, r
 // Linux job installs exfatprogs from Ubuntu's own sources only when the image lacks it, the display step's way (a source
 // that fails apt-get update does not stop it), and a failed install fails nothing: the walk then writes each image row NOT
 // WALKED with its reason, and the job's other rows still decide. Its last line names mkfs.exfat's path, or says so.
+// T11.Rb L4 (a ruling): its output `missing` is all that lets the row check pass a NOT WALKED image row, so it is empty
+// when nothing is missing. The stub `modinfo` knows the exfat module; without the stub the kernel has none.
 describe.skipIf(bash === null)('update-walk.yml: the Linux exFAT-tools step, run by bash with stub apt-get and sudo (round 4b-3)', () => {
   const FOUND = /^mkfs\.exfat: \S*\/bin\/mkfs\.exfat$/
   const NONE = "mkfs.exfat: none, so part 8's image rows are NOT WALKED"
   it.each([
-    { label: 'mkfs.exfat on the image: nothing installed, apt-get not called', c: { have: ['mkfs.exfat'], update: 0, install: 0, adds: true }, apt: [], says: 'mkfs.exfat is on the image; nothing installed', last: FOUND },
+    { label: 'mkfs.exfat on the image: nothing installed, apt-get not called', c: { have: ['mkfs.exfat', 'modinfo'], update: 0, install: 0, adds: true }, apt: [], says: 'mkfs.exfat is on the image; nothing installed', last: FOUND, missing: '' },
     {
       label: 'a source that fails apt-get update (exit 100), exfatprogs installed',
-      c: { have: [], update: 100, install: 0, adds: true },
+      c: { have: ['modinfo'], update: 100, install: 0, adds: true },
       apt: ['update', 'install -y --no-install-recommends exfatprogs'],
       says: 'apt-get update failed (exit 100)',
-      last: FOUND
+      last: FOUND,
+      missing: ''
     },
     {
       label: 'an exfatprogs install that fails (exit 100)',
-      c: { have: [], update: 0, install: 0, adds: true, exfat: 100 },
+      c: { have: ['modinfo'], update: 0, install: 0, adds: true, exfat: 100 },
       apt: ['update', 'install -y --no-install-recommends exfatprogs'],
       says: "exfatprogs was not installed (exit 100): part 8's image rows are NOT WALKED",
-      last: NONE
+      last: NONE,
+      missing: 'mkfs.exfat'
     },
-    { label: 'an install that ends 0 without mkfs.exfat', c: { have: [], update: 0, install: 0, adds: false }, apt: ['update', 'install -y --no-install-recommends exfatprogs'], says: 'kernel ', last: NONE }
-  ])('passes on $label, naming mkfs.exfat’s path or that the image rows are NOT WALKED', ({ c, apt, says, last }) => {
+    { label: 'a kernel without the exfat module', c: { have: ['mkfs.exfat'], update: 0, install: 0, adds: true }, apt: [], says: 'its exfat module: none found by modinfo', last: FOUND, missing: "the kernel's exfat module" },
+    {
+      label: 'an install that ends 0 without mkfs.exfat, on a kernel without the module',
+      c: { have: [], update: 0, install: 0, adds: false },
+      apt: ['update', 'install -y --no-install-recommends exfatprogs'],
+      says: 'kernel ',
+      last: NONE,
+      missing: "mkfs.exfat and the kernel's exfat module"
+    }
+  ])('passes on $label, naming mkfs.exfat’s path or that the image rows are NOT WALKED, and hands the row check exactly what is missing', ({ c, apt, says, last, missing }) => {
     const res = aptStep(EXFAT_STEP, c)
     expect(res.code, `${res.out}${res.err}`).toBe(0)
     expect(res.apt).toEqual(apt)
@@ -814,5 +832,6 @@ describe.skipIf(bash === null)('update-walk.yml: the Linux exFAT-tools step, run
     const end = res.out.trim().split('\n').pop()
     if (typeof last === 'string') expect(end).toBe(last)
     else expect(end).toMatch(last)
+    expect(res.outputs).toBe(`missing=${missing}\n`)
   })
 })

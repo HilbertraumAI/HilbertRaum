@@ -277,10 +277,12 @@ function unchangedDuty(open: OpenReader): void {
     } finally {
       old.close()
     }
-    // Release 1 stamps `last_writer` at every open (F-10): its own open may write the stamp, and nothing else.
+    // Compared before HEAD's next open, which stamps and so changes the file. Release 1 stamps too (F-10), but only once
+    // its app version is set, which its `main/index.ts` does and a snapshot of `db.ts` alone does not: no byte changes.
+    expect(readFileSync(path).equals(bytes)).toBe(true)
     const after = openDatabaseWithStamp(path)
     after.db.close()
-    if (!readFileSync(path).equals(bytes)) expect(after.stamp).toMatchObject({ written: true })
+    expect(after.stamp).toEqual({ written: true, previous: `${version};${LAST_WRITER_APPLIED_THROUGH}` })
   } finally {
     setStampAppVersion('')
   }

@@ -1160,6 +1160,16 @@ export interface NortonLog {
 }
 /** A path in one of the walk's own folders (the run's in %TEMP%, or an `HR-…` folder at a drive's top). */
 const WALK_PATH = /\\hr-walk-[^\\]*\\|^[A-Z]:\\HR-(?:P\d|UA)[^\\]*\\/i
+/** A WALK_PATH as a note prints it: from its run folder on, whatever stands before it. That is the temp folder, which
+ *  holds the Windows user's name, and Norton may spell it as `redact` does not know it: in another letter case, or with
+ *  an 8.3 short name. A path at a drive's top holds no user's folder. */
+function walkPathSaid(path: string): string {
+  const at = path.search(/\\hr-walk-[^\\]*\\/i)
+  return at === -1 ? redact(path) : `...${path.slice(at)}`
+}
+/** A word or phrase of the log as a note prints it: letters, digits, `_` and spaces, at most 60; anything else could
+ *  carry a path or a name, so it reads "<what> not read". */
+const logWord = (text: string | undefined, what: string): string => (text !== undefined && /^[\w ]{1,60}$/.test(text) ? text : `${what} not read`)
 /** A line of the log: its time, four more fields in brackets (level, module, process:thread, file:line) and its text. */
 const NORTON_LINE = /^\u{FEFF}?\[(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d\.\d{3})\] (?:\[[^\]]*\] ){4}(.*)$/u
 
@@ -1192,12 +1202,12 @@ export function parseNortonLog(text: string, since: number): NortonLog | null {
     if (closed !== undefined) open.delete(closed)
     if (at < since) continue
     if (said.startsWith('Detection request | ') && !said.includes('Same detection is already being shown')) {
-      detections.push({ at, type: /, Type: ([^,]+)/.exec(said)?.[1] ?? 'type not read', how: said.split(' | ')[1]! })
+      detections.push({ at, type: logWord(/, Type: ([^,]+)/.exec(said)?.[1], 'type'), how: logWord(said.split(' | ')[1], 'how') })
     }
     const path = /^snx scan started '[^']*', '(.*)'$/.exec(said)?.[1]
     if (path !== undefined) scans.push({ at, path })
   }
-  return begins === null ? null : { begins, detections, scans, openAlerts: [...open].map(([id, at]) => ({ at, kind: id.split('_')[0]! })) }
+  return begins === null ? null : { begins, detections, scans, openAlerts: [...open].map(([id, at]) => ({ at, kind: logWord(id.split('_')[0], 'kind') })) }
 }
 
 /**
@@ -1205,7 +1215,8 @@ export function parseNortonLog(text: string, since: number): NortonLog | null {
  * counts; "no Norton log on this PC"; or "not read (<why>)", never a bare 0. `detections.log.old` is read too when the
  * log begins after `since` (it rolled over); what is then still missing is said. Read only: Node opens a file with read,
  * write and delete shared, so Norton writes on and may roll the file over meanwhile. The log holds every scan on the PC and
- * a walk's notes are published as evidence, so a scan outside the walk's folders is counted, never named.
+ * a walk's notes are published as evidence, so a scan outside the walk's folders is counted, never named, and one inside
+ * them is named without the user's folder (`walkPathSaid`).
  */
 function nortonState(since: number): { text: string; detections: number } {
   const NAME = "Norton's detections.log"
@@ -1240,7 +1251,7 @@ function nortonState(since: number): { text: string; detections: number } {
     return {
       text:
         `${NAME} since ${iso(since)}: detections ${list(log.detections.map((d) => `${iso(d.at)} ${d.type}, ${d.how}`))}` +
-        `, scans ${list(own.map((s) => `${iso(s.at)} '${redact(s.path)}'`))}` +
+        `, scans ${list(own.map((s) => `${iso(s.at)} '${walkPathSaid(s.path)}'`))}` +
         (elsewhere === 0 ? '' : ` and ${elsewhere} outside the walk's folders`) +
         `, alert windows still open ${list(log.openAlerts.map((w) => `${w.kind}, shown ${iso(w.at)}`))}` +
         (log.begins > since ? `; earlier lines are missing: the log begins ${iso(log.begins)}, detections.log.old ${older}` : ''),
@@ -1376,25 +1387,27 @@ export class Run {
     this.retries.set(row, [...(this.retries.get(row) ?? []), what])
   }
   /** Records a row's result in the run marker (F10): the final teardown reads every part's rows there. A row whose
-   *  stalled start was retried (#1107) records each retry in `retried`. */
-  recordRow(part: string, row: string, result: RowResult['result']): void {
+   *  stalled start was retried (#1107) records each retry in `retried`; an image row that was NOT WALKED records why. */
+  recordRow(part: string, row: string, result: RowResult['result'], notWalked?: string): void {
     const path = join(this.dir, RUN_MARKER)
     const marker = JSON.parse(fs.readFileSync(path, 'utf8')) as Record<string, unknown>
     const results = (marker.results ?? {}) as Record<string, Record<string, RowResult>>
     const retried = this.retries.get(row)
     this.retries.delete(row)
-    results[part] = { ...(results[part] ?? {}), [row]: { result, at: new Date().toISOString(), ...(retried === undefined ? {} : { retried }) } }
+    results[part] = { ...(results[part] ?? {}), [row]: { result, at: new Date().toISOString(), ...(retried === undefined ? {} : { retried }), ...(notWalked === undefined ? {} : { notWalked }) } }
     fs.writeFileSync(path, `${JSON.stringify({ ...marker, results })}\n`)
   }
 }
 
 /** A row's result: `stopped` is a row cut short by a StopAfter (HILBERTRAUM_UPDATE_WALK_UNTIL's debugging cut, or one of
  *  the walk's bounds and limits), never a pass (F7). `retried`: the row's stalled starts retried once (#1107), absent
- *  when none was. */
+ *  when none was. `notWalked`: why an exFAT image row walked nothing on this runner (T11.Rb L4), though its body ended
+ *  `passed`; walk-row-check.mjs reads it and passes the row only where the workflow's own step found the reason. */
 export interface RowResult {
   result: 'passed' | 'failed' | 'stopped'
   at: string
   retried?: string[]
+  notWalked?: string
 }
 
 /**

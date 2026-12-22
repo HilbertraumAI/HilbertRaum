@@ -1130,6 +1130,8 @@ export class BashRow {
   readonly roots: Root[] = []
   readonly apps: AppRun[] = []
   readonly notes: string[] = []
+  /** Why an image row walked nothing here (`image`'s answer), for its record in the run marker (`RowResult.notWalked`). */
+  notWalked: string | undefined
   /** Linux: the row's open dialogs so far (each pick's pictures carry its number). */
   private picks = 0
   /** The ways `mainOf` has tied a main by in this row (each logged the first time). */

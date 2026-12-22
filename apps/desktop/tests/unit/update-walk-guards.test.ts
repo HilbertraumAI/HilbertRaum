@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { spawn, spawnSync } from 'node:child_process'
+import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
@@ -7,6 +7,7 @@ import { checkPayload } from '../../src/main/services/updates/payload'
 import { parseKeySet, verifyEnvelope } from '../../src/main/services/updates/envelope'
 import { parseSemver } from '../../src/main/services/updates/version'
 import { tempRoot } from '../helpers/db-fixtures'
+import { until } from '../helpers/hang-budget'
 import { DESKTOP_ROOT, filesUnder, REPO_ROOT } from '../helpers/repo-files'
 import { makeBundleSigners } from '../helpers/update-bundles'
 import {
@@ -266,11 +267,26 @@ describe('securityRead: Norton\u{2019}s own detection log beside Windows\u{2019}
     )
   })
 
-  it('notes a scan of a walk folder with its path redacted, only counts one elsewhere, and makes neither an event: a file Norton looked at stops no row', async () => {
-    const seen = await read({ 'detections.log': log(restart('00:15:54.039'), scan('17:17:44.625', 'C:\\Users\\someone\\hr-walk-0a1b\\t\\HilbertRaum.exe'), scan('17:18:00.000', 'E:\\HR-P11b\\T11.6\\llama-server.exe'), scan('17:19:00.000', 'C:\\work\\private-project\\tool.exe'), shown('17:17:45.647', SCAN_WINDOW)) }, at('17:00:00.000'))
+  // The notes are published, and the temp folder holds the user's name; Norton's spelling of it is not `redact`'s to know.
+  it.each<[string, string]>([
+    ['as Windows does', 'C:\\Users\\someone\\hr-walk-0a1b\\t\\HilbertRaum.exe'],
+    ['in another letter case', 'c:\\USERS\\Someone\\AppData\\Local\\Temp\\hr-walk-0a1b\\t\\HilbertRaum.exe'],
+    ['by its 8.3 short name', 'C:\\Users\\SOMEON~1\\AppData\\Local\\Temp\\hr-walk-0a1b\\t\\HilbertRaum.exe']
+  ])('notes a scan of a walk folder from that folder on, the user\u{2019}s folder spelled %s, only counts one elsewhere, and makes neither an event: a file Norton looked at stops no row', async (_, path) => {
+    const seen = await read({ 'detections.log': log(restart('00:15:54.039'), scan('17:17:44.625', path), scan('17:18:00.000', 'E:\\HR-P11b\\T11.6\\llama-server.exe'), scan('17:19:00.000', 'C:\\work\\private-project\\tool.exe'), shown('17:17:45.647', SCAN_WINDOW)) }, at('17:00:00.000'))
     expect(seen.events).toBe(0)
-    expect(seen.state).toContain("detections 0, scans 2 (2026-12-21T17:17:44.625Z '%USERPROFILE%\\hr-walk-0a1b\\t\\HilbertRaum.exe'; 2026-12-21T17:18:00.000Z 'E:\\HR-P11b\\T11.6\\llama-server.exe') and 1 outside the walk's folders, alert windows still open 0")
-    expect(seen.state).not.toMatch(/someone|private-project/)
+    expect(seen.state).toContain("detections 0, scans 2 (2026-12-21T17:17:44.625Z '...\\hr-walk-0a1b\\t\\HilbertRaum.exe'; 2026-12-21T17:18:00.000Z 'E:\\HR-P11b\\T11.6\\llama-server.exe') and 1 outside the walk's folders, alert windows still open 0")
+    expect(seen.state).not.toMatch(/someon|private-project/i)
+  })
+
+  it('counts a detection and an open alert whose words could hold a path, and prints none of those words', async () => {
+    const seen = await read(
+      { 'detections.log': log(restart('00:15:54.039'), request('17:33:28.439', 'show C:\\Users\\someone\\a.exe', 'someone@example.org'), shown('17:33:29.395', 'C:\\Users\\someone\\a.exe_1a')) },
+      at('17:30:00.000')
+    )
+    expect(seen.events).toBe(1)
+    expect(seen.state).toContain('detections 1 (2026-12-21T17:33:28.439Z type not read, how not read), scans 0, alert windows still open 1 (kind not read, shown 2026-12-21T17:33:29.395Z)')
+    expect(seen.state).not.toContain('someone')
   })
 
   it('still counts Norton\u{2019}s detections when Windows\u{2019} read fails, and says that it failed', async () => {
@@ -313,7 +329,8 @@ describe('fatProbe: FL-U and VF start only the kit\u{2019}s fat-lock-probe.cmd (
     return path
   }
 
-  it('answers the path of a file with the probe\u{2019}s name and the sha256 asked for', () => {
+  // Windows only: `fatProbe` takes a `<letter>:\` path and nothing else, which no temp folder on macOS or Linux is.
+  it.runIf(process.platform === 'win32')('answers the path of a file with the probe\u{2019}s name and the sha256 asked for', () => {
     const path = probe('fat-lock-probe.cmd', BYTES)
     expect(fatProbe(path, sha(BYTES))).toBe(path)
     expect(readFileSync(path, 'utf8'), 'read only').toBe(BYTES)
@@ -453,11 +470,12 @@ describe('MS-C: only the public half of part 0\u{2019}s test key leaves its memo
   // Rulings 3 (T6-O4): "the extra-key path exists only in walk-build.mjs and cannot reach a release build". A build copy
   // keyed with more public keys than the release's is made only by walk-build.mjs's copy makers; the release side (every
   // script but walk-build.mjs, every workflow but the walk's, the package scripts, the packaging config, the app's own
-  // source) neither calls them, nor runs walk-build.mjs, nor names the walk's key file. (The other half, a keyed copy
-  // reaching a release tool anyway: walk-build-copy.test.ts proves make-payload refuses one, and the box-only
-  // walk-build-box.test.ts that the release guard refuses a keyed walk build.)
+  // source) neither calls them, nor names walk-build.mjs in its code but to import GIT_ENV_DROPPED (names of environment
+  // variables, which key nothing; so no start of it passes, an argument array's either), nor names the walk's key file.
+  // (The other half, a keyed copy reaching a release tool anyway: walk-build-copy.test.ts proves make-payload refuses one,
+  // and the box-only walk-build-box.test.ts that the release guard refuses a keyed walk build.)
   const COPY_MAKERS = /\b(makeScratchCopy|makeBuildCopy|buildWalkApps)\b/
-  const RUNS_WALK_BUILD = /walk-build\.mjs['"]?\s+(make|make-build|build|remove|version-arg)\b/
+  const GIT_ENV_IMPORT = /^import \{ GIT_ENV_DROPPED \} from '\.\/walk-build\.mjs'$/gm
   const stripped = (path: string, text: string): string =>
     /\.(ya?ml|ps1|sh)$/.test(path) ? text.replace(/(^|\s)#.*$/gm, '$1') : text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\])\/\/.*$/gm, '$1')
   /** The release side's names of the extra-key path: `[file, what]` for each. */
@@ -466,7 +484,7 @@ describe('MS-C: only the public half of part 0\u{2019}s test key leaves its memo
       const code = stripped(path, text)
       return [
         ...(COPY_MAKERS.test(code) ? [`${path}: a walk-build copy maker`] : []),
-        ...(RUNS_WALK_BUILD.test(code) ? [`${path}: runs walk-build.mjs`] : []),
+        ...(/walk-build\.mjs/i.test(code.replace(GIT_ENV_IMPORT, '')) ? [`${path}: names walk-build.mjs`] : []),
         ...(code.includes(MULTI_KEY_FILE) ? [`${path}: names ${MULTI_KEY_FILE}`] : [])
       ]
     })
@@ -480,7 +498,7 @@ describe('MS-C: only the public half of part 0\u{2019}s test key leaves its memo
     return [...scripts, ...workflows, ...source, ...config].map((p) => [rel(p), readFileSync(p, 'utf8')])
   }
 
-  it('the extra-key path exists only in walk-build.mjs: no release-side file calls its copy makers, runs it or names the walk\u{2019}s key file', () => {
+  it('the extra-key path exists only in walk-build.mjs: no release-side file calls its copy makers, names it but to import GIT_ENV_DROPPED, or names the walk\u{2019}s key file', () => {
     const files = releaseSide()
     expect(files.map(([p]) => p), 'the scan reads the release workflow and the payload and signing scripts').toEqual(
       expect.arrayContaining(['.github/workflows/release.yml', 'scripts/release/make-payload.mjs', 'scripts/release/sign-release.mjs', 'package.json', 'apps/desktop/electron-builder.yml'])
@@ -490,6 +508,7 @@ describe('MS-C: only the public half of part 0\u{2019}s test key leaves its memo
 
   it.each<[string, string, string]>([
     ['a release workflow step that runs walk-build.mjs', '.github/workflows/release.yml', '      - run: node scripts/release/walk-build.mjs make-build --rev HEAD --root x --key y\n'],
+    ['a release script that starts walk-build.mjs by an argument array', 'scripts/release/make-payload.mjs', "import { GIT_ENV_DROPPED } from './walk-build.mjs'\nspawnSync(process.execPath, ['scripts/release/walk-build.mjs', 'make-build', '--key', key])\n"],
     ['a release script that imports a copy maker', 'scripts/release/make-payload.mjs', "import { GIT_ENV_DROPPED, makeBuildCopy } from './walk-build.mjs'\n"],
     ['a package script that reads the walk\u{2019}s key file', 'package.json', `{ "scripts": { "x": "node a.mjs ${MULTI_KEY_FILE}" } }\n`]
   ])('the scan names %s (its negative control)', (_, path, text) => {
@@ -498,6 +517,16 @@ describe('MS-C: only the public half of part 0\u{2019}s test key leaves its memo
 
   it('the scan leaves a comment that only names a copy maker, and the release scripts\u{2019} import of GIT_ENV_DROPPED, alone', () => {
     expect(extraKeyNames([['scripts/release/x.mjs', "// walk-build.mjs `makeBuildCopy` keys the copy\nimport { GIT_ENV_DROPPED } from './walk-build.mjs'\n"]])).toEqual([])
+  })
+
+  // The box's key file belongs on a pushed walk branch alone, at its top, where the bash part 0 reads it. CI runs this suite
+  // on pull requests, master and `ci/**` only, so there no such file passes; a pull request's checkout is on no branch ('').
+  it(`git tracks no ${MULTI_KEY_FILE}, but for the one at the top of a walk/ branch`, () => {
+    const git = (...args: string[]): string => execFileSync('git', args, { cwd: REPO_ROOT, encoding: 'utf8' })
+    const branch = git('branch', '--show-current').trim()
+    const tracked = git('ls-files', '-z', '--', `*${MULTI_KEY_FILE}`).split('\0').filter((p) => p !== '')
+    const mayTrack = branch.startsWith('walk/') ? [MULTI_KEY_FILE] : []
+    expect(tracked.filter((p) => !mayTrack.includes(p)), `tracked on ${branch === '' ? 'no branch' : branch}`).toEqual([])
   })
 })
 
@@ -694,37 +723,29 @@ describe('W3: the WSL start of a multi-system root (app-update P11b T11.6, rulin
   it.runIf(process.platform === 'linux')('the sweep ends a process of the run in a session of its own and leaves a near-namesake (Linux)', async () => {
     const run = randomBytes(6).toString('hex')
     const home = `/tmp/hr-walk-${run}/home`
-    const start = (h: string): number => {
-      const c = spawn('sleep', ['120'], { env: { HOME: h, PATH: '/usr/bin:/bin' }, detached: true, stdio: 'ignore' })
-      c.unref()
-      return c.pid!
-    }
+    const start = (h: string): ChildProcess => spawn('sleep', ['120'], { env: { HOME: h, PATH: '/usr/bin:/bin' }, detached: true, stdio: 'ignore' })
     const target = start(home)
     const decoy = start(`${home}2`)
-    const until = Date.now() + 5000
-    const envOf = (pid: number): string => {
+    const envOf = (c: ChildProcess): string => {
       try {
-        return readFileSync(`/proc/${pid}/environ`, 'latin1')
+        return readFileSync(`/proc/${c.pid}/environ`, 'latin1')
       } catch {
         return ''
       }
     }
-    while (Date.now() < until && !(envOf(target).includes(`HOME=${home}\0`) && envOf(decoy).includes(`HOME=${home}2\0`))) await new Promise((r) => setTimeout(r, 50))
-    const alive = (pid: number): boolean => {
-      try {
-        process.kill(pid, 0)
-        return true
-      } catch {
-        return false
-      }
-    }
+    // How a child ended, as Node knows it: nulls until Node has read its exit.
+    const ended = (c: ChildProcess): Array<number | string | null> => [c.exitCode, c.signalCode]
     try {
+      await until(() => envOf(target).includes(`HOME=${home}\0`) && envOf(decoy).includes(`HOME=${home}2\0`), 'the start of both processes')
       const r = spawnSync('bash', ['-c', wslSweepArgv(run)[5]!], { encoding: 'utf8', timeout: 30_000 })
       expect(wslSweepCounts(r.stdout)).toEqual({ swept: 1, left: 0 })
-      expect(alive(target), 'the run\u{2019}s process ended').toBe(false)
-      expect(alive(decoy), 'the near-namesake left alone').toBe(true)
+      // Awaited, never read by a signal 0: `spawnSync` held the event loop, and an ended child stays a zombie that
+      // `process.kill(pid, 0)` still finds until Node reads its exit.
+      await until(() => ended(target).some((x) => x !== null), 'the end of the run\u{2019}s process')
+      expect(ended(target), 'the run\u{2019}s process ended by the sweep\u{2019}s TERM').toEqual([null, 'SIGTERM'])
+      expect(ended(decoy), 'the near-namesake left alone').toEqual([null, null])
     } finally {
-      for (const pid of [target, decoy]) if (alive(pid)) process.kill(pid, 'SIGKILL')
+      for (const c of [target, decoy]) c.kill('SIGKILL')
     }
   })
 
@@ -751,7 +772,8 @@ describe('W3: the WSL start of a multi-system root (app-update P11b T11.6, rulin
     expect(treeDifferences(source, copy)).toEqual([said])
   })
 
-  it('copies a root into the run folder on C: and answers what it compared; refuses a copy outside a marked run folder', () => {
+  // Windows only: `copyForWsl`'s place check takes a `<letter>:\` path and nothing else, which no run folder on macOS or Linux is.
+  it.runIf(process.platform === 'win32')('copies a root into the run folder on C: and answers what it compared; refuses a copy outside a marked run folder', () => {
     const source = join(tempRoot('walk-wsl'), 'e')
     rootTree(source)
     const run = join(realTemp(), `hr-walk-${randomBytes(6).toString('hex')}`)
@@ -962,17 +984,22 @@ describe('the travel stick\u{2019}s kept roots: part 8 only, in the stick\u{2019
   // A run id no stick holds, on a letter no test writes to: every row is refused before anything is read but its marker.
   const RUN = randomBytes(6).toString('hex')
   const STICK = 'Z:\\HR-P11b\\T11.6'
+  function refusesKept(stick: string | undefined, dir: string, why: RegExp): void {
+    const keep = (): string => withStick(stick, () => kitPlace('after-engine', dir, RUN))
+    expect(keep).toThrow(GuardRefusal)
+    expect(keep).toThrow(why)
+  }
   it.each<[string, string | undefined, string, RegExp]>([
     ['without the stick\u{2019}s walk folder', undefined, `${STICK}\\${RUN}\\MS-kit`, /a kit root needs HILBERTRAUM_UPDATE_WALK_STICK/],
     ['in the run folder on C: (the final teardown removes it)', STICK, join(realTemp(), `hr-walk-${RUN}`, 'MS-kit'), /the kit root after-engine lies at /],
     ['a folder deeper down', STICK, `${STICK}\\${RUN}\\MS-kit\\x`, /the kit root after-engine lies at /],
     ['the other kit root\u{2019}s folder', STICK, `${STICK}\\${RUN}\\MS-K-kit`, /the kit root after-engine lies at /],
-    ['another walk folder on the stick', STICK, `Z:\\HR-P11a\\T11.8\\${RUN}\\MS-kit`, /the kit root after-engine lies at /],
-    ['in a run folder without this run\u{2019}s marker', STICK, `${STICK}\\${RUN}\\MS-kit`, /holds no marker of run /]
-  ])('refuses a kept root %s', (_, stick, dir, why) => {
-    const keep = (): string => withStick(stick, () => kitPlace('after-engine', dir, RUN))
-    expect(keep).toThrow(GuardRefusal)
-    expect(keep).toThrow(why)
+    ['another walk folder on the stick', STICK, `Z:\\HR-P11a\\T11.8\\${RUN}\\MS-kit`, /the kit root after-engine lies at /]
+  ])('refuses a kept root %s', (_, stick, dir, why) => refusesKept(stick, dir, why))
+
+  // Windows only: macOS and Linux do not read `Z:\...` as an absolute path, so the place is refused before the marker is read.
+  it.runIf(process.platform === 'win32')('refuses a kept root in a run folder without this run\u{2019}s marker', () => {
+    refusesKept(STICK, `${STICK}\\${RUN}\\MS-kit`, /holds no marker of run /)
   })
 
   it('digests a tree as its lines "<path> TAB <sha256, or dir>", sorted by code unit, each ended by LF, and refuses a link', () => {

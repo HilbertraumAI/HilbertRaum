@@ -1167,7 +1167,7 @@ async function bashRow(name: BashRowName, body: (r: bash.BashRow) => Promise<voi
   r.run.time(`row ${name}`, Date.now() - r.started)
   if (problems.length > 0) bwalk.stopped = `CLEAN of ${name}: ${problems.join(' | ')}`
   else if (failure !== null && name === 'W1') bwalk.stopped = 'W1 failed: no park row means anything without the main path'
-  bwalk.run.recordRow(bwalk.part, name, failure !== null || problems.length > 0 ? 'failed' : 'passed')
+  bwalk.run.recordRow(bwalk.part, name, failure !== null || problems.length > 0 ? 'failed' : 'passed', r.notWalked)
   if (failure !== null) {
     r.run.log(`row ${name} FAILED: ${failure instanceof Error ? (failure.stack ?? failure.message) : String(failure)}`)
     throw failure
@@ -8625,8 +8625,9 @@ async function ro(r: Row): Promise<void> {
     const until = Date.now() + 6 * MIN
     while (fs.existsSync(at(root, 'updates', 'applying')) && Date.now() < until) await nap(200)
     expect(checkT(p.f, lines(r, p)), 'RO S4 4.11: T after the start file').toEqual([])
-    // On the start that newly confirms: a later one reads `updated` null (K5 read 7).
-    await confBx(r, p, ap)
+    // CONF's files and log lines only: the start file's app has no DevTools page, so nothing can read its
+    // `status.drive.updated` (T11.6 fix 6c), and a later start reads it null (K5 read 7).
+    await confirmed(r, p, ap)
     await r.quit(ap)
     const vb = await r.bare(root, at(root, exeName(VB)))
     await english(vb)
@@ -9314,14 +9315,16 @@ async function pinDownload(r: Row | bash.BashRow, root: Root, app: AppRun, what:
 // Linux visit steps a GitHub runner can walk on an exFAT file system, each row on its own image (bash.BashRow.image:
 // macOS hdiutil, Linux a loop device and the kernel's exfat driver; made only on a GitHub-hosted runner, in the run's
 // images folder under RUNNER_TEMP; detached and removed by CLEAN, nothing left attached). A Linux runner that cannot
-// mount exFAT with the kernel's own driver makes each row NOT WALKED, with its reason, and fails none. No row starts a
+// mount exFAT with the kernel's own driver makes each row NOT WALKED, with its reason, and fails none; the job's row check
+// then fails, unless the workflow's exFAT step had found the tools or the module missing (T11.Rb L4). No row starts a
 // model (rulings 3 fact 1): the "files damaged" verdict comes from a start's own engine check (`bashVerdict`).
 
 /** The row's exFAT image and a vAp root on it, the start file run once (macOS: it unpacks vAp); null when the row is NOT
- *  WALKED here (its reason noted, and a host fact). */
+ *  WALKED here (its reason noted, a host fact, and in the row's record). */
 async function imageRoot(r: bash.BashRow): Promise<Root | null> {
   const image = await r.image()
   if ('notWalked' in image) {
+    r.notWalked = image.notWalked
     r.note(`${r.name} NOT WALKED: ${image.notWalked}`)
     r.run.fact(`part 8 ${r.name} (${r.os}) NOT WALKED: ${image.notWalked}`)
     return null
@@ -10074,16 +10077,18 @@ async function avStop(r: Row, dirs: readonly string[], what: string): Promise<vo
   r.run.fact(`part ${walk.part} ${r.name}: K-O6 stop (${what}): ${gone.join(', ')}`)
   throw new StopAfter(`${r.name}: K-O6: ${gone.join(', ')} gone or changed (${what}): a quarantine or a block, recorded and never worked around`)
 }
+const AV_NOT_TIED = 'none of them is tied to this job (Norton\u{2019}s log names no file), so read the job\u{2019}s own error first: it may be the app\u{2019}s fault'
 /** K-O6: a job that should have ended done and did not, while Norton raised a detection (or its family logged) since the
  *  row began, stops the row (recorded); without such an event the row's own check fails on it. A scan is none, so a
- *  failed job Norton only looked at still fails, and a job that ended done passes here whatever Norton logged. */
+ *  failed job Norton only looked at still fails, and a job that ended done passes here whatever Norton logged. Norton's
+ *  log names no file for a detection, so nothing ties one to this job: the note and the stop say so, for whoever files it. */
 async function avJob(r: Row, job: EngineJob | { refused: string }, what: string): Promise<void> {
   if (!('refused' in job) && job.status === 'done') return
   const seen = await avSeen(r)
-  r.note(`K-O6 (${what}): the job ${'refused' in job ? `was refused: ${job.refused}` : `ended ${job.status} (${String(job.error)}${job.fileEnd ? `; ${JSON.stringify(job.fileEnd)}` : ''})`}; the security program since the row began: ${seen.state}`)
+  r.note(`K-O6 (${what}): the job ${'refused' in job ? `was refused: ${job.refused}` : `ended ${job.status} (${String(job.error)}${job.fileEnd ? `; ${JSON.stringify(job.fileEnd)}` : ''})`}; the security program since the row began: ${seen.state}${seen.events === 0 ? '' : `; ${AV_NOT_TIED}`}`)
   if (seen.events === 0) return
-  r.run.fact(`part ${walk.part} ${r.name}: K-O6 stop (${what}): the job did not end done, ${seen.events} Norton detections and events`)
-  throw new StopAfter(`${r.name}: K-O6: ${what} did not end done while the security program logged ${seen.events} events: recorded, never worked around`)
+  r.run.fact(`part ${walk.part} ${r.name}: K-O6 stop (${what}): the job did not end done, ${seen.events} Norton detections and events (${AV_NOT_TIED})`)
+  throw new StopAfter(`${r.name}: K-O6: ${what} did not end done while the security program logged ${seen.events} events: recorded, never worked around; ${AV_NOT_TIED}`)
 }
 /** r1-4 (T8.8 r1 :152-153): `name` (the pin folder by default) reads inside `runtime\llama.cpp`, spelled as the app spells
  *  the root (its subst letter); the real path the medium answers is noted. */

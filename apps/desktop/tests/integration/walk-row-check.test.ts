@@ -5,6 +5,7 @@ import { join, sep } from 'node:path'
 import { tempRoot } from '../helpers/db-fixtures'
 import { hangBudgetMs } from '../helpers/hang-budget'
 import { REPO_ROOT } from '../helpers/repo-files'
+import { Run, type RowResult } from '../helpers/update-walk'
 
 // App-update P11a T11.1, review S3-6 (docs/app-updates.md §10.4): scripts/release/walk-row-check.mjs, the step after a
 // job's last walk part in .github/workflows/update-walk.yml (update-walk-workflow.test.ts holds that wiring). It is what
@@ -88,6 +89,45 @@ describe('walk-row-check.mjs: a job passes only when every row it walked passed 
   ])('exits non-zero on %s', (_name, results, runs, refusal) => {
     const r = check(['--temp', walkTemp(results, runs), ROWS])
     expect(r.err).toEqual([expect.stringMatching(refusal)])
+    expect(r.status).toBe(1)
+  })
+
+  // T11.Rb L4 (a ruling): a green bash job must not hide an exFAT image row that walked nothing. The walk records such a
+  // row `passed` with its reason (`Run.recordRow`, which writes the marker here); only what the workflow's own exFAT step
+  // found missing (WALK_EXFAT_MISSING) lets it pass the check, and then its line still says NOT WALKED.
+  const REASON = 'the kernel did not mount the image as exfat (mount -i -t exfat: unknown\nfilesystem type)'
+  const REASON_LINE = 'the kernel did not mount the image as exfat (mount -i -t exfat: unknown filesystem type)'
+  const withMissing = (missing: string | undefined): NodeJS.ProcessEnv => ({ ...process.env, WALK_EXFAT_MISSING: missing })
+  function imageRowTemp(result: RowResult['result']): string {
+    const temp = walkTemp({ '8': { RN: 'passed' } })
+    new Run('0123456789a0', join(temp, 'hr-walk-0123456789a0')).recordRow('8', 'XF-PIN', result, REASON)
+    return temp
+  }
+
+  it.each<[string, string | undefined]>([
+    ['unset (macOS)', undefined],
+    ['empty (nothing missing on Linux)', '']
+  ])('exits non-zero on an image row that was NOT WALKED, WALK_EXFAT_MISSING %s, and names the row and its reason', (_, missing) => {
+    const r = check(['--temp', imageRowTemp('passed'), '8:RN 8:XF-PIN'], withMissing(missing))
+    expect(r.out).toEqual(['walk-row-check: row 8:RN: passed', `walk-row-check: row 8:XF-PIN: NOT WALKED: ${REASON_LINE}`])
+    expect(r.err).toEqual([expect.stringMatching(/^walk-row-check: rows not passed in .+: 8:XF-PIN=NOT WALKED$/)])
+    expect(r.status).toBe(1)
+  })
+
+  it('exits 0 on it when the workflow’s step found the exFAT module missing, and never says that every row passed', () => {
+    const r = check(['--temp', imageRowTemp('passed'), '8:RN 8:XF-PIN'], withMissing("the kernel's exfat module"))
+    expect(r.err).toEqual([])
+    expect(r.out).toEqual([
+      'walk-row-check: row 8:RN: passed',
+      `walk-row-check: row 8:XF-PIN: NOT WALKED: ${REASON_LINE}`,
+      expect.stringMatching(/^walk-row-check: 1 of 2 rows passed in .+; NOT WALKED, as this runner lacks the kernel's exfat module: 8:XF-PIN$/)
+    ])
+    expect(r.status).toBe(0)
+  })
+
+  it('still exits non-zero on such a row that failed (its clean-up), whatever the step found missing', () => {
+    const r = check(['--temp', imageRowTemp('failed'), '8:RN 8:XF-PIN'], withMissing("the kernel's exfat module"))
+    expect(r.err).toEqual([expect.stringMatching(/^walk-row-check: rows not passed in .+: 8:XF-PIN=failed$/)])
     expect(r.status).toBe(1)
   })
 
