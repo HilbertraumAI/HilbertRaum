@@ -242,8 +242,8 @@ describeTools('check-draft pre: approves a draft that passes every check of reco
     )
     expect(run.lines).toContain('check-draft: HilbertRaum-1.2.0-portable.exe: no PE file: no Authenticode signature, so no timestamp to check')
     expect(run.lines[at('update walk:')]).toMatch(/^check-draft: update walk: run 44951740461 of update-walk\.yml \(workflow "update-walk", event "push"\) on [0-9a-f]{40} is green$/)
-    expect(run.lines).toContain('check-draft:   https://update-address.invalid/update/1.2.0')
-    expect(run.lines).toContain('check-draft: warning: the update address is still the placeholder https://update-address.invalid (P11c types the real one, O15)')
+    expect(run.lines).toContain('check-draft:   https://hilbertraum.ai/updates/update/1.2.0')
+    expect(run.lines.some((l) => l.includes('still the placeholder'))).toBe(false)
     expect(run.lines.slice(-2)).toEqual(['check-draft: make_latest: publish with pre-release unticked and "Set as latest" ticked (a Kit release; G-11 (a))', 'check-draft: approved for publishing: v1.2.0 (kit)'])
     expect(run.calls.length).toBeGreaterThan(4)
     for (const args of run.calls) {

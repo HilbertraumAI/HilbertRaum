@@ -28,7 +28,7 @@ const BUILD_DATE = '2026-01-15T08:00:00Z'
 
 const AGE_TEXT =
   'According to this computer’s date, this version of HilbertRaum is 10 months old. Newer versions, if there are any, ' +
-  'are listed at https://update-address.invalid/from/0.0.0-test.'
+  'are listed at https://hilbertraum.ai/updates/from/0.0.0-test.'
 const DAMAGED_TEXT =
   'The update that was prepared on this drive is damaged or incomplete, so it can’t be installed. Your workspace is unchanged.'
 const POLICY_UNREADABLE_TEXT =
@@ -65,7 +65,7 @@ describe('Home — the update notice slot (T6.4b)', () => {
     ).not.toBeVisible()
     expect(
       screen.getByText(
-        'More help: https://update-address.invalid. If that page can’t be reached, use https://github.com/HilbertraumAI/HilbertRaum/releases.'
+        'More help: https://hilbertraum.ai/updates. If that page can’t be reached, use https://github.com/HilbertraumAI/HilbertRaum/releases.'
       )
     ).not.toBeVisible()
     expect(screen.getByText('Details for support')).toBeVisible()
@@ -145,7 +145,7 @@ describe('Home — the update notice slot (T6.4b)', () => {
       await screen.findByText(
         'According to this computer’s date, the support period stated at purchase has ended: it ran until the end of ' +
           'June 2025. HilbertRaum keeps working as it is. Newer versions, if there are any, are listed at ' +
-          'https://update-address.invalid/from/0.0.0-test.'
+          'https://hilbertraum.ai/updates/from/0.0.0-test.'
       )
     ).toBeVisible()
     expect(screen.getByText('Reference: UPD-SUPPORT-ENDED')).toBeInTheDocument()
@@ -491,7 +491,7 @@ describe('Home — Copy update details for support (app-update T6.10a)', () => {
   afterEach(() => __resetSupportCopyForTests())
 
   const COPY = 'Copy update details for support'
-  const CONTACT = 'Paste them into a message to support: https://support-contact.invalid'
+  const CONTACT = 'Paste them into a message to support: support@hilbertraum.ai'
   const COPIED = 'Copied to clipboard'
   const SWEEPING =
     'HilbertRaum is checking the update files on this drive. Until that is finished, an update can’t be installed or removed.'

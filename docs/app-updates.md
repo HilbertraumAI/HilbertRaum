@@ -104,7 +104,7 @@ of P1 in §11.2. §12 defines the ids.
 | G-14 | The update policy keys, built the simple way: the Kit builders write the online-check key; a damaged `policy.json` never blocks the signed import | §8.1 |
 | G-15 | Every Kit is sold for Windows, Apple Silicon macOS and Linux; the first sale waits for all three systems' hardware tests | §9.2 |
 | G-16 | Security fixes for sold Kits come from a fix line per Kit release, `kit/<version>` | §9.6 |
-| G-17 | The update address in frozen copy: a short project page first, the GitHub releases page second; the exact path is open | §3.3 |
+| G-17 | The update address in frozen copy: a short project page first (`https://hilbertraum.ai/updates`), the GitHub releases page second | §3.3 |
 | G-18 | Every frozen string is checked by machine back-translation in the eight languages the owner does not read; native readers are an open call | §11.1 |
 | G-19 | The version rule: newer than the running version, and not below the drive's version | §2.5 |
 | G-20 | Never asked (moot without an online check in release 1) | — |
@@ -714,8 +714,8 @@ statement that the app makes no update checks stays true for release 1.
 
 Release 1's frozen copy prints two addresses, so that one survives the other (G-17 (d)):
 1. a short page on `hilbertraum.ai` without a language prefix (the site's own pages use `/en/` and
-   `/de/`). **Its exact path is open**; this record and the copy write it `<G17-ADDRESS>` until the
-   owner sets it, at the latest by the release-1 tag;
+   `/de/`): `https://hilbertraum.ai/updates`, set by the owner on 2026-12-22. This record and the copy
+   write it `<G17-ADDRESS>`;
 2. the project's GitHub releases page, `github.com/HilbertraumAI/HilbertRaum/releases`.
 
 The project page answers two sub-paths: `/from/<version>` (every refusal of a well-formed update file,
@@ -726,11 +726,10 @@ is to keep the domain and both sub-paths for ten years.
 
 As built in P2 (T2.6): the copy's `<G17-ADDRESS>` is the catalogs' `{address}`, filled from one
 constant, `UPDATE_ADDRESS` in `shared/update-address.ts`, which main and the gate both import
-(`workspaceFailureParams`). Until P11c types the real address it is the placeholder
-`https://update-address.invalid` (RFC 2606), so a dev or test build shows
-`https://update-address.invalid/from/<version>` in X01's and C01's text on the lock screen (the legend of
-these ids is in §7.6); a `repo-hygiene.test.ts` row fails
-once the app's version moves off 0.1.66 while the placeholder is still there.
+(`workspaceFailureParams`). P11c typed the real address (T11.17, 2026-12-22), so X01's and C01's text on
+the lock screen (the legend of these ids is in §7.6) shows
+`https://hilbertraum.ai/updates/from/<version>`. Until then it was a placeholder on the reserved
+`.invalid` domain (RFC 2606); a `repo-hygiene.test.ts` row fails if one comes back, at any version.
 
 **The addresses' values for PR-6b** (T6.0c, 2026-12-08; G-17 (d), O4; Δ-100 R-4; the copy deck's S1, Q1
 and Q2). User-visible: the texts named below print them.
@@ -740,7 +739,7 @@ and Q2). User-visible: the texts named below print them.
 | The second address | `RELEASES_ADDRESS = 'https://github.com/HilbertraumAI/HilbertRaum/releases'`, in `shared/update-address.ts` beside `UPDATE_ADDRESS`. Like it, the string is written once under `apps/desktop/src/` (`repo-hygiene.test.ts`'s row "src/ writes the update address once", extended to the new constant) and both main and the renderer import it. It is the real value already (item 2 above), so it has no placeholder | §3.3 item 2; G-17 (d) | R1 (the address) |
 | Which texts print the second address | the catalogs' `{releasesAddress}` in exactly two texts: `updates.arrive.listed` (Settings → Updates, "How you get updates") and `updates.notice.moreHelp` (the last line under "What you can do" of every update notice, in Settings → Updates, on Home and on the unlock screen). X01 and C01 (P2's frozen copy on the lock screen) keep their one address, `UPDATE_ADDRESS` with `/from/<version>` | G-17 (d); copy deck part 2 | R1 |
 | The reminders' address | `<G17-ADDRESS>/from/{runningVersion}` in the three reminders' texts (`UPD-AGE-REMINDER`, `UPD-SUPPORT-ENDED`, `UPD-SUPPORT-ENDED-LONG-AGO`, §8.4), as the refusals print it: the page needs the running version to answer "you have the newest version" where the Kit's line has nothing newer (G-29 (a)). `{runningVersion}` is `updates:status`'s `runningVersion` | G-29 (a); §8.4 | R1 |
-| O4's two values | two more constants beside `UPDATE_ADDRESS`, each written once under `apps/desktop/src/` and held by the same two rows (written once; the placeholder never ships): `REGISTRATION_ADDRESS` (the page where a buyer registers for update emails; placeholder `https://registration-address.invalid`) and `SUPPORT_CONTACT` (the named support contact of §8.3; placeholder `https://support-contact.invalid`). The renderer imports them (the module is pure) and fills the catalogs' `{registration}` (`updates.arrive.announce`) and `{contact}` (`updates.support.contact`) from them; no channel carries them. The values are the owner's (O4); P11c types them, as it types the update address, and the row fails once the app's version moves off 0.1.66 while a placeholder is still there. That row compares each of the two with its own placeholder text, byte for byte, never by a URL test: the support contact may be typed as an email address or as plain text, on which `new URL` throws (T6.0c fix round 1, lens m11). `UPDATE_ADDRESS` keeps its own test as built (its host ends in `.invalid`), which a byte comparison would weaken | O4; §8.3 | — (the owner's values, by P11c) |
+| O4's two values | two more constants beside `UPDATE_ADDRESS`, each written once under `apps/desktop/src/` and held by the same two rows (written once; no placeholder on the `.invalid` domain): `REGISTRATION_ADDRESS` = `https://hilbertraum.ai/register` (the page where a buyer registers for update emails) and `SUPPORT_CONTACT` = `support@hilbertraum.ai` (the named support contact of §8.3). The renderer imports them (the module is pure) and fills the catalogs' `{registration}` (`updates.arrive.announce`) and `{contact}` (`updates.support.contact`) from them; no channel carries them. The values are the owner's (O4), typed in P11c (T11.17, 2026-12-22). The placeholder row reads the text and never parses a web address, since the support contact is an email address, on which `new URL` throws (T6.0c fix round 1, lens m11) | O4; §8.3 | — (the owner's values, P11c) |
 
 ### 3.4 Where the import starts
 
@@ -8109,8 +8108,7 @@ the earlier ones) holds the full record.
 
 ### 11.1 Open owner calls
 
-- **G-17's exact path**: the owner types it; `<G17-ADDRESS>` until then, final by the release-1 tag
-  (§3.3).
+- **G-17's exact path**: no longer open: `https://hilbertraum.ai/updates`, set by the owner 2026-12-22 (§3.3).
 - **G-18's native readers**: whether native speakers also read the frozen strings in the eight languages
   the owner does not read; decided before the release-1 copy freezes. Where a reader is chosen but not
   found in time, those strings may show in English for that language.

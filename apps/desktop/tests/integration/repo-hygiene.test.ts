@@ -1083,17 +1083,10 @@ describe('repo hygiene — the start logs skills made for a newer version apart 
 
 // App-update T2.6 (O15): the update address the copy names (`{address}` in X01 and C01; later F-2's refusals, F-21 and
 // the support notices of P4, P6 and P7) is one constant, `UPDATE_ADDRESS` in `shared/update-address.ts`, which main and
-// the renderer import: no other file under src/ writes it. Until P11c types the real address it is a placeholder on
-// the reserved `.invalid` domain (RFC 2606), which must never ship: release 1's version bump moves
-// apps/desktop/package.json off the version below, and from then on the address must be the real one. (A master
-// release synced into the integration branch moves the version too: then this row asks for the address early, or for
-// the version below to follow.)
-const VERSION_BEFORE_RELEASE_1 = '0.1.66'
-/** True when the address is the placeholder and the version is no longer the one before release 1's bump. */
-const placeholderAddressShips = (address: string, version: string): boolean =>
-  new URL(address).hostname.endsWith('.invalid') && version !== VERSION_BEFORE_RELEASE_1
-
-describe('repo hygiene — the update address is one constant, and its placeholder never ships (app-update T2.6)', () => {
+// the renderer import: no other file under src/ writes it. Before P11c typed the owner's values, it and O4's two were
+// placeholders on the reserved `.invalid` domain (RFC 2606). One that came back would send every owner of that release
+// nowhere, so no version may hold one.
+describe('repo hygiene — the update address is one constant, and no placeholder stands in its place (app-update T2.6)', () => {
   // T6.4b (record §3.3): the releases page and O4's two values are constants of the same module, each written once.
   it.each([
     ['UPDATE_ADDRESS', UPDATE_ADDRESS],
@@ -1110,25 +1103,13 @@ describe('repo hygiene — the update address is one constant, and its placehold
     ])
   })
 
-  it('the placeholder address does not outlive version 0.1.66: release 1’s version bump needs the real address', () => {
-    const version = JSON.parse(readFileSync(join(DESKTOP_ROOT, 'package.json'), 'utf8')).version as string
-    expect(
-      placeholderAddressShips(UPDATE_ADDRESS, version),
-      `UPDATE_ADDRESS (${UPDATE_ADDRESS}) is still the placeholder at version ${version}: type the real address (P11c, O15)`
-    ).toBe(false)
-  })
-
-  // O4's two values (record §3.3 "O4's two values"): each compared with its own placeholder text, byte for byte, never by
-  // a URL test, since the owner may type the support contact as an email address or plain text.
+  // The contact is an email address, so the rule reads the text and never parses a web address.
   it.each([
-    ['REGISTRATION_ADDRESS', REGISTRATION_ADDRESS, 'https://registration-address.invalid'],
-    ['SUPPORT_CONTACT', SUPPORT_CONTACT, 'https://support-contact.invalid']
-  ])('%s’s placeholder does not outlive version 0.1.66', (name, value, placeholder) => {
-    const version = JSON.parse(readFileSync(join(DESKTOP_ROOT, 'package.json'), 'utf8')).version as string
-    expect(
-      value === placeholder && version !== VERSION_BEFORE_RELEASE_1,
-      `${name} (${value}) is still the placeholder at version ${version}: type the owner's value (P11c, O4)`
-    ).toBe(false)
+    ['UPDATE_ADDRESS', UPDATE_ADDRESS],
+    ['REGISTRATION_ADDRESS', REGISTRATION_ADDRESS],
+    ['SUPPORT_CONTACT', SUPPORT_CONTACT]
+  ])('%s is no placeholder on the .invalid domain', (_name, value) => {
+    expect(value, "type the owner's value (record §3.3; O4, O15)").not.toMatch(/\.invalid(?![a-z0-9-])/i)
   })
 })
 

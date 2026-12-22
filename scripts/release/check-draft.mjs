@@ -37,7 +37,7 @@
 // 1. the tags, as above; an entry past its support_end is a warning; then, for every kind (and in a dry run), the
 //    addresses the tagged tree holds (record §3.3; O4, O15; the wave review's M-1): shared/update-address.ts is read from
 //    git at the release tag's commit, and an UPDATE_ADDRESS, REGISTRATION_ADDRESS or SUPPORT_CONTACT with a host on the
-//    reserved `.invalid` domain (the placeholder until P11c types the owner's), or one the tool cannot read there, is
+//    reserved `.invalid` domain (the placeholder the app held before P11c), or one the tool cannot read there, is
 //    refused; so is one of the three written twice, any other line but a `//` comment that holds such a host, and a
 //    module the tagged tree lists but this checkout does not hold (a partial clone). A tag whose tree has no such file
 //    gets a line. Not checked: that a typed address answers;
@@ -214,11 +214,11 @@ const apiArgs = (path) => ['api', '--hostname', GH_HOSTNAME, path]
 const publishedMissing = (tag) => `the checkout lacks the release tag ${tag}, which is published: fetch every tag (git fetch --tags) first`
 const RUNTIME_SOURCES_FILE = 'model-manifests/runtime-sources.yaml'
 const UPDATE_ADDRESS_MODULE = 'apps/desktop/src/shared/update-address.ts'
-/** The module's constants the owner types before a release, placeholders until then (record §3.3; O4, O15). */
+/** The module's constants the owner typed in P11c, placeholders before that (record §3.3; O4, O15). */
 const TYPED_ADDRESSES = Object.freeze(['UPDATE_ADDRESS', 'REGISTRATION_ADDRESS', 'SUPPORT_CONTACT'])
 /** A host on the reserved `.invalid` domain, in a web address, an email address or plain text (the contact may be any). */
 const PLACEHOLDER_HOST = /\.invalid\.?(?![a-z0-9.-])/i
-/** The update address's placeholder until P11c types the real one (record §3.3). */
+/** The update address's placeholder, as it stood before P11c (record §3.3). */
 const PLACEHOLDER_ADDRESS = /\.invalid$/
 const LOWEST_VERSION = '0.0.0-0'
 const SYSTEMS = Object.freeze(['win32', 'darwin', 'linux'])

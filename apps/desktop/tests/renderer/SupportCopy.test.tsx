@@ -26,7 +26,7 @@ const NOW = '2026-12-08T12:00:00Z'
 const BUILD_DATE = '2026-01-15T08:00:00Z'
 
 const COPY = 'Copy update details for support'
-const CONTACT = 'Paste them into a message to support: https://support-contact.invalid'
+const CONTACT = 'Paste them into a message to support: support@hilbertraum.ai'
 const COPIED = 'Copied to clipboard'
 const COPY_FAILED = 'Could not copy to the clipboard'
 const IMPORT = 'Install update from a file…'
