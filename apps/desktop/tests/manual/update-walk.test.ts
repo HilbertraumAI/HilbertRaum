@@ -8025,21 +8025,26 @@ async function pfU(r: Row, which: 'U1' | 'U2'): Promise<void> {
   let before: ReadonlyMap<string, ReadonlyMap<string, string>> = new Map()
   for (let k = 1; k <= TRIES && !reached; k++) {
     const what = `PF-${which}, the pull ${which === 'U1' ? 'between (c) and (d)' : 'right after (d)'}, try ${k} of ${TRIES}`
+    let back = (): void => undefined
     if (which === 'U1') {
-      // As PF-HOLD (fix 6): the model this root carries starts at every unlock, and its healthy start drops the verdict.
+      // As PF-HOLD (ii) (fix 6): the model this root carries starts at every unlock, and its healthy start drops the
+      // verdict; and LIB stays away until the file way has answered: a whole pin folder is the one the lookup picks, so
+      // the engine reads `current` and the file way is not offered (registerEngineIpc.ts fileWayRefusal).
       await runtimeStopped(r, app, `pf-u1-${k}`)
-      await pinVerdict(r, root, app, `pf-u1-${k}`)
+      back = await pinVerdict(r, root, app, `pf-u1-${k}`, true)
     }
     before = new Map([...engineFolders(llamaDir(root))].filter(([n]) => n !== name))
     const held = which === 'U1' ? join(stage, SERVER) : join(download, 'hr-walk-hold.txt')
     let placed = which === 'U1'
-    await r.holdWhen(held, 'Read', [{ path: join(stage, MARKER) }], testBudgetMs(15 * MIN))
-    const off = r.logCount(root)
-    const w = await r.ownerWindow(pullText(what), pullNow())
     let seenAt: number | null = null
     let over = false
+    let off = 0
+    let w: Awaited<ReturnType<Row['ownerWindow']>> | null = null
     try {
-      const said = await filesJob(r, app, files)
+      await r.holdWhen(held, 'Read', [{ path: join(stage, MARKER) }], testBudgetMs(15 * MIN))
+      off = r.logCount(root)
+      w = await r.ownerWindow(pullText(what), pullNow())
+      const said = await filesJob(r, app, files).finally(back)
       if (said.answer !== 'started') throw new Error(`${what}: the file way did not start: ${JSON.stringify(said)}`)
       void jobEnd(r, app, said.job.jobId, testBudgetMs(15 * MIN)).then(
         () => {
@@ -8061,7 +8066,8 @@ async function pfU(r: Row, which: 'U1' | 'U2'): Promise<void> {
         else await nap(20)
       }
     } catch (err) {
-      await w.close()
+      back()
+      await w?.close()
       throw err
     }
     let t: number | null = null
@@ -8297,21 +8303,33 @@ async function d61x11(r: Row): Promise<void> {
   await modelOk(r, made.app, 'D61-11: the active model set')
   await r.quit(made.app)
   r.step(1)
-  let reaction = 1000
+  // Box sittings 3 and 4: the owner's pulls came 2.9 to 4.7 s after the flash.
+  let reaction = 4000
   let pulls = 0
   for (let k = 1; k <= TRIES; k++) {
     const what = `D61-11, the pull about 2 s after the unlock, try ${k} of ${TRIES}`
     const cur = await r.bare(root, at(root, exeName(VA)))
     await english(cur)
     const w = await r.ownerWindow(pullText(what), pullNow())
-    const unlockAt = Date.now()
-    const unlocked = toShell(r, cur).then(
-      () => 'unlocked',
-      (err: unknown) => `the unlock did not end: ${String(err).slice(0, 200)}`
-    )
-    await nap(Math.max(0, 2000 - reaction))
+    let unlockAt = 0
+    const unlock = (): Promise<string> => {
+      unlockAt = Date.now()
+      return toShell(r, cur).then(
+        () => 'unlocked',
+        (err: unknown) => `the unlock did not end: ${String(err).slice(0, 200)}`
+      )
+    }
+    // A hand slower than 2 s sees the flash before the unlock begins, a quicker one after it.
+    let unlocked = reaction > 2000 ? null : unlock()
+    if (unlocked !== null) await nap(2000 - reaction)
     const flashAt = Date.now()
-    const { at: t, told } = await pullSeen(r, w, what, false)
+    const pull = pullSeen(r, w, what, false)
+    if (unlocked === null) {
+      pull.catch(() => undefined)
+      await nap(reaction - 2000)
+      unlocked = unlock()
+    }
+    const { at: t, told } = await pull
     if (t !== null) {
       pulls++
       reaction = t - flashAt
@@ -8329,7 +8347,11 @@ async function d61x11(r: Row): Promise<void> {
     r.note(`${what}: one minute on: the runtime ${state.slice(0, 400)}; the engine\u{2019}s problems ${JSON.stringify(problems)}; visible windows ${shown.filter((x) => x.visible).map((x) => `${x.cls} "${x.title}"`).join(', ') || 'none'}; the window reads: ${bodyNote(text)}`)
     await appLog(r, cur, `try${k}-pulled`).catch(() => [])
     await told.close()
-    await r.quit(cur, 'close', 30_000)
+    // With the stick out a process of it may read no path, which the kill rules refuse: `replug` ends what is left.
+    await r.quit(cur, 'close', 30_000).catch((err: unknown) => {
+      if (t === null) throw err
+      r.note(`${what}: the quit with the stick out: ${String(err).slice(0, 300)}`)
+    })
     if (t !== null || !stickThere()) await replug(r, root)
     const next = await engineApp(r, root, `d61-11-next-${k}`)
     await modelOk(r, next.app, `D61-11 try ${k}: the start after the re-plug`)
@@ -8381,7 +8403,7 @@ async function d61x12(r: Row): Promise<void> {
 const PROBE_PASS = ['while held: LOCKFAIL - excluded, as on NTFS', 'holder ended by its process id: 1', 'after taskkill /T /F: ACQUIRED - no stale lock', 'rename while held: FAILED - sharing violation, as on NTFS', 'rename after close: SUCCEEDED', 'move: OK'] as const
 /** The kit's probe (FAT_PROBE_VARIABLE, checked by `fatProbe` right before the start) on `dir`, a new folder under a
  *  row's root; its result.txt read and saved, each of PROBE_PASS among its lines and its last line "done.". */
-async function runProbe(r: Row, dir: string, what: string): Promise<void> {
+async function runProbe(r: Row, dir: string, what: string, again = true): Promise<void> {
   const probe = fatProbe(process.env[FAT_PROBE_VARIABLE] ?? '')
   const child = spawn(join(SYSTEM32_DIR, 'cmd.exe'), ['/d', '/c', `""${probe}" "${dir}""`], { cwd: dir, env: walk.appEnv(), stdio: 'ignore', windowsVerbatimArguments: true, windowsHide: true })
   const pid = child.pid ?? -1
@@ -8399,6 +8421,14 @@ async function runProbe(r: Row, dir: string, what: string): Promise<void> {
   const said = out.split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== '')
   evidence(r, `fat-lock-probe-${r.name}`, said)
   r.note(`${what}: the probe ended ${String(code)} after ${Date.now() - t0} ms: ${said.join(' / ') || 'no result.txt'}`)
+  // The probe leaves its reader about 1 s to start before the second rename (fat-lock-probe.cmd:27-31), and its bytes
+  // are pinned: a slow PowerShell start alone is asked once more, in a new folder.
+  const missing = PROBE_PASS.filter((l) => !said.includes(l))
+  if (again && missing.length === 1 && missing[0] === 'rename after close: SUCCEEDED') {
+    r.note(`${what}: only the rename after the close failed (the reader may have started late): the probe runs once more`)
+    fs.mkdirSync(`${dir}-2`)
+    return runProbe(r, `${dir}-2`, `${what}, again`, false)
+  }
   for (const l of PROBE_PASS) expect(said, `${what}: the probe says ${l}`).toContain(l)
   expect(said.at(-1)?.startsWith('done.'), `${what}: the probe ran to its end`).toBe(true)
 }
@@ -8513,7 +8543,8 @@ async function vf(r: Row): Promise<void> {
     await runProbe(r, dir, 'VF B-6/B-7 (FAT32)')
     r.note('VF B-9: run-hold.ps1 NOT WALKED (it refuses while the walk\u{2019}s decoy HilbertRaum.exe runs; a ruling is asked)')
     r.step(2)
-    const root = r.root('V')
+    // Its own name: `momentRow` below makes the row's plain root on this disk.
+    const root = r.root('V', { suffix: '-import' })
     const va = await vaReady(r, root, 'shell', { doc: false })
     await page(va).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
     // B-11: importUpdate throws unless the import ends idle with vB staged and the drive prepared (STAGED_POLL).
