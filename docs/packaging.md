@@ -2132,6 +2132,8 @@ node --no-warnings scripts/release/check-draft.mjs pre --tag v<version> --kind k
 - What it prints when it is right, in this order:
   - the supported list read at the tag (`… no supported tag yet`, or the tags);
   - `the checkout's tags read are GitHub's commits (<n> tags, …); release 1 is …`;
+  - `apps/desktop/src/shared/update-address.ts at v<version>: UPDATE_ADDRESS …, REGISTRATION_ADDRESS …, SUPPORT_CONTACT …`:
+    read the three, they are what the app shows;
   - `the draft v<version>: 14 assets, each the assets folder's file of that name, size and sha256`;
   - the envelope verifies, with the key sets it was verified under, by name;
   - `the draft's hilbertraum-release-payload.json (CI's payload) is the envelope's payload byte for byte`;
@@ -2149,6 +2151,12 @@ node --no-warnings scripts/release/check-draft.mjs pre --tag v<version> --kind k
   - `check-draft: approved for publishing: v<version> (kit)`.
 - The exit code is 0.
 - **STOP** at any refusal (one line that ends `not approved`, exit 1). The common ones:
+  - `… is still the placeholder …` or `… a placeholder still stands in the line …`: the tag holds an address
+    the owner has not typed yet. The check refuses this for every kind, a DIY release included, and there is
+    no flag for it. The tag cannot be changed: delete the draft, type the addresses through a pull request
+    and release the next version number.
+  - `… the checkout does not hold its content (a partial clone) …`: the tag checkout is no full clone. Make
+    it again as in step 6 and run the check again; the draft and the tag stay.
   - `… is not above Latest …`: the kind is wrong, or the number is.
   - a floor is raised: such a release is never offered to the Kit channel. It goes to a floor line.
   - no green update walk on the tag's commit. Run the walk. `--walk-waiver "<reason>"` is your
@@ -2176,6 +2184,9 @@ node --no-warnings scripts/release/check-draft.mjs pre --tag v<version> --kind k
   changed after the click. (open: one check first, on a scratch repository, that a published
   release's title and notes can still be edited under the setting; the withdrawal playbook retitles
   a release)
+- **Before release 1's click:** the verifier's contract vectors have passed on the release's Electron
+  version (item 21 of the "Manual pre-ship checklist" below; task T11.15 runs them, not you). **STOP** if
+  you have no result from it, or if one vector failed.
 - A Kit release: "Set as a pre-release" **unticked**, "Set as the latest release" **ticked**. (Where
   the form shows the second box, on the draft or only at the click, was not seen in the dry run:
   check on the first real draft.)
@@ -2269,7 +2280,9 @@ The steps are the same, with these differences.
 
 - No signing, no update files, no envelope. Steps 7 to 9 and step 13 fall away.
 - `check-draft pre --tag v<version> --kind diy --checkout <tag checkout>` (it reads no `--assets`).
-  It checks that the draft is flagged pre-release and carries no envelope and no update file.
+  It checks that none of the owner's three addresses at the tag is still a placeholder (as for a Kit
+  release, step 10), that the draft is flagged pre-release and that it carries no envelope and no update
+  file.
 - Publish with "Set as a pre-release" **ticked**.
 - `check-draft post --tag v<version> --kind diy --checkout <tag checkout>` (it refuses `--assets`).
   It checks that the release is flagged pre-release and is not Latest, that Latest still serves a
@@ -2373,7 +2386,8 @@ These of its steps belong to the engine release:
 
 A practice run with a throw-away key exists: `check-draft --help` documents its override. It is not
 part of this checklist, it approves nothing (a passing dry run ends with exit code 3), and it refuses
-every tag that starts with `v`.
+every tag that starts with `v`. It refuses a placeholder address as a real check does, so its tag's tree
+must hold three typed addresses.
 
 #### The owner's open questions
 
@@ -2790,6 +2804,30 @@ both. Delete them too before that final check, or do not browse `workspace/` and
    engine still starts (the execute bit of both voice engines on exFAT, #1022). On both:
    `whisper-smoke`'s format legs on the project's builds, with real recordings (wav, mp3, flac and ogg
    decode; m4a fails). So far only a WAV leg ran, on Linux.
+21. **The update verifier's contract vectors on the Electron release 1 ships (app-update F-1 to F-4; a
+   gate for release 1, before its publish click).** What release 1's verifier answers is frozen for
+   ever. The tests check it on Node's OpenSSL only, while the app runs on Electron's BoringSSL, and the
+   two are known to differ in rare cases ([`security-model.md`](security-model.md) "Update trust"). The
+   vectors last ran under Electron at 43.8.10, on Windows x64 ([`app-updates.md`](app-updates.md) §10.7
+   "Where they run"); the app has moved to a newer Electron since.
+   - **Who and when:** the update wave's orchestrator (task T11.15), not the owner, once release 1's
+     final apps are built.
+   - **What:** every vector under `apps/desktop/tests/fixtures/updates/vectors/` (`spec/`, `negative/`
+     and `positive/`, 1,047 today) in the main process of a packaged app on exactly those apps' Electron
+     version (`electronVersion` in `electron-builder.yml` at the tag), with the verifier's modules from
+     the tag and each vector routed as §10.7 says.
+   - **With what:** the release build's fuses let it run no script of ours ("Electron fuses" above), so,
+     as in P4, a small probe app packaged on the same Electron stands in for it. **The probe app and its
+     runner are not in the repository: they are built again for release 1**, after the recipe in P4's
+     working papers, which are kept outside the repository.
+   - **On which system:** Windows x64, as in P4. The vectors have not run under Electron on a Mac or on
+     Linux, and this item does not cover those two.
+   - **Pass** = every vector gives the answer its `expect` holds, the same as on Node.
+   - **On a failure** (one vector answers otherwise, or the probe app cannot be built or run) **release 1
+     is not published**: nobody clicks, and the result goes back to the orchestrator.
+   - **Where the result is written:** in [`app-updates.md`](app-updates.md) §10.7 "Where they run", in
+     release 1's docs commit: the Electron version, the system, the number of vectors and the result. If
+     Electron changes again before the click, it runs again.
 
 ### Platform verification of the app scheme and the fuses (#560, #562)
 

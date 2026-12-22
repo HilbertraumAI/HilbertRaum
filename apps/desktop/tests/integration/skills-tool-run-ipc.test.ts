@@ -347,15 +347,16 @@ describe('skills tool-run IPC (S11b)', () => {
   // G-34 (a) (frozen, owner 2026-11-23): after "Go back" the two Extract buttons never replace what a newer
   // version read (they pass `replaceExisting` with no staleness check; the engine's guard stops them). The
   // run ends done with the stored count, which is true, and needs no new copy (D-5).
-  it.each([
+  const EXTRACT_BUTTONS = [
     {
-      name: 'Extract transactions on a newer version’s statement',
+      button: 'Extract transactions',
+      row: 'statement',
       harness: () =>
         makeHarness('Statement EUR\n2026-01-02 Grocery -45,90 1.954,10\n2026-01-03 Salary 2.500,00 4.454,10'),
       tool: 'extract_transactions',
       tables: ['bank_statements', 'bank_transactions', 'bank_corrections'],
-      markNewer: (db: Db) => {
-        db.prepare('UPDATE bank_statements SET extractor_version = extractor_version + 1').run()
+      /** A user's corrected figure, as a later version would store it. */
+      correct: (db: Db) => {
         db.prepare("UPDATE bank_transactions SET amount = -49.9 WHERE description = 'Grocery'").run()
         db.prepare(
           `INSERT INTO bank_corrections (id, transaction_id, field, old_value, new_value, created_at)
@@ -366,20 +367,23 @@ describe('skills tool-run IPC (S11b)', () => {
       stored: 2
     },
     {
-      name: 'Extract invoice on a newer version’s invoice',
+      button: 'Extract invoice',
+      row: 'invoice',
       harness: () => makeInvoiceHarness(INVOICE_TEXT),
       tool: 'extract_invoice',
       tables: ['invoices', 'invoice_line_items'],
-      markNewer: (db: Db) => {
-        db.prepare('UPDATE invoices SET extractor_version = extractor_version + 1, gross_total = 26').run()
+      correct: (db: Db) => {
+        db.prepare('UPDATE invoices SET gross_total = 26').run()
         db.prepare('UPDATE invoice_line_items SET line_total = 26').run()
       },
       stored: 1
     }
-  ])('$name: the run ends done with the stored count, every row as stored', async ({ harness, tool, tables, markNewer, stored }) => {
+  ]
+  it.each(EXTRACT_BUTTONS)('$button on a newer version’s $row: the run ends done with the stored count, every row as stored', async ({ harness, tool, tables, correct, stored }) => {
     const { db, skillInstallId, conversationId } = harness()
     expect((await runTool(skillInstallId, conversationId, tool)).state).toBe('done')
-    markNewer(db)
+    db.prepare(`UPDATE ${tables[0]} SET extractor_version = extractor_version + 1`).run()
+    correct(db)
     const snapshot = (): unknown[][] => tables.map((t) => db.prepare(`SELECT * FROM ${t} ORDER BY id`).all())
     const before = snapshot()
 
@@ -387,6 +391,27 @@ describe('skills tool-run IPC (S11b)', () => {
     expect(final.state).toBe('done')
     expect(final.count).toBe(stored)
     expect(snapshot()).toEqual(before) // nothing deleted, nothing inserted, nothing changed
+  })
+
+  // The other half of G-34 (a), a later version's duty (record §7.7, "Anything that hangs off a statement or invoice needs
+  // that row stamped above release 1's number first"; the wave review's M-5): a corrected figure on a row that still
+  // carries this build's own number is read again from the document, and the correction goes with it.
+  it.each(EXTRACT_BUTTONS)('$button on this build’s own $row reads the document again: the corrected figure is gone', async ({ harness, tool, tables, correct }) => {
+    const { db, skillInstallId, conversationId } = harness()
+    // The rows in reading order, without the ids and times each reading makes anew.
+    const reading = (): unknown[][] =>
+      tables.map((t) =>
+        (db.prepare(`SELECT * FROM ${t} ORDER BY rowid`).all() as Array<Record<string, unknown>>).map((r) =>
+          Object.fromEntries(Object.entries(r).filter(([column]) => !/(?:^id|_id|_at)$/.test(column)))
+        )
+      )
+    expect((await runTool(skillInstallId, conversationId, tool)).state).toBe('done')
+    const asRead = reading()
+    correct(db)
+    expect(reading()).not.toEqual(asRead)
+
+    expect((await runTool(skillInstallId, conversationId, tool)).state).toBe('done')
+    expect(reading()).toEqual(asRead)
   })
 
   it('a DOWNSTREAM run-bar run re-extracts a STALE statement from faithful segments, not the chunks (R3 / §5.6)', async () => {

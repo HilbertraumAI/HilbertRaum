@@ -6,6 +6,7 @@ import { delimiter, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import * as envelope from '../../src/main/services/updates/envelope'
 import * as payloadModule from '../../src/main/services/updates/payload'
+import { REGISTRATION_ADDRESS, SUPPORT_CONTACT, UPDATE_ADDRESS } from '../../src/shared/update-address'
 import { tempRoot } from '../helpers/db-fixtures'
 import { hangBudgetMs, testBudgetMs } from '../helpers/hang-budget'
 import { REPO_ROOT } from '../helpers/repo-files'
@@ -62,6 +63,7 @@ import {
   type CdWorld,
   type GhAnswer,
   type StandInFetch,
+  UPDATE_ADDRESS_FILE,
   type UpdateFileSpec,
   WALK_RUN_CAPTURE
 } from '../helpers/release-tooling-scenarios'
@@ -223,6 +225,8 @@ describeTools('check-draft pre: approves a draft that passes every check of reco
     const at = (prefix: string): number => run.lines.findIndex((l) => l.startsWith(`check-draft: ${prefix}`))
     expect(run.lines[at('scripts/release/supported-tags.json at v1.2.0')]).toMatch(/^check-draft: scripts\/release\/supported-tags\.json at v1\.2\.0 \([0-9a-f]{40}\): 1 supported tag, oldest first: v1\.0\.0 \(first Kit 2027-01-20, support_end 2029-12\)$/)
     expect(run.lines).toContain(`check-draft: the checkout's tags read are GitHub's commits (${RECORDED_TAGS.length + 2} tags, v1.2.0 first); release 1 is v1.0.0`)
+    // A tag from before shared/update-address.ts stays checkable (the wave review's M-1).
+    expect(run.lines).toContain(`check-draft: ${UPDATE_ADDRESS_FILE} at v1.2.0: no such file, so no address to check`)
     // 6 with CI's payload, which the draft carries as release.yml makes it (T5.7 m-3; _Was:_ 5).
     expect(run.lines).toContain("check-draft: the draft v1.2.0: 6 assets, each the assets folder's file of that name, size and sha256")
     expect(run.lines).toContain(`check-draft: the draft's ${PAYLOAD_ASSET} (CI's payload) is the envelope's payload byte for byte`)
@@ -275,6 +279,71 @@ describeTools('check-draft pre: approves a draft that passes every check of reco
   it('warns, never refuses, at a version over 24 bytes: every update.log line would say version=unknown (R9; record §5.3)', async () => {
     const run = await approved(cdWorld('long-version', { version: '1.2.0-abcdefghijklmnopqrst' }))
     expectLine(run.lines, matching(/^check-draft: warning: the version 1\.2\.0-abcdefghijklmnopqrst is 26 bytes: it imports, but every update\.log line then says version=unknown/))
+  })
+})
+
+// The wave review's M-1 (record §3.3; O4, O15): the app names these three addresses, and a build tagged with one still on
+// the reserved `.invalid` domain would send its owner nowhere, for as long as that build is used. Each row's module is
+// the committed one with the row's values typed into its constants, so the tool is held to the form the file really has.
+const ADDRESSES: Record<'UPDATE_ADDRESS' | 'REGISTRATION_ADDRESS' | 'SUPPORT_CONTACT', string> = { UPDATE_ADDRESS, REGISTRATION_ADDRESS, SUPPORT_CONTACT }
+const TYPED: typeof ADDRESSES = { UPDATE_ADDRESS: 'https://kits.example.org', REGISTRATION_ADDRESS: 'https://kits.example.org/register', SUPPORT_CONTACT: 'help@kits.example.org' }
+const addressModule = (values: Partial<typeof ADDRESSES> = {}): string =>
+  (Object.keys(ADDRESSES) as Array<keyof typeof ADDRESSES>).reduce(
+    (text, name) => text.replace(`${name} = '${ADDRESSES[name]}'`, () => `${name} = '${values[name] ?? TYPED[name]}'`),
+    readFileSync(join(REPO_ROOT, ...UPDATE_ADDRESS_FILE.split('/')), 'utf8')
+  )
+
+describeTools('check-draft pre: the owner’s addresses at the release tag (record §3.3; the wave review’s M-1)', () => {
+  const placeholder = (tag: string, name: string, value: string): string =>
+    `${UPDATE_ADDRESS_FILE} at ${tag}: ${name} is still the placeholder ${value}: no release of any kind ships before the owner's addresses are typed (record §3.3; O4, O15)`
+
+  it.each<[string, CdOptions, string]>([
+    ['a Kit release whose update address is', { updateAddress: addressModule({ UPDATE_ADDRESS: 'https://updates.invalid' }) }, placeholder('v1.2.0', 'UPDATE_ADDRESS', 'https://updates.invalid')],
+    ['a fix release whose registration address, with a path, is', { kind: 'fix', version: '1.0.1', updateAddress: addressModule({ REGISTRATION_ADDRESS: 'https://updates.invalid/register' }) }, placeholder('v1.0.1', 'REGISTRATION_ADDRESS', 'https://updates.invalid/register')],
+    ['a DIY release whose support contact, an email address, is', { kind: 'diy', updateFiles: [], updateAddress: addressModule({ SUPPORT_CONTACT: 'help@updates.invalid' }) }, placeholder('v1.2.0', 'SUPPORT_CONTACT', 'help@updates.invalid')],
+    ['a release tagged before the addresses were typed, which HEAD holds typed: its update address is', { updateAddress: addressModule({ UPDATE_ADDRESS: 'https://updates.invalid' }), headUpdateAddress: addressModule() }, placeholder('v1.2.0', 'UPDATE_ADDRESS', 'https://updates.invalid')],
+    [
+      'a release whose module holds a fourth address, of a name the tool does not know, that is',
+      { updateAddress: `${addressModule()}export const FEEDBACK_ADDRESS = 'mailto:help@updates.invalid'\n` },
+      `${UPDATE_ADDRESS_FILE} at v1.2.0: a placeholder still stands in the line export const FEEDBACK_ADDRESS = 'mailto:help@updates.invalid': no release of any kind ships before the owner's addresses are typed (record §3.3; O4, O15)`
+    ]
+  ])('refuses %s on the reserved .invalid domain', async (_name, options, why) => {
+    await refusedCheck(cdWorld('address', options), why)
+  })
+
+  it('refuses a dry run whose update address is on the reserved .invalid domain: the throw-away key passes no address by', async () => {
+    const throwaway = makeBundleSigner()
+    const w = cdWorld('address-dry-run', { tag: 'dryrun-1.2.0', signers: [throwaway], walk: 'missing', updateAddress: addressModule({ UPDATE_ADDRESS: 'https://updates.invalid' }) })
+    const keys = join(w.root, 'throwaway-keys.json')
+    writeFileSync(keys, keysJsonText([throwaway.spki]))
+    await refusedCheck(w, placeholder('dryrun-1.2.0', 'UPDATE_ADDRESS', 'https://updates.invalid'), { throwawayKeys: keys, walkWaiver: 'a dry run' })
+  })
+
+  it.each<[string, CdOptions, string]>([
+    [
+      'it cannot read a constant of',
+      { updateAddress: addressModule().replace('export const SUPPORT_CONTACT = ', 'export const SUPPORT_CONTACT =\n  ') },
+      "SUPPORT_CONTACT cannot be read (the tool reads one line: export const SUPPORT_CONTACT = '<address>')"
+    ],
+    [
+      'that writes a constant twice, the first time in a block comment',
+      { updateAddress: `/*\nexport const SUPPORT_CONTACT = 'help@old.example.org'\n*/\n${addressModule()}` },
+      'SUPPORT_CONTACT is written 2 times, and the tool cannot tell which one the app holds: write it once'
+    ],
+    [
+      'the tagged tree holds and the clone does not (a partial clone), which HEAD holds typed',
+      { updateAddress: addressModule({ UPDATE_ADDRESS: 'https://updates.invalid' }), headUpdateAddress: addressModule(), addressNotInClone: true },
+      'the tag holds this file, but the checkout does not hold its content (a partial clone): run the check from a full clone'
+    ]
+  ])('refuses an address module %s, rather than passing it by', async (_name, options, why) => {
+    await refusedCheck(cdWorld('address-unread', options), `${UPDATE_ADDRESS_FILE} at v1.2.0: ${why}`)
+  })
+
+  it('approves a DIY draft whose three addresses are typed, and prints them', async () => {
+    const w = cdWorld('address-typed', { kind: 'diy', updateFiles: [], updateAddress: addressModule() })
+    w.releases.get(w.tag)!.assets = (w.releases.get(w.tag)!.assets as Array<Record<string, unknown>>).filter((a) => a.name !== ENVELOPE_NAME)
+    const run = await approved(w)
+    expect(run.lines).toContain(`check-draft: ${UPDATE_ADDRESS_FILE} at v1.2.0: UPDATE_ADDRESS https://kits.example.org, REGISTRATION_ADDRESS https://kits.example.org/register, SUPPORT_CONTACT help@kits.example.org`)
   })
 })
 

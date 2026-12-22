@@ -443,8 +443,9 @@ version read these names this way; [`app-updates.md`](app-updates.md) §8.1). A 
 drive has no `updates` key, its `policy.json` byte for byte what it was before the block existed; a
 Kit's has `"updates": {"allow_online_check": true}`. The update policy has its own reader
 (`readUpdatePolicy`, `services/policy.ts`), read from disk at each call: by the update import (every
-import, and the update status the screens show), by **Restart and update** (never by **Continue the
-update**: once `updates/applying/` exists the policy no longer stops an update) and by the sell gate.
+import, and the update status the screens show), by **Restart and update** and **Go back to version
+{version}** (never by **Continue the update**: once `updates/applying/` exists the policy no longer
+stops an update) and by the sell gate.
 
 | Key | Written by | Meaning |
 |---|---|---|

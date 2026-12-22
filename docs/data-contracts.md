@@ -1518,10 +1518,11 @@ re-reads them. An older app ignores both keys and keeps rule C on the derived es
   known; with a cap, a version above it in SemVer 2.0.0 order (pre-releases ordered, build metadata
   ignored), or one that does not parse, is `above-max`. `updates.allow_online_check` is reserved: no
   reader reads a value of it, and nothing ORs it into `resolveNetwork`, `networkAllowedByPolicy` or
-  the status line. Its callers in this build: the update import (every import, and `updates:status`)
-  and the sell gate. **Later writers** never
-  widen the `max_version` grammar and never change the types of `allow_user_install` or of `updates`
-  (release 1 would read the new form as `invalid`). Golden: `tests/fixtures/readers/f8-policy/`.
+  the status line. Its callers in this build: the update import (every import, and `updates:status`),
+  "Restart and update", "Go back to version {n}" (the last reads `install` only) and the sell gate.
+  **Later writers** never widen the `max_version` grammar and never change the types of
+  `allow_user_install` or of `updates` (release 1 would read the new form as `invalid`). Golden:
+  `tests/fixtures/readers/f8-policy/`.
 - **`resolveNetwork(policy, allowNetworkSetting)`** → `{ networkAllowedByPolicy, networkAllowed,
   offlineMode }` (effective = policy ∧ setting). **`buildPolicyStatus(configDir, allowNetworkSetting,
   onWarn?, opts?)`** → `PolicyStatus` (the `getPolicy()` IPC shape; `telemetryAllowed` hardcoded false).
@@ -2027,11 +2028,12 @@ re-reads them. An older app ignores both keys and keeps rule C on the derived es
   upserts exactly one key, `last_writer`, overwritten whole: `<app version>;<applied_through>`
   (`stampLastWriter`). `<app version>` is `app.getVersion()`, which `main/index.ts` hands
   `setStampAppVersion` before any database opens; `<applied_through>` is a token without `;`, the
-  constant `LAST_WRITER_APPLIED_THROUGH` (`interim`) until the migration framework (P10, T10.3) gives it
-  its meaning. One transaction after the refusal check and the migrations, best effort: a failure is
-  rolled back and reported as a content-free code (SQLite's code, a Node code, `no-app-version`,
-  `stamp-ignored`, `stamp-in-transaction`) and never fails the open; a stamp that failed is retried once
-  at the lock and at the exit lock. `openDatabaseWithStamp` also returns the value found before the
+  constant `LAST_WRITER_APPLIED_THROUGH`: `interim`, which release 1 ships and a later migration
+  framework (P10, T10.3, after release 1) reads as "before the framework"
+  ([`app-updates.md`](app-updates.md) §7.4). One transaction after the refusal check and the migrations,
+  best effort: a failure is rolled back and reported as a content-free code (SQLite's code, a Node code,
+  `no-app-version`, `stamp-ignored`, `stamp-in-transaction`) and never fails the open; a stamp that failed
+  is retried once at the lock and at the exit lock. `openDatabaseWithStamp` also returns the value found before the
   overwrite (`previous`). `parseLastWriter` splits at the first `;` and answers `'unreadable'`, never an
   error, for anything outside the grammar (over 256 characters, not printable ASCII, a space, an empty
   field). No other key is written, no key or table it does not know is deleted, `application_id` is
