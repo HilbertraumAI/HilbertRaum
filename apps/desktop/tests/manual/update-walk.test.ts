@@ -8000,8 +8000,10 @@ async function pfPullRoot(r: Row): Promise<{ root: Root; app: AppRun }> {
  * `win@<P>.new\llama-server.exe`, taken at the stage's marker) keeps (d)'s rename in its 12 s of retries
  * (engine-pins.ts:446-460) after (c) removed the standing folder; the pull once no pin folder and only `.new` stands.
  * The next start removes `.new` and `.download` (engine-pins.ts:572-596, `interrupted`), the offer stands again, every
- * other folder as before; the file way installs again. PF-U2, right after (d): a hold (share Read) on the archive in
- * `win@<P>.download\`, taken at the stage's marker, keeps step (4)'s removal of `.download` in its 12 s of retries
+ * other folder as before; the file way installs again. PF-U2, right after (d): a hold (share Read) on a small file the
+ * row puts into `win@<P>.download\` once the stage stands (the stage moves each archive out of that folder,
+ * runtime-download.ts:2762, so none is left there to hold), taken at the stage's marker, keeps step (4)'s removal of
+ * `.download` in its 12 s of retries
  * (engine-pins.ts:413-428; that removal's end is not the job's, runtime-download.ts:1846); the pull once `win@<P>`
  * stands. The next start removes `.download` (not `interrupted`: the pin folder is complete) and the pin folder passes
  * checks 1 to 3 and the app's own check 4. The drive's two definition files are written only by the refresh after a done
@@ -8023,9 +8025,14 @@ async function pfU(r: Row, which: 'U1' | 'U2'): Promise<void> {
   let before: ReadonlyMap<string, ReadonlyMap<string, string>> = new Map()
   for (let k = 1; k <= TRIES && !reached; k++) {
     const what = `PF-${which}, the pull ${which === 'U1' ? 'between (c) and (d)' : 'right after (d)'}, try ${k} of ${TRIES}`
-    if (which === 'U1') await pinVerdict(r, root, app, `pf-u1-${k}`)
+    if (which === 'U1') {
+      // As PF-HOLD (fix 6): the model this root carries starts at every unlock, and its healthy start drops the verdict.
+      await runtimeStopped(r, app, `pf-u1-${k}`)
+      await pinVerdict(r, root, app, `pf-u1-${k}`)
+    }
     before = new Map([...engineFolders(llamaDir(root))].filter(([n]) => n !== name))
-    const held = which === 'U1' ? join(stage, SERVER) : join(download, basename(files[0]!))
+    const held = which === 'U1' ? join(stage, SERVER) : join(download, 'hr-walk-hold.txt')
+    let placed = which === 'U1'
     await r.holdWhen(held, 'Read', [{ path: join(stage, MARKER) }], testBudgetMs(15 * MIN))
     const off = r.logCount(root)
     const w = await r.ownerWindow(pullText(what), pullNow())
@@ -8046,6 +8053,10 @@ async function pfU(r: Row, which: 'U1' | 'U2'): Promise<void> {
       while (seenAt === null && !over && Date.now() < until) {
         const s = fs.existsSync(stage)
         const p = fs.existsSync(pinDir)
+        if (!placed && s) {
+          fs.writeFileSync(held, 'held by the update walk')
+          placed = true
+        }
         if (which === 'U1' ? s && !p : p && !s) seenAt = Date.now()
         else await nap(20)
       }
@@ -8920,7 +8931,11 @@ async function filesJob(r: Row, app: AppRun, files: readonly string[]): Promise<
     dialog.push(await answerOpenDialog(r.ps, app.mainPid, files.map((f) => `"${basename(f)}"`).join(' '), 30_000))
   }
   r.note(`the engine files dialog: ${dialog.join(' / ')}`)
-  if (!dialog.at(-1)!.startsWith('closed')) throw new Error(`the engine files dialog: ${dialog.join(' / ')}`)
+  if (!dialog.at(-1)!.startsWith('closed')) {
+    // No dialog can mean that the app refused at once: say what it answered, if it did.
+    const early = await page(app).run<unknown>("return await Promise.race([window.__walkFiles, w.sleep(2000).then(() => 'no answer yet')])", 10_000).catch((err: unknown) => String(err))
+    throw new Error(`the engine files dialog: ${dialog.join(' / ')}; the app answered ${JSON.stringify(early).slice(0, 200)}`)
+  }
   const said = await page(app).run<FilesAnswer>('return await window.__walkFiles', 60_000)
   r.note(`installEngineFromFiles answered ${JSON.stringify(said).slice(0, 300)}`)
   return said
