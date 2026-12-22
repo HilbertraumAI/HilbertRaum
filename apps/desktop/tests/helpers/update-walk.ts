@@ -1146,12 +1146,133 @@ export async function hostFacts(ps: PsServer, run: Run, part: string): Promise<v
   await read(`the PowerShell server ${ps.pid}'s job (a child shares its parent's unless it broke away)`, '[HrWalkHost]::OwnJob()')
 }
 
+/** What Norton's own detection log says from a moment on (`parseNortonLog`); every time is epoch ms. */
+export interface NortonLog {
+  /** The log's first line: nothing earlier is in the text. */
+  begins: number
+  /** Each detection Norton raised (its Type; `how` as the log words it: `show and wait for user choice`, or `show and
+   *  continue`, a notice that asks nothing). The log names no file or program for one. */
+  detections: Array<{ at: number; type: string; how: string }>
+  /** Each file Norton started a scan of: no finding by itself. */
+  scans: Array<{ at: number; path: string }>
+  /** The alert windows still open at the text's end, whenever they were shown. */
+  openAlerts: Array<{ at: number; kind: string }>
+}
+/** A path in one of the walk's own folders (the run's in %TEMP%, or an `HR-…` folder at a drive's top). */
+const WALK_PATH = /\\hr-walk-[^\\]*\\|^[A-Z]:\\HR-(?:P\d|UA)[^\\]*\\/i
+/** A line of the log: its time, four more fields in brackets (level, module, process:thread, file:line) and its text. */
+const NORTON_LINE = /^\u{FEFF}?\[(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d\.\d{3})\] (?:\[[^\]]*\] ){4}(.*)$/u
+
 /**
- * Design §2.1's "Norton's history delta", as far as Windows shows it without the security program's own window (T1.1's
- * av-state.ps1, read only): the antivirus products Windows lists (name, productState) and the Application log's events of
- * Norton-family providers since `since` (count, by provider and id). Never fails: a read that fails says so.
+ * P11b T11.6: Norton's `detections.log` as text, read from `since` (epoch ms) on; null when no line has the known form.
+ * Its forms are those of the box's own log (Norton 360, 2026-01 to 2026-12), whose times are UTC:
+ * - `Detection request | <how> | Id: <id>, Type: <type>, wnd: <...>`. A second line `Detection request | Same detection
+ *   is already being shown` follows its request at once, so it is not counted again;
+ * - `snx scan started '<id>', '<path>'`;
+ * - `dd_window_displayed: <window>` and `dd_window_closed: <window> reason: <n>`. A scan has a window too, its id a plain
+ *   number: no alert. An alert's window is `<kind>Detection_<hex>`, about as often an earlier detection's id as its own
+ *   request's, so the two are not paired;
+ * - `initialize | ...`: Norton's window process started anew, so no window from before is open (a restart logs no close).
  */
-export async function securityState(ps: PsServer, since: number): Promise<string> {
+export function parseNortonLog(text: string, since: number): NortonLog | null {
+  let begins: number | null = null
+  const detections: NortonLog['detections'] = []
+  const scans: NortonLog['scans'] = []
+  const open = new Map<string, number>()
+  for (const line of text.split(/\r?\n/)) {
+    const m = NORTON_LINE.exec(line)
+    if (m === null) continue
+    const at = Date.parse(`${m[1]}T${m[2]}Z`)
+    const said = m[3]!
+    begins ??= at
+    if (said.startsWith('initialize | ')) open.clear()
+    const shown = /^dd_window_displayed: (\S+)/.exec(said)?.[1]
+    if (shown !== undefined && !/^\d+$/.test(shown)) open.set(shown, at)
+    const closed = /^dd_window_closed: (\S+)/.exec(said)?.[1]
+    if (closed !== undefined) open.delete(closed)
+    if (at < since) continue
+    if (said.startsWith('Detection request | ') && !said.includes('Same detection is already being shown')) {
+      detections.push({ at, type: /, Type: ([^,]+)/.exec(said)?.[1] ?? 'type not read', how: said.split(' | ')[1]! })
+    }
+    const path = /^snx scan started '[^']*', '(.*)'$/.exec(said)?.[1]
+    if (path !== undefined) scans.push({ at, path })
+  }
+  return begins === null ? null : { begins, detections, scans, openAlerts: [...open].map(([id, at]) => ({ at, kind: id.split('_')[0]! })) }
+}
+
+/**
+ * Norton's own detection log since `since`, as one text for a row's note, and the count of its detections: read, with
+ * counts; "no Norton log on this PC"; or "not read (<why>)", never a bare 0. `detections.log.old` is read too when the
+ * log begins after `since` (it rolled over); what is then still missing is said. Read only: Node opens a file with read,
+ * write and delete shared, so Norton writes on and may roll the file over meanwhile. The log holds every scan on the PC and
+ * a walk's notes are published as evidence, so a scan outside the walk's folders is counted, never named.
+ */
+function nortonState(since: number): { text: string; detections: number } {
+  const NAME = "Norton's detections.log"
+  const why = (err: unknown): string => (err as NodeJS.ErrnoException).code ?? redact((err as Error).message).slice(0, 300)
+  try {
+    const data = process.env['ProgramData']
+    if (!data) throw new Error('%ProgramData% is unset')
+    const file = join(data, 'Norton', 'Antivirus', 'log', 'detections.log')
+    let text: string
+    try {
+      text = fs.readFileSync(file, 'utf8')
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { text: `${NAME}: no Norton log on this PC`, detections: 0 }
+      throw err
+    }
+    let log = parseNortonLog(text, since)
+    // A log of another form must not read as "nothing since" out of the older file.
+    if (log === null && text.trim() !== '') throw new Error('no line of the form the walk knows')
+    let older = 'is read too'
+    if (log === null || log.begins > since) {
+      try {
+        log = parseNortonLog(`${fs.readFileSync(`${file}.old`, 'utf8')}\n${text}`, since)
+      } catch (err) {
+        older = `is ${(err as NodeJS.ErrnoException).code === 'ENOENT' ? 'not there' : `not read (${why(err)})`}`
+      }
+    }
+    if (log === null) throw new Error(`empty; detections.log.old ${older}`)
+    const iso = (at: number): string => new Date(at).toISOString()
+    const own = log.scans.filter((s) => WALK_PATH.test(s.path))
+    const elsewhere = log.scans.length - own.length
+    const list = (items: string[]): string => `${items.length}${items.length === 0 ? '' : ` (${items.join('; ')})`}`
+    return {
+      text:
+        `${NAME} since ${iso(since)}: detections ${list(log.detections.map((d) => `${iso(d.at)} ${d.type}, ${d.how}`))}` +
+        `, scans ${list(own.map((s) => `${iso(s.at)} '${redact(s.path)}'`))}` +
+        (elsewhere === 0 ? '' : ` and ${elsewhere} outside the walk's folders`) +
+        `, alert windows still open ${list(log.openAlerts.map((w) => `${w.kind}, shown ${iso(w.at)}`))}` +
+        (log.begins > since ? `; earlier lines are missing: the log begins ${iso(log.begins)}, detections.log.old ${older}` : ''),
+      detections: log.detections.length
+    }
+  } catch (err) {
+    return { text: `${NAME}: not read (${why(err)})`, detections: 0 }
+  }
+}
+
+/**
+ * Design §2.1's "Norton's history delta", as far as it shows without the security program's own window, read only: the
+ * antivirus products Windows lists (name, productState), the Application log's events of Norton-family providers since
+ * `since` (count, by provider and id; T1.1's av-state.ps1) and Norton's own log (`nortonState`; P11b T11.6: Norton 360
+ * writes nothing into the Application log, so that count alone read 0 through five alerts). Never fails: a read that
+ * fails says so, and the other still stands.
+ *
+ * `events` is what K-O6 rules on: the Application log's events and Norton's detections. A scan is no event: Norton takes
+ * the walk's new exes for a scan as a matter of course, so counting them would put any failed job down to Norton. An
+ * alert still open from before `since` is no event either; the text shows it.
+ */
+export async function securityRead(ps: Pick<PsServer, 'run'>, since: number): Promise<{ state: string; events: number }> {
+  const windows = await windowsSecurity(ps, since)
+  const norton = nortonState(since)
+  return { state: `${windows}; ${norton.text}`, events: Number(/Application-log events since: (\d+)/.exec(windows)?.[1] ?? 0) + norton.detections }
+}
+/** `securityRead`'s text, for the rows that only note it. */
+export async function securityState(ps: Pick<PsServer, 'run'>, since: number): Promise<string> {
+  return (await securityRead(ps, since)).state
+}
+/** `securityRead`'s first two parts, as Windows answers them. */
+async function windowsSecurity(ps: Pick<PsServer, 'run'>, since: number): Promise<string> {
   try {
     return (
       await ps.run(
@@ -1160,7 +1281,7 @@ export async function securityState(ps: PsServer, since: number): Promise<string
       )
     ).trim()
   } catch (err) {
-    return `not read (${String(err).slice(0, 300)})`
+    return `products and Application log: not read (${String(err).slice(0, 300)})`
   }
 }
 

@@ -262,6 +262,7 @@ import {
   rmRefusal,
   rootSystemsOf,
   scriptChecked,
+  securityRead,
   securityState,
   setClipboardText,
   setNetwork,
@@ -6978,9 +6979,9 @@ async function d61x16(r: Row, leg: EngineLeg): Promise<void> {
   await r.quit(app)
 }
 
-/** R3 (observation, rides along): what the security program showed during the part's engine rows (Windows' read of it)
- *  and the saved logs' counts of unreadable files, refused replacements and recoveries; it fails when a saved log was
- *  not read (T11.R L3: its counts would cover less than they say). */
+/** R3 (observation, rides along): what the security program showed during the part's engine rows (Windows' read of it and
+ *  Norton's own log) and the saved logs' counts of unreadable files, refused replacements and recoveries; it fails when a
+ *  saved log was not read (T11.R L3: its counts would cover less than they say). */
 async function r3(r: Row): Promise<void> {
   const dir = join(walk.run.logDir, 'engine-logs')
   const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((n) => n.startsWith(`part${walk.part}-`) && n.includes('-log-')) : []
@@ -10056,10 +10057,10 @@ function avStart(r: Row): void {
   if (engineSince === 0) engineSince = Date.now()
   r.note(`K-O6: the owner\u{2019}s Norton exception for the walk\u{2019}s folders: ${avException()} (${AV_EXCEPTION_VARIABLE})`)
 }
-/** K-O6: the security program's state since the row began, and the count of Norton-family events in it. */
+/** K-O6: the security program's state since the row began, and the count of its events in it: Norton's detections and the
+ *  Application log's Norton-family events, never a scan alone (`securityRead`). */
 async function avSeen(r: Row): Promise<{ state: string; events: number }> {
-  const state = await securityState(r.ps, r.started)
-  return { state, events: Number(/events since: (\d+)/.exec(state)?.[1] ?? 0) }
+  return securityRead(r.ps, r.started)
 }
 /** K-O6: a file a marker records gone or changed in `dirs` (and their `cpu\` nets), copies the walk did not touch, stops the
  *  row: recorded with the security program's state since the row began, never worked around. */
@@ -10071,14 +10072,15 @@ async function avStop(r: Row, dirs: readonly string[], what: string): Promise<vo
   r.run.fact(`part ${walk.part} ${r.name}: K-O6 stop (${what}): ${gone.join(', ')}`)
   throw new StopAfter(`${r.name}: K-O6: ${gone.join(', ')} gone or changed (${what}): a quarantine or a block, recorded and never worked around`)
 }
-/** K-O6: a job that should have ended done and did not, while Norton's family logged since the row began, stops the row
- *  (recorded); without such an event the row's own check fails on it. */
+/** K-O6: a job that should have ended done and did not, while Norton raised a detection (or its family logged) since the
+ *  row began, stops the row (recorded); without such an event the row's own check fails on it. A scan is none, so a
+ *  failed job Norton only looked at still fails, and a job that ended done passes here whatever Norton logged. */
 async function avJob(r: Row, job: EngineJob | { refused: string }, what: string): Promise<void> {
   if (!('refused' in job) && job.status === 'done') return
   const seen = await avSeen(r)
   r.note(`K-O6 (${what}): the job ${'refused' in job ? `was refused: ${job.refused}` : `ended ${job.status} (${String(job.error)}${job.fileEnd ? `; ${JSON.stringify(job.fileEnd)}` : ''})`}; the security program since the row began: ${seen.state}`)
   if (seen.events === 0) return
-  r.run.fact(`part ${walk.part} ${r.name}: K-O6 stop (${what}): the job did not end done, ${seen.events} Norton-family events`)
+  r.run.fact(`part ${walk.part} ${r.name}: K-O6 stop (${what}): the job did not end done, ${seen.events} Norton detections and events`)
   throw new StopAfter(`${r.name}: K-O6: ${what} did not end done while the security program logged ${seen.events} events: recorded, never worked around`)
 }
 /** r1-4 (T8.8 r1 :152-153): `name` (the pin folder by default) reads inside `runtime\llama.cpp`, spelled as the app spells

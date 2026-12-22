@@ -24,10 +24,12 @@ import {
   MULTI_KEY_FILE,
   OTHER_APP_NAME,
   P11B_FOLDER,
+  parseNortonLog,
   pullParent,
   readMultiKey,
   realTemp,
   scriptChecked,
+  securityRead,
   setNetwork,
   STICK_VARIABLE,
   stickParent,
@@ -82,6 +84,9 @@ import { driverRefusal, gtkBookmarksFile, imageArgv, imagePlace, mountTypeAt, ty
 // - part 0's check that vAp bundles b9849's yaml and every other build the commit's.
 // T11.6 round 4b-1 (rulings 3 K-O6): the owner's Norton exception as each PF, TC-E and TB-E row records it, from
 // HILBERTRAUM_UPDATE_WALK_AV_EXCEPTION; a value the owner did not mean is refused at G0, never recorded as one.
+// T11.6 after round 5 (K-O6): the walk's read of Norton's own detection log (`securityRead`). Norton writes nothing into
+// Windows' Application log, so the count of it alone said 0 through five alerts on 2026-12-21. A detection counts as an
+// event and a scan does not, and a log that was not read says so, never a bare 0.
 // T11.6 round 4b-2 (T11.0b draft §4, part 7's owner rows): FL-U and VF start the kit's fat-lock-probe.cmd only as the
 // kit's MANIFEST lists it (`fatProbe`), and a-r1-6's read after a pull lists each `X.tmp` whose `X` is gone (`orphanTmps`).
 // T11.6 round 4b-3 (T11.0b draft §4 cut B; rulings 3 K-O1): the exFAT image of the macOS and Linux jobs' image rows
@@ -177,6 +182,125 @@ describe('avException: the owner\u{2019}s Norton exception as the rows record it
 
   it.each(['yes', 'IN', 'in ', 'off'])('refuses %j: no row records a value the owner did not state', (value) => {
     expect(() => withAv(value, avException)).toThrow(GuardRefusal)
+  })
+})
+
+describe('securityRead: Norton\u{2019}s own detection log beside Windows\u{2019} Application log (P11b T11.6, K-O6)', () => {
+  // Lines as Norton 360 writes them (its log of 2026-12), with made-up ids, paths and process numbers.
+  const line = (time: string, module: string, said: string): string => `[2026-12-21 ${time}] [info   ] [${module.padEnd(11)}] [12345: 4508] [A1B2C3: 143] ${said}`
+  const ALERT = `idpDetection_${'2b'.repeat(32)}`
+  const SCAN_WINDOW = '278900000135200'
+  // An alert's window often has an earlier detection's id in the real log, so it differs from its request's here.
+  const request = (time: string, how = 'show and wait for user choice', type = 'idpMultiDetection'): string =>
+    line(time, 'det_logic', `Detection request | ${how} | Id: idpDetection_${'1a'.repeat(32)}, Type: ${type}, wnd: {"type":"multi","window_id":"idp_multi_detection"}`)
+  const shown = (time: string, id: string): string => line(time, 'det_window', `dd_window_displayed: ${id}`)
+  const closed = (time: string, id: string): string => line(time, 'det_window', `dd_window_closed: ${id} reason: 1`)
+  const scan = (time: string, path: string): string => line(time, 'cli_logic', `snx scan started '1234567890', '${path}'`)
+  const restart = (time: string): string => line(time, 'manager', "initialize | Initializing detection manager with product id 'av'")
+  const log = (...lines: string[]): string => `\u{FEFF}${lines.map((l) => `${l}\r\n`).join('')}`
+  const at = (time: string): number => Date.parse(`2026-12-21T${time}Z`)
+  const WINDOWS = 'products: Norton 360 0x061000; Norton-family Application-log events since: 0'
+
+  /** `securityRead` over a ProgramData folder of its own with `files` in Norton's log folder (null: a folder of that
+   *  name); `windows` is what the PowerShell server answers (an Error: it fails). */
+  async function read(files: Record<string, string | null>, since: number, windows: string | Error = WINDOWS): Promise<{ state: string; events: number }> {
+    const data = tempRoot('walk-guards')
+    const dir = join(data, 'Norton', 'Antivirus', 'log')
+    mkdirSync(dir, { recursive: true })
+    for (const [name, text] of Object.entries(files)) {
+      if (text === null) mkdirSync(join(dir, name))
+      else writeFileSync(join(dir, name), text)
+    }
+    const set = { ProgramData: data, USERPROFILE: 'C:\\Users\\someone' }
+    const saved = Object.keys(set).map((name) => [name, process.env[name]] as const)
+    Object.assign(process.env, set)
+    try {
+      return await securityRead({ run: () => (windows instanceof Error ? Promise.reject(windows) : Promise.resolve(windows)) }, since)
+    } finally {
+      for (const [name, value] of saved) {
+        if (value === undefined) delete process.env[name]
+        else process.env[name] = value
+      }
+    }
+  }
+
+  it('reads the detections and scans from the moment on, their times as UTC; a detection already being shown is not counted again', () => {
+    const text = log(
+      restart('00:15:54.039'),
+      request('17:33:28.438'),
+      request('17:33:28.439'),
+      line('17:33:28.439', 'det_logic', 'Detection request | Same detection is already being shown'),
+      line('17:36:20.389', 'det_logic', 'Detection resolved | User choice: allow, additional data: null'),
+      scan('17:17:44.625', 'C:\\run\\before\\HilbertRaum.exe'),
+      scan('17:37:00.000', 'E:\\HR \u{C4} & (1)\\HilbertRaum.exe'),
+      request('17:40:00.000', 'show and continue', 'virusMultiDetection')
+    )
+    expect(parseNortonLog(text, Date.UTC(2026, 11, 21, 17, 33, 28, 439))).toEqual({
+      begins: Date.UTC(2026, 11, 21, 0, 15, 54, 39),
+      detections: [
+        { at: at('17:33:28.439'), type: 'idpMultiDetection', how: 'show and wait for user choice' },
+        { at: at('17:40:00.000'), type: 'virusMultiDetection', how: 'show and continue' }
+      ],
+      scans: [{ at: at('17:37:00.000'), path: 'E:\\HR \u{C4} & (1)\\HilbertRaum.exe' }],
+      openAlerts: []
+    })
+  })
+
+  it.each<[string, string[], string | null]>([
+    ['an alert shown and never closed, though it was shown before the moment', [shown('17:33:29.395', ALERT)], '17:33:29.395'],
+    ['an alert shown again after its close', [shown('17:33:29.395', ALERT), closed('17:36:21.409', ALERT), shown('17:43:49.931', ALERT)], '17:43:49.931'],
+    ['no alert that was closed', [shown('17:33:29.395', ALERT), closed('17:36:21.409', ALERT)], null],
+    ['no scan\u{2019}s own window (its id a plain number)', [shown('17:17:45.647', SCAN_WINDOW)], null],
+    ['no alert from before Norton started anew', [shown('17:33:29.395', ALERT), restart('18:00:00.000')], null]
+  ])('names as still open %s', (_, lines, since) => {
+    expect(parseNortonLog(log(...lines), at('23:00:00.000'))?.openAlerts).toEqual(since === null ? [] : [{ at: at(since), kind: 'idpDetection' }])
+  })
+
+  it('counts a detection as an event, beside the Application log\u{2019}s own count, and names its time, its type and the open alert', async () => {
+    const files = { 'detections.log': log(restart('00:15:54.039'), request('17:33:28.439'), shown('17:33:29.395', ALERT)) }
+    const windows = 'products: Norton 360 0x061000; Norton-family Application-log events since: 2 (Norton 360, 1 x2)'
+    const seen = await read(files, at('17:30:00.000'), windows)
+    expect(seen.events).toBe(3)
+    expect(seen.state).toBe(
+      `${windows}; Norton's detections.log since 2026-12-21T17:30:00.000Z: detections 1 (2026-12-21T17:33:28.439Z idpMultiDetection, show and wait for user choice), scans 0, alert windows still open 1 (idpDetection, shown 2026-12-21T17:33:29.395Z)`
+    )
+  })
+
+  it('notes a scan of a walk folder with its path redacted, only counts one elsewhere, and makes neither an event: a file Norton looked at stops no row', async () => {
+    const seen = await read({ 'detections.log': log(restart('00:15:54.039'), scan('17:17:44.625', 'C:\\Users\\someone\\hr-walk-0a1b\\t\\HilbertRaum.exe'), scan('17:18:00.000', 'E:\\HR-P11b\\T11.6\\llama-server.exe'), scan('17:19:00.000', 'C:\\work\\private-project\\tool.exe'), shown('17:17:45.647', SCAN_WINDOW)) }, at('17:00:00.000'))
+    expect(seen.events).toBe(0)
+    expect(seen.state).toContain("detections 0, scans 2 (2026-12-21T17:17:44.625Z '%USERPROFILE%\\hr-walk-0a1b\\t\\HilbertRaum.exe'; 2026-12-21T17:18:00.000Z 'E:\\HR-P11b\\T11.6\\llama-server.exe') and 1 outside the walk's folders, alert windows still open 0")
+    expect(seen.state).not.toMatch(/someone|private-project/)
+  })
+
+  it('still counts Norton\u{2019}s detections when Windows\u{2019} read fails, and says that it failed', async () => {
+    const seen = await read({ 'detections.log': log(restart('00:15:54.039'), request('17:33:28.439')) }, at('17:30:00.000'), new Error('the PowerShell server ended'))
+    expect(seen.events).toBe(1)
+    expect(seen.state).toContain('products and Application log: not read (Error: the PowerShell server ended)')
+  })
+
+  it.each<[string, Record<string, string | null>, RegExp]>([
+    ['no log', {}, /no Norton log on this PC$/],
+    ['a log that cannot be read', { 'detections.log': null }, /not read \(E[A-Z]+\)$/],
+    ['a log whose lines have another form, though the older one reads', { 'detections.log': '2026-12-21 17:33:28 alert\r\n', 'detections.log.old': log(restart('00:15:54.039')) }, /not read \(no line of the form the walk knows\)$/],
+    ['an empty log with no older one', { 'detections.log': '' }, /not read \(empty; detections\.log\.old is not there\)$/]
+  ])('says so on %s, never a count of 0', async (_, files, said) => {
+    const seen = await read(files, at('17:30:00.000'))
+    expect(seen.state).toMatch(said)
+    expect(seen.state).not.toMatch(/detections 0/)
+    expect(seen.events).toBe(0)
+  })
+
+  it('reads detections.log.old too when the moment is before the log\u{2019}s first line, and says what is missing without it', async () => {
+    const now = log(line('17:32:00.000', 'manager', 'get_detection | Detection NOT found - returning nullptr'), request('17:33:28.439'))
+    const older = log(restart('00:15:54.039'), request('17:10:00.000'), shown('17:10:01.000', ALERT))
+    const both = await read({ 'detections.log': now, 'detections.log.old': older }, at('17:00:00.000'))
+    expect(both.events).toBe(2)
+    expect(both.state).toContain('alert windows still open 1 (idpDetection, shown 2026-12-21T17:10:01.000Z)')
+    expect(both.state).not.toContain('missing')
+    const alone = await read({ 'detections.log': now }, at('17:00:00.000'))
+    expect(alone.events).toBe(1)
+    expect(alone.state).toMatch(/; earlier lines are missing: the log begins 2026-12-21T17:32:00\.000Z, detections\.log\.old is not there$/)
   })
 })
 
