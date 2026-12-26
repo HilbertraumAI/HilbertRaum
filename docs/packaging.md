@@ -808,10 +808,18 @@ framework's `Versions/Current` must be a link and each helper app's program must
 `ditto` sets both while it reads the list, so an app that has them was unpacked to the end of the list's
 last program. The second check is for a drive that was gone only for a moment. `unzip`'s exit codes 0 and
 1 (a warning) pass; 10 (an option it does not know), 126 and 127 (no `unzip` that runs) pass too, since
-they say nothing about the zip. The user's own `UNZIP` and `UNZIPOPT` are emptied for this one call: an
-option in them that `unzip` does not know would refuse a whole zip at every start. A copy that an earlier
-launcher published is not looked at again; [`troubleshooting.md`](troubleshooting.md) "The app won't start
-from the drive" says which folder to delete then.
+they say nothing about the zip. The user's own `UNZIP` and `UNZIPOPT` are emptied for this one call, so
+that no option of the user's reaches the test: one that Apple's `unzip` does not know ends it with 10
+before it opens the zip (measured for `-O CP936`, `-Qz` and `-I utf8`), which would switch the test off.
+A copy that an earlier launcher published is not looked at again;
+[`troubleshooting.md`](troubleshooting.md) "The app won't start from the drive" says which folder to
+delete then.
+
+Measured with the committed start file and the v0.1.66 app on macOS 15.8.3 and 26.7.3 (runs 51896649410
+and 51899433266): the whole zip starts; every zip of the table is refused, nothing of it stays in the cache,
+and the next start with the whole zip works. With a stand-in `unzip` that finds nothing, the look at the
+unpacked app refused by itself each zip whose list was cut off or ended in zeros (four forms). Not
+measured: macOS 12 to 14, which the app supports.
 
 **The Mac unpack cache is shared by every start and every version (#887, a contract for #849).**
 Anything that prunes `$HOME/Library/Caches/HilbertRaum/` must leave each `*.partial.<pid>` folder

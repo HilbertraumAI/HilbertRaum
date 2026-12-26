@@ -306,7 +306,9 @@ back** returns to.
   Linux; the third counted start goes back instead. Windows does not count a start made while the app
   runs or is still starting (`counter-skip reason=in-flight`; Mac and Linux: no such test yet), so
   counts in a row there mean the new app was refused or had ended, not that it was slow (a first start
-  can take over a minute).
+  can take over a minute). On a Mac, ask what the Terminal window said: "Could not unpack all of …"
+  means the new version's file on the drive could not be read whole (the drive was removed during the
+  start, or the file is damaged); the log has no line for it, and the reply is the same.
 - **Details:** `Reference: UPD-FALLBACK` (or `UPD-FALLBACK-AGAIN` the second time); `Apps on the drive`
   the previous version **for this system only**: on a Kit with more systems the others keep the new
   version (`darwin=1.1.0, linux=1.1.0, win32=1.0.0` after a fallback on Windows), which is expected.

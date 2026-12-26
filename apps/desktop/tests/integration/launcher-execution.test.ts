@@ -329,7 +329,7 @@ describe.skipIf(bashLegSkipped)('Start HilbertRaum.command (macOS)', () => {
     const OWN_STUBS_FIRST = 'PATH="$(cd "$1" && pwd):$PATH"; exec bash "$2"'
     const firstHalf = (caches: string): string => join(caches, cached, 'HilbertRaum.app', 'Contents', 'Frameworks', 'first-half')
 
-    type DittoMode = 'ok' | 'fail' | 'empty' | 'nobin' | 'full' | 'nolinks' | 'noexec' | 'locked'
+    type DittoMode = 'ok' | 'fail' | 'empty' | 'nobin' | 'full' | 'nolinks' | 'noexec' | 'locked' | 'shapes'
     interface Started {
       exited: Promise<{ status: number | null; out: string }>
       kill(): void
@@ -406,6 +406,10 @@ describe.skipIf(bashLegSkipped)('Start HilbertRaum.command (macOS)', () => {
           '  nolinks|noexec|locked) echo "ditto: Couldn\'t read pkzip central header" >&2 ;;',
           'esac',
           'if [ "$DITTO_MODE" = locked ]; then chmod 000 "$4/HilbertRaum.app/Contents/Frameworks"; fi',
+          'if [ "$DITTO_MODE" = shapes ]; then',
+          '  mkdir -p "$4/HilbertRaum.app/Contents/Frameworks/Flat.framework" "$4/HilbertRaum.app/Contents/Frameworks/Other.app/Contents/MacOS"',
+          '  : > "$4/HilbertRaum.app/Contents/Frameworks/Other.app/Contents/MacOS/not-the-bundle-name"',
+          'fi',
           ''
         ].join('\n')
       )
@@ -861,6 +865,13 @@ describe.skipIf(bashLegSkipped)('Start HilbertRaum.command (macOS)', () => {
       expect(readdirSync(drive.caches)).toEqual([cached])
     })
 
+    it('keeps a whole app that also holds a framework without Versions and a helper whose program has another name', () => {
+      const drive = zipDrive()
+      const r = drive.run('shapes')
+      expect(r.status, outputOf(r)).toBe(0)
+      expect(readdirSync(drive.caches)).toEqual([cached])
+    })
+
     // NTFS ignores the mode and root may delete anything, so the row needs a POSIX desk and a normal user.
     it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
       'when ditto also takes the rights off a folder it unpacked, the start still removes the partial',
@@ -873,7 +884,6 @@ describe.skipIf(bashLegSkipped)('Start HilbertRaum.command (macOS)', () => {
         expect(readdirSync(drive.caches)).toEqual([])
       }
     )
-
 
     it('refuses a cache with no .app (published before #769), naming the folder to delete, and unpacks nothing', () => {
       const drive = zipDrive()
