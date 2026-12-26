@@ -63,7 +63,7 @@ import {
 import type { PlaintextOpsRegistry } from './plaintext-ops'
 import { failureRowMessage } from './engine-failure'
 import { locateOriginal, locateStoredCopy, resolveStoredCopy, warnOriginalChanged } from './stored-copy'
-import { canonicalLeafFor, storedCopyLeaf } from './stored-copy-leaf'
+import { canonicalLeafFor, isBareDocumentId } from './stored-copy-leaf'
 
 // Ingestion service (spec §7.7). Owns the document lifecycle:
 //   queued → extracting → chunking → embedding → indexed   (failed on error)
@@ -767,12 +767,9 @@ export async function prepareDocument(
   try {
     setStatus(db, documentId, 'extracting')
     // T2.7 security re-check 2 (N-3): every file below is named after the row's id (`<store>/<id><ext>[.enc]`,
-    // `<store>/<id>.parse<ext>`). An id that is no bare name (a separator, `.` or `..`: the rule `canonicalLeafFor`
-    // applies to a stored copy's leaf) leads out of the store, so the row fails as its source missing, with nothing
-    // written. Every id the app writes is a UUID.
-    if (storedCopyLeaf(documentId) !== documentId || documentId === '' || documentId === '.' || documentId === '..') {
-      throw new Error(t('en', 'main.ingest.sourceMissing'))
-    }
+    // `<store>/<id>.parse<ext>`). An id that is no bare name (`isBareDocumentId`) leads out of the store, so the row
+    // fails as its source missing, with nothing written.
+    if (!isBareDocumentId(documentId)) throw new Error(t('en', 'main.ingest.sourceMissing'))
     // Perf marks identify a document only by its random UUID (perf.ts content rules).
     perfMark('ingest_start', { docId: documentId, bytes: row.size_bytes ?? null })
 
@@ -1278,6 +1275,8 @@ export async function extractDocumentPreview(
     const stored = resolveStoredCopy(db, storeDir, row)
     if (stored) {
       if (cipher && stored.encrypted) {
+        // #1054: the temp below is named after the id (`isBareDocumentId`).
+        if (!isBareDocumentId(documentId)) throw new Error(tMain('main.docs.previewGone'))
         const ext = extname(row.title).toLowerCase()
         // Unique per call (DB-2): a deterministic `${documentId}.parse-preview${ext}` is shared by
         // the preview IPC, `buildDocumentSegmentReader`, and `extractSegmentTexts`, so two
@@ -1306,6 +1305,7 @@ export async function extractDocumentPreview(
       if (extname(original.path).toLowerCase() === ext) {
         parseSource = original.path
       } else {
+        if (!isBareDocumentId(documentId)) throw new Error(tMain('main.docs.previewGone')) // #1054, as above
         // #918: the original's name ends in a space or a dot its title dropped, so its own extension is not the
         // one the parser reads (a TSV would split by commas). Read a copy named after the title: the encrypted
         // preview's transient name (`.parse` for the sweep), tracked first and listed for the `finally` before the
@@ -1678,6 +1678,8 @@ export async function readStoredDocumentText(
         if (!cipher) {
           throw new Error(tMain('main.docs.exportEncrypted'))
         }
+        // #1054: the temp below is named after the id (`isBareDocumentId`).
+        if (!isBareDocumentId(documentId)) throw new Error(tMain('main.docs.exportGone'))
         // Unique per call (DB-2): same shared-transient hazard as the preview path — a concurrent
         // same-doc export/read must not decrypt into and shred a shared path. `.parse` infix keeps
         // the crash sweep covering it.
@@ -1731,6 +1733,7 @@ export async function readStoredDocumentBytes(
     if (stored) {
       if (stored.encrypted) {
         if (!cipher) throw new Error(tMain('main.docs.exportEncrypted'))
+        if (!isBareDocumentId(documentId)) throw new Error(tMain('main.docs.exportGone')) // #1054, as in the text export
         // Unique per call (DB-2): as above — collision-free transient, `.parse` infix for the sweep.
         source = join(storeDir, `${documentId}.parse-export-bin-${randomUUID()}${ext}`)
         op?.track(source) // registered BEFORE the write (#237)

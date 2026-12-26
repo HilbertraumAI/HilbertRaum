@@ -2056,7 +2056,8 @@ the vault and its start path (T2.7) led to these rules, as built in `workspace-v
   no stored copy (it imports the original again, or reports the source missing), and the shared import
   and re-index step refuses a document id that is not a bare name before it builds any store path (it
   fails as its source missing, and writes nothing) (`ingestion/index.ts` `prepareDocument`,
-  `deleteDocument`).
+  `deleteDocument`). The preview, the two exports and the OCR task refuse such an id before they name a
+  decrypted temp after it, and end as they do when the file is gone (`isBareDocumentId`, #1054).
 - **No marker write behind a linked `config/`.** The start, the unlock and the create neither write nor
   remove the #875 marker when `config/` is a link to a folder elsewhere, and the start's log line names
   the folder kind (`configFolderLinked`, `linkedStartFolders`), as for a linked workspace or `logs/`
@@ -2118,8 +2119,7 @@ copy placed beside an existing workspace can replace it at the next unlock, sinc
 failed lock's unencrypted copy for that unlock and cannot authenticate one (the replacement is visible,
 the whole workspace at once, and the store guard bounds what its rows can delete); start-time reads can
 follow a link at a fixed name or a linked folder to a network path before any password (FU-P2-2); the
-preview, export and text-recognition temps are named after the document's id (FU-P2-8); the key
-derivation's worst case inside the bounds is about 55 s ("Key derivation" above).
+key derivation's worst case inside the bounds is about 55 s ("Key derivation" above).
 
 ### Encrypted document cache (spec §3.5: "database AND document cache")
 Imports copy each file into `workspace/documents/` so the drive is self-contained. In an encrypted

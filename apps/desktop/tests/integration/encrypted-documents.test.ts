@@ -248,6 +248,33 @@ describe('encrypted document cache (H1)', () => {
     const row = db.prepare('SELECT error_message FROM documents WHERE id = ?').get(crafted) as { error_message: string | null }
     expect(row.error_message).toBe(t('en', 'main.ingest.sourceMissing'))
   })
+
+  // #1054: the preview and the two exports name their decrypted temp after the row's id too, so such an id put the
+  // plaintext elsewhere on the drive, where no crash sweep looks. Each now ends as it does when the file is gone.
+  it.each([
+    ['the preview', 'contract.txt', extractDocumentPreview, 'main.docs.previewGone'],
+    ['the preview that falls back to an original whose name ends in a space', 'people.tsv ', extractDocumentPreview, 'main.docs.previewGone'],
+    ['the text export', 'contract.txt', readStoredDocumentText, 'main.docs.exportGone'],
+    ['the original export', 'contract.txt', readStoredDocumentBytes, 'main.docs.exportGone']
+  ] as const)('a row whose id leads out of the store: %s writes no temp there and ends as its file gone (#1054)', async (_reader, name, read, gone) => {
+    const db = freshDb()
+    const store = freshStore()
+    const rec = recordingCipher()
+    const doc = createQueuedDocument(db, writeSource(name, SECRET_TEXT))
+    await processDocument(db, store, doc.id, { cipher: rec.cipher })
+    if (name.endsWith(' ')) for (const copy of readdirSync(store)) rmSync(join(store, copy))
+    mkdirSync(join(dirname(store), 'outside'))
+    const crafted = join('..', 'outside', 'victim')
+    db.exec('PRAGMA foreign_keys = OFF') // the chunks keep the old id; none of these readers looks at them
+    db.prepare('UPDATE documents SET id = ? WHERE id = ?').run(crafted, doc.id)
+
+    const before = rec.asyncDecrypts.length
+    const outcome = await read(db, store, crafted, { cipher: rec.cipher }).then(
+      () => 'read',
+      (err: Error) => err.message
+    )
+    expect({ outcome, decrypted: rec.asyncDecrypts.slice(before) }).toEqual({ outcome: t('en', gone), decrypted: [] })
+  })
 })
 
 // DB-2 / DB-7: concurrent reads of ONE encrypted copy each decrypt into their own `.parse`
