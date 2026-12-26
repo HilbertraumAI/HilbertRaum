@@ -1,22 +1,26 @@
 # App updates — design record
 
-_The planned design of HilbertRaum's in-app update: a signed update file that the user imports
+_The design of HilbertRaum's in-app update, as built: a signed update file that the user imports
 offline, staged on the drive, applied after a clean quit, confirmed at the new version's first start,
-with an automatic fallback. **This is an open design record on the integration branch
-`feat/app-updates`: each phase of the update wave fills in its sections, and the wave's closing phase
-removes this sentence before the record reaches `master`.** The section numbers §1–§12 are stable:
+with an automatic fallback. Still open, each named where it stands: the owner's calls of §11.1, the
+late real-hardware runs (§10.4, §10.5), release 1 with its production keys (§2.7, §9.2), the online
+check (§3.1) and the migration framework (§7.8). The section numbers §1–§12 are stable:
 code comments cite them as `app-updates.md §N` (or `§N.M` for a numbered subsection), and §12 says how
 to read every plan id the code and the other docs cite._
 
 **Status words.** _Planned (Pn)_ = the decided contract; phase Pn builds it and rewrites the section
 as built. _As built on master_ = merged code that release 1 freezes as it is. _Values approved_ = the
 exact values of the protocol tables (§4, §5), approved by the owner on 2026-11-24 before the first pull
-request; a row there marked pending waits for its named measurement. A section whose phase has not run
-states the decided contract only; details the plan leaves to a later phase are not written here.
+request; a row there marked pending waits for its named measurement. Two parts are still planned, both
+for after release 1: the online check (P9, §3.1) and the migration framework (P10, §7.8). They state the
+decided contract only. What release 1 itself still owes (P11c) is marked where it stands. A text marked
+"provisional until P11a's spike 3" waits for the visit to a real Mac (§10.5 "The legs still open"); P11a is
+closed, and the spike keeps its name.
 
 **Words used here.**
-- _Release 1_: the first release that carries the updater, and so the oldest version ever sold on a
-  Kit. Whatever it runs during an update can never be fixed in the field.
+- _Release 1_: 0.2.0, the first release with update keys, and so the oldest version ever sold on a
+  Kit. Whatever it runs during an update can never be fixed in the field. The DIY pre-release
+  `v0.1.67` before it carries the updater's code but no key; it is not release 1 (§9.1).
 - _The new version_: the version an update installs. _The old version_: the one on the drive before.
 - _Kit_: the HilbertRaum AI Kit, the sold product. _Drive_: the storage medium, a Kit or a drive
   someone prepared themselves (a DIY drive).
@@ -50,9 +54,11 @@ file (§3).
 
 ### 1.2 Release 1 is the oldest sold version
 
-There is a deploy stop: no app release and no sale until the updater is ready (one exception: a
-files-only release whose tag does not start with `v`, §9.1, §9.7). So the next
-release is release 1, tagged on `master` after the integration branch merged (§9), and it carries
+While the updater was built there was a deploy stop: no app release and no sale (one exception: a
+files-only release whose tag does not start with `v`, §9.1, §9.7). The owner lifted it once, on
+2026-12-22, for one DIY pre-release, `v0.1.67`: it has an empty key set, so it refuses every update
+file, and no Kit is built from it (§9.1; C50, Δ-147; _Was:_ "So the next release is release 1").
+Release 1 follows it, tagged on `master` after the integration branch merged (§9), and it carries
 everything this wave builds: what the oldest Kit needs to take an update (the plan's tier M1) and the
 drive content and engine handling (M2). The online check is not part of it (§3.1), and neither is the
 migration framework (M3, P10): the owner cut it from release 1 on 2026-12-20, so it is built after
@@ -81,7 +87,7 @@ of P1 in §11.2. §12 defines the ids.
 | K1 | Each key is held by the owner, offline. The succession key's sealed file is held by a second custodian, its password elsewhere. Any one of the three keys signs alone, and no key can be withdrawn from a sold Kit | §2.1, §2.2 |
 | K2 | Three keys: active, standby and succession | §2.1 |
 | K3 | The rotation and compromise runbook is written before the key ceremony | §2.2 |
-| K4 | Free builds carry the project's keys; a fork replaces them | §2.9 |
+| K4 | From release 1 on, free builds carry the project's keys; a fork replaces them. The pre-release `v0.1.67` before it has none (C50, Δ-147; _Was:_ "Free builds carry the project's keys; a fork replaces them") | §2.9 |
 | K5 | A DSSE envelope with an Ed25519 signature, verified with the app's built-in crypto | §2.3 |
 | M-D1 | v0.1.50, the first public release, is the oldest workspace a new version must upgrade | §7.5 |
 | M-D2 | The workspace database's version number means "the oldest app that may open this" | §7.5 |
@@ -110,7 +116,7 @@ of P1 in §11.2. §12 defines the ids.
 | G-20 | Never asked (moot without an online check in release 1) | — |
 | G-21 | No online check in release 1 and not in this wave; it is built for the first update after release 1 | §3.1 |
 | G-22 | Release 1 accepts the channel `stable` only; only Kit releases are signed for now | §2.6 |
-| G-23 | Release 1 carries everything the plan lists; nothing is cut | §1.2 |
+| G-23 | Release 1 carries everything the plan lists, except the migration framework, which the owner cut from it on 2026-12-20 (C20, Δ-142; _Was:_ "nothing is cut") | §1.2 |
 | G-24 | An update can carry a minimum OS version per system, Linux included as a glibc floor; release 1 refuses below it before staging, and also when a `linux` floor can't be read, or when the update names a `linux` floor and this computer's glibc can't be read (fail closed, 2026-11-24; the condition owner 2026-11-26); a release that raises a floor is not offered to the Kit channel while a supported Kit stated a lower one at sale | §2.4, §9.3 |
 | G-26 | The system requirements printed with a Kit: Windows 11, or a Mac with Apple Silicon on a macOS version Apple still supports, at least 8 GB of memory, and Linux with the distribution floors of `READ ME FIRST.txt`; no Windows 10 | §11.5 |
 | G-27 | Update files stay under GitHub's 2 GiB asset limit; a larger one is hosted on the mirror | §9.4 |
@@ -126,7 +132,7 @@ of P1 in §11.2. §12 defines the ids.
 | G-37 | Each update notice is one in-context banner at a time, with its help text in the app and a muted reference code | §5.7, §5.8 |
 | G-38 | Five buyers try the update path in moderated sessions before the copy freezes | §10.5 |
 | G-39 | The restart dialog states a duration measured on the Kit's media before the copy freezes; without the measurement it says "This can take a few minutes" | §5.8, §10.5 |
-| G-40 | Release 1 is tagged on `master` after the final merge of the integration branch | §9.2 |
+| G-40 | Release 1 is tagged on `master` after the final merge of the integration branch; one DIY pre-release without a key comes before it (C50, Δ-147) | §9.1, §9.2 |
 | G-41 | Green CI is required on the integration branch and, later, on `kit/*`, by the existing ruleset | §9.1 |
 | G-42 | `master`'s `BUILD_STATE.md` points at the integration branch until the final merge | §9.1 |
 | G-43 | Two vault start-path fixes before release 1 (a start whose swap fails still serves the update path; the rekey journal acts only inside the workspace) and one documented residual | §7.3 |
@@ -464,8 +470,9 @@ order (§2.4).
 - The production keys enter the repository only from the owner's ceremony, through a pull request on
   `master` after the integration branch merged (one of release 1's release pull requests, §9.2). Until
   then the production key set is empty. A build with an empty set says that updates are not available
-  in this build; of the project's own builds only walk and dispatch builds before the ceremony can
-  have one (a fork may ship one to turn updates off, §2.9), and no Kit is ever
+  in this build; of the project's own builds, those before the ceremony have one: walk and dispatch
+  builds and the one published DIY pre-release `v0.1.67` (§9.1; Δ-147; _Was:_ "only walk and dispatch
+  builds") (a fork may ship one to turn updates off, §2.9), and no Kit is ever
   built with it: P5's sell-gate envelope check (T5.10, §9.5) and its pre-publish check (`check-draft`,
   T5.3) refuse an empty set, each by name; nothing built in P4 refuses one (the release guard passes an
   empty set that matches, below).
@@ -598,7 +605,8 @@ the security review's M-1)._
 
 ### 2.9 The fork rule
 
-- Builds from this repository, free DIY builds included, carry the project's public keys (K4). They
+- From release 1 on, builds from this repository, free DIY builds included, carry the project's public
+  keys (K4; the pre-release `v0.1.67` before it has none, §9.1). They
   accept the project's signed update files and offer the same "Install update from a file…" as a Kit.
   There is one program and one support story.
 - **A fork that publishes its own builds** replaces `keys.json` with its own public keys (its builds
@@ -943,7 +951,7 @@ _Status: the reader and staging built in P6's first half (PR-6a): the update fil
 `cleared` line's `updates/last-result.ts` (T6.2), run in §4.5's order by the update service
 `updates/service.ts`; measured in the packaged app by T6.2p (the rows "Reads", "The verification's cost",
 "Progress", "The start step" and §4.3's "Member count"); the golden update files are committed (§10.8).
-P5 builds the writer and tests it against this reader. Table A below is the decided contract. Its evidence is spike 9 (§10.6: the prototype reader in
+P5 built the writer and tests it against this reader (§9). Table A below is the decided contract. Its evidence is spike 9 (§10.6: the prototype reader in
 Electron 43.8.10's main process, a 450.6 MB file on NTFS, exFAT USB 3 and exFAT USB 2, Norton
 on, 80 runs and 51 hand-built refusal files), its method review (T1.11, finding ids `S9-n`, `C-n`) and
 G-5 (c)._
@@ -6378,30 +6386,38 @@ _Status: the release tools are built (P5, branch `feat/updates-release-side`): t
 offline signer, the update-file builder, the draft and post-publish check, the toolchain archive, the
 `release.yml` changes (§9.3, §9.9), the sell gate's two halves (§9.5, P3 and P5) and the voice-engine
 builds with the first files-only release (§9.7). One dry run of the whole chain ran on real CI output
-with a throw-away key on 2026-11-30 (T5.8; nothing published). Still planned: release 1 itself and its
-release pull requests (P11c, §9.2), the production keys (O2), the fix line's first use (§9.6), and what
-later phases replace (P7's apply scripts in place of the fixture ones, P11a's walk, T11.14's reader
-snapshot, T5.14b's signed Windows engine files). The owner's step-by-step checklist is
+with a throw-away key on 2026-11-30 (T5.8; nothing published). Open at the wave's close: the DIY pre-release
+`v0.1.67` (P11c, §9.1), release 1 itself and its release pull requests (P11c, §9.2), the production
+keys (O2), the fix line's first use (§9.6), release 1's reader snapshot (T11.14) and the signed Windows
+engine files (T5.14b). The owner's step-by-step checklist is
 [`packaging.md`](packaging.md) "The release ritual (app-update W-23)" (T5.6); this section says what
 each tool checks. The release tools are replaceable; the published assets and the keys are permanent._
 
 ### 9.1 The deploy stop and the integration branch
 
-- The whole wave lives on one integration branch, `feat/app-updates` (G-2 (b)). Every phase pull request
-  targets it with green CI (`ci-success` is required there through the existing ruleset, G-41);
-  `master` reaches it only through sync pull requests. `master` receives the wave once, through one
-  final pull request merged with a merge commit.
-- Until then `master`'s `BUILD_STATE.md` points at the branch and lists the files release 1 freezes
-  (G-42), so other work on `master` asks before it changes them.
-- **No version tag before release 1**, on any branch. One exception: a files-only GitHub release whose
-  tag does not start with `v` (§9.7).
+- The whole wave was built on one integration branch, `feat/app-updates` (G-2 (b)). Every phase pull
+  request targeted it with green CI (`ci-success` was required there through the existing ruleset,
+  G-41); `master` reached it only through sync pull requests. `master` received the wave once, by the
+  app-update wave's final pull request, merged with a merge commit. Since then no pull request targets
+  the branch: fixes are pull requests on `master`. The branch stays protected until release 1's tag;
+  then it is deleted, with the owner's OK.
+- `master`'s `BUILD_STATE.md` (§5 item 3) lists the files release 1 freezes (G-42), so other work asks
+  the owner before it changes one.
+- **No version tag before release 1, with one exception** (owner 2026-12-22, C50, Δ-147; _Was:_ no
+  exception): one unsigned DIY pre-release, `v0.1.67`, on `master` after the final pull request. Its key
+  set is the committed empty one. It has no envelope and no update file (kind `diy`, §9.3), it is flagged
+  as a pre-release and never becomes Latest. It is not release 1 and freezes nothing, but what it writes on a
+  DIY drive and into its workspace stays there for later versions to read. Its conditions are in
+  [`packaging.md`](packaging.md) "A DIY release". A files-only GitHub release whose tag does not start
+  with `v` (§9.7) was never under the stop.
 
 ### 9.2 Release 1 on `master` after the final pull request
 
 After the final merge, release 1's release pull requests land on `master` through CI: the version bump
 and its CHANGELOG section; the production `keys.json` (§2.7); the Windows code-signing (Authenticode)
-wiring once the certificate exists; the approved `SECURITY.md` "Supported versions" text; then, right
-after the tag, the release-1 import-reader snapshot and the release record (also into `kit/<version>`).
+wiring once the certificate exists; the approved `SECURITY.md` "Supported versions" text; the texts that
+wait for counsel, with G-18's check on them (C51, Δ-147); then, right after the tag, the release-1
+import-reader snapshot and the release record (also into `kit/<version>`).
 
 Release 1 is tagged on `master`:
 - once every system's real-hardware tests passed (G-15 (a): every Kit carries all three systems; a
@@ -6410,7 +6426,8 @@ Release 1 is tagged on `master`:
 - with the update walk re-run on `master`'s head and, for a Windows Kit, on the signed artifact;
 - and it is published only after the key proof (§2.8) passed on its draft artifacts.
 
-**Versions**: `master` stays at 0.1.66 through the deploy stop. Release 1 is the next minor version;
+**Versions**: `master` stays at 0.1.66 until the DIY pre-release's bump sets 0.1.67 (§9.1; Δ-147; _Was:_
+"through the deploy stop"). Release 1 is 0.2.0, the next minor version;
 its patch numbers belong to its fix line (§9.6); the next release from `master` is the minor after it.
 
 ### 9.3 The release ritual (W-23)
@@ -7179,7 +7196,7 @@ the owner acts.
 
 ## 10. Test record
 
-_Status: planned. Each phase records here what it proved, as built: so far P4's contract vectors (§10.7),
+_Status: as built. Each phase recorded here what it proved: P4's contract vectors (§10.7),
 the goldens of P6's first half (§10.8) and of P7 (§10.9), PR-7b's packaged update walk (§10.4, "As built
 in PR-7b"), and P11a's part: the walk as a workflow, the walk's parts 4 to 7 and stage A of the test-drive
 acceptance (§10.4, "As built in P11a"; §10.5), and PR-8a's part: the protocol model's P8 re-run (§10.3), the
@@ -8269,7 +8286,7 @@ computer were unchanged.
 
 The rows with the owner at the stick are not in it; R7-W's last run is the one of group 9. The whole test suite
 runs on every pull request; its last full runs before this record, each green on all nine jobs, were 51900467565
-at `e2054ecf` (this branch) and 51900278746 at `b92dc8c8` (the Mac start file's checks, #1126). `06e6e2fe`, which
+at `e2054ecf` (PR-11b) and 51900278746 at `b92dc8c8` (the Mac start file's checks, #1126). `06e6e2fe`, which
 joins the two, has had no full run of its own on GitHub; on the box the whole suite ran there on 2026-12-26 in
 eight parts, all green (the summary stays in the working papers).
 
@@ -8645,8 +8662,8 @@ the earlier ones) holds the full record.
 
 ### 11.2 Decided in their phases
 
-None of §11.1's calls is decided yet. Decided in P1 by the owner (and, where marked, the orchestrator),
-2026-11-24, one line each:
+Of §11.1's calls, G-17 and G-28 are decided; G-18 and U9 to U11 are open. Decided in P1 by the owner
+(and, where marked, the orchestrator), 2026-11-24, one line each:
 - U7's reading: the automatic fallback stops once any system confirmed a good start; "Go back" stays
   offered on a confirmed system (§6.10) (P8, owner 2026-12-18, O-4: once any system confirmed; _Was:_ on
   a confirmed system; P8 value fix round 2, recheck m7).
@@ -8770,9 +8787,9 @@ support window, §9.6; counsel's CRA question stays open, O3).
 - A second Kit on the same computer is not an event release 1's start files see: its running app holds
   its own exe, never this drive's, so starts that the other Kit's app swallows (its single-instance lock
   takes them) are counted here, and three of them fall back (§5.6 "When it acts", "In flight, Windows";
-  §10.3 lists the second Kit among the model's gaps; the plan's PA-234; later start files' host-lock test,
-  P14; T7.0e review m-5, the orchestrator 2026-12-04; Δ-93 row 4; `known-limitations.md`, written in
-  PR-7a).
+  §10.3 lists the second Kit among the model's gaps; the plan's PA-234; later start files' host-lock test:
+  [`packaging.md`](packaging.md) "The first update's checklist", row 9; T7.0e review m-5, the
+  orchestrator 2026-12-04; Δ-93 row 4; `known-limitations.md`, written in PR-7a).
 - A start of the old version whose stub process does not exist yet when the apply's probe reads "free"
   (the ≤ 0.15 s from the start request to the process, under Norton), and exists without a handle when
   the apply's first move runs, is not seen by that move (§5.5 "Wait, Windows"; `known-limitations.md`,
@@ -9077,7 +9094,7 @@ support window, §9.6; counsel's CRA question stays open, O3).
   column release 1 reads as a closed set holds only release 1's values". A later version that broke one
   would be met after a "Go back": release 1 then sorts or resets such a row wrongly, or reads its value as
   another (the wave review's M-5 and L-6; accepted by the orchestrator in the wave review (P12), to be
-  confirmed by the owner at P12's report).
+  confirmed by the owner at P12's report <<P12>>).
 
 ### 11.4 Non-goals
 
@@ -9120,7 +9137,7 @@ subsection at the end of its section, never by renumbering.
 
 | § | Holds |
 |---|---|
-| §1 | scope, the owner's decisions and the plan's gates, the frozen-forever rule, the frozen contracts F-1–F-27 |
+| §1 | scope, the owner's decisions and the plan's gates, the frozen-forever rule, the frozen contracts F-1–F-33 |
 | §2 | trust: the keys and their custody, the envelope, the payload, the version rule, the channel, the release guard, the key proof, the fork rule |
 | §2.10 | the typed verdicts of the envelope and the payload: codes, parameters, flags, the address set |
 | §3 | finding and importing an update: no online check, the addresses, the entry points, the locked channels, the refusals before reading |
@@ -9153,7 +9170,10 @@ subsection at the end of its section, never by renumbering.
 | §10 | the test record, the protocol model, the walk, real media, the spike verdicts and their one-box limit |
 | §10.7 | the P4 contract vectors: their folder, the vector schema, `PROVENANCE.md`, the no-private-key rule |
 | §10.8 | P6's goldens: the golden update files, the import's hostile cases, F-5's bytes, F-12's dates, F-14's list, the import events; who wrote them from what, their sha256 lines, where they run |
-| §11 | open items, the calls decided in P1, residuals and non-goals |
+| §10.9 | P7's goldens: the scripts, the start files, the hand-off, the confirmation, the offers and the notices |
+| §10.10 | the goldens of P8's first half: the overlay, the reconcile, the hook, the card, "Go back" |
+| §10.11 | the goldens of P8's engine half: the engine pin folders, the `tar` children, the engine offer |
+| §11 | open items, the calls decided in the phases, residuals and non-goals |
 | §12 | these legends |
 | §12.5 | the model, surprise and method-review ids that §4, §5, §10.6 and §11.3 cite, each with what it found |
 
@@ -9172,7 +9192,7 @@ branch are resolved by §12.3, and the model, surprise and method-review ids of 
 | M-D1–M-D4 | the owner's calls on workspace migrations | §1.3, §7 |
 | G-1–G-45 | the plan's gates: decisions the owner took or the plan recommended | §1.4, §11.2 |
 | W-1–W-84 | the plan's work items; each one's decided contract is in the section of its subject | the section that names it; the cited ones in §12.3 |
-| F-1–F-27 | the frozen contracts | §1.6 |
+| F-1–F-33 | the frozen contracts (F-30 is no contract id) | §1.6 |
 | `T<phase>.<n>` | a task of the plan (T6.3 is task 3 of phase P6; `T<phase>.D` is its docs task; T1.8 wrote the protocol tables, T1.11 reviewed the spikes' method) | the section of its subject; the cited ones in §12.3 |
 | `CE-<n>`, `CE-D<n>`, `CE-F<n>` | a counterexample the protocol model found (CE-D: found by the model's review, CE-F: in the engine model); each is closed by a rule in the cited section | §10.3; the cited ones in §12.3 and §12.5 |
 | `S-P1-<n>`, `S-P7-<n>` | a surprise a spike of P1 or a task of P7 found (the wave's surprise register); its disposition is in the row that cites it | §12.5 |
@@ -9190,9 +9210,10 @@ branch are resolved by §12.3, and the model, surprise and method-review ids of 
 | `GAP-<n>`, `A-<n>`, `B-<n>`, `UX-<n>`, `CC-<n>`, `CC5-<n>` | findings of the plan's own reviews: the end-to-end walk-through's gaps, the lenses A and B of plan review 3 ("lens A"), the UX review of plan review 5, the plan's consistency passes; provenance, each closed by the row that cites it | the citing row |
 | `Δ-<n>` | a plan delta in the wave's ledger: a dated change of the plan, with its cause | — |
 | `O<n>` | an item of the owner's track (O22: the restart timing on the owner's media, before the M1 cut, P11a) | §10.5 |
+| C16 where it is called the owner's, and C18 and up | the owner's decisions late in the wave, by number, in the wave's ledger (C20: no migration framework in release 1; C50: one DIY pre-release before release 1; C51: some real-hardware runs may follow the merge) | the citing row |
 | C1–C17 | the plan's constraints (C9: no new dependency class, the update file read in process; C10: the ten-catalog rule for UI strings, which the start files' English-only lines are outside of; C12: the rules of the scripts) | the citing row |
 | `PA-<n>` | historical: a plan-review finding id of the wave's implementation plan, a working paper outside the repository; it is provenance, never a contract | — |
-| P0–P14 | the wave's phases: P0 decisions and baseline; P1 spikes and this record; P2 workspace and old-reader guards; P3 supportability, policy keys and the drive-release record; P4 trust core; P5 release side; P6 import, staging and the Updates tab; P7 hand-off, apply and start files; P8 drive content and engines; P9 the online check (after release 1); P10 the migration framework; P11a, P11b, P11c the walks and release 1; P12 the wave review; P13 follow-ups; P14 the close | this row |
+| P0–P14 | the wave's phases: P0 decisions and baseline; P1 spikes and this record; P2 workspace and old-reader guards; P3 supportability, policy keys and the drive-release record; P4 trust core; P5 release side; P6 import, staging and the Updates tab; P7 hand-off, apply and start files; P8 drive content and engines; P9 the online check (after release 1); P10 the migration framework (after release 1); P11a, P11b, P11c the walks and release 1; P12 the wave review; P13 follow-ups; P14 the close | this row |
 | M0–M3 | the plan's content tiers: M1 what release 1 freezes for the oldest Kit, M2 drive content and engines, M3 the migration framework, M0 the launch conditions outside the updater; release 1 meets M1 and M2, and M3 follows after it (owner 2026-12-20, C20; _Was:_ "release 1 meets M1, M2 and M3") | §1.2 |
 
 ### 12.3 App-update ids already cited on the branch
@@ -9220,7 +9241,7 @@ it and the files that cite it.
 | W-67 | release 1's own engine install swaps, never deletes first (#986) | §6.7 | `runtime-download.ts`, `engine-swap.test.ts`, `architecture.md`, `build-log.md` |
 | W-82 | a start that fails still serves the update path (#1015, #1024) | §3.5, §7.3 | `registerStartFailureIpc.ts`, `backend-start-failure.test.ts`, `data-contracts.md` |
 
-No U-, K- or M-D- id of this family is cited on the branch yet.
+No U-, K- or M-D- id of this family was cited on the branch at that time.
 
 ### 12.4 Same spellings, other families
 

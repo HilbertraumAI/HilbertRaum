@@ -1162,19 +1162,22 @@ password recovery — are documented in
   second half, "App updates: the hand-off" below). Until a build embeds an update key, every import
   answers that updates are not available, and drives are updated by hand, as
   [`drive-layout.md`](drive-layout.md) ("Updating a drive") describes. The
-  in-field update is being built on the integration branch `feat/app-updates` (BUILD_STATE §5
-  item 3); its design record [`app-updates.md`](app-updates.md) settles the key-management
-  questions this entry once listed as the blocker: who holds the signing keys and where they live,
-  which public keys a build trusts, rotation and continuity, and rollback protection (§1.3's
-  K1–K5, §2). What exists so far: the drive's support log `updates/update.log` (so a prepared
+  in-field update is built; what is still open is in BUILD_STATE §5 item 3. Its design record
+  [`app-updates.md`](app-updates.md) settles the key-management questions this entry once listed as
+  the blocker: who holds the signing keys and where they live, which public keys a build trusts,
+  rotation and continuity, and rollback protection (§1.3's K1–K5, §2). Its parts: the drive's
+  support log `updates/update.log` (so a prepared
   drive now has an `updates/` folder), the drive-release record and the update policy keys ("App
   updates: support log, policy keys and drive record" below), and the check that decides whether
   an update file is genuine and applicable, against public keys built into the app ("App updates:
   the trust core" below), and the import that reads a picked update file and stages it under
   `updates/staging/`, callable before an unlock, with its screens ("App updates: the import and
   staging" below), the start files' and apply scripts' half of the update ("App updates: the start
-  files and the update scripts" below) and the app's hand-off ("App updates: the hand-off" below).
-  This build's key set is empty
+  files and the update scripts" below), the app's hand-off ("App updates: the hand-off" below), the
+  drive's content after an update and "Go back" ("App updates: the drive's content after an update and
+  Go back" below) and the AI engine after an update ("App updates: the AI engine after an update"
+  below). What was measured on real updates, and what was not, is in "App updates: what the update walk
+  measured, and what it did not" below. This build's key set is empty
   until the owner's key ceremony. `workspace/backups/` is not created. One constraint already
   understood from that discussion: a trust anchor cannot be retroactively strengthened, so no
   development or test key may ever anchor a build. Test keys are made at test time and never
@@ -3634,12 +3637,16 @@ All of these are decided scope, not oversights; the design record's §7 carries 
   code writes none. Failed document rows and the GPU flags are cleaned at the next session start.
   An audio row that failed before #530 cannot be told apart from any other transcription failure,
   so it keeps its old text.
-- **The in-app reinstall needs a download (#532).** "Install the AI engine again" fetches the
-  pinned build. On a drive whose policy forbids downloads (an offline Kit) the button stays
-  disabled and the troubleshooting entry is the path; an offline repair would come with the
-  signed update bundles ([`app-updates.md`](app-updates.md) §6.5). It re-fetches what the operating system refused: the main
+- **The in-app reinstall needs a download (#532), with one exception.** "Install the AI engine again"
+  fetches the pinned build. It re-fetches what the operating system refused: the main
   build, the `cpu/` safety net, or both (#678). A `cpu/` net the drive's pinned sources have no
   build for (a main folder replaced by hand with the processor build) cannot be replaced in the app.
+  On a drive whose policy forbids downloads (an offline Kit) the button stays disabled and the
+  troubleshooting entry is the path. The app update brought no offline repair for the engine a drive
+  started with: an update file carries no AI engine ([`app-updates.md`](app-updates.md) §6.5). The
+  exception is an engine that a newer version installed into its own folder after an update: when that
+  one is damaged, its notice also offers **Install AI engine from a file…** (for the voice engine,
+  **Install voice engine from a file…**), which needs no internet.
 - **No reinstall while the engine's `cpu/` build answers.** When the main engine folder is
   damaged but its `cpu/` build runs the model (a Windows Kit), the reinstall still asks to stop
   the model first: the app cannot tell that runtime from the main build running on the
@@ -3648,8 +3655,9 @@ All of these are decided scope, not oversights; the design record's §7 carries 
   app and through the local API), imports, article saves, document translations, image questions
   and document tasks, but a quick translation on the Translate screen that is in flight at the
   moment the models pause is cut off and has to be asked again. The pause lasts a few seconds. An engine without a version record is never offered an update, and the
-  knowledge-pack tools are only reported. On an offline Kit the update waits for the signed
-  update bundles ([`app-updates.md`](app-updates.md) §6.5); until then the scripts update the drive.
+  knowledge-pack tools are only reported. On an offline Kit its button stays disabled. After an update
+  installed from an update file, the new version offers its engine from a file instead
+  ([`app-updates.md`](app-updates.md) §6.5); otherwise the scripts update the drive.
 - **A second refusal of a fresh copy is not a damaged copy.** If the copy the app just installed
   is refused as damaged too, the banner says its files are probably not the cause (on Windows,
   usually an outdated Visual C++ Redistributable) and offers no second reinstall. That marker

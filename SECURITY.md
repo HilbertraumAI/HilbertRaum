@@ -67,8 +67,8 @@ HilbertRaum is a **local-first, offline** application. Full details live in
   binary is verified against its recorded install hash immediately before it is executed. A
   packaged build refuses to spawn a tampered binary and falls back; dev builds are inert. Downloaded
   model files are separately checksum-verified before first use.
-- **Update files are verified offline against keys built into the app** (the in-field update, being
-  built; [`docs/security-model.md`](docs/security-model.md) "Update trust"). An update file counts only
+- **Update files are verified offline against keys built into the app**
+  ([`docs/security-model.md`](docs/security-model.md) "Update trust"). An update file counts only
   when one of the Ed25519 public keys embedded in the app verifies its signature: no online service, no
   trust on first use and no key a user can add. The private keys never leave the owner's offline
   custody (never on GitHub, never in CI). Release 1 embeds three keys, any one of which signs alone, so
@@ -79,8 +79,8 @@ HilbertRaum is a **local-first, offline** application. Full details live in
   proof with each real key and a check of the key count the app reports, both planned before each
   release that embeds the keys, cover the rest
   ([`docs/known-limitations.md`](docs/known-limitations.md) "App updates: the trust core" has the
-  limits). This version can import update files, but it holds no key yet, and without a key it offers
-  no import and refuses every update file. Report a suspected problem with an update file as any other
+  limits). This version holds the code that imports update files, but no key yet: without a key it
+  offers no import and refuses every update file. Report a suspected problem with an update file as any other
   vulnerability (above).
 - **User skill packs are treated as untrusted input** — a drop-in `SKILL.md` pack is third-party
   content, so it is size-gated on import (over-cap packs are rejected) and its tools run through the

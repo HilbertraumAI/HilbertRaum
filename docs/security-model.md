@@ -21,7 +21,7 @@ posture (spec §3.6), how the privacy policy is loaded and enforced, and the **e
   was reachable only from inside the app; the opt-in local API deliberately opens a loopback door,
   and the sidecars had always had an unauthenticated one. This threat is now modeled explicitly
   (kiwix-serve excepted — R-9) — see "The fifth threat: same-machine processes" below.
-- **A forged or altered update file, or a stolen signing key** (the in-field update, being built) —
+- **A forged or altered update file, or a stolen signing key** (the in-field update) —
   see "Update trust" below.
 
 ## Security baseline (spec §3.5)
