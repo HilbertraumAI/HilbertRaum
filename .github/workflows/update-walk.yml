@@ -58,7 +58,9 @@
 # workflow_dispatch (CF-92); update-walk-workflow.test.ts reads both from check-draft.mjs.
 #
 # What it may touch: the repository, read only. The Windows jobs upload nothing (G-4 (d)); no job uses an Actions cache
-# or an npm cache. The macOS and Linux jobs each upload one run artifact (A3), kept one day: a tar.gz of the Kit-shaped
+# or an npm cache (package-manager-cache: false, since setup-node v5 and later would keep one by themselves: the root
+# package.json's packageManager names npm).
+# The macOS and Linux jobs each upload one run artifact (A3), kept one day: a tar.gz of the Kit-shaped
 # vA drive (the start files, the vA app, config/drive.json, the model manifests; no updates/) and U-B's update file
 # (P11b T11.0b: on macOS also vAp's drive of the same shape, test-drive-vAp-0.1.65-e2e/, for the Mac visit's day on the
 # older engine), with SHA256SUMS.txt (also printed in the log); walk-artifact.mjs checks the folder for private-key
@@ -73,9 +75,9 @@
 # runtime-sources.yaml names, from github.com/ggml-org/llama.cpp (b12110; b9849 for vAp; C39, and C41 for the Windows
 # runners), inside the walk (each logged with its host, size and sha256), never in a step of this file.
 #
-# The pins (issues #1065, #1082, #1063, #1077; one choice): the actions are release.yml's, at its commits; #1082 moves
-# every workflow's pins to the first Node 24 releases at once, this file's with them (the test holds this file's
-# actions to release.yml's). Node 24.23.0, x64, on both jobs: the version the windows-2025 image held on 2026-12-14
+# The pins (issues #1065, #1082, #1063, #1077; one choice): the actions are release.yml's, at its commits, each a release
+# that runs on Node 24 (the test holds this file's actions to release.yml's).
+# Node 24.23.0, x64, on both jobs: the version the windows-2025 image held on 2026-12-14
 # (ci.yml's run of 9ae23b4d), above trust-core's NODE_FLOOR 22.18 (type stripping, #1063), exact so that every job
 # runs the same Node (#1077). npm ci from the lockfile; vitest started by node from the tree, never npx (#1067, #1068).
 #
@@ -137,10 +139,10 @@ jobs:
     env:
       npm_config_update_notifier: 'false'
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with: { persist-credentials: false, fetch-depth: 0 }
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with: { node-version: '24.23.0', architecture: x64 }
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with: { node-version: '24.23.0', architecture: x64, package-manager-cache: false }
       - name: The walk's Node is x64 (IS_WALK_HOST)
         timeout-minutes: 2
         run: |
@@ -327,10 +329,10 @@ jobs:
     env:
       npm_config_update_notifier: 'false'
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with: { persist-credentials: false, fetch-depth: 0 }
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with: { node-version: '24.23.0', architecture: x64 }
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with: { node-version: '24.23.0', architecture: x64, package-manager-cache: false }
       - name: The walk's Node is x64 (IS_WALK_HOST)
         timeout-minutes: 2
         run: |
@@ -541,10 +543,10 @@ jobs:
     env:
       npm_config_update_notifier: 'false'
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with: { persist-credentials: false, fetch-depth: 0 }
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with: { node-version: '24.23.0', architecture: arm64 }
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with: { node-version: '24.23.0', architecture: arm64, package-manager-cache: false }
       - name: The walk's Node is arm64 (IS_BASH_WALK_HOST)
         timeout-minutes: 2
         run: |
@@ -657,7 +659,7 @@ jobs:
         run: node scripts/release/walk-artifact.mjs check "$RUNNER_TEMP/walk-builds"
       - name: Upload part 0's vB and vAp, kept one day (MS-C)
         timeout-minutes: 10
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with: { name: 'walk-builds-macos-arm64-vB-0.1.67-e2e-vAp-0.1.65-e2e-run-${{ github.run_id }}-${{ github.run_attempt }}', path: '${{ runner.temp }}/walk-builds', if-no-files-found: error, retention-days: 1, compression-level: 0 }
       - name: Walk part 1's W1 (the import, the apply's good path), H1 (the post-update hook), GB1 (Go back), K1 (a kill point, B-2) and H4-mac (the app skills)
         timeout-minutes: 60
@@ -701,7 +703,7 @@ jobs:
         run: node scripts/release/walk-artifact.mjs check "$RUNNER_TEMP/walk-artifact"
       - name: Upload the run artifact, kept one day (A3)
         timeout-minutes: 10
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with: { name: 'walk-macos-arm64-vA-0.1.66-e2e-vB-0.1.67-e2e-run-${{ github.run_id }}-${{ github.run_attempt }}', path: '${{ runner.temp }}/walk-artifact', if-no-files-found: error, retention-days: 1, compression-level: 0 }
       - name: On a failure, the walk log, the timing and the build logs
         if: failure()
@@ -745,7 +747,7 @@ jobs:
       - name: On a failure, upload the walk's logs and pictures, kept one day
         if: failure() && steps.walk-diag.outcome == 'success'
         timeout-minutes: 10
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with: { name: 'walk-diag-macos-run-${{ github.run_id }}-${{ github.run_attempt }}', path: '${{ runner.temp }}/walk-diag', if-no-files-found: ignore, retention-days: 1 }
 
   ubuntu-24-04:
@@ -757,10 +759,10 @@ jobs:
     env:
       npm_config_update_notifier: 'false'
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with: { persist-credentials: false, fetch-depth: 0 }
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with: { node-version: '24.23.0', architecture: x64 }
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with: { node-version: '24.23.0', architecture: x64, package-manager-cache: false }
       - name: The walk's Node is x64 (IS_BASH_WALK_HOST)
         timeout-minutes: 2
         run: |
@@ -920,7 +922,7 @@ jobs:
         run: node scripts/release/walk-artifact.mjs check "$RUNNER_TEMP/walk-builds"
       - name: Upload part 0's vB and vAp, kept one day (MS-C)
         timeout-minutes: 10
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with: { name: 'walk-builds-linux-x64-vB-0.1.67-e2e-vAp-0.1.65-e2e-run-${{ github.run_id }}-${{ github.run_attempt }}', path: '${{ runner.temp }}/walk-builds', if-no-files-found: error, retention-days: 1, compression-level: 0 }
       - name: Walk part 1's W1 (the import, the apply's good path), H1 (the post-update hook), GB1 (Go back) and K1 (a kill point, B-2)
         timeout-minutes: 55
@@ -966,7 +968,7 @@ jobs:
         run: node scripts/release/walk-artifact.mjs check "$RUNNER_TEMP/walk-artifact"
       - name: Upload the run artifact, kept one day (A3)
         timeout-minutes: 10
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with: { name: 'walk-linux-x64-vA-0.1.66-e2e-vB-0.1.67-e2e-run-${{ github.run_id }}-${{ github.run_attempt }}', path: '${{ runner.temp }}/walk-artifact', if-no-files-found: error, retention-days: 1, compression-level: 0 }
       - name: On a failure, the walk log, the timing and the build logs
         if: failure()
@@ -1008,5 +1010,5 @@ jobs:
       - name: On a failure, upload the walk's logs and pictures, kept one day
         if: failure() && steps.walk-diag.outcome == 'success'
         timeout-minutes: 10
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with: { name: 'walk-diag-linux-run-${{ github.run_id }}-${{ github.run_attempt }}', path: '${{ runner.temp }}/walk-diag', if-no-files-found: ignore, retention-days: 1 }

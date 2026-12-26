@@ -972,7 +972,7 @@ describe("release.yml's three build legs print their tracked changes before the 
 // - the SBOM in build-linux after its last build: the pinned npm only for `npm sbom`, the lockfile left as it is, plus
 //   hand-written components for Electron as shipped and the engine pins; an asset of its own, never in the signed payload;
 // - the draft's fixed file list and notes name every new asset; `prerelease: true` stays (G-11 (a));
-// - the actions and their pinned commits (W-60's rebuild inputs, #1065): T5.5 added none.
+// - the actions, their pinned commits and versions (W-60's rebuild inputs, #1065): T5.5 added none.
 describe("release.yml's release side: pinned labels, the payload job, the Linux zip, engine sizes, the SBOM (app-update T5.5)", () => {
   interface Step {
     name?: string
@@ -1325,27 +1325,63 @@ describe("release.yml's release side: pinned labels, the payload job, the Linux 
       code: packLines(leg)
     })
     const upload = steps[keyAt + 2]
-    expect(upload?.uses).toBe(RELEASE_ACTIONS.find((a) => a.startsWith('actions/upload-artifact@')))
+    expect(upload?.uses).toBe(RELEASE_ACTIONS.find((a) => a.startsWith('actions/upload-artifact@'))?.split(' ')[0])
     expect(upload?.with).toEqual({ name: `electron-builder-cache-${leg}`, path: `\${{ runner.temp }}/electron-builder-cache-${leg}.tar`, 'if-no-files-found': 'error', 'retention-days': 90 })
     expect({ if: upload?.if, 'continue-on-error': upload?.['continue-on-error'] }).toEqual({ if: undefined, 'continue-on-error': undefined })
     expect(uploads().filter((u) => u.name === `electron-builder-cache-${leg}`).map((u) => u.job), `electron-builder-cache-${leg} is uploaded once, by ${job}`).toEqual([job])
   })
 
-  // W-60's rebuild inputs (#1065; T5.12 archives them): the actions release.yml uses, each at its pinned commit. T5.5
-  // added none; a bump before the M1 cut is the owner's pick, and changes this list.
+  // W-60's rebuild inputs (#1065; T5.12 archives them): the actions release.yml uses, each at its pinned commit with the
+  // version that commit is (a commit moved without its comment, or the other way round, fails). T5.5 added none. Since
+  // #1065 each is a release that runs on Node 24.
   const RELEASE_ACTIONS = [
-    'actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5', // v4.3.1
-    'actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093', // v4.3.0
-    'actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020', // v4.4.0
-    'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02', // v4.6.2
-    'softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65' // v2.6.2
+    'actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0',
+    'actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0',
+    'actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0',
+    'actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0',
+    'softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6'
   ]
+  /** A workflow text's `uses:` lines, from the action's name on: the commit and the comment behind it. */
+  const usesLines = (text: string): string[] =>
+    text
+      .split('\n')
+      .filter((l) => /^\s*(?:- )?uses:/.test(l))
+      .map((l) => l.trim().replace(/^(?:- )?uses: /, ''))
   it('uses only the five actions it used before T5.5, each at its pinned commit with its version comment (W-60; #1065)', () => {
     const used = [...new Set(Object.values(jobs).flatMap((j) => (j.steps ?? []).flatMap((s) => (s.uses === undefined ? [] : [s.uses]))))].sort()
-    expect(used).toEqual(RELEASE_ACTIONS)
-    const lines = workflowText.split('\n').filter((l) => /^\s*(?:- )?uses:/.test(l))
+    expect(used).toEqual(RELEASE_ACTIONS.map((a) => a.split(' ')[0]))
+    const lines = usesLines(workflowText)
     expect(lines.length).toBeGreaterThan(10)
-    for (const line of lines) expect(line.trim()).toMatch(/^(?:- )?uses: [a-z-]+\/[a-z-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/)
+    expect([...new Set(lines)].sort()).toEqual(RELEASE_ACTIONS)
+  })
+
+  // #1065: an action moves in every workflow at once. update-walk.yml's and voice-engines.yml's own test files hold their
+  // pins to release.yml's; nothing else reads ci.yml's. cla.yml's one action is no other workflow's: its repository is
+  // archived and has no release that runs on Node 24. The cache: since its v5, setup-node restores and saves an npm cache
+  // by default when the root package.json's packageManager names npm, as ours does, so a step that says nothing would give
+  // one to a job meant to run without (the walk, the engine files). Each setup-node step says which it wants.
+  it('every workflow pins its actions by commit and version, those release.yml uses at its pins, and each setup-node step says whether it caches npm (#1065)', () => {
+    const pins = new Map(RELEASE_ACTIONS.map((a) => [a.split('@')[0], a]))
+    const files = filesUnder(join(REPO_ROOT, '.github', 'workflows'), /\.ya?ml$/)
+    const wrong: string[] = []
+    let setups = 0
+    for (const file of files) {
+      const text = readFileSync(file, 'utf8')
+      const name = relative(REPO_ROOT, file).split(sep).join('/')
+      const steps = Object.values((parseYaml(text) as { jobs: Record<string, Job> }).jobs).flatMap((j) => j.steps ?? [])
+      const lines = usesLines(text)
+      expect(lines, `${name}: every step that uses an action does it on a line of its own`).toHaveLength(steps.filter((s) => s.uses !== undefined).length)
+      for (const line of lines) {
+        const pin = pins.get(line.split('@')[0]) ?? line
+        if (line !== pin || !/@[0-9a-f]{40} # v\d+\.\d+\.\d+$/.test(line)) wrong.push(`${name}: ${line}`)
+      }
+      for (const step of steps.filter((s) => without(s.uses) === 'actions/setup-node')) {
+        setups++
+        if ((step.with?.cache === 'npm') === (step.with?.['package-manager-cache'] === false)) wrong.push(`${name}: setup-node with ${JSON.stringify(step.with)}`)
+      }
+    }
+    expect(setups, 'the scan found the setup-node steps').toBeGreaterThan(10)
+    expect(wrong).toEqual([])
   })
 
   // The committed inputs file (record §2.4; T5.1 Q1): the owner's decisions make-payload reads, at the path the payload

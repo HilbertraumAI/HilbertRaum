@@ -317,7 +317,7 @@ describe('update-walk.yml: when it runs, what it may touch, what it uses (P11a T
     for (const job of Object.keys(JOBS) as JobId[]) {
       const steps = stepsOf(job)
       const setup = steps.findIndex((s) => (s.uses ?? '').startsWith('actions/setup-node@'))
-      expect(steps[setup]?.with, job).toEqual({ 'node-version': NODE, architecture: 'x64' })
+      expect(steps[setup]?.with, job).toEqual({ 'node-version': NODE, architecture: 'x64', 'package-manager-cache': false })
       const arch = steps.findIndex((s) => runLines(s).includes('$arch = node -p process.arch'))
       expect(arch, `${job}: the x64 check`).toBe(setup + 1)
     }
@@ -490,7 +490,7 @@ describe('update-walk.yml: the macOS and Linux jobs (P11a T11.1b; A1, A3)', () =
     for (const job of POSIX_JOB_IDS) {
       const steps = stepsOf(job)
       const setup = steps.findIndex((s) => (s.uses ?? '').startsWith('actions/setup-node@'))
-      expect(steps[setup]?.with, job).toEqual({ 'node-version': NODE, architecture: POSIX_ARCH[job] })
+      expect(steps[setup]?.with, job).toEqual({ 'node-version': NODE, architecture: POSIX_ARCH[job], 'package-manager-cache': false })
       const arch = steps.findIndex((s) => runLines(s).includes('arch=$(node -p process.arch)'))
       expect(arch, `${job}: the architecture check`).toBe(setup + 1)
       expect(runLines(steps[arch]).some((l) => l.startsWith(`[ "$arch" = ${POSIX_ARCH[job]} ] || {`)), job).toBe(true)
