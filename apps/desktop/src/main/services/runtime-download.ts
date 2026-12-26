@@ -1759,8 +1759,9 @@ export class EngineDownloadManager {
           })
         }
         for (const step of steps.filter((s) => s.family === family)) {
+          // #1017: the stage found every file a moment ago, so a scanner took one, as at the swap's own check below.
           if (!engineFolderComplete(planInFolder(step.plan, step.main ? pin.staging : join(pin.staging, 'cpu')))) {
-            return await failed(new EngineStepError('incomplete', tMain('main.engine.binaryMissing')))
+            return await failed(new EngineStepError('incomplete', tMain('main.engine.extractFailed')))
           }
         }
       }
@@ -2109,7 +2110,8 @@ export class EngineDownloadManager {
           ? engineFolderComplete(plan, dirs.staging)
           : requiredInstallFiles(planInFolder(plan, dirs.staging)).every((p) => existsSync(p)))
       if (!whole) {
-        throw new EngineStepError('incomplete', tMain('main.engine.binaryMissing'))
+        // #1017: not `binaryMissing`: the stage found every file, so the archive's layout is not the cause.
+        throw new EngineStepError('incomplete', tMain('main.engine.extractFailed'))
       }
       try {
         await swapEngineFolder(dirs, this.deps.log, controller.signal, () => {
@@ -3252,7 +3254,8 @@ function recoverEngineFolder(
  * services/runtime/sidecar.ts resolves it. A `cpu/` subdir is excluded from the search so a nested
  * folder of that name is never mistaken for the freshly extracted nested binary. Returns the folder it
  * emptied, relative to the root with `/` (`llama-b200`), or '' when nothing moved (#998: the archive's
- * members under it now lie at the root).
+ * members under it now lie at the root). The emptied folder goes, and a folder above it that held nothing else, as
+ * in fetch-runtime (#1052).
  */
 async function flattenNestedBinary(plan: RuntimeDownloadPlan): Promise<string> {
   if (existsSync(plan.binaryPath)) return ''
@@ -3263,6 +3266,14 @@ async function flattenNestedBinary(plan: RuntimeDownloadPlan): Promise<string> {
   if (resolveSame(srcDir, plan.extractTo)) return ''
   for (const entry of await readdir(srcDir)) {
     await renameWithRetry(join(srcDir, entry), join(plan.extractTo, entry))
+  }
+  // A plain `rmdir` each: it refuses a folder that still holds something, and one it cannot remove just now may stay.
+  for (let dir = resolve(srcDir); !resolveSame(dir, plan.extractTo); dir = dirname(dir)) {
+    try {
+      await rmdir(dir)
+    } catch {
+      break
+    }
   }
   return markerBinaryKey(plan.extractTo, resolve(srcDir))
 }

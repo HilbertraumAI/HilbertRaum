@@ -6260,8 +6260,8 @@ in place on a read-only drive) stays the app-update plan's.
   it cannot read (Zip64, an unknown format) skips the check with a log line.
 - **Stage** (`stageEngineInstall(plan, stagingDir)`, per step): wait for queued deletes; delete a stale
   `<os>.new` (marker first); move the verified archive in (#856: tar runs inside the folder with
-  `./<name>`); extract; flatten; remove the left-out executables (#729); the SEC-2 link sweep; delete
-  the archive; every required file present; chmod; hash every file into the marker; flush every file
+  `./<name>`); extract; flatten (the emptied release folder goes too, #1052); remove the left-out executables
+  (#729); the SEC-2 link sweep; delete the archive; every required file present; chmod; hash every file into the marker; flush every file
   to the device; write the marker LAST, inside `.new`, and flush it (lens F CE-F1: a marker written
   after the move made a quit there reinstall over the kept copy). Phase 1 is unchanged: the archives
   still download into the install folder, which a first install creates. *Amended by #998 and #1000

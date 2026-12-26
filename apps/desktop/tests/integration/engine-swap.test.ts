@@ -1106,7 +1106,8 @@ describe('the staged swap in an engine job (#986)', () => {
       }
     })
     const job = await settle(mgr, started.jobId)
-    expect(job).toMatchObject({ status: 'failed', error: tMain('main.engine.binaryMissing') })
+    // #1017: the stage found the file, so the words never blame the archive's layout.
+    expect(job).toMatchObject({ status: 'failed', error: tMain('main.engine.extractFailed') })
     expect(ends.map((e) => e.reason)).toEqual(['incomplete'])
     expect(fingerprintTree(liveDir(rootPath))).toEqual(before)
     expect(layout(rootPath)).toEqual({ live: 'engine b150|b150', net: 'absent', ...NOTHING_LEFT })

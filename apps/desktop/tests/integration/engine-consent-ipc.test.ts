@@ -904,7 +904,7 @@ describe('downloadEngine({ families, update }) — pause, update, resume (#516)'
     const { result } = await invoke(d.handlers, IPC.downloadEngine, { families: ['llama_cpp'], update: true })
     const job = await settle(d, result as EngineDownloadJob)
     expect(job.status).toBe('failed')
-    expect(job.error).toBe(tMain('main.engine.binaryMissing'))
+    expect(job.error).toBe(tMain('main.engine.extractFailed'))
     expect(runtime.stop).toHaveBeenCalledTimes(1)
     expect(versionOnDrive(d)).toBe('b150')
     await vi.waitFor(() => expect(runtime.start).toHaveBeenCalledWith(expect.objectContaining({ modelId: 'chat-test' })), { timeout: hangBudgetMs(5000) })
