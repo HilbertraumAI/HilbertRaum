@@ -4865,8 +4865,8 @@ workspace rows too, are in §6.11, except W-65's line in the group "Knowledge pa
   does not read the frame of a stored copy (`documents/<id><ext>.enc`, `images/<id><ext>.enc`) at the
   start or the unlock: it opens the workspace. A copy in another frame then fails wherever release 1
   decrypts it. A re-index, an OCR run or "Re-index all" marks that document failed, with an English
-  reason, and takes it out of search; its preview and export fail, and that image session does not
-  open. A new frame for stored copies needs a descriptor version above 2.
+  reason (its old sections are still quoted in answers; whole-document reads and the skills no longer
+  take it); its preview and export fail, and that image session does not open. A new frame for stored copies needs a descriptor version above 2.
   One exception, benign: beside a stage in doubt the unlock reads the stored copy under the data key
   (`judgeSidecarStage`, `finishOutOfStoreStages`); a stored copy in a newer frame there throws, and the
   stage is left (T2.11 re-check n-4).
@@ -5181,12 +5181,12 @@ workspace rows too, are in §6.11, except W-65's line in the group "Knowledge pa
   replacing its chunks"; `integration/whole-doc-analysis.test.ts`, "re-index tears the tree down
   (stale), and a rebuild reuses the cache despite chunk-id churn"; no row hangs a later table off a
   chunk. [F-27 R1 M-4, R2 M-2]
-- **A document release 1 could not have indexed leaves search at any release-1 re-index.** The re-index
+- **A document release 1 could not have indexed is failed by any release-1 re-index.** The re-index
   sets the document to `extracting` first and fails it (`failed`, with one of release 1's own reasons)
   for a file above its size limits (1 GiB, 64 MiB for the text formats), a type it has no parser for,
-  more than 1,000 chunks, or a parser's cap or timeout. Its stored copy and its old chunks stay, but
-  release 1 searches only `indexed` documents, and for a type it cannot read it offers no retry. "Re-index
-  all" runs this over every document. A later version that adds a file type or raises a limit knows
+  more than 1,000 chunks, or a parser's cap or timeout. Its stored copy and its old chunks stay: a
+  chat still quotes the old text, but whole-document reads and the skills take only `indexed` documents,
+  and for a type it cannot read release 1 offers no retry. "Re-index all" runs this over every document. A later version that adds a file type or raises a limit knows
   this; when it meets such a row back from release 1 it indexes the document again itself.
   Code: `main/services/ingestion/index.ts` `prepareDocument` (the size check, `selectParser`, the
   over-cap gate, the catch that stores `failed`); `main/services/ingestion/limits.ts`
@@ -5268,7 +5268,7 @@ workspace rows too, are in §6.11, except W-65's line in the group "Knowledge pa
   pages in `documents.ocr_json`: a `pages` list whose entries have a whole-number `pageNumber` and a
   text `text`. In another shape it finds no page: in a PDF with a text layer the text of the scanned
   pages is gone from the index without a word; a PDF that is all scan fails the re-index as a scan, so
-  it leaves search and "Make searchable" is offered again (T2.11 re-check n-2). The other JSON columns
+  only its old sections are quoted and "Make searchable" is offered again (T2.11 re-check n-2). The other JSON columns
   it reads tolerantly read as absent in a shape it does not know. And release 1 writes these JSON
   columns whole whenever it writes them, so a field of a later version's there lasts only until then:
   `conversations.scope_v2_json` and `scope_json` (every scope change), `documents.summary_json` (every

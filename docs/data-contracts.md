@@ -376,8 +376,8 @@ the database's `PRAGMA user_version`; "the data key" is the key a version-2 desc
   document's text cascades from `chunks(id)` or `documents(id)`, or is keyed to the document and checked
   against `documents.fully_chunked`.
 - A document release 1 could not have indexed (a type it has no parser for, above its size limits,
-  more than 1,000 chunks) is set `failed` and leaves search at any release-1 re-index, copy and old
-  chunks kept.
+  more than 1,000 chunks) is set `failed` by any release-1 re-index, copy and old chunks kept (a chat
+  still quotes them; whole-document reads and the skills leave it out).
 - A row of a new kind never goes into `messages`: every row whose `kind` is not `'compaction'` is a
   chat message to release 1 (listed, searched, and sent to the model as `user` or `assistant`; any other
   role is listed as `system`); a `'compaction'` row is only the plain summary that covers every turn up
