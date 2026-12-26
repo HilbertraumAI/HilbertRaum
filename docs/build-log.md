@@ -46,8 +46,8 @@ pre-release `v0.1.67`, which has no update key. Release 1 is 0.2.0.
 
 At the close the update walk had 117 tests. The rows for GitHub's computers passed there on the wave's final code on 2026-12-26, on four
 systems. The other rows ran on the project's Windows PC, those with a pulled stick or an admin prompt with the owner, and a second Windows
-PC with Defender only took six updates of six (record §10.4 "As built in P11b"). The closing run on the project's PC, on the final code:
-<<EXIT>>
+PC with Defender only took six updates of six (record §10.4 "As built in P11b"). The closing run on the project's PC, on the final code, on
+2026-12-26: every row that needs no person passed, 87 tests; three of them at the repeat only, after a correction of the walk's own test code.
 On 2026-12-26 the project's really used test drive took the update there as well, with the newer AI engine, "Go back" and a version that
 never opens. The whole test suite on Windows, on the final code: 26,107 tests passed and 3,629 skipped, none failed.
 
