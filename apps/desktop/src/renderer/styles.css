@@ -549,6 +549,10 @@ code, pre, kbd { font-family: var(--font-mono); }
 }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .btn:disabled:hover { border-color: var(--border-strong); }
+/* "Last update attempt": one plain line outside the cards. Under a card it lines up with the card's text
+   (18px padding + 1px border). */
+.update-last-attempt { margin-top: 12px; }
+.card + .update-last-attempt { margin: 12px 19px 0; }
 /* App-update T6.9b F1a (rulings G3, G4): a button marked disabled that keeps the focus (aria-disabled, not disabled, and
    its press does nothing): the import button while a run or the old-file question stands, and the pressed "Copy update
    details for support". Drawn as a disabled button, as .dictation-unavailable draws the mic it keeps focusable. */
