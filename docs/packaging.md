@@ -1259,7 +1259,8 @@ an `Unknown cli config` warning in a run log as an error.
 two ends of what the repo *claims*, and each was previously an unexercised claim: `22.x` is the
 `engines.node >= 22.12` floor the app promises to run on (raised from 22.5 by Electron 43 — wave
 DEP-4, `architecture.md` "Electron 39 → 43" record; `node:sqlite` itself only needs 22.5),
-and `24.x` is what **every** `release.yml` leg builds under — including the Windows leg that re-runs
+and `24.x` is what **every** `release.yml` leg builds under (one exact 24.x since #1077; that file's
+header says when to raise it, together with `update-walk.yml`'s) — including the Windows leg that re-runs
 the full suite on the tagged commit. Gating only one leaves the other a declaration nothing tests.
 A `npm install -g npm@11.6.2` step (right after `actions/setup-node`, before `npm ci`) makes the
 pinned `packageManager: npm@11.6.2` the npm that actually installs on every leg: Node 22 bundles
@@ -1307,10 +1308,16 @@ says so out loud when it skips for this reason; before DEP-4 it went silent, and
 dropped 6 tests with no failing signal at all.
 
 npm downloads are cached via `actions/setup-node` (`cache: npm`, keyed off the root
-`package-lock.json`); `concurrency: cancel-in-progress` cancels a superseded run when a branch/PR
-is pushed again. All third-party actions in `ci.yml` **and** `release.yml` are pinned to **full
-commit SHAs** with a `# vX.Y.Z` comment (the `cla.yml` idiom — a movable tag like `@v4` would let
-a compromised action repo inject code into CI; full-audit 2026-07-10 SC-1). This is **dev infrastructure only** — it ships nothing to users, adds no
+`package-lock.json`) in `ci.yml` and `release.yml`; `update-walk.yml` and `voice-engines.yml` turn the
+cache off by name (`package-manager-cache: false`), because setup-node caches npm on its own since its v5
+when `package.json`'s `packageManager` names npm (#1065). `concurrency: cancel-in-progress` cancels a
+superseded run when a branch/PR is pushed again. All third-party actions in every workflow are pinned to
+**full commit SHAs** with a `# vX.Y.Z` comment (a movable tag like `@v4` would let a compromised action
+repo inject code into CI; full-audit 2026-07-10 SC-1), and all but `cla.yml`'s run on Node 24 (#1065): that
+action's repository was archived in March 2026 without a Node 24 release, so it needs a replacement.
+`packaging.test.ts` holds the other workflows to `release.yml`'s commits. No test can tell offline that a
+commit is its tag's, or which Node an action runs on: whoever raises a pin reads both from the action's
+repository. This is **dev infrastructure only** — it ships nothing to users, adds no
 telemetry/analytics, and performs no network egress beyond the registry install (the "no cloud /
 no telemetry" hard rule governs the shipped app at runtime).
 
@@ -1520,10 +1527,13 @@ and the action list on every PR):
   `npm run package` (`dir` target) → **ad-hoc sign** (`codesign --force --deep --sign -`, required to launch on Apple
   Silicon) → **ditto-zip** (`HilbertRaum-<version>-mac-arm64.app.zip` — it must STAY zipped on
   exFAT, where only macOS keeps the `.app`'s framework symlinks, in its own way; the drive launcher extracts to
-  a local cache) → **checks the signed app's embedded update keys and build date** on
-  `release/mac*/HilbertRaum.app/Contents/Resources/app.asar`, before the zip is uploaded (app-update
-  W-3, W-17, blocking; "The update key check" below). Also fetches the mac Metal runtime via `scripts/fetch-runtime.sh` and zips it with
-  symlinks **dereferenced** (`llama-runtime-mac-arm64.zip`) so it drops straight onto exFAT under
+  a local cache) → **checks the zip as the Mac start file does** (app-update F-7, blocking: `unzip -tqq` ends
+  with 0 or 1, and in the app that `ditto` unpacks from it each framework's `Versions/Current` is a link and
+  each helper app's program may run; "What the launcher checks before it keeps an unpacked app" above. It runs
+  on this job's macOS only) → **checks the signed app's embedded update keys and build date** on
+  `release/mac*/HilbertRaum.app/Contents/Resources/app.asar`, before the zip is uploaded (app-update W-3, W-17,
+  blocking; "The update key check" below). Also fetches the mac Metal runtime via `scripts/fetch-runtime.sh` and
+  zips it with symlinks **dereferenced** (`llama-runtime-mac-arm64.zip`) so it drops straight onto exFAT under
   `runtime/llama.cpp/mac/`, and prints the zip's size.
 - **`build-linux`** — `ubuntu-24.04`: `npm ci` → typecheck → the tracked-changes print →
   `npm run package` → `HilbertRaum-<version>.AppImage` (community-tested until the GPU-matrix Linux leg
@@ -1620,7 +1630,8 @@ the owner approves) runs the three build legs and the `payload` job and skips `r
 nothing and makes no draft. A sound pre-flight shows:
 - every job green and `release` skipped;
 - the four "Show tracked changes …" steps (three build legs and `payload`) print nothing;
-- the key check green on the three build legs;
+- the key check green on the three build legs, and on `build-mac` the step "Check the app zip as the Mac
+  start file does", whose line is `unzip -tqq HilbertRaum-<version>-mac-arm64.app.zip ended with 0` (or 1);
 - the three `llama-runtime-*.zip` size lines, the SBOM line and `make-payload`'s lines;
 - eleven run artifacts: the three apps, the three engine zips, the SBOM, the payload and the three
   electron-builder caches;
@@ -1643,12 +1654,15 @@ four shards since app-update Δ-96, with the update scripts' cmd rows: on the ru
 Test steps took 8 min 50 s, 9 min 34 s, 11 min 55 s and 10 min 6 s (182 files each, 728 in all), and
 the whole run 19.6 minutes (`build-win` 5 min 26 s, `build-mac` 2 min 9 s, `build-linux` 1 min 25 s,
 `payload` 33 s). The `release` job's first step is first seen on release 1's own tag run. A failed job that shows the known Windows flake (#458) is re-run once
-with `gh run rerun <run> --failed`; any other red job is read, not re-run.
+with `gh run rerun <run> --failed`; any other red job is read, not re-run. A re-run of a tag's run while its
+draft exists finds that draft and writes its notes and its pre-release flag again, over an edit made by hand
+(`action-gh-release` v3.0.6; the v2.6.2 before it left them alone; #1065): after a re-run, read the notes and
+the flag again.
 
 **The update key check: the release guard's three steps (app-update W-3, F-3;
 [`app-updates.md`](app-updates.md) §2.7, [`security-model.md`](security-model.md) "Update trust").**
 Each build leg runs one step, "Check the packaged app's embedded update keys (app-update W-3)", from
-`apps/desktop`: `npx --no-install vitest run tests/unit/updates-bundle-check.test.ts` with
+`apps/desktop`: `npm test -- tests/unit/updates-bundle-check.test.ts` with
 `HILBERTRAUM_PACKED_ASAR` naming the `app.asar` that leg just packaged. Where each runs:
 - **`build-win`**, after the #769 packaged-app check, on `release/win-unpacked/resources/app.asar`;
 - **`build-mac`**, after the ad-hoc sign and the zip and before the zip's upload, on the signed app's
@@ -1682,13 +1696,13 @@ condition in one build log line. The same row then reads git's `%cI` of the chec
 that text is found exactly once across the files under `out/main`, in a `.js`, `.mjs` or `.cjs` file,
 with the same quote directly before and after it. A failure names its reason: `expected-unreadable`,
 `date-not-found` (a build with no release date included), `date-repeated`, `date-not-in-code` or
-`date-not-quoted`. It is the same step on the same three legs: no new step and no new `npx` form. So
-that a leg whose tree a step changed shows why its check then fails with `date-not-found`, **each build
-leg first prints its tracked changes**: a plain step, "Show tracked changes before the build (app-update
-W-17)", runs `git status --porcelain --untracked-files=no` after the leg's typecheck and directly before
-its first build (`npm run build` on `build-win`, `npm run package` on `build-mac` and `build-linux`), and
-prints nothing on a clean tree. Like the key check, the date check proves the literal in the bundle, not
-what the app makes of it; a row that builds the reader through Vite holds that part.
+`date-not-quoted`. It is the same step on the same three legs, no new one. So that a leg whose tree a step
+changed shows why its check then fails with `date-not-found`, **each build leg first prints its tracked
+changes**: a plain step, "Show tracked changes before the build (app-update W-17)", runs `git status --porcelain
+--untracked-files=no` after the leg's typecheck and directly before its first build (`npm run build` on
+`build-win`, `npm run package` on `build-mac` and `build-linux`), and prints nothing on a clean tree. Like the
+key check, the date check proves the literal in the bundle, not what the app makes of it; a row that builds the
+reader through Vite holds that part.
 
 What a red one means (T4.3's step-placement decision and review R-8): that leg fails, and the
 tag-gated `release` job, which needs all three legs, does not run, so no draft release is made. What
@@ -1705,12 +1719,12 @@ alone), and `updates-bundle-check.test.ts`'s other rows run on every CI
 leg, its `out/main` row on the bundle each leg builds before its tests. A change to the steps still
 first runs at a dispatch or a tag.
 
-`--no-install` (app-update T4.5's security fixes): with it, a vitest missing from the tree fails the
-step instead of being installed, unpinned, from the registry. Two recorded limits: with no local
-vitest, npx still sends one registry request for vitest's metadata before it refuses, and it would run
-a vitest already in npm's own npx cache; the `npm test -- <file>` form sends none. CI always has its
-local vitest after `npm ci`, so neither happens there. The older #769 step above still runs plain
-`npx vitest`, which would install a missing vitest: pre-existing, a follow-up.
+The key check and the #769 step start vitest as `npm test -- <file>`, the form `ci.yml` uses, never through
+npx (#1067, #1068): it runs only the tree's own vitest, so with none installed the step fails and nothing is
+asked of the registry (npx asks it first, with or without `--no-install`). With one file named, a missing or
+renamed file fails the step ("No test files found"). With several named (#769's three), vitest runs those it
+finds and says nothing of the rest, so `packaging.test.ts` looks each named file up on every PR. It also
+refuses any `npx` in `release.yml`.
 
 By hand, after a local package build (checklist item 16 below): from `apps/desktop`, set
 `HILBERTRAUM_PACKED_ASAR` to the archive and run
@@ -1795,13 +1809,12 @@ the rows 23, 5, 6 and 5, before P11b's engine rows). Part 3 as a whole (a real e
 (sticks, a model, the AI engine, the owner) and part 8's `EP`, `MS`, `MS-K`, `TC-E` and `TB-E` (a stick, a
 model, an app of each system on one drive) run on the project's own Windows PC, not here.
 
-**Every job, in this order.** Checkout without a token; Node `24.23.0`, exact, with no npm cache; a
-check of Node's architecture; the runner-facts step (one `runner fact:` line per fact, the only step
-that may fail without failing the job; on macOS it also runs two full-drive states of the start file's
-counter and asserts nothing); `npm ci`; the cache step; the check of the cached Electron zip against
-the lockfile's checksum; the walk steps, each started by `node` from the tree, never `npx`; the row
-check. Every `run` step and every upload has a time limit, and each job's limit is at least the sum of
-its steps' limits.
+**Every job, in this order.** Checkout without a token; Node `24.24.0`, `release.yml`'s exact version (#1077),
+with no npm cache; a check of Node's architecture; the runner-facts step (one `runner fact:` line per fact, the
+only step that may fail without failing the job; on macOS it also runs two full-drive states of the start file's
+counter and asserts nothing); `npm ci`; the cache step; the check of the cached Electron zip against the
+lockfile's checksum; the walk steps, each started by `node` from the tree, never `npx`; the row check. Every
+`run` step and every upload has a time limit, and each job's limit is at least the sum of its steps' limits.
 
 **The cache step** (app-update CF-49) is the only build with the network on: the release config's own
 build (`npm run package:win -- -- --publish never` on Windows, `npm run package -- -- --publish never`
@@ -1923,9 +1936,9 @@ Check each line. The signer refuses most of them by itself; the rest only you ca
 - **A clean shell.** None of `NODE_OPTIONS`, `NODE_PATH`, `NODE_COMPILE_CACHE`, `OPENSSL_CONF`,
   `OPENSSL_MODULES` is set. Start the tools with a plain `node` (`--no-warnings` is allowed).
 - **A real, full git clone of the tag.** Not a source archive, not a shallow or partial clone
-  (`--depth`, `--filter`), not a sparse checkout. A source archive builds no release date. A partial
-  clone makes `check-draft` read every tag's key set as absent, without a refusal (a follow-up issue;
-  T5.8 checklist, S-1; plan Δ-81 R10).
+  (`--depth`, `--filter`), not a sparse checkout. A source archive builds no release date. `check-draft`
+  refuses a clone that lacks the content of a tag's `keys.json` (issue #1076; T5.8 checklist, S-1; plan
+  Δ-81 R10), but only in step 10, after the signing: check the clone here.
 - **A clean tree.** `git status --porcelain` prints nothing.
 - **`npm ci` done in that clone.** The engine check reads `runtime-sources.yaml` with the installed
   `yaml` package.
@@ -2123,6 +2136,9 @@ node --no-warnings scripts/release/build-hrupdate.mjs --envelope <signed folder>
 - Run it in the same clean tag checkout the signer used: it reads back what it wrote under that
   checkout's key set. The builder does not check that the tree is clean or at the tag: keeping it so
   is your step (T5.8 checklist, S-4).
+- Only when the envelope's one signature was made with `--keys-of <tag>` ("The custody case" below):
+  give the builder the same `--keys-of <tag>`. Without it the builder refuses the envelope
+  (`UPD-UNKNOWN-SIGNER` … `in the read-back`).
 - It writes four files (8 s in the dry run):
   - `HilbertRaum_Update_<version>.hrupdate`, for all systems: the one file Kit buyers get;
   - `HilbertRaum_Update_<version>_windows.hrupdate`, `…_mac.hrupdate`, `…_linux.hrupdate`: for the
@@ -2132,7 +2148,12 @@ node --no-warnings scripts/release/build-hrupdate.mjs --envelope <signed folder>
   `read back: each file through release 1's reader …` and `wrote 4 update files into …`.
 - Note the full file's size line for the size trend. In the dry run: 443,179,008 bytes (0.44 GB),
   1.59 GiB below the limit.
-- A `warning` line means a file is at or above 1.9 GiB: the next releases need the mirror.
+- A `warning` line about a file's size means it is at or above 1.9 GiB: the next releases need the mirror.
+- **A file at or above 2 GiB** is refused (`… such a file is for the project's mirror only …`). Then run the
+  command again with `--mirror-only`. The size line of such a file ends `for the project's mirror only
+  (--mirror-only; O14), never a GitHub asset`. Move each file with that line into a new, empty folder,
+  `<mirror-only folder>`, and put nothing else there. It is not uploaded in step 10. Steps 10 and 12 check it
+  only when you pass `--mirror-only <mirror-only folder>` (#1078).
 - **STOP** if it refuses. It leaves nothing behind.
 - If the tool is killed, a partial file may stay under a release name. No reader takes it (it has no
   end blocks), and the builder refuses the folder next time ("holds already"): delete the file and
@@ -2189,6 +2210,14 @@ node --no-warnings scripts/release/check-draft.mjs pre --tag v<version> --kind k
   is refused: that is why the fetch comes first (T5.3 fix round 1, Q6).
 - It takes about a minute. It stages each update file under the system's temporary folder (at least
   0.28 GB at a time) and removes it.
+- **When there is a mirror-only file** (step 8): the assets folder and the draft hold the other files only
+  (13, not 14, for one mirror-only file). Add `--mirror-only <mirror-only folder>` to the check. It reads that
+  file as it reads the draft's update files, and needs as much free space under the system's temporary
+  folder as the file is large (over 2 GiB). It is right when it also prints
+  `<file name>: for the mirror only, on no GitHub release (record §9.4): <n> bytes, sha256 …` and, below it,
+  the file's own "checks it on … and stages every member" line. Write that sha256 down for step 12. **The check
+  cannot know of a mirror-only file you do not name.** It refuses an empty folder, a file name that is on the
+  draft too, a file of another release and a file that is no `.hrupdate`.
 - What it prints when it is right, in this order:
   - the supported list read at the tag (`… no supported tag yet`, or the tags);
   - `the checkout's tags read are GitHub's commits (<n> tags, …); release 1 is …`;
@@ -2215,8 +2244,9 @@ node --no-warnings scripts/release/check-draft.mjs pre --tag v<version> --kind k
     the owner has not typed yet. The check refuses this for every kind, a DIY release included, and there is
     no flag for it. The tag cannot be changed: delete the draft, type the addresses through a pull request
     and release the next version number.
-  - `… the checkout does not hold its content (a partial clone) …`: the tag checkout is no full clone. Make
-    it again as in step 6 and run the check again; the draft and the tag stay.
+  - `… the checkout does not hold its content (a partial clone, or a damaged one) …`, or
+    `… keys.json at v<x.y.z> cannot be read from the checkout …`: the tag checkout is no full clone, or git
+    lost a file of it. Make it again as in step 6 and run the check again; the draft and the tag stay.
   - `… is not above Latest …`: the kind is wrong, or the number is.
   - a floor is raised: such a release is never offered to the Kit channel. It goes to a floor line.
   - no green update walk on the tag's commit. Run the walk. `--walk-waiver "<reason>"` is your
@@ -2260,6 +2290,12 @@ node --no-warnings scripts/release/check-draft.mjs pre --tag v<version> --kind k
 node --no-warnings scripts/release/check-draft.mjs post --tag v<version> --kind kit --checkout <tag checkout> --assets <assets folder> --mirror <mirror base>
 ```
 - `--assets` is the folder step 10 approved, unchanged.
+- **When there is a mirror-only file:** upload it to the mirror beside the others, under
+  `<mirror base>/v<version>/<file name>`, and add `--mirror-only <mirror-only folder>`, the folder step 10
+  read, unchanged. The check downloads the mirror's copy and compares it with your local file, since GitHub
+  states no sha256 for it. It prints
+  `the mirror …: <file name>, for the mirror only (record §9.4): the local file's <n> bytes and sha256 …`:
+  that sha256 must be the one step 10 printed.
 - It checks that the release is published with the right flags, that Latest is this release, that
   `releases/latest/download/hilbertraum-release.dsse.json`, fetched without a sign-in, verifies and
   names this version, that every published file is the folder's and re-hashes to GitHub's sha256, and
@@ -2274,8 +2310,9 @@ node --no-warnings scripts/release/check-draft.mjs post --tag v<version> --kind 
 ```
 node --no-warnings scripts/release/archive-toolchain.mjs --tag v<version> --checkout <tag checkout> --node-version <x.y.z> --electron-builder-cache-win <run folder>/electron-builder-cache-win/electron-builder-cache-win.tar --electron-builder-cache-mac <run folder>/electron-builder-cache-mac/electron-builder-cache-mac.tar --electron-builder-cache-linux <run folder>/electron-builder-cache-linux/electron-builder-cache-linux.tar --build-logs <the unpacked log archive> --out <a new folder>
 ```
-- `--node-version`: the exact version the run's logs show (`node: v<x.y.z>` in a setup-node step).
-  `release.yml` asks for "24" only.
+- `--node-version`: the exact version the run's logs show (`node: v<x.y.z>` in a setup-node step). From the
+  first tag after 0.1.67 on it is the one `release.yml` names in every job (#1077), and the tool refuses
+  another; up to 0.1.67 `release.yml` asks for "24" only.
 - `--build-logs`: the unpacked log archive of step 4. The tool records each runner image the logs
   show, with a log that shows it: once per image and version, not once per job (P5 exit review A L-4).
 - It reaches every host the tag's pins name, read from the lockfile and from
@@ -2291,9 +2328,11 @@ node --no-warnings scripts/release/archive-toolchain.mjs --tag v<version> --chec
   tool's line still says "P11a builds it"; the walk exists since P11a). For release 1, give it: the builds
   of the walk on the tag's commit. The walk's macOS and Linux jobs keep theirs one day, so copy them on the
   day of the run (T11.15); its Windows jobs upload none.
-- **STOP** on any other missing part or a refusal. `failed (TypeError); nothing left behind` is
-  usually the network (a follow-up issue makes the line say so): try again later. Do not run it
-  while a large upload is using the line.
+- **STOP** on any other missing part or a refusal. `<address> could not be downloaded (<reason>); nothing
+  left behind` names the pin's address and what stopped the download (#1081). A network reason (`ENOTFOUND
+  <host>`, a failed name lookup; `ETIMEDOUT`; `ECONNRESET`; `UND_ERR_…`): try again later. The host that
+  failed may be one the address redirects to. `ENOSPC` is a full disk. Do not run it while a large upload is
+  using the line.
 - Store the out folder in two places: your offline copy and the mirror (O14). It holds no local path.
 
 **14. Tell people** (the owner).
@@ -2324,9 +2363,9 @@ The steps are the same, with these differences.
   newer line's. Edit an older line's notes by hand before publishing.
 - **The walk** "Kit tag → fix tag" passes on every sold system before the release is offered. The
   walk gate and the floor refusal apply to a fix release as to a Kit release.
-- **Runner retirements.** The kit branch's `release.yml` pins runner labels and a Node major that
-  GitHub retires in time. After a retirement, the first step is a workflow pull request on the kit
-  branch.
+- **Runner retirements.** The kit branch's `release.yml` pins runner labels, which GitHub retires in
+  time, and one exact Node version (its header says when to raise it). After a retirement, the first step is a
+  workflow pull request on the kit branch.
 - **The line follows Electron majors** (G-25, owner 2026-11-27). Electron supports its newest three
   majors only, so a line that stayed on one major would stop getting browser-engine fixes after
   months. A kit line therefore takes new Electron majors, with no feature changes, and each such bump
@@ -2434,6 +2473,8 @@ beside each row what was done, or why it does not apply. The record is [`app-upd
 11. **The Mac app's zip passes the two checks of release 1's start file** on every macOS the version
     supports: `unzip -tqq` ends with 0 or 1, and the app unpacked from it has the links and the programs the
     start file looks for (record §5.6 "Later writers' duty"). A zip that fails is refused at every start.
+    `release.yml`'s `build-mac` makes both checks on the zip it uploads, on its own macOS only
+    (`macos-15`): the other supported versions are yours to check.
 
 **In the documents:**
 
@@ -2775,10 +2816,15 @@ node --no-warnings scripts/release/sign-release.mjs <the same options as the fir
 - The tag must be a `v*` tag of the clone and not the release's own. The signer prints which key set
   it used.
 - The signer does not check that this tag is still supported. `check-draft` stays the authority.
-- **A limit today:** the update-file builder reads its files back under the tag checkout's own
-  `keys.json`. An envelope signed only under `--keys-of <older tag>` is refused by the builder. So
-  the envelope also needs a signature by a key of the release's own set (`--add-to`). A follow-up
-  issue gives the builder the same option.
+- The update-file builder (step 8) takes the same `--keys-of <tag>` (#1074), with the same refusals, and reads
+  its files back under that tag's `keys.json`. The option changes no byte of a file. The builder prints the set
+  it used, and that this shows nothing about a supported version: `check-draft pre` refuses the release when a
+  supported tag's key set verifies no signature of it.
+- **Read the builder's `warning` line.** `no key of the checkout's own keys.json … verifies member 0` means
+  that the release's own key set holds no key that signed it. Such a release reaches older Kits, but the new
+  version cannot verify its own release after the update, and the sell gate builds no Kit from it.
+  `check-draft` does not repeat this warning. To end it, add a signature by a key of the release's own set
+  (`--add-to`, "Rotation" above) and build again without `--keys-of`.
 
 #### A lost key
 
