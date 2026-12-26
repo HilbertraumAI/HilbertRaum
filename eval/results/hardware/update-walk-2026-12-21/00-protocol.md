@@ -42,6 +42,7 @@ computers only (`rehearsals/`).
 | the same builds | 22 December, 15:30 to 15:44 | `bb6b8b81` | sitting 3: the stick pulled in S5-P2, S5-P3, S5-E1 to S5-E5 | `box/s3.out.txt` |
 | the same builds | 23 December, 00:16 to 01:05 | `bb6b8b81`, `d012d8fb`, `5cd1fa3e` | sitting 4: M2D6, PF-U1 to PF-U4 | `box/s4.out.txt`, `box/s4b.out.txt`, `box/s4c.out.txt` |
 | the same builds | 23 December, 01:05 to 01:25 and 01:35 to 01:44 | `5cd1fa3e` | sitting 5: D61-11, D61-12, FL-U; then VF and RO | `box/s5a.out.txt`, `box/s5b.out.txt` |
+| `11be2612a001` | 26 December, 06:54 to 07:06 (the builds), 16:39 to 20:19 | builds and head `06e6e2fe`; the repeats at `ac3cce5c` | the closing run on the final code: every row that needs no person, 87 tests | `closing/` |
 | no walk run | 21 December, 21:26 UTC | the kit's hold probe | when Windows lets go of the app file after the app ended, exFAT stick, Norton on | `hold/box-exfat.log.txt` |
 | no walk run | 26 December, 02:37 | the same builds | the stick the second PC had left, taken to the PC and started there by hand | `box/q14-update-log.txt`, `box/q14-tree-after-quit.txt` |
 | no walk run | 26 December, 08:49 to 09:10 | the same builds | stage B: the project's really used test drive takes the update, the newer engine, "Go back", the update again and a version that ends at once; nobody at the PC | `stage-b/steps.txt` |
@@ -54,6 +55,10 @@ computers only (`rehearsals/`).
 - `baseline/summary.txt` begins with two launcher starts in which parts 1 to 4 and 6 ran no test: the first dropped
   an empty filter argument (its parts 0, 5 and 7 did run, and TM-E failed there), the second stopped at its own busy
   check. They are kept so that the times add up. `round5/summary.txt` has one of the second kind (21:00).
+- `closing/summary.txt` begins with a launcher start that made the same mistake once more: it dropped the empty filter
+  of parts 1 to 4 and 6, which then ran no test ("exit 1" after half a second). Of that start only part 8's first
+  file is a run (`closing/part8a.out.txt`); "exit 3" marks the parts the corrected start took over. `ac3cce5c` is
+  `06e6e2fe` with the change of `2176a816` to the walk's test code.
 - Failed first tries stay in the files. What each was is in the record's result table, groups 2 to 9, and under "The
   walk's own faults".
 - Two results of the sittings carry an "×", both PF-U1: in `box/s4.out.txt` and in `box/s4b.out.txt`. PF-U2's first
@@ -65,7 +70,7 @@ excluded in Norton. The walk's lines about Norton are cut from the files here (s
 what Norton's own log showed. The `# env:` lines of `round5/` and `kit/` read `HILBERTRAUM_UPDATE_WALK_AV_EXCEPTION=in`
 although these runs were scanned. On 21 December that word stood for programs the owner had allowed before, not for the
 runs' folders: Norton's own log shows start scans of the walk's programs and five alerts during those runs. In `box/`
-the same word means the excluded folders. The folders of `stage-b/` were excluded too.
+the same word means the excluded folders, in `closing/` as well. The folders of `stage-b/` were excluded too.
 
 ## 3. The second PC and the stick between two computers (26 December)
 
@@ -149,8 +154,7 @@ visits; the stick's file lists of the second PC, which name a program that has n
 
 ## 7. Not in this folder yet
 
-- The closing run on the PC (run `11be2612a001`, built at `06e6e2fe`): <<EXIT>>
-- The short run that Norton scans, after the exclusions are taken off: <<EXIT>>
+- The short run that Norton scans, after the exclusions are taken off.
 - The pull of the used drive in the middle of an update, and the check after it (stage B's last four steps).
 - The visits at a Mac and at a Linux desktop, and the second PC's engine and browser steps. The record's §10.5 says
   when each is due.
