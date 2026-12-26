@@ -250,13 +250,16 @@ describe('encrypted document cache (H1)', () => {
   })
 
   // #1054: the preview and the two exports name their decrypted temp after the row's id too, so such an id put the
-  // plaintext elsewhere on the drive, where no crash sweep looks. Each now ends as it does when the file is gone.
+  // plaintext elsewhere on the drive, where no crash sweep looks. Each now ends as it does when the file is gone. An id
+  // with a colon stays in the folder by name, but on NTFS the temp is a stream of the file `a`, which the sweep never sees.
+  const elsewhere = join('..', 'outside', 'victim')
   it.each([
-    ['the preview', 'contract.txt', extractDocumentPreview, 'main.docs.previewGone'],
-    ['the preview that falls back to an original whose name ends in a space', 'people.tsv ', extractDocumentPreview, 'main.docs.previewGone'],
-    ['the text export', 'contract.txt', readStoredDocumentText, 'main.docs.exportGone'],
-    ['the original export', 'contract.txt', readStoredDocumentBytes, 'main.docs.exportGone']
-  ] as const)('a row whose id leads out of the store: %s writes no temp there and ends as its file gone (#1054)', async (_reader, name, read, gone) => {
+    ['the preview', 'contract.txt', extractDocumentPreview, 'main.docs.previewGone', elsewhere],
+    ['the preview that falls back to an original whose name ends in a space', 'people.tsv ', extractDocumentPreview, 'main.docs.previewGone', elsewhere],
+    ['the text export', 'contract.txt', readStoredDocumentText, 'main.docs.exportGone', elsewhere],
+    ['the original export', 'contract.txt', readStoredDocumentBytes, 'main.docs.exportGone', elsewhere],
+    ['the original export, with a colon in the id,', 'contract.txt', readStoredDocumentBytes, 'main.docs.exportGone', 'a:b']
+  ] as const)('a row whose id leads out of the store: %s writes no temp there and ends as its file gone (#1054)', async (_reader, name, read, gone, crafted) => {
     const db = freshDb()
     const store = freshStore()
     const rec = recordingCipher()
@@ -264,7 +267,6 @@ describe('encrypted document cache (H1)', () => {
     await processDocument(db, store, doc.id, { cipher: rec.cipher })
     if (name.endsWith(' ')) for (const copy of readdirSync(store)) rmSync(join(store, copy))
     mkdirSync(join(dirname(store), 'outside'))
-    const crafted = join('..', 'outside', 'victim')
     db.exec('PRAGMA foreign_keys = OFF') // the chunks keep the old id; none of these readers looks at them
     db.prepare('UPDATE documents SET id = ? WHERE id = ?').run(crafted, doc.id)
 
