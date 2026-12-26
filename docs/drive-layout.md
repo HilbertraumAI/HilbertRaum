@@ -349,9 +349,9 @@ on the unlock screen) and **prepare** the update on the drive, under `updates/st
 update** then installs it: the app closes, and the update scripts it hands the update to (`updates/applying/`)
 replace the apps and the start files at the drive's top level and start the new version (design record:
 [`app-updates.md`](app-updates.md) §5; the user's steps: [`user-guide.md`](user-guide.md) §14). A copy built
-without the project's update keys (a developer build) offers no import: the button's place shows "This
-copy of HilbertRaum can’t install update files."; the release builds carry the keys, and no version
-published so far does. For a drive whose app offers no import, the manual update below is the way.
+without the project's update keys (a developer build, or the pre-release 0.1.67) offers no import: the
+button's place shows "This copy of HilbertRaum can’t install update files."; no version published so far
+carries the keys. For a drive whose app offers no import, the manual update below is the way.
 Updating a prepared drive by hand is the same flow as building it, run again from a machine with the
 repo:
 

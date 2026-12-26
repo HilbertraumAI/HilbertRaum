@@ -62,6 +62,8 @@ Two distribution paths:
 The preconfigured commercial product monetizes: **curation, packaging, tested hardware, signed
 installers, support, documentation, compliance-focused UX, preloaded model packs, and polished
 onboarding**. The software core remains open source (GPL-3.0-or-later — see `README.md` "License").
+Updates are not sold: every update file is free and public, for every drive
+([`app-updates.md`](app-updates.md) §11.4).
 
 Naming history: "HilbertRaum" was chosen over the also-considered *Sovereign AI Drive*,
 *Offline AI Drive*, *LocalGPT Drive*, and *AI Vault Lite* (spec §1.1).
@@ -125,7 +127,9 @@ EP-1, 2026-07-18, architecture.md design record; and the Office/Knowledge tier's
 bases" item as opt-in **knowledge packs** — offline ZIM archives (e.g. an offline Wikipedia)
 searched per-chat via a local kiwix-serve sidecar, 2026-09,
 [`rag-design.md`](rag-design.md) §17 — not an acquired knowledge base, no all-ZIM-quality
-claim, no full-ingestion, and no in-app provisioning yet):
+claim, no full-ingestion, and no in-app provisioning yet; and the Enterprise tier's signed offline
+updates, for every drive: the app installs a signed update file without internet access, from the
+first version with update keys on, [`app-updates.md`](app-updates.md)):
 
 - **Office / Knowledge Drive** — better RAG, folder-level knowledge bases, contract review
   workflow, GDPR/DPIA assistant, audit logs, admin settings.
@@ -133,9 +137,8 @@ claim, no full-ingestion, and no in-app provisioning yet):
   workspaces, spreadsheet analysis, long-context workflows where hardware permits.
 - **Studio Drive** — local image generation (ComfyUI/InvokeAI backend, SDXL/FLUX-class packs
   subject to licensing), prompt assistant, brand/style templates, asset library.
-- **Enterprise Drive** — policy enforcement, model allowlist, signed offline updates, central
-  provisioning, audit controls, compliance documentation, admin lock, optional hardware-encrypted
-  drives.
+- **Enterprise Drive** — policy enforcement, model allowlist, central provisioning, audit controls,
+  compliance documentation, admin lock, optional hardware-encrypted drives.
 
 ### Future runtime backends (spec §3.2)
 

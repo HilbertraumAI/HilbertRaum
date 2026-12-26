@@ -78,10 +78,10 @@
 
 The app is feature-complete. You can explore the whole interface without downloading a model,
 and real AI answers start as soon as you add one (step 2 below). The current release is v0.1.66.
-The next release will be the first that can update itself from a signed file (see
-[Updating](#updating)), and no new version is published until that work is merged. What remains
-before it: the rest of the update work, the release signing keys, code signing for Windows, and
-manual release testing on real hardware.
+The part that updates a drive from a signed file is built (see [Updating](#updating)), but no
+published version holds an update key yet. A pre-release without a key comes first; the version
+after it, 0.2.0, will be the first that can install an update file. What remains before 0.2.0: the
+release signing keys, code signing for Windows, and manual release testing on real hardware.
 [`BUILD_STATE.md`](BUILD_STATE.md) tracks the details, and
 [`docs/known-limitations.md`](docs/known-limitations.md) lists the gaps we have accepted for now.
 
@@ -290,7 +290,7 @@ Run tests / type-check: `npm test`, `npm run typecheck`.
   repository checks the signature, and its screens (**Settings → Updates**, the unlock screen) can
   import such a file, prepare it on the drive and install it (**Restart and update**), but no
   published version carries an update key (a copy without one shows "This copy of HilbertRaum can’t install
-  update files." in place of the button). The first release with the updater will be the
+  update files." in place of the button). The first version with an update key, 0.2.0, will be the
   version every Kit starts from.
 - **The app never looks for updates by itself.** It makes no update check over the internet.
 
@@ -420,7 +420,7 @@ is in [`docs/knowledge-packs.md`](docs/knowledge-packs.md); the step-by-step wal
 | [`docs/benchmark.md`](docs/benchmark.md) | In-app hardware benchmark and model recommendation (the machine-capability probe) |
 | [`docs/drive-layout.md`](docs/drive-layout.md) | On-drive directory layout and how the app finds its data |
 | [`docs/packaging.md`](docs/packaging.md) | Preparing a drive, fetch scripts, portable builds |
-| [`docs/app-updates.md`](docs/app-updates.md) | In-app updates (being built; in no release yet): signed update files imported offline, the signing keys, the release side, the fork rule, what the first Kit release freezes |
+| [`docs/app-updates.md`](docs/app-updates.md) | In-app updates (built; no published version holds an update key yet): signed update files imported offline, the signing keys, the release side, the fork rule, what the first Kit release freezes |
 | [`docs/update-support-runbook.md`](docs/update-support-runbook.md) | For support (internal, not on a drive): each state of an app update, its `update.log` lines and support details, and the reply in English and German |
 | [`docs/troubleshooting.md`](docs/troubleshooting.md) | Common problems and fixes |
 | [`docs/known-limitations.md`](docs/known-limitations.md) | Consciously accepted gaps |

@@ -1162,19 +1162,22 @@ password recovery — are documented in
   second half, "App updates: the hand-off" below). Until a build embeds an update key, every import
   answers that updates are not available, and drives are updated by hand, as
   [`drive-layout.md`](drive-layout.md) ("Updating a drive") describes. The
-  in-field update is being built on the integration branch `feat/app-updates` (BUILD_STATE §5
-  item 3); its design record [`app-updates.md`](app-updates.md) settles the key-management
-  questions this entry once listed as the blocker: who holds the signing keys and where they live,
-  which public keys a build trusts, rotation and continuity, and rollback protection (§1.3's
-  K1–K5, §2). What exists so far: the drive's support log `updates/update.log` (so a prepared
+  in-field update is built; what is still open is in BUILD_STATE §5 item 3. Its design record
+  [`app-updates.md`](app-updates.md) settles the key-management questions this entry once listed as
+  the blocker: who holds the signing keys and where they live, which public keys a build trusts,
+  rotation and continuity, and rollback protection (§1.3's K1–K5, §2). Its parts: the drive's
+  support log `updates/update.log` (so a prepared
   drive now has an `updates/` folder), the drive-release record and the update policy keys ("App
   updates: support log, policy keys and drive record" below), and the check that decides whether
   an update file is genuine and applicable, against public keys built into the app ("App updates:
   the trust core" below), and the import that reads a picked update file and stages it under
   `updates/staging/`, callable before an unlock, with its screens ("App updates: the import and
   staging" below), the start files' and apply scripts' half of the update ("App updates: the start
-  files and the update scripts" below) and the app's hand-off ("App updates: the hand-off" below).
-  This build's key set is empty
+  files and the update scripts" below), the app's hand-off ("App updates: the hand-off" below), the
+  drive's content after an update and "Go back" ("App updates: the drive's content after an update and
+  Go back" below) and the AI engine after an update ("App updates: the AI engine after an update"
+  below). What was measured on real updates, and what was not, is in "App updates: what the update walk
+  measured, and what it did not" below. This build's key set is empty
   until the owner's key ceremony. `workspace/backups/` is not created. One constraint already
   understood from that discussion: a trust anchor cannot be retroactively strengthened, so no
   development or test key may ever anchor a build. Test keys are made at test time and never
@@ -1604,8 +1607,9 @@ _The **`audit §N.M`** citations in the skills/extraction residuals below refer 
   Consequence: a **legacy** document indexed before this change (which may have been silently
   truncated) carries no `fully_chunked` marker — it is re-indexed before any deep-index /
   100 %-coverage claim, and if it is genuinely over-cap that re-index fails **closed** (the
-  doc becomes `failed`/unsearchable and must be split into parts — the cap check runs before
-  the destructive chunk replacement, so it never half-deletes a previously searchable doc).
+  doc becomes `failed` and must be split into parts — the cap check runs before the destructive
+  chunk replacement, so a doc that was searchable keeps its old sections, and answers still quote
+  them; whole-document reads and the skills leave it out).
 - **A deep index ("ready" summary tree) gives a whole-document summary; without one the
   capped map-reduce still applies.** When a document has a built tree (`tree_status='ready'`),
   "Summarize" serves the tree root verbatim (full coverage, `truncated:false`) at no extra
@@ -3634,12 +3638,16 @@ All of these are decided scope, not oversights; the design record's §7 carries 
   code writes none. Failed document rows and the GPU flags are cleaned at the next session start.
   An audio row that failed before #530 cannot be told apart from any other transcription failure,
   so it keeps its old text.
-- **The in-app reinstall needs a download (#532).** "Install the AI engine again" fetches the
-  pinned build. On a drive whose policy forbids downloads (an offline Kit) the button stays
-  disabled and the troubleshooting entry is the path; an offline repair would come with the
-  signed update bundles ([`app-updates.md`](app-updates.md) §6.5). It re-fetches what the operating system refused: the main
+- **The in-app reinstall needs a download (#532), with one exception.** "Install the AI engine again"
+  fetches the pinned build. It re-fetches what the operating system refused: the main
   build, the `cpu/` safety net, or both (#678). A `cpu/` net the drive's pinned sources have no
   build for (a main folder replaced by hand with the processor build) cannot be replaced in the app.
+  On a drive whose policy forbids downloads (an offline Kit) the button stays disabled and the
+  troubleshooting entry is the path. The app update brought no offline repair for the engine a drive
+  started with: an update file carries no AI engine ([`app-updates.md`](app-updates.md) §6.5). The
+  exception is an engine that a newer version installed into its own folder after an update: when that
+  one is damaged, its notice also offers **Install AI engine from a file…** (for the voice engine,
+  **Install voice engine from a file…**), which needs no internet.
 - **No reinstall while the engine's `cpu/` build answers.** When the main engine folder is
   damaged but its `cpu/` build runs the model (a Windows Kit), the reinstall still asks to stop
   the model first: the app cannot tell that runtime from the main build running on the
@@ -3648,8 +3656,9 @@ All of these are decided scope, not oversights; the design record's §7 carries 
   app and through the local API), imports, article saves, document translations, image questions
   and document tasks, but a quick translation on the Translate screen that is in flight at the
   moment the models pause is cut off and has to be asked again. The pause lasts a few seconds. An engine without a version record is never offered an update, and the
-  knowledge-pack tools are only reported. On an offline Kit the update waits for the signed
-  update bundles ([`app-updates.md`](app-updates.md) §6.5); until then the scripts update the drive.
+  knowledge-pack tools are only reported. On an offline Kit its button stays disabled. After an update
+  installed from an update file, the new version offers its engine from a file instead
+  ([`app-updates.md`](app-updates.md) §6.5); otherwise the scripts update the drive.
 - **A second refusal of a fresh copy is not a damaged copy.** If the copy the app just installed
   is refused as damaged too, the banner says its files are probably not the cause (on Windows,
   usually an outdated Visual C++ Redistributable) and offers no second reinstall. That marker
@@ -4763,6 +4772,11 @@ short form, and the duties later versions keep are its §6.11 and §7.7.
 - A store a user keeps behind a link of their own (`documents/` or `images/` a junction to a folder
   elsewhere) keeps a deleted document's or image's encrypted copy: nothing behind such a link is shredded
   (re-check 1, N-2).
+- On a Windows volume whose folders the system cannot resolve to a path (some RAM disks and shared folders
+  of virtual machines; read in the code, not measured), a deleted document or image goes from the list, but
+  its encrypted copy stays in the workspace folder, with no message. Up to 0.1.66 it was removed there too.
+  The same can happen once on any drive when another program blocks the check at that moment. USB sticks,
+  internal disks and network drives with a letter resolve normally (the final review, 2026-12-26).
 - The preview, the export and text recognition name their short-lived decrypted temp files after the
   document's id, with a random suffix, and shred them afterwards (follow-up candidate FU-P2-8).
 - With a hand-set relative `HILBERTRAUM_DRIVE_ROOT` (the launchers always set a full path), an interrupted
@@ -4990,6 +5004,10 @@ import"). The import prepares an update on the drive; **Restart and update**, bu
 phase's second half, installs it ("App updates: the hand-off" below). What its reviews and measurements
 accepted as built, each limit also stated in the record:
 
+- **The message about a workspace from a newer version can name a button that is not there.** It says
+  "choose Install update from a file…". Where this copy cannot install update files (0.1.67 has no update
+  key; a copy started without its drive; an update setting that forbids it), a line stands in the button's
+  place and says what to do instead. The workspace is unchanged (the final review, 2026-12-26).
 - **A sweep can outlast the channels' 10 s wait on a cap-sized or hostile drive.** A start whose sweep
   must remove an `.incoming-<v>/` of thousands of members (an import of a file near the 4,096-member cap,
   cut by a kill) took 33.6 s for 4,096 members on an exFAT USB 3 stick; a drive someone filled with 2,000
@@ -5505,15 +5523,20 @@ The security program:
   walk's folders were excluded for that round (owner 2026-12-22), so that an alert could not stop a row in
   the middle of a pull. What a pull does while Norton scans the same files is not measured. The update of the
   used test drive (2026-12-26) ran unscanned too. The walk's
-  runs of 21 December were scanned; the closing run of 26 December was not. A short scanned run of the
-  update rows, after the exclusions are taken off, is still owed.
+  runs of 21 December were scanned; the closing run of 26 December was not. Five of its rows ran once more
+  that evening on the same builds with Norton scanning, and passed: the update, "Go back", an update cut off
+  and finished, and the new AI engine by download.
 - **Norton raised five alerts in one day of test runs** (2026-12-21, each named "IDP.Generic"); the owner
   allowed each. By Norton's list of allowed programs, four were about the AI engine's program
   (`llama-server.exe`, the same file in a release) and one about the unsigned test build of the app. Whether a
   release meets the same alerts is not known.
-- **On a PC with Norton, a start of an unsigned test build can end before its window; the next start
-  works.** Seen once on 2026-12-21: two launcher processes had started 0.7 seconds apart, and the one the test
-  followed ended. Another start opened its window only after 77 seconds, and the test could not connect to it.
+- **On a PC with Norton, the first start of a new version takes more than a minute.** Norton runs a program
+  it has never seen in its own sandbox first and holds the real start until then. With unsigned test builds
+  the window came after 71 to 82 seconds instead of 14 to 17 (2026-12-21 and 2026-12-26), once for each
+  version. Starting HilbertRaum again does not make it faster. Norton can leave a hidden, empty folder
+  "Norton sandbox" on the drive (seen on one of the test sticks). Whether a signed release waits as long is
+  not measured. (This entry said before that such a start can end before its window. It does not: the test had
+  followed Norton's copy.)
 - **An antivirus that takes or holds a file of the AI engine is played by the test.** The rows move a
   library away, hold a file or remove a copy themselves. No row waits for a real antivirus to act by
   itself; what Norton did by itself is in the entry on its alerts above and in the next one.
@@ -5590,8 +5613,8 @@ The walk's reach:
 - **The window "The update couldn't start." was not shown on Linux.** The Mac rehearsal shows the same
   window; the Linux visit does not have the step.
 - **The walk's rows on a real stick (its part 3) ran again on 2026-12-21.** One of the seven failed at
-  its first try, because the new version's start ended before its window (the Norton entry above), and
-  passed alone. On GitHub's computers the fallback row runs on a stand-in folder, not on a stick.
+  its first try, because the test followed Norton's copy of the new version (the entry on the first start
+  above), and passed alone. On GitHub's computers the fallback row runs on a stand-in folder, not on a stick.
 - **The Windows rows ran on one computer and one Windows build** (Windows 11 Pro, Insider build 26300,
   x64, Norton active), apart from the update itself, which also ran on the Defender-only PC. The timing
   row and the write-protection row ran again on 2026-12-21 and 12-22. Four rows with the owner at the

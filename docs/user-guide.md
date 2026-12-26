@@ -1458,7 +1458,10 @@ until it succeeds, so you don't need to visit Performance yourself to keep it cu
 ## 14. Updates
 
 **Settings → Updates** shows this version and its date, and on a Kit until when it gets security
-updates. This version doesn't look for updates on the internet: you install them from a file.
+updates. This version doesn't look for updates on the internet: you install them from a file. That
+works from version 0.2.0 on. The pre-release 0.1.67 can't install update files: in the button's place it shows
+"This copy of HilbertRaum can’t install update files." To get a newer version, download it from where you got this
+copy, and use the new download in place of this one.
 **Install update from a file…** checks an update file you downloaded (its signature, and that it
 fits this drive) and **prepares** it on the drive. A prepared update shows its version and, until
 HilbertRaum is started again, its date and (when the file says) what it changes; after a new start it
@@ -1591,8 +1594,8 @@ then installs it (above).
 
 A copy built without the project's update keys (a developer build, or any build made before the
 owner's key ceremony) offers no import: in the button's place it shows "This copy of HilbertRaum
-can’t install update files." (`UPD-NOT-AVAILABLE`), whatever the policy says; the release builds
-carry the keys. The lines below show only where the import could otherwise run.
+can’t install update files." (`UPD-NOT-AVAILABLE`), whatever the policy says; release builds
+carry the keys from version 0.2.0 on. The lines below show only where the import could otherwise run.
 
 **Where you set it.** The `updates` entry of the drive's own `config/policy.json`. HilbertRaum reads
 it at every import, at every **Restart and update** and at every **Go back to version {version}**, so

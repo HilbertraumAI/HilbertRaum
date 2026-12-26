@@ -364,7 +364,8 @@ the database's `PRAGMA user_version`; "the data key" is the key a version-2 desc
 **Rows release 1 reads, resets and creates again**
 - `documents.status` holds only release 1's seven values (`queued`, `extracting`, `chunking`,
   `embedding`, `indexed`, `failed`, `deleted`): release 1 reads any other as `failed`, and hides a
-  stored `deleted` row (which it never writes) from its lists, copy and chunks kept.
+  stored `deleted` row (which it never writes) from its lists, copy and chunks kept; its search does
+  not look at the status.
 - No row is left `queued`, `extracting`, `chunking` or `embedding`, with `tree_status` `building` or
   `extract_status` `extracting`, or as a `started` skill run, for work a later version means to resume:
   release 1 resets them.
@@ -376,8 +377,8 @@ the database's `PRAGMA user_version`; "the data key" is the key a version-2 desc
   document's text cascades from `chunks(id)` or `documents(id)`, or is keyed to the document and checked
   against `documents.fully_chunked`.
 - A document release 1 could not have indexed (a type it has no parser for, above its size limits,
-  more than 1,000 chunks) is set `failed` and leaves search at any release-1 re-index, copy and old
-  chunks kept.
+  more than 1,000 chunks) is set `failed` by any release-1 re-index, copy and old chunks kept (a chat
+  still quotes them; whole-document reads and the skills leave it out).
 - A row of a new kind never goes into `messages`: every row whose `kind` is not `'compaction'` is a
   chat message to release 1 (listed, searched, and sent to the model as `user` or `assistant`; any other
   role is listed as `system`); a `'compaction'` row is only the plain summary that covers every turn up
@@ -403,9 +404,9 @@ the database's `PRAGMA user_version`; "the data key" is the key a version-2 desc
 - A column release 1 reads as a closed set holds only release 1's values (`documents.lifecycle`, the
   review status, decisions and link kinds, `conversations.mode`, `messages.role` and
   `truncated_cause`, `documents.tree_status` and `extract_status`, `collections.type`,
-  `image_sessions`): any other reads as release 1's default and is overwritten when the user acts; a
-  document kept out of release 1's answers is `archived`, and only `builtin` keeps a collection from
-  being deleted.
+  `image_sessions`): any other reads as release 1's default, and where release 1 writes the column again
+  its own value replaces it; a document kept out of release 1's answers is `archived`, and only `builtin`
+  keeps a collection from being deleted.
 - `runtime_events` is a short log: release 1 keeps its newest 5,000 rows by `created_at`, exports
   `message` and `metadata_json` as stored to a plaintext file, and shows an unknown type by its raw
   name; nothing a later version needs, and no content, name, path or secret, goes there.

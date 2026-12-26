@@ -1,22 +1,26 @@
 # App updates — design record
 
-_The planned design of HilbertRaum's in-app update: a signed update file that the user imports
+_The design of HilbertRaum's in-app update, as built: a signed update file that the user imports
 offline, staged on the drive, applied after a clean quit, confirmed at the new version's first start,
-with an automatic fallback. **This is an open design record on the integration branch
-`feat/app-updates`: each phase of the update wave fills in its sections, and the wave's closing phase
-removes this sentence before the record reaches `master`.** The section numbers §1–§12 are stable:
+with an automatic fallback. Still open, each named where it stands: the owner's calls of §11.1, the
+late real-hardware runs (§10.4, §10.5), release 1 with its production keys (§2.7, §9.2), the online
+check (§3.1) and the migration framework (§7.8). The section numbers §1–§12 are stable:
 code comments cite them as `app-updates.md §N` (or `§N.M` for a numbered subsection), and §12 says how
 to read every plan id the code and the other docs cite._
 
 **Status words.** _Planned (Pn)_ = the decided contract; phase Pn builds it and rewrites the section
 as built. _As built on master_ = merged code that release 1 freezes as it is. _Values approved_ = the
 exact values of the protocol tables (§4, §5), approved by the owner on 2026-11-24 before the first pull
-request; a row there marked pending waits for its named measurement. A section whose phase has not run
-states the decided contract only; details the plan leaves to a later phase are not written here.
+request; a row there marked pending waits for its named measurement. Two parts are still planned, both
+for after release 1: the online check (P9, §3.1) and the migration framework (P10, §7.8). They state the
+decided contract only. What release 1 itself still owes (P11c) is marked where it stands. A text marked
+"provisional until P11a's spike 3" waits for the visit to a real Mac (§10.5 "The legs still open"); P11a is
+closed, and the spike keeps its name.
 
 **Words used here.**
-- _Release 1_: the first release that carries the updater, and so the oldest version ever sold on a
-  Kit. Whatever it runs during an update can never be fixed in the field.
+- _Release 1_: 0.2.0, the first release with update keys, and so the oldest version ever sold on a
+  Kit. Whatever it runs during an update can never be fixed in the field. The DIY pre-release
+  `v0.1.67` before it carries the updater's code but no key; it is not release 1 (§9.1).
 - _The new version_: the version an update installs. _The old version_: the one on the drive before.
 - _Kit_: the HilbertRaum AI Kit, the sold product. _Drive_: the storage medium, a Kit or a drive
   someone prepared themselves (a DIY drive).
@@ -50,9 +54,11 @@ file (§3).
 
 ### 1.2 Release 1 is the oldest sold version
 
-There is a deploy stop: no app release and no sale until the updater is ready (one exception: a
-files-only release whose tag does not start with `v`, §9.1, §9.7). So the next
-release is release 1, tagged on `master` after the integration branch merged (§9), and it carries
+While the updater was built there was a deploy stop: no app release and no sale (one exception: a
+files-only release whose tag does not start with `v`, §9.1, §9.7). The owner lifted it once, on
+2026-12-22, for one DIY pre-release, `v0.1.67`: it has an empty key set, so it refuses every update
+file, and no Kit is built from it (§9.1; C50, Δ-147; _Was:_ "So the next release is release 1").
+Release 1 follows it, tagged on `master` after the integration branch merged (§9), and it carries
 everything this wave builds: what the oldest Kit needs to take an update (the plan's tier M1) and the
 drive content and engine handling (M2). The online check is not part of it (§3.1), and neither is the
 migration framework (M3, P10): the owner cut it from release 1 on 2026-12-20, so it is built after
@@ -81,7 +87,7 @@ of P1 in §11.2. §12 defines the ids.
 | K1 | Each key is held by the owner, offline. The succession key's sealed file is held by a second custodian, its password elsewhere. Any one of the three keys signs alone, and no key can be withdrawn from a sold Kit | §2.1, §2.2 |
 | K2 | Three keys: active, standby and succession | §2.1 |
 | K3 | The rotation and compromise runbook is written before the key ceremony | §2.2 |
-| K4 | Free builds carry the project's keys; a fork replaces them | §2.9 |
+| K4 | From release 1 on, free builds carry the project's keys; a fork replaces them. The pre-release `v0.1.67` before it has none (C50, Δ-147; _Was:_ "Free builds carry the project's keys; a fork replaces them") | §2.9 |
 | K5 | A DSSE envelope with an Ed25519 signature, verified with the app's built-in crypto | §2.3 |
 | M-D1 | v0.1.50, the first public release, is the oldest workspace a new version must upgrade | §7.5 |
 | M-D2 | The workspace database's version number means "the oldest app that may open this" | §7.5 |
@@ -110,7 +116,7 @@ of P1 in §11.2. §12 defines the ids.
 | G-20 | Never asked (moot without an online check in release 1) | — |
 | G-21 | No online check in release 1 and not in this wave; it is built for the first update after release 1 | §3.1 |
 | G-22 | Release 1 accepts the channel `stable` only; only Kit releases are signed for now | §2.6 |
-| G-23 | Release 1 carries everything the plan lists; nothing is cut | §1.2 |
+| G-23 | Release 1 carries everything the plan lists, except the migration framework, which the owner cut from it on 2026-12-20 (C20, Δ-142; _Was:_ "nothing is cut") | §1.2 |
 | G-24 | An update can carry a minimum OS version per system, Linux included as a glibc floor; release 1 refuses below it before staging, and also when a `linux` floor can't be read, or when the update names a `linux` floor and this computer's glibc can't be read (fail closed, 2026-11-24; the condition owner 2026-11-26); a release that raises a floor is not offered to the Kit channel while a supported Kit stated a lower one at sale | §2.4, §9.3 |
 | G-26 | The system requirements printed with a Kit: Windows 11, or a Mac with Apple Silicon on a macOS version Apple still supports, at least 8 GB of memory, and Linux with the distribution floors of `READ ME FIRST.txt`; no Windows 10 | §11.5 |
 | G-27 | Update files stay under GitHub's 2 GiB asset limit; a larger one is hosted on the mirror | §9.4 |
@@ -126,7 +132,7 @@ of P1 in §11.2. §12 defines the ids.
 | G-37 | Each update notice is one in-context banner at a time, with its help text in the app and a muted reference code | §5.7, §5.8 |
 | G-38 | Five buyers try the update path in moderated sessions before the copy freezes | §10.5 |
 | G-39 | The restart dialog states a duration measured on the Kit's media before the copy freezes; without the measurement it says "This can take a few minutes" | §5.8, §10.5 |
-| G-40 | Release 1 is tagged on `master` after the final merge of the integration branch | §9.2 |
+| G-40 | Release 1 is tagged on `master` after the final merge of the integration branch; one DIY pre-release without a key comes before it (C50, Δ-147) | §9.1, §9.2 |
 | G-41 | Green CI is required on the integration branch and, later, on `kit/*`, by the existing ruleset | §9.1 |
 | G-42 | `master`'s `BUILD_STATE.md` points at the integration branch until the final merge | §9.1 |
 | G-43 | Two vault start-path fixes before release 1 (a start whose swap fails still serves the update path; the rekey journal acts only inside the workspace) and one documented residual | §7.3 |
@@ -464,8 +470,9 @@ order (§2.4).
 - The production keys enter the repository only from the owner's ceremony, through a pull request on
   `master` after the integration branch merged (one of release 1's release pull requests, §9.2). Until
   then the production key set is empty. A build with an empty set says that updates are not available
-  in this build; of the project's own builds only walk and dispatch builds before the ceremony can
-  have one (a fork may ship one to turn updates off, §2.9), and no Kit is ever
+  in this build; of the project's own builds, those before the ceremony have one: walk and dispatch
+  builds and the one published DIY pre-release `v0.1.67` (§9.1; Δ-147; _Was:_ "only walk and dispatch
+  builds") (a fork may ship one to turn updates off, §2.9), and no Kit is ever
   built with it: P5's sell-gate envelope check (T5.10, §9.5) and its pre-publish check (`check-draft`,
   T5.3) refuse an empty set, each by name; nothing built in P4 refuses one (the release guard passes an
   empty set that matches, below).
@@ -598,7 +605,8 @@ the security review's M-1)._
 
 ### 2.9 The fork rule
 
-- Builds from this repository, free DIY builds included, carry the project's public keys (K4). They
+- From release 1 on, builds from this repository, free DIY builds included, carry the project's public
+  keys (K4; the pre-release `v0.1.67` before it has none, §9.1). They
   accept the project's signed update files and offer the same "Install update from a file…" as a Kit.
   There is one program and one support story.
 - **A fork that publishes its own builds** replaces `keys.json` with its own public keys (its builds
@@ -943,7 +951,7 @@ _Status: the reader and staging built in P6's first half (PR-6a): the update fil
 `cleared` line's `updates/last-result.ts` (T6.2), run in §4.5's order by the update service
 `updates/service.ts`; measured in the packaged app by T6.2p (the rows "Reads", "The verification's cost",
 "Progress", "The start step" and §4.3's "Member count"); the golden update files are committed (§10.8).
-P5 builds the writer and tests it against this reader. Table A below is the decided contract. Its evidence is spike 9 (§10.6: the prototype reader in
+P5 built the writer and tests it against this reader (§9). Table A below is the decided contract. Its evidence is spike 9 (§10.6: the prototype reader in
 Electron 43.8.10's main process, a 450.6 MB file on NTFS, exFAT USB 3 and exFAT USB 2, Norton
 on, 80 runs and 51 hand-built refusal files), its method review (T1.11, finding ids `S9-n`, `C-n`) and
 G-5 (c)._
@@ -2773,7 +2781,7 @@ check 3.1 to 3.6, 4.2, 4.6 items 7 to 12 and 14, 4.9). T7.5a, T7.9 and T7.11 bui
 | `offer` | null, `{ kind: 'continue', version }` or `{ kind: 'ready', version }`, the first that applies: null while `sweeping` is true (the start step's asynchronous part, step (1)'s removal included), in a run that answers older than the drive, while `updatesFolder` is `not-real`, after a read of `last-result.txt` or of a `finish-<n>` marker that fails other than with `ENOENT` (§5.4 (b), (d); owner 2026-12-11, T7.1 A1 review), and for a folder step (1) decided to remove and could not (§5.4 "Step (1)'s place"; T7.0f fix round 1, G-2), or found finished or dead but for a live lock (§5.4 "A finished or dead `applying/`"; T7.0f fix round 4, RM4); **`continue`** while `inProgress` is true (`updates/applying/` exists, after step (1)): `version` `handoff.txt`'s usable version as the apply reads it (§5.9 `Update in progress`), or null; null instead when the cap is reached on this computer and boot (`finish-1` to `finish-3` with `handoff.txt` naming this computer and boot, or a failed-hand-off count of 3 of the version the call names, `handoff.txt`'s usable one or else the one staged version, counted by the call's own steps: §5.4 (b), (d); T7.1 A1 review, m6); **`ready`** when `staged` names a version that "'Restart and update' offered" allows (F-4 above the running version, not marked by the last valid line, its exceptions included: `helper-blocked` of another computer or boot, or a count of 1 or 2, and `synced-folder`); null at a count of 3; else null. `continue` shows `UPD-CONTINUE` with the button "Continue the update"; `ready` shows `UPD-READY` with "Restart and update"; its help is the approved `updates.offer.ready.help` on the prepared update's card (Settings → Updates, the unlock screen's sheet), where "Don't install this update" stands beside it, and `updates.offer.ready.helpNoDiscard` on Home, the unlock card and the start-failure card, where it does not (owner 2026-12-10, deck point 7; T7.0f fix round 2). A prepared update that the last result holds back (no offer) still shows its card with "Don't install this update", and no new text (owner 2026-12-10, deck open row (4)). **The offer's own button always reads so** (the approved `UPD-READY` text names it): "Try again on this computer" stands only on the `UPD-HELPER-BLOCKED` notice, whose `params.retry` follows O-4's test for `continue` and `ready` alike (the row "The outcome notices' buttons"; owner 2026-12-10, O-4; T7.0f fix round 1, G-4; _Was:_ `{ kind, version, retry }`, the offer's button labelled "Try again on this computer" when `retry`). **P8 adds** (an F-19 "P8 adds"; F-14's golden key `pr8a`; owner 2026-12-18, O-7; P8 value fix round 1, G-12, G-14): `continue` gains `mode` and `to`: `mode` is `'back'` when `applying/handoff.txt`'s `mode` line, as the apply reads it (§5.3), reads `back`, and `to` is then its `to` line's version, or null when that line is not usable; otherwise `mode` is `'forward'` and `to` null. A `back` folder's offer shows the go-back text and the button "Continue going back to version {n}" (`{n}` from `to`; no version named when `to` is null), with its own dialog (T8.C's deck); its call is the same `continue` (_Was:_ `{ kind: 'continue', version }` only) | §5.4 "Continue the update", (b), (d); §5.7 "'Restart and update' offered"; Q3, Q6; O-4; G-4 | R1 (the rule); this build's (the shape) |
 | Where the offers show (R-4, R-5) | Where an import is offered (Settings → Updates, the unlock screen's sheet, the card "HilbertRaum could not start" for the cause `other`), the offer stands with the import, never in that place's notice slot: "Restart and update" in the prepared update's card (`ImportControl.tsx:713`; on the start-failure card under the import's plain line, for every prepared update `status` names, one prepared in an earlier start included), and "Continue the update" beside the line that stands in the import button's place in those places, whichever it is, while main offers `continue`: `UPD-IN-PROGRESS` (`update-messages.ts:314`; its approved help names this button); when the unfinished apply is a "Go back" (`offer.mode` `back`), that line is `updates.goBack.inProgress.*`, a variant of the same message under the same code `UPD-IN-PROGRESS` (as the `NoVersion` forms are), and the button is "Continue going back" (`updates.goBack.continue.*`), whose offer and dialog carry no code, as "Continue the update"'s carry none (P8 value fix round 3, deck OV1, OV3), or a line the import's own order puts before it (§3.7, the row "A refusal's notice") under which main does not refuse the call, since `continue` reads no key and no policy (§5.4 "Order before the lock"; §8.1: once `updates/applying/` exists the policy no longer stops it): `UPD-NOT-AVAILABLE`, `UPD-POLICY-MANAGED` or `UPD-POLICY-INVALID`, which still shows beside the button, so an admin's message is not hidden; beside such a line, one other than `UPD-IN-PROGRESS`, the button carries `updates.offer.continue.stillFinish` ("An update was already started on this drive. You can still finish it."), in the line's frame under its text and before the button, with no live role and never said in the place's region, as the line is not (S-9, owner 2026-12-13); main offers no `continue` while `UPD-NOT-A-DRIVE` or `UPD-CANT-WRITE-DRIVE` (`not-real`) stands (the row `offer`) (S-9, the update walk's K2, owner 2026-12-13; _Was:_ "beside the line `UPD-IN-PROGRESS` in those places", so where a policy line stood in the import button's place no import place showed the button while main offered `continue`) (T7.9 part C review, U-9; _Was:_ "beside every line `UPD-IN-PROGRESS` stands in": the failure banners of the unlock card and of the create form show the line without it, as `offers.json` `places` says; on the unlock card the card's place holds the offer by its rank, and on the create form the button is in the sheet, which the card's footer link "Updates and help" opens there too). On Home and on the unlock card (next row) the offer shows in the notice place by its rank. So no place shows one offer twice (#1092 item 3). The hand-off's answer (a refusal with its lead line, the check's progress, an abort) shows where the button was pressed, in the same box as an import's answer, and a late one goes to `staged-facts.ts`'s store and shows once (M-4). "Don't install this update" stays off the start-failure card (the recorded limit, §11.3) As built (T7.1 part C; its review round 1): the offer is `screens/updates/ReadyOffer.tsx`, shown in `StagedUpdateCard` while main's `offer` is `ready` for the staged version (Settings → Updates and both sheets, with `updates.offer.ready.help`), and by `ImportControl`'s `offer` prop on the start-failure card (with `.helpNoDiscard`), after the import button and the plain line of a `staged` answer. A hand-off's answer shows in the import place also where a line stands in the import button's place (an import's answer never does there): the line's notice and the refusal's notice then stand together and may name the same code twice (rulings Q12; kept until CF-79's listening pass). An answer of the unlock screen's own hand-off call that no place drew goes back to the store when the screen goes, as a late answer does (F3). The restart dialog opens from the place in front only. As built (T7.9 part C, its fix round 1): the box in a notice place (Home's slot, the unlock card's place) shows only a press made in that place, its refusal in place of the notice (the notice back after the refusal's ✕); Home's slot is no import place and takes no answer kept for one, so Home's own answer whose screen is gone is kept and shown by the next import place. In Settings → Updates, when the slot shows `UPD-OLDER-THAN-DRIVE`, `UPD-SYNCED-FOLDER` or `UPD-HELPER-BLOCKED` and the import place's answer is a refusal of that same code, the import place draws and says nothing and the focus goes to the slot's notice: the older-than-drive heading, else the slot itself (rulings Q15, extended by the review's U-4). As built (T7.8 accessibility fix round, A8; owner 2026-12-14, "Reuse Continue's help"): beside a line other than `UPD-IN-PROGRESS` that holds "Continue the update" (S-9's frame: `UPD-POLICY-MANAGED`, `UPD-POLICY-INVALID`, `UPD-NOT-AVAILABLE`), "What you can do" in the line's frame holds `updates.offer.continue.help` in place of the line's own help, in every place that frame shows (Settings → Updates, both sheets, the start-failure card); the line's text and S-9's sentence stay, and there is no new text (_Was:_ the line's own help, so "For updates on this drive, ask your IT administrator." stood beside the button that finishes the update). Home and the unlock card show the offer as the notice `UPD-CONTINUE`, whose help is that text already. As built (T7.8 accessibility fix round, A6): an offer button in a notice slot ("Restart and update", "Continue the update", "Try again on this computer") is described by its notice's text (`aria-describedby`), as `ReadyOffer`'s button is by the offer's text; the focus after a refusal in a slot's box: §3.7 "Where the focus goes" (A1, A2). | R-4, R-5; check 3.1, 3.2; #1092 item 3; S-9 (owner 2026-12-13); T7.8 accessibility round A6, A8 (owner 2026-12-14) | this build's |
 | The outcome notices' buttons (T7.0f fix round 1, G-4) | A notice's actions are its own buttons (F-20), in the frame's place for them (T7.9 part C). **`UPD-FALLBACK`** carries "Try again" (B.9), which starts an import as the import button does: where the place has the import (Settings → Updates, the unlock screen's sheet) the run shows there; from Home or the unlock card the button first opens that place (Settings → Updates; the sheet), then starts the import there. **`UPD-FALLBACK-AGAIN`** carries none (security settings may be the cause; another try changes nothing). **`UPD-HELPER-BLOCKED`** carries "Try again on this computer" only when `params.retry` is true and only where the offer does not stand in the same place (Home, the unlock card; never beside a prepared update's card or a line in the import button's place that holds the offer's button, so no place shows one offer twice; S-9, owner 2026-12-13: a policy line can hold it too, _Was:_ "an in-progress line"); it makes the offer's own call (`updates:handoff` with `restart` and the staged version, or `continue`, as `offer.kind` says). `params.retry` is true when the line names this computer and boot (O-4's test) and the offer is not null: a failed-hand-off count of 1 or 2 with the folder removed, or `applying/` still there below the `finish-<n>` cap. **`UPD-GO-BACK-BLOCKED`**, as the outcome of a `back` hand-off's line (§5.8 "F-20 (P8 adds)"), carries "Try again on this computer" only when its `params.retry` is true: the line names this computer and boot (O-4's test) and "Go back" is offered now (§6.10 "When it is offered"); and only where "Go back" does not stand in the same place (Home, the unlock card); it makes the `back` call (owner 2026-12-18, O-7; P8 value fix round 1, G-12; _Was:_ only `UPD-HELPER-BLOCKED` carried this button). **Every other outcome carries no button** (none on `UPD-INCOMPLETE`, `UPD-IO-ERROR`, `UPD-RESTORED`, `UPD-TIMEOUT`, `UPD-WENT-BACK`, `UPD-BLOCKED`, `UPD-UNKNOWN-RESULT`, `UPD-SYNCED-FOLDER`, nor, from P8 on, on `UPD-GO-BACK-IO-ERROR`, `UPD-GO-BACK-TIMEOUT`, `UPD-GO-BACK-SYNCED` and `UPD-APP-DAMAGED`; the place's own import, offer or "Go back" stands where one is needed). Each keeps its ✕, which reports `closed` (the notice channel). **The offer's own button always reads "Restart and update" or "Continue the update"**, and **the restart dialog's confirm repeats the label of the button pressed** (§5.4 "The restart dialog"). As decided for the build (T7.9 sheet, orchestrator 2026-12-13, Q13): Home's "Try again" opens Settings → Updates by a navigation target `updates` (`navigation.ts`; T6.4b rulings Q8's "no caller opens it" no longer holds) and hands that tab one request to start the import, taken once, as `App.openReview`'s hand-off slot takes its id; the unlock card's opens the sheet and starts the import there the same way. As decided for the build (T7.9 part A review, orchestrator 2026-12-13, R-13): `params.retry` is true only when the offer names the line's version, or is a `continue` that names no version (the two cases above are the line's own version): a `helper-blocked 1.2.0` line with an offer `ready 1.3.0` shows the notice without its button, and the offer stands where offers stand (_Was:_ "and the offer is not null", of any version); while a run, a discard or a hand-off goes, `retry` follows the offer that answer carries. As built (T7.9 part C, its fix round 1, U-1, U-2): "Try again" follows the import button's rule: it starts an import only where the import button stands and takes a press (`importOffered`: a status read, nothing in the button's place, the drive check's text included, and no run, question, call or hand-off that holds it), and it is `disabled` while this window's "Copy update details for support" call has not answered. In Settings → Updates a press then does nothing, and the button carries the import button's held marks (`aria-disabled`, the held class); on the unlock card the press opens the sheet and starts no import; on Home it opens Settings → Updates, which takes the request once at its first read and drops it when the import is not offered then (it does not wait for the drive check). The request is cleared by any navigation, by a change of the Settings tab (a press of the tab already open changes nothing) and by a lock. A ✕ closes its notice for the window's life whatever main answers, so after a `closed` whose write failed the notice comes back only at the next start | F-20; B.9; O-4; G-4 | this build's |
-| The unlock card (owner 2026-12-10, Q7) | The unlock card holds one notice place, above the password field: the first, in the order of "One notice at a time", of the `outcome` (the failure and outcome ranks) and the offer (`UPD-CONTINUE`, `UPD-READY`, with their buttons), Q7's act-now kinds; never `UPD-UPDATED`, which asks nothing of the user and shows on Home and in Settings → Updates after the unlock, once in that run (owner 2026-12-10, O-3; _Was:_ "the `outcome` (the failure and outcome ranks), `UPD-UPDATED`, and the offer"); never a reminder (F-12), never `UPD-POLICY-UNREADABLE`, and never the sweep's `UPD-FILE-DAMAGED-ON-DRIVE`, which stays in the sheet's slot as PR-6b built it (`WorkspaceGate.tsx:171`), so the card and the sheet never show one notice twice. The create form has no such place. The older-than-drive notice stands in place of the whole card (the row "The older-than-drive notice"). It follows PR-6b's notice rules: no live role on the notice, said through the card's standing polite region when it comes or changes after the card stands, nothing said for what stands when the card opens (§3.7 "What a screen reader hears"). As decided for the build (T7.9 sheet, orchestrator 2026-12-13, Q9 (a)): the unlock screen's sheet's own slot shows no outcome notice and no offer (they stand in the card's place, the offer also with the sheet's import); it keeps what PR-6b built in it (the sweep's notice). As built (T7.9 part B): the gate learns a later "yes" from an unlock or create answer `older_than_drive`, or from a `status` answer that carries it, reads the state again and shows the notice in place of the card (an open sheet goes with it, and the notice's heading takes the focus); a read that fails shows `gate.error.generic` on the card. As built (T7.9 part C, its fix round 1, U-5): the card's place shows its notice whenever the unlock form stands (under the open sheet it is hidden with the rest of the card). A hand-off pressed in the place (an offer, "Try again on this computer") shows its checks and its answer there while the sheet is closed, a refusal in place of the notice; the failure banner's import place then draws none of them and keeps its own line (`UPD-IN-PROGRESS`); when the sheet opens, the place forgets the press and the sheet shows the call's answer once; a press made in the sheet never shows in the card's place. The card's place and the banner's line `UPD-IN-PROGRESS` can stand together (two frames, kept until CF-79's listening pass). Limits (T7.8 listens; the update walk did not walk these two, §10.4 "As built in PR-7b"; _Was:_ "T7.7b walks them, T7.8 listens"): a press in the card's place, the sheet opened and closed again: the answer then shows where any answer of the gate's one state shows (below the banner's line when the banner holds the import), not in the card's place, as for a press in the sheet; a press in the sheet, the sheet closed during the checks: a `confirm` that comes then is drawn nowhere until the sheet opens again, and the card's offer button stays held meanwhile. As built (T7.8 accessibility fix round, A4; owner 2026-12-14, "New sentence"): a workspace refused as newer (`workspace_newer`, unlock or create) while main offers "Continue the update" (`updates/applying/` there) is told with `main.workspace.newerInProgress`, X01's first two sentences and then "To open it, first finish the update that was started on this drive: choose Continue the update.", with no download address; with no `continue` offered, X01 stands (_Was:_ X01 in every case, so the alert named "Install update from a file…", which the card does not show while the banner holds the line `UPD-IN-PROGRESS` and the card's place the offer). The key is treated as X01 is (the review export's `main.workspace` prefix; a light translation check: one translator pass, one review). The focus after a refusal in the card's place: §3.7 "Where the focus goes" (A1, A2) | Q7; §3.4; F-12; #1092 item 3; T7.8 accessibility round A4 (owner 2026-12-14) | R1 (the kinds and the place) |
+| The unlock card (owner 2026-12-10, Q7) | The unlock card holds one notice place, above the password field: the first, in the order of "One notice at a time", of the `outcome` (the failure and outcome ranks) and the offer (`UPD-CONTINUE`, `UPD-READY`, with their buttons), Q7's act-now kinds; never `UPD-UPDATED`, which asks nothing of the user and shows on Home and in Settings → Updates after the unlock, once in that run (owner 2026-12-10, O-3; _Was:_ "the `outcome` (the failure and outcome ranks), `UPD-UPDATED`, and the offer"); never a reminder (F-12), never `UPD-POLICY-UNREADABLE`, and never the sweep's `UPD-FILE-DAMAGED-ON-DRIVE`, which stays in the sheet's slot as PR-6b built it (`WorkspaceGate.tsx:171`), so the card and the sheet never show one notice twice. The create form has no such place. The older-than-drive notice stands in place of the whole card (the row "The older-than-drive notice"). It follows PR-6b's notice rules: no live role on the notice, said through the card's standing polite region when it comes or changes after the card stands, nothing said for what stands when the card opens (§3.7 "What a screen reader hears"). As decided for the build (T7.9 sheet, orchestrator 2026-12-13, Q9 (a)): the unlock screen's sheet's own slot shows no outcome notice and no offer (they stand in the card's place, the offer also with the sheet's import); it keeps what PR-6b built in it (the sweep's notice). As built (T7.9 part B): the gate learns a later "yes" from an unlock or create answer `older_than_drive`, or from a `status` answer that carries it, reads the state again and shows the notice in place of the card (an open sheet goes with it, and the notice's heading takes the focus); a read that fails shows `gate.error.generic` on the card. As built (T7.9 part C, its fix round 1, U-5): the card's place shows its notice whenever the unlock form stands (under the open sheet it is hidden with the rest of the card). A hand-off pressed in the place (an offer, "Try again on this computer") shows its checks and its answer there while the sheet is closed, a refusal in place of the notice; the failure banner's import place then draws none of them and keeps its own line (`UPD-IN-PROGRESS`); when the sheet opens, the place forgets the press and the sheet shows the call's answer once; a press made in the sheet never shows in the card's place. The card's place and the banner's line `UPD-IN-PROGRESS` can stand together (two frames, kept until CF-79's listening pass). Limits (T7.8 listens; the update walk did not walk these two, §10.4 "As built in PR-7b"; _Was:_ "T7.7b walks them, T7.8 listens"): a press in the card's place, the sheet opened and closed again: the answer then shows where any answer of the gate's one state shows (below the banner's line when the banner holds the import), not in the card's place, as for a press in the sheet; a press in the sheet, the sheet closed during the checks: a `confirm` that comes then is drawn nowhere until the sheet opens again, and the card's offer button stays held meanwhile. As built (T7.8 accessibility fix round, A4; owner 2026-12-14, "New sentence"): a workspace refused as newer (`workspace_newer`, unlock or create) while main offers "Continue the update" (`updates/applying/` there) is told with `main.workspace.newerInProgress`, X01's first two sentences and then "To open it, first finish the update that was started on this drive: choose Continue the update.", with no download address; with no `continue` offered, X01 stands, also beside another line in the button's place (`UPD-NOT-AVAILABLE` in a build without keys, `UPD-NOT-A-DRIVE`, the policy's two, `UPD-CANT-WRITE-DRIVE`), where it names a button that is not there: a known limit (the final review, 2026-12-26) (_Was:_ X01 in every case, so the alert named "Install update from a file…", which the card does not show while the banner holds the line `UPD-IN-PROGRESS` and the card's place the offer). The key is treated as X01 is (the review export's `main.workspace` prefix; a light translation check: one translator pass, one review). The focus after a refusal in the card's place: §3.7 "Where the focus goes" (A1, A2) | Q7; §3.4; F-12; #1092 item 3; T7.8 accessibility round A4 (owner 2026-12-14) | R1 (the kinds and the place) |
 | The notice channel (owner 2026-12-10, Q4; check 4.6 item 8) | IPC key `updatesNotice`, the channel `updates:notice`, the preload's `window.api.updatesNotice`, the service's method `notice`, registered with the other channels (both start states, all or none, `guardedHandle`, no `requireUnlocked()`, the narrow context). **Argument**: an object of which only own data string properties `event` (`shown` or `closed`) and `code` are read; never a path. **Its codes**, a closed list: `UPD-FILE-DAMAGED-ON-DRIVE`, `UPD-POLICY-UNREADABLE`, `UPD-AGE-REMINDER`, `UPD-SUPPORT-ENDED`, `UPD-SUPPORT-ENDED-LONG-AGO`, `UPD-MAC-CACHE-COPY` (PR-6b's notices), `UPD-READY`, `UPD-CONTINUE`, `UPD-OLDER-THAN-DRIVE`, `UPD-UPDATED`, and the eleven outcome codes `UPD-FALLBACK`, `UPD-FALLBACK-AGAIN`, `UPD-WENT-BACK`, `UPD-INCOMPLETE`, `UPD-TIMEOUT`, `UPD-IO-ERROR`, `UPD-HELPER-BLOCKED`, `UPD-BLOCKED`, `UPD-RESTORED`, `UPD-UNKNOWN-RESULT`, `UPD-SYNCED-FOLDER`; **from P8 on** (F-14's golden key `pr8a`; owner 2026-12-18, O-6, O-7; P8 value fix round 1, G-7, G-12, G-16) also `UPD-APP-DAMAGED` and the four go-back outcomes `UPD-GO-BACK-BLOCKED`, `UPD-GO-BACK-IO-ERROR`, `UPD-GO-BACK-TIMEOUT`, `UPD-GO-BACK-SYNCED` (26 codes). A `closed` of a go-back outcome counts and writes `last-result.seen` as its forward twin's does (it is the notice of a `last-result.txt` line); a `closed` of `UPD-APP-DAMAGED` writes nothing, so it shows again at the next start while the damage stands (owner 2026-12-18, O-6) (_Was:_ the 21 codes above). **Answer**: `{ kind: 'noted' }`, or `{ kind: 'ignored' }` for an argument outside these forms; it never refuses and waits for the start step as every method does. **`shown`**: the next row. **`closed`** counts only for a code the window has reported `shown` in this process (main keeps those codes, whether or not the `notice` line could be written), and for an outcome code only when it names the line of the last `status` answer that carried that outcome while that line is still the last valid line; anything else answers `ignored` and changes nothing (T7.0f fix round 1, G-8; _Was:_ "`closed` of an outcome code equal to `status`'s current `outcome.code`", with no `shown` asked for). Then R1 writes `last-result.seen`: the line that outcome was read from after G0's trimming, then LF; the file is opened as `update.log` is (absent or a regular file with one name, never through a link, `O_NOFOLLOW` and `O_NONBLOCK` on macOS and Linux) **without truncating**, checked on its descriptor, cut to 0 bytes, written in one write, then fsynced, so an open never cuts a file it has not checked (G-13; _Was:_ "by one write to the file opened as `update.log` is …, truncated, then fsynced"); a write that fails is ignored, so the notice shows again at the next start (W-51's accepted cost); either way `outcome` is null for the rest of the process. `closed` of any other code writes nothing (a ✕ is the window's, a reminder's "Hide for 6 months" its storage), and `closed` writes no `update.log` line. Off a prepared drive and in a run that answers older than the drive it writes nothing. Why: closing an outcome must be kept on the drive, "when the notice is dismissed, never on render" (§5.3), and main cannot know which reminder the window shows (`update-reminders.ts` reads the window's storage). As decided for the build (T7.9 sheet, orchestrator 2026-12-13, Q9 (c)-(e)): a second `closed` of an outcome in one process answers `ignored` and writes nothing, whether the first write failed or not (one try per process; the notice shows again at the next start); a second `shown` of a code answers as the first would (`noted` when the notice holds now) and writes no second line; in a run that answers older than the drive every answer is the one a normal run gives, `outcome` going null after a counted `closed` included, and only the writes are left out. As built (T7.9 part A, `50752ac1` and its fix round 1; review disposition `impl/p7/T7.9/A/review/disposition.md`, R-9, R-15, R-17, R-18): the calls run one at a time, in the order they came, and a call that fails answers `ignored` without holding the next; a `shown` answered `ignored` is not kept as shown, so a `closed` after it answers `ignored`; for an outcome, a `closed` with no `status` answer carrying that outcome before it answers `ignored`; a `closed` of a code other than an outcome answers `noted` each time once the code was shown, `UPD-UPDATED` also when `updated` is already null; a `closed` whose own read of `last-result.txt` fails answers `ignored`, counts nothing and may be sent again. The write (`outcome.ts` `writeSeenLine`) runs synchronous file calls on the main process, at most once per process: the `lstat`, the open, the descriptor's check against what the `lstat` saw, a second `lstat` of the name checked against the descriptor before the cut (so a link or another file put at the name between the calls is refused on every system, also where the name was absent at the first; not checked: a change of the name after that second `lstat`), the cut, one write of the line and LF, the fsync, the close. An `lstat` that fails other than "absent" and a short write count as failed writes. A fault after the cut leaves the file empty (no line: the notice shows again). An fsync that fails counts as a failed write, so no `update_rolled_back` is told; where the bytes landed anyway the notice does not show again and that event is not told (at most once per line holds) | Q4; §5.3 `last-result.seen`; F-14 | R1 (the id, the list, what it writes); this build's (the shapes) |
 | When a shown notice is logged (R-8 (a); check 4.9) | One line `r1-app <os> notice code=<code> t=<…>` per code and process: the first time the window reports `shown` for a code of the list, main writes it, and for the codes main can check (an outcome, an offer, the sweep's notice, `UPD-POLICY-UNREADABLE`, `UPD-OLDER-THAN-DRIVE`, `UPD-UPDATED`, `UPD-APP-DAMAGED`) only when that notice holds now by main's own reads, else the call answers `ignored` and writes nothing (the reminders and `UPD-MAC-CACHE-COPY` it cannot check; T7.0f fix round 1, G-8, _Was:_ every reported code written); main keeps the codes it has written in this process (in memory) and writes nothing for a code already there, so a notice shown again, on another screen or after a re-render, adds no line. The window reports `shown` each time a notice of the list becomes visible in a place (Home's slot, Settings → Updates' slot, the unlock card's place, the unlock screen's sheet, a notice that stands in place of the unlock screen), at most once per mount of that place. Not reported: a run's own answers (an import's refusal, a warning, the old-file question: their own lines carry their codes), the hand-off's answers (`handoff-refused` carries the code) and the restart dialog. `UPD-MAC-CACHE-COPY` is reported like the others; on its root (no prepared drive) the appender writes nothing (§5.3 "Where"). In a run that answers older than the drive nothing is written. As built (T7.9 part A): one list, `outcome.ts`'s `UPDATE_NOTICE_CODES`, is the channel's argument check and the `notice` event's closed list; only written codes are kept, so a line that could not be written is tried again at a later `shown`. Main checks the sweep's notice for `UPD-FILE-DAMAGED-ON-DRIVE`, the policy read for `UPD-POLICY-UNREADABLE`, the offer's kind for `UPD-READY` and `UPD-CONTINUE`, the outcome for the eleven and the four go-back outcomes, `drive.appDamaged` not null for `UPD-APP-DAMAGED` (P8 value fix round 2, recheck m4; _Was:_ "the outcome for the eleven"), the kept `updated` for `UPD-UPDATED` and the older-than-drive check for `UPD-OLDER-THAN-DRIVE`; the four it cannot check always hold. As built (T7.9 part C, its fix round 1, U-8): each place's slot (Home's, Settings → Updates', the unlock card's place, the sheet's) reports `shown` once per mount, when the text first stands, never awaited; the gate reports `UPD-MAC-CACHE-COPY` once per mount the same way, and a state handed in again reports nothing more | R-8 (a); §5.7 "One notice at a time"; §8.2 | R1 |
 | "Last update attempt" (check 4.6 item 10; §8.3) | `status.drive.lastAttempt`: null, or `{ code, version }`, the code and version of the newest valid `last-result.txt` line that is not `cleared` (a re-import's bookkeeping, no attempt), whatever `last-result.seen` holds, read in the window G0 reads (`readLastValidLines`); null when there is none (T7.0f fix round 1, G-12; _Was:_ "the last valid `last-result.txt` line's code and version …; null when the file holds no valid line or the last valid line is `cleared`"). One line labelled "Last update attempt" (`updates.lastAttempt.label`), with one text per code, each with `{version}`, the line's version (T7.9 part C review, U-10: the approved deck's name, as rulings Q14; _Was:_ "`{n}`"): `updates.lastAttempt.applied`, `updates.lastAttempt.fallback`, `updates.lastAttempt.wentBack`, `updates.lastAttempt.incomplete`, `updates.lastAttempt.timeout`, `updates.lastAttempt.ioError`, `updates.lastAttempt.syncedFolder`, `updates.lastAttempt.helperBlocked`, `updates.lastAttempt.blocked`, `updates.lastAttempt.restored` (for the codes `applied`, `fallback`, `went-back`, `incomplete`, `timeout`, `io-error`, `synced-folder`, `helper-blocked`, `blocked`, `restored`), `updates.lastAttempt.unknown` with `{code}` for any other code, and `updates.lastAttempt.none` for null (G-12; _Was:_ "`updates.lastAttempt.<code>` for `applied`, `fallback`, `went-back`, …", key names and codes mixed). A `fallback` line that names the running version shows its text too here: the line is a fact, not the notice (N-3 is the notice's rule). **P8 adds** (F-14's golden key `pr8a`; owner 2026-12-18, O-7; P8 value fix round 1, G-12, G-14): `lastAttempt` gains `mode` and `to`: `mode` `'back'` for a line §5.8's paragraph "F-20 (P8 adds)" reads as a reverse apply's, with `to` the target it names there, else `'forward'` and `to` null; with `'back'` the line shows the go-back text of its code (`updates.lastAttempt.goBack*`, T8.C's deck), `{version}` from `to` and `{runningVersion}` the line's version (_Was:_ `{ code, version }`, every line told as an update). **Places**: Settings → Updates, a new place under the card "This version" (`UpdatesTab.tsx` has none marked), and the unlock screen's sheet, under its import (`WorkspaceGate.tsx`'s `UpdatesSheet`; _Was:_ "at the marked place `WorkspaceGate.tsx:177`"); a plain line, no live role, no copy button (the block's `Last update results` carries the lines). **Diagnostics**: the card row "Last update attempt" (`diag.app.lastUpdate`) right under "Prepared update", and the report line `Last update attempt: <code> <version>`, or `none`, after the "Prepared update" line, technical words never translated, in the report's English half too (#812). **CF-71**: while `inProgress` is true, "Prepared update" reads "update in progress" (`diag.app.stagedUpdateInProgress`; owner 2026-12-10, the deck read; _Was:_ "Update in progress") in place of "none", on the card and in the report (`Prepared update: update in progress`). As built (T7.9 part A): `outcome.ts`'s `lastAttemptOf`; `code` is the line's own code, a string that passed §5.3's code rule, not one of a closed list. As built (T7.9 part C): the line shows on a prepared drive only (the field is the prepared drive's); Diagnostics' card row reads `<code> <version>` as the report does, or `updates.lastAttempt.none`'s text, and both read "unknown" (`diag.app.unknown`) when the status read failed; the row and the report line come after code 33's line when it stands (§8.3); CF-71 replaces "none" only, so a staged version still shows its version | check 3.6, 4.6 item 10; CF-71; §8.3 | this build's |
@@ -4690,8 +4698,8 @@ How to read a line: **Code** names the file and function release 1's behavior li
 `apps/desktop/src/`. **Proof** names the test that pins it, below `apps/desktop/tests/`, by file and
 row title. The bracket at the end names the source of the duty: "F-27 review" is the first review of
 the list as T2.11 wrote it, "F-27 R1" and "F-27 R2" its two later reviews (each duty against the code;
-what the list missed), all P2 working papers outside the repo; "the wave review" is P12's. A line that
-says **Accepted residual** in place of a proof has no test, and §11.3 lists it. "The stamp" is the
+what the list missed), all P2 working papers outside the repo; "the wave review" is P12's. A part of a
+duty no test covers is named beside its proof ("no row …"). "The stamp" is the
 database's `PRAGMA user_version`; "the data key" is the key a version-2 descriptor wraps. File names are
 those of the workspace database, `hilbertraum.sqlite`.
 
@@ -4746,9 +4754,11 @@ workspace rows too, are in §6.11, except W-65's line in the group "Knowledge pa
   in release 1, so a row is reset, served or pruned when it should not be.
   Code: `main/services/chat.ts` (the turn queries, `ORDER BY created_at, rowid`);
   `main/services/skills/run.ts` `latestBankStatementId`; `main/services/audit.ts` `pruneAuditEvents`;
-  `main/services/ingestion/index.ts` `reconcileStuckDocuments`. Accepted residual: no row feeds release 1
-  a time in another form. Review holds a later writer to `toISOString()`. [F-27 R1 m-8; the wave review's
-  M-5]
+  `main/services/ingestion/index.ts` `reconcileStuckDocuments`. Proof:
+  `integration/later-writer-duties.test.ts`, "no SQL of the app takes the time from SQLite's own clock"
+  and "every `…_at` column of a workspace the app itself filled holds toISOString() text" (all but the two
+  columns no code writes, `documents.expires_at` and `bank_corrections.created_at`); no row feeds release
+  1 a time in another form (§11.3). [F-27 R1 m-8; the wave review's M-5]
 - **Nothing in a schema object release 1 meets that its SQLite lacks.** Release 1 runs every statement
   on the SQLite built into its own runtime (the version is recorded at the Kit tag, §7.6). A trigger,
   generated column, `CHECK` or index expression on a table release 1 reads or writes runs inside
@@ -4854,9 +4864,10 @@ workspace rows too, are in §6.11, except W-65's line in the group "Knowledge pa
 - **Stored document and image copies stay `HRAUMEN1` while the descriptor version is 2.** Release 1
   does not read the frame of a stored copy (`documents/<id><ext>.enc`, `images/<id><ext>.enc`) at the
   start or the unlock: it opens the workspace. A copy in another frame then fails wherever release 1
-  decrypts it. A re-index, an OCR run or "Re-index all" marks that document failed, with an English
-  reason, and takes it out of search; its preview and export fail, and that image session does not
-  open. A new frame for stored copies needs a descriptor version above 2.
+  decrypts it. A re-index or "Re-index all" marks that document failed, with an English reason (its old
+  sections are still quoted in answers; whole-document reads and the skills no longer take it); an OCR
+  run, its preview and its export fail, and that image session does not open. A new frame for stored
+  copies needs a descriptor version above 2.
   One exception, benign: beside a stage in doubt the unlock reads the stored copy under the data key
   (`judgeSidecarStage`, `finishOutOfStoreStages`); a stored copy in a newer frame there throws, and the
   stage is left (T2.11 re-check n-4).
@@ -5068,9 +5079,11 @@ workspace rows too, are in §6.11, except W-65's line in the group "Knowledge pa
   stored copy when the document is deleted, an image session's when the session is. A file a later
   version keeps for a row in a form release 1 does not know stays behind when release 1 deletes the row.
   Code: `main/services/ingestion/index.ts` `deleteDocument`; `main/services/ingestion/stored-copy.ts`
-  `locateStoredCopy`. Proof: none yet (`integration/document-delete-derivatives.test.ts` shows release 1
-  shredding its own copy, not that it leaves every other file). [W-64: "stored copies are swept by the
-  newer version"]
+  `locateStoredCopy`; `main/services/vision/history.ts` `deleteImageSession`, `clearImageSessions`.
+  Proof: `integration/document-delete-derivatives.test.ts`, "files of a later version beside the stored
+  copy stay byte for byte: the delete removes the row and its own copy only (§7.7)";
+  `integration/image-history.test.ts`, "files of a later version beside the stored image stay byte for
+  byte" (two rows: a delete, a clear). [W-64: "stored copies are swept by the newer version"]
 - **Nothing of a later version's own under a name release 1 deletes or replaces.** Beside the names
   above, in `workspace/`: `hilbertraum.sqlite.enc.tmp` and `hilbertraum.sqlite.tmp` (removed and written
   anew by every lock and every unlock: since P2's security round every write temp is removed by its
@@ -5115,17 +5128,25 @@ workspace rows too, are in §6.11, except W-65's line in the group "Knowledge pa
 
 - **`documents.status` holds only release 1's seven values.** They are `queued`, `extracting`,
   `chunking`, `embedding`, `indexed`, `failed` and `deleted`. Release 1 reads any other value as
-  `failed`, searches and scopes only `indexed` documents, and offers "Try again" on a failed row
-  whose reason it cannot name; that re-index removes the document's statements and invoices (see
-  "Extractions"). Release 1 never stores `deleted` (it builds that status in memory for a row that is
-  gone), but it hides a stored `deleted` row from its lists: such a document is out of search, cannot
-  be deleted by the user there, and keeps its stored copy and chunks. A later version keeps a state of
-  its own in a column of its own.
+  `failed`, takes only `indexed` documents for a whole-document read or a skill, and offers
+  "Try again" on a failed row whose reason it cannot name; that re-index removes the document's
+  statements and invoices (see "Extractions"). Its search does not look at the status: the chunks of such
+  a document are still found and quoted in a chat, as those of a failed re-index are, and a "list every …"
+  answer still lists the values once extracted from it. Release 1 never
+  stores `deleted` (it builds that status in memory for a row that is gone), but it hides a stored
+  `deleted` row from its lists: such a document is still quoted too, keeps its stored copy and chunks, and
+  the user can delete it there only with the project it alone is filed in. A later version keeps a state
+  of its own in a column of its own; what keeps a document out of release 1's answers is `archived` in
+  `documents.lifecycle` (the line on closed sets, below).
   Code: `main/services/ingestion/index.ts` `toStatus`, `listDocuments` (`status != 'deleted'`);
-  `main/services/rag/index.ts` and `main/services/skills/scope-documents.ts` (`d.status = 'indexed'`);
-  `renderer/screens/documents/format.tsx` `isRetryableFailure`. Accepted residual: no row feeds release 1
-  an unknown `documents.status`. Review holds a later writer to the seven values. [F-27 review M-5 (a);
-  F-27 R2 m-7; the wave review's M-5]
+  `main/services/skills/scope-documents.ts` (`d.status = 'indexed'`); `main/services/rag/index.ts`
+  `retrieve` (no filter on the status); `main/services/collections.ts` `projectOnlyDocumentIds`;
+  `renderer/screens/documents/format.tsx` `isRetryableFailure`. Proof:
+  `integration/later-writer-duties.test.ts`, "an unknown stored status reads as failed with "Try again",
+  is out of the scopes, is still quoted, and stays in the row", "a stored `deleted` row is in no list and
+  no scope, is still quoted, and keeps its row, sections and stored copy", and "documents.status: the type
+  IngestionStatus holds release 1's values and no other" (red when this app gets an eighth). [F-27 review
+  M-5 (a); F-27 R2 m-7; the wave review's M-5]
 - **Work left in progress is reset by release 1.** Whenever its documents list is read while nothing
   of its own runs, release 1 resets what it finds in progress. A document that is `queued`,
   `extracting`, `chunking` or `embedding` becomes `failed` with the reason "interrupted". A
@@ -5162,12 +5183,12 @@ workspace rows too, are in §6.11, except W-65's line in the group "Knowledge pa
   replacing its chunks"; `integration/whole-doc-analysis.test.ts`, "re-index tears the tree down
   (stale), and a rebuild reuses the cache despite chunk-id churn"; no row hangs a later table off a
   chunk. [F-27 R1 M-4, R2 M-2]
-- **A document release 1 could not have indexed leaves search at any release-1 re-index.** The re-index
+- **A document release 1 could not have indexed is failed by any release-1 re-index.** The re-index
   sets the document to `extracting` first and fails it (`failed`, with one of release 1's own reasons)
   for a file above its size limits (1 GiB, 64 MiB for the text formats), a type it has no parser for,
-  more than 1,000 chunks, or a parser's cap or timeout. Its stored copy and its old chunks stay, but
-  release 1 searches only `indexed` documents, and for a type it cannot read it offers no retry. "Re-index
-  all" runs this over every document. A later version that adds a file type or raises a limit knows
+  more than 1,000 chunks, or a parser's cap or timeout. Its stored copy and its old chunks stay: a
+  chat still quotes the old text, but whole-document reads and the skills take only `indexed` documents,
+  and for a type it cannot read release 1 offers no retry. "Re-index all" runs this over every document. A later version that adds a file type or raises a limit knows
   this; when it meets such a row back from release 1 it indexes the document again itself.
   Code: `main/services/ingestion/index.ts` `prepareDocument` (the size check, `selectParser`, the
   over-cap gate, the catch that stores `failed`); `main/services/ingestion/limits.ts`
@@ -5249,7 +5270,7 @@ workspace rows too, are in §6.11, except W-65's line in the group "Knowledge pa
   pages in `documents.ocr_json`: a `pages` list whose entries have a whole-number `pageNumber` and a
   text `text`. In another shape it finds no page: in a PDF with a text layer the text of the scanned
   pages is gone from the index without a word; a PDF that is all scan fails the re-index as a scan, so
-  it leaves search and "Make searchable" is offered again (T2.11 re-check n-2). The other JSON columns
+  only its old sections are quoted and "Make searchable" is offered again (T2.11 re-check n-2). The other JSON columns
   it reads tolerantly read as absent in a shape it does not know. And release 1 writes these JSON
   columns whole whenever it writes them, so a field of a later version's there lasts only until then:
   `conversations.scope_v2_json` and `scope_json` (every scope change), `documents.summary_json` (every
@@ -5264,19 +5285,25 @@ workspace rows too, are in §6.11, except W-65's line in the group "Knowledge pa
   re-OCR)"; no row yet feeds another shape or a field of a later version's. [F-27 review m-11; F-27 R2
   m-1]
 - **A column release 1 reads as a closed set holds only release 1's values.** Release 1 reads any other
-  value as its default, acts on it so, and stores its own value over it when the user acts:
+  value as its default and acts on it so. In the columns it writes again (`lifecycle`, a review's status,
+  the decisions, the link columns, `tree_status`, `extract_status`) its own value replaces the other when
+  the user acts; it never writes `kind`, `block_kind`, `conversations.mode`, `messages.role`,
+  `truncated_cause` or `collections.type` again, so an unknown value there stays:
   `documents.lifecycle` (anything but `temporary` and `archived` is `permanent`, and only `archived` is
   kept out of search, so a document a later version marks as binned, hidden or expired is searched and
   quoted); `evidence_reviews.status` (anything but `ready` is `draft`: editable, and "Mark ready" stores
   `ready` over it); `evidence_review_items.decision` (`not_reviewed`, which keeps a review from being
-  ready), `kind` (`block`), `block_kind` and `evidence_review_links.reviewer_relation` (none),
+  ready unless the item is a heading or a selection), `kind` (`block`), `block_kind` and
+  `evidence_review_links.reviewer_relation` (none),
   `link_origin` (`reviewer`); `conversations.mode` (`chat`); `messages.role` (`system`, above);
-  `messages.truncated_cause` (`context`: "raise the context size"); `documents.tree_status` and
+  `messages.truncated_cause` (`context`, on a turn marked `truncated`: "raise the context size");
+  `documents.tree_status` and
   `extract_status` (a value release 1 does not know reads as no tree, or no extraction, in its
   documents list, and its re-index sets any value that is set to `stale`, a `NULL` staying `NULL`);
   `collections.type` (a type release 1 does not know is passed on as it is, and only `library` and
-  `temporary` behave specially; whether a collection can be deleted, with its documents, is its
-  `builtin` flag, not its type); and every
+  `temporary` behave specially; its screens list only `project` collections, so one of another type shows as a mark on its documents and nowhere offers a
+  rename or a delete; the service lets every collection without the `builtin` flag be deleted, whatever
+  its type); and every
   `image_sessions` row is an image session ("Clear history" deletes every row and shreds each bare
   `stored_name` in `images/`). A later version puts a new state, kind or cause into a column or table
   of its own; a document that must stay out of release 1's answers is `archived` in
@@ -5287,9 +5314,18 @@ workspace rows too, are in §6.11, except W-65's line in the group "Knowledge pa
   `normalizeItemKind`, `normalizeBlockKind`, `normalizeLinkOrigin`, `normalizeRelation`;
   `main/services/chat.ts` `rowToConversation`, `rowToMessage`, `parseTruncationCause`;
   `main/services/ingestion/index.ts` `treeStatusOf`, `extractStatusOf`, `prepareDocument` (the reset to
-  `stale`); `main/services/vision/history.ts` `clearImageSessions`. Accepted residual: no row feeds
-  release 1 an unknown value in these columns. Review holds a later writer to the closed sets. [F-27 R2
-  M-7, R1 m-7; R2 re-check 1 n-1; R1 re-check 1 r-1, r-2; the wave review's M-5]
+  `stale`); `main/services/vision/history.ts` `clearImageSessions`; the `project` filter of
+  `renderer/screens/DocumentsScreen.tsx`, `renderer/chat/ScopePopover.tsx` and
+  `renderer/chat/ConversationList.tsx`. Proof: `integration/later-writer-duties.test.ts`, the group
+  "columns release 1 reads as a closed set" (`documents.lifecycle`, `tree_status`, `extract_status`,
+  `conversations.mode`, `messages.role`, `truncated_cause`, `collections.type`, "Mark ready" over an
+  unknown review status, the re-index); `integration/evidence-reviews.test.ts`, "malformed snapshot JSON
+  columns degrade to []/null and unknown enum values to honest defaults" (the review columns);
+  `integration/image-history.test.ts`, "removes every session + turn in one sweep, shreds every stored
+  image, returns the count". The rows "… holds release 1's values and no other" turn red when this app
+  gets a new value for `lifecycle`, `tree_status`, `extract_status`, `truncated_cause`, a review's status,
+  a decision or `block_kind`; no row does for the other columns (§11.3), and none covers what the screens
+  list. [F-27 R2 M-7, R1 m-7; R2 re-check 1 n-1; R1 re-check 1 r-1, r-2; the wave review's M-5]
 - **`runtime_events` is a short log, not a store.** Whenever release 1 records an event and the table
   would hold more than 5,250 rows, it deletes all but the newest 5,000, ordered by `created_at` as text
   and then rowid, whatever the event type. Its Settings → Diagnostics "Export" writes every kept row's
@@ -6378,30 +6414,38 @@ _Status: the release tools are built (P5, branch `feat/updates-release-side`): t
 offline signer, the update-file builder, the draft and post-publish check, the toolchain archive, the
 `release.yml` changes (§9.3, §9.9), the sell gate's two halves (§9.5, P3 and P5) and the voice-engine
 builds with the first files-only release (§9.7). One dry run of the whole chain ran on real CI output
-with a throw-away key on 2026-11-30 (T5.8; nothing published). Still planned: release 1 itself and its
-release pull requests (P11c, §9.2), the production keys (O2), the fix line's first use (§9.6), and what
-later phases replace (P7's apply scripts in place of the fixture ones, P11a's walk, T11.14's reader
-snapshot, T5.14b's signed Windows engine files). The owner's step-by-step checklist is
+with a throw-away key on 2026-11-30 (T5.8; nothing published). Open at the wave's close: the DIY pre-release
+`v0.1.67` (P11c, §9.1), release 1 itself and its release pull requests (P11c, §9.2), the production
+keys (O2), the fix line's first use (§9.6), release 1's reader snapshot (T11.14) and the signed Windows
+engine files (T5.14b). The owner's step-by-step checklist is
 [`packaging.md`](packaging.md) "The release ritual (app-update W-23)" (T5.6); this section says what
 each tool checks. The release tools are replaceable; the published assets and the keys are permanent._
 
 ### 9.1 The deploy stop and the integration branch
 
-- The whole wave lives on one integration branch, `feat/app-updates` (G-2 (b)). Every phase pull request
-  targets it with green CI (`ci-success` is required there through the existing ruleset, G-41);
-  `master` reaches it only through sync pull requests. `master` receives the wave once, through one
-  final pull request merged with a merge commit.
-- Until then `master`'s `BUILD_STATE.md` points at the branch and lists the files release 1 freezes
-  (G-42), so other work on `master` asks before it changes them.
-- **No version tag before release 1**, on any branch. One exception: a files-only GitHub release whose
-  tag does not start with `v` (§9.7).
+- The whole wave was built on one integration branch, `feat/app-updates` (G-2 (b)). Every phase pull
+  request targeted it with green CI (`ci-success` was required there through the existing ruleset,
+  G-41); `master` reached it only through sync pull requests. `master` received the wave once, by the
+  app-update wave's final pull request, merged with a merge commit. Since then no pull request targets
+  the branch: fixes are pull requests on `master`. The branch stays protected until release 1's tag;
+  then it is deleted, with the owner's OK.
+- `master`'s `BUILD_STATE.md` (§5 item 3) lists the files release 1 freezes (G-42), so other work asks
+  the owner before it changes one.
+- **No version tag before release 1, with one exception** (owner 2026-12-22, C50, Δ-147; _Was:_ no
+  exception): one unsigned DIY pre-release, `v0.1.67`, on `master` after the final pull request. Its key
+  set is the committed empty one. It has no envelope and no update file (kind `diy`, §9.3), it is flagged
+  as a pre-release and never becomes Latest. It is not release 1 and freezes nothing, but what it writes on a
+  DIY drive and into its workspace stays there for later versions to read. Its conditions are in
+  [`packaging.md`](packaging.md) "A DIY release". A files-only GitHub release whose tag does not start
+  with `v` (§9.7) was never under the stop.
 
 ### 9.2 Release 1 on `master` after the final pull request
 
 After the final merge, release 1's release pull requests land on `master` through CI: the version bump
 and its CHANGELOG section; the production `keys.json` (§2.7); the Windows code-signing (Authenticode)
-wiring once the certificate exists; the approved `SECURITY.md` "Supported versions" text; then, right
-after the tag, the release-1 import-reader snapshot and the release record (also into `kit/<version>`).
+wiring once the certificate exists; the approved `SECURITY.md` "Supported versions" text; the texts that
+wait for counsel, with G-18's check on them (C51, Δ-147); then, right after the tag, the release-1
+import-reader snapshot and the release record (also into `kit/<version>`).
 
 Release 1 is tagged on `master`:
 - once every system's real-hardware tests passed (G-15 (a): every Kit carries all three systems; a
@@ -6410,7 +6454,8 @@ Release 1 is tagged on `master`:
 - with the update walk re-run on `master`'s head and, for a Windows Kit, on the signed artifact;
 - and it is published only after the key proof (§2.8) passed on its draft artifacts.
 
-**Versions**: `master` stays at 0.1.66 through the deploy stop. Release 1 is the next minor version;
+**Versions**: `master` stays at 0.1.66 until the DIY pre-release's bump sets 0.1.67 (§9.1; Δ-147; _Was:_
+"through the deploy stop"). Release 1 is 0.2.0, the next minor version;
 its patch numbers belong to its fix line (§9.6); the next release from `master` is the minor after it.
 
 ### 9.3 The release ritual (W-23)
@@ -7179,7 +7224,7 @@ the owner acts.
 
 ## 10. Test record
 
-_Status: planned. Each phase records here what it proved, as built: so far P4's contract vectors (§10.7),
+_Status: as built. Each phase recorded here what it proved: P4's contract vectors (§10.7),
 the goldens of P6's first half (§10.8) and of P7 (§10.9), PR-7b's packaged update walk (§10.4, "As built
 in PR-7b"), and P11a's part: the walk as a workflow, the walk's parts 4 to 7 and stage A of the test-drive
 acceptance (§10.4, "As built in P11a"; §10.5), and PR-8a's part: the protocol model's P8 re-run (§10.3), the
@@ -7994,7 +8039,9 @@ commit").
   start stalls before the app's main process runs: W2-NA once (two stubs started 0.6 s apart, the second's
   unpack folder left half full, no `startup` line; the known Norton double-stub start, P11a's T11.0) and KF
   once (a stub stalled in the middle of its unpack). Neither reached the hook; each row was green when run
-  alone. A red row of this kind is run again alone before it counts as a finding.
+  alone. A red row of this kind is run again alone before it counts as a finding. (P11b found the cause of the
+  first kind: the second stub is a copy that Norton runs in its sandbox; "As built in P11b", group 13. KF's
+  is not looked into.)
 - **The real `HOME` on a developer's Mac.** The macOS rows run with the account's own `HOME`, so a walk
   on a developer's Mac meets §6.9's two-Kits limit: the macOS cache prune may remove another version's
   cache there (time only). A fresh runner has none.
@@ -8087,10 +8134,10 @@ RN's half that needs a model is written `NOT WALKED`.
 | The box | part 0, the builds and the update files | passed (559 s) | `part0.out.txt` |
 | The box | part 1: G0, W1, H1, H2, H3, H4, GB1, K1, K1b, K2, K3, K4, K5 | passed, 13 of 13 | `part1.out.txt` |
 | The box | part 2: G0, R, M1 to M4, X1, CE3, D1, OD-2 | passed, 10 of 10. OD-2's fifth moment (m5) was not reached in three tries, as before (Q17) | `part2.out.txt` |
-| The box, the USB 3 stick | part 3, first try: G0, W2-NA, K-NA, W-E, H5-E, K-E, F-E | 6 of 7 passed; **W2-NA failed**: the new version's start "ended before its window (22623 ms)". Two start programs of vB with one parent stood 0.66 s apart, and the one the walk followed ended with its unpack folder half full: the known double start ("As built in PR-8a", "The known flake") | `part3.out.txt` |
+| The box, the USB 3 stick | part 3, first try: G0, W2-NA, K-NA, W-E, H5-E, K-E, F-E | 6 of 7 passed; **W2-NA failed**: the new version's start "ended before its window (22623 ms)". Two start programs of vB with one parent stood 0.66 s apart, and the one the walk followed ended with its unpack folder half full: it was the copy in Norton's sandbox, not the update's own start (group 13) | `part3.out.txt` |
 | The box, the USB 3 stick | part 3 again, G0 and W2-NA alone | passed, 2 of 2 | `part3b.out.txt` |
 | The box | part 4: G0, PO, TK-S, TK-O, KA, KD, KJ5, KJ6, KFL, KF, UNC | passed, 11 of 11 | `part4.out.txt` |
-| The box, the USB 3 stick | part 5, first try: G0 and TM-E | **TM-E failed**: after vA's first start (77.2 s to its window) the walk found "no DevTools page on port 9875"; the cause is not proven | `part5.out.txt` |
+| The box, the USB 3 stick | part 5, first try: G0 and TM-E | **TM-E failed**: after vA's first start (77.2 s to its window) the walk found "no DevTools page on port 9875"; Norton had run the build in its sandbox first (group 13), which is the likely cause | `part5.out.txt` |
 | The box, the USB 3 stick | part 5 again: G0 and TM-E | passed ("The measured times" below) | `part5b.out.txt` |
 | The box, the USB 3 stick | part 6, whole: G0, RM-1a to RM-1d, R1, D-1, R6, RM-2a to RM-2e, RM-3a, RM-3b, R4, D61-1 to D61-4, D61-16, D61-9, R3 | passed, 23 of 23. R4, RM-1d's case with a separate CPU copy and D61-4's CPU half were not walked, as in P11a | `part6.out.txt` |
 | The box, the pull stick | part 7 without the owner: G0 and R8 | passed, 2 of 2 | `part7.out.txt` |
@@ -8256,7 +8303,8 @@ computer were unchanged.
 | Five alerts "IDP.Generic" on 21 December, at 17:33 (EG), 17:43 (TB-E), 18:16 (PF-AV), 20:40 (PF-HOLD) and 21:17 (TC-E) | the owner answered "allow" to each, between 4 seconds and 36 minutes later. Norton's log names no file for such an alert. Norton's list of allowed programs (a photo of 22 December, in the working papers) names four `llama-server.exe` files in the folders of EG, TB-E, PF-AV and PF-HOLD and one unpacked test build of the app. More alerts in the same log, all answered with "allow": three on 17 December, three on 19 December, one on 20 December, and one on 26 December at 02:24, which belongs to no run of this record as far as the logs show |
 | The owner's round, from about 00:30 on 22 December | the walk's folders were excluded from Norton's scans (owner 2026-12-22), so an alert could not stop a row in the middle of a pull. These runs are no evidence about Norton. R7-W's virtual disk was not on the list, and Norton's log has no line about it. Q14's stick was not on it either: Norton scanned the new version's start there on 26 December and raised nothing. Stage B's folders (group 11) were on it |
 | The closing run of 26 December (group 14) | its folder was excluded too (owner 2026-12-26). Norton's log shows no detection, no scan and no alert during the engine rows, where the walk reads it |
-| After the round: the exclusions are taken off, and a short run of the update rows is scanned at the final head | not run yet; it needs the owner at the PC, and its result comes with the next change of this record |
+| The short run that Norton scanned, 26 December, 19:45 to 20:02 UTC (`scanned/`): the closing run's folder was off the exception list again (owner), its builds the same, so Norton had never scanned them. Rows G0, W1, H1, GB1, K1 and ED (the new engine by download) | passed, ED at its second try. The first start of each of the three builds took 79.3, 81.5 and 78.4 s to its window, every later start 14.3 to 16.7 s; from the press to the new version's window 84.0 s at that version's first start, 16.7 to 18.0 s after it. Norton's log has one sandbox scan for each of the three builds, no alert and no file taken away |
+| Why ED failed at first, and what a first start under Norton is | Norton starts a program file it has never seen a second time, in its own sandbox, and holds the real start until that copy has ended (its log: "Sandboxing", 60 to 67 s later "Not sandboxing"). In a start watched for this (`scanned/first-start-watch.txt`) the held app then opened within 3 s, and the copy had left no file in the app's data folder. So the walk can meet two processes where it expects one. On 21 December it followed the copy of the start program and called W2-NA failed when that copy ended; by Norton's log the update's own app started 12 s later. ED, and TM-E's first try of 21 December, found no DevTools page after such a first start: most likely the copy, which gets the same port, still held it; that was not seen happening. A person's start has no such port |
 
 **14. The closing run at the final head.**
 
@@ -8654,8 +8702,8 @@ the earlier ones) holds the full record.
 
 ### 11.2 Decided in their phases
 
-None of §11.1's calls is decided yet. Decided in P1 by the owner (and, where marked, the orchestrator),
-2026-11-24, one line each:
+Of §11.1's calls, G-17 and G-28 are decided; G-18 and U9 to U11 are open. Decided in P1 by the owner
+(and, where marked, the orchestrator), 2026-11-24, one line each:
 - U7's reading: the automatic fallback stops once any system confirmed a good start; "Go back" stays
   offered on a confirmed system (§6.10) (P8, owner 2026-12-18, O-4: once any system confirmed; _Was:_ on
   a confirmed system; P8 value fix round 2, recheck m7).
@@ -8779,9 +8827,9 @@ support window, §9.6; counsel's CRA question stays open, O3).
 - A second Kit on the same computer is not an event release 1's start files see: its running app holds
   its own exe, never this drive's, so starts that the other Kit's app swallows (its single-instance lock
   takes them) are counted here, and three of them fall back (§5.6 "When it acts", "In flight, Windows";
-  §10.3 lists the second Kit among the model's gaps; the plan's PA-234; later start files' host-lock test,
-  P14; T7.0e review m-5, the orchestrator 2026-12-04; Δ-93 row 4; `known-limitations.md`, written in
-  PR-7a).
+  §10.3 lists the second Kit among the model's gaps; the plan's PA-234; later start files' host-lock test:
+  [`packaging.md`](packaging.md) "The first update's checklist", row 9; T7.0e review m-5, the
+  orchestrator 2026-12-04; Δ-93 row 4; `known-limitations.md`, written in PR-7a).
 - A start of the old version whose stub process does not exist yet when the apply's probe reads "free"
   (the ≤ 0.15 s from the start request to the process, under Norton), and exists without a handle when
   the apply's first move runs, is not seen by that move (§5.5 "Wait, Windows"; `known-limitations.md`,
@@ -9080,13 +9128,14 @@ support window, §9.6; counsel's CRA question stays open, O3).
 - After `started`, nobody watches the script: a run that ends then (a lock that reads busy with no holder, a
   script ended from outside) shows nothing until the next start, which finds a named state (§5.4 "Start
   acknowledgement"; T7.8 review 1 N1).
-- Three of §7.7's duties of later writers have no test: no row feeds release 1 the value the duty
-  forbids, and only the review of the later release holds the writer to it. They are "Times in release 1's
-  columns are `toISOString()` text", "`documents.status` holds only release 1's seven values" and "A
-  column release 1 reads as a closed set holds only release 1's values". A later version that broke one
-  would be met after a "Go back": release 1 then sorts or resets such a row wrongly, or reads its value as
-  another (the wave review's M-5 and L-6; accepted by the orchestrator in the wave review (P12), to be
-  confirmed by the owner at P12's report).
+- Where a line of §7.7 says "no row …" of a part of its duty, only the review of the later release holds the
+  writer to that part. Two such parts stand out, because release 1 would go wrong without a word. No row feeds
+  release 1 a time in another form than `toISOString()` text (the rows hold this app's own writers to it, those
+  that they run). And no row turns red when a later version gets a new value for
+  `conversations.mode`, `messages.role`, `collections.type`, a review item's `kind` or a link's
+  `link_origin` and `reviewer_relation` (what release 1 reads there is pinned). Either would be met after a
+  "Go back": release 1 sorts or resets such a row wrongly, or reads its value as another (the wave review's
+  M-5 and L-6).
 
 ### 11.4 Non-goals
 
@@ -9129,7 +9178,7 @@ subsection at the end of its section, never by renumbering.
 
 | § | Holds |
 |---|---|
-| §1 | scope, the owner's decisions and the plan's gates, the frozen-forever rule, the frozen contracts F-1–F-27 |
+| §1 | scope, the owner's decisions and the plan's gates, the frozen-forever rule, the frozen contracts F-1–F-33 |
 | §2 | trust: the keys and their custody, the envelope, the payload, the version rule, the channel, the release guard, the key proof, the fork rule |
 | §2.10 | the typed verdicts of the envelope and the payload: codes, parameters, flags, the address set |
 | §3 | finding and importing an update: no online check, the addresses, the entry points, the locked channels, the refusals before reading |
@@ -9162,7 +9211,10 @@ subsection at the end of its section, never by renumbering.
 | §10 | the test record, the protocol model, the walk, real media, the spike verdicts and their one-box limit |
 | §10.7 | the P4 contract vectors: their folder, the vector schema, `PROVENANCE.md`, the no-private-key rule |
 | §10.8 | P6's goldens: the golden update files, the import's hostile cases, F-5's bytes, F-12's dates, F-14's list, the import events; who wrote them from what, their sha256 lines, where they run |
-| §11 | open items, the calls decided in P1, residuals and non-goals |
+| §10.9 | P7's goldens: the scripts, the start files, the hand-off, the confirmation, the offers and the notices |
+| §10.10 | the goldens of P8's first half: the overlay, the reconcile, the hook, the card, "Go back" |
+| §10.11 | the goldens of P8's engine half: the engine pin folders, the `tar` children, the engine offer |
+| §11 | open items, the calls decided in the phases, residuals and non-goals |
 | §12 | these legends |
 | §12.5 | the model, surprise and method-review ids that §4, §5, §10.6 and §11.3 cite, each with what it found |
 
@@ -9181,7 +9233,7 @@ branch are resolved by §12.3, and the model, surprise and method-review ids of 
 | M-D1–M-D4 | the owner's calls on workspace migrations | §1.3, §7 |
 | G-1–G-45 | the plan's gates: decisions the owner took or the plan recommended | §1.4, §11.2 |
 | W-1–W-84 | the plan's work items; each one's decided contract is in the section of its subject | the section that names it; the cited ones in §12.3 |
-| F-1–F-27 | the frozen contracts | §1.6 |
+| F-1–F-33 | the frozen contracts (F-30 is no contract id) | §1.6 |
 | `T<phase>.<n>` | a task of the plan (T6.3 is task 3 of phase P6; `T<phase>.D` is its docs task; T1.8 wrote the protocol tables, T1.11 reviewed the spikes' method) | the section of its subject; the cited ones in §12.3 |
 | `CE-<n>`, `CE-D<n>`, `CE-F<n>` | a counterexample the protocol model found (CE-D: found by the model's review, CE-F: in the engine model); each is closed by a rule in the cited section | §10.3; the cited ones in §12.3 and §12.5 |
 | `S-P1-<n>`, `S-P7-<n>` | a surprise a spike of P1 or a task of P7 found (the wave's surprise register); its disposition is in the row that cites it | §12.5 |
@@ -9199,9 +9251,10 @@ branch are resolved by §12.3, and the model, surprise and method-review ids of 
 | `GAP-<n>`, `A-<n>`, `B-<n>`, `UX-<n>`, `CC-<n>`, `CC5-<n>` | findings of the plan's own reviews: the end-to-end walk-through's gaps, the lenses A and B of plan review 3 ("lens A"), the UX review of plan review 5, the plan's consistency passes; provenance, each closed by the row that cites it | the citing row |
 | `Δ-<n>` | a plan delta in the wave's ledger: a dated change of the plan, with its cause | — |
 | `O<n>` | an item of the owner's track (O22: the restart timing on the owner's media, before the M1 cut, P11a) | §10.5 |
+| C16 where it is called the owner's, and C18 and up | the owner's decisions late in the wave, by number, in the wave's ledger (C20: no migration framework in release 1; C50: one DIY pre-release before release 1; C51: some real-hardware runs may follow the merge) | the citing row |
 | C1–C17 | the plan's constraints (C9: no new dependency class, the update file read in process; C10: the ten-catalog rule for UI strings, which the start files' English-only lines are outside of; C12: the rules of the scripts) | the citing row |
 | `PA-<n>` | historical: a plan-review finding id of the wave's implementation plan, a working paper outside the repository; it is provenance, never a contract | — |
-| P0–P14 | the wave's phases: P0 decisions and baseline; P1 spikes and this record; P2 workspace and old-reader guards; P3 supportability, policy keys and the drive-release record; P4 trust core; P5 release side; P6 import, staging and the Updates tab; P7 hand-off, apply and start files; P8 drive content and engines; P9 the online check (after release 1); P10 the migration framework; P11a, P11b, P11c the walks and release 1; P12 the wave review; P13 follow-ups; P14 the close | this row |
+| P0–P14 | the wave's phases: P0 decisions and baseline; P1 spikes and this record; P2 workspace and old-reader guards; P3 supportability, policy keys and the drive-release record; P4 trust core; P5 release side; P6 import, staging and the Updates tab; P7 hand-off, apply and start files; P8 drive content and engines; P9 the online check (after release 1); P10 the migration framework (after release 1); P11a, P11b, P11c the walks and release 1; P12 the wave review; P13 follow-ups; P14 the close | this row |
 | M0–M3 | the plan's content tiers: M1 what release 1 freezes for the oldest Kit, M2 drive content and engines, M3 the migration framework, M0 the launch conditions outside the updater; release 1 meets M1 and M2, and M3 follows after it (owner 2026-12-20, C20; _Was:_ "release 1 meets M1, M2 and M3") | §1.2 |
 
 ### 12.3 App-update ids already cited on the branch
@@ -9229,7 +9282,7 @@ it and the files that cite it.
 | W-67 | release 1's own engine install swaps, never deletes first (#986) | §6.7 | `runtime-download.ts`, `engine-swap.test.ts`, `architecture.md`, `build-log.md` |
 | W-82 | a start that fails still serves the update path (#1015, #1024) | §3.5, §7.3 | `registerStartFailureIpc.ts`, `backend-start-failure.test.ts`, `data-contracts.md` |
 
-No U-, K- or M-D- id of this family is cited on the branch yet.
+No U-, K- or M-D- id of this family was cited on the branch at that time.
 
 ### 12.4 Same spellings, other families
 
