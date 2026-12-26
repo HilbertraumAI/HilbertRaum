@@ -61,8 +61,8 @@ export const DEFAULT_OCR_PAGE_TIMEOUT_MS = 2 * 60 * 1000
 /**
  * Bound on one worker start (module load + WASM core + language init). tesseract.js never
  * settles `createWorker()` when its worker dies while loading, so without a bound a hung start
- * would block every later recognition. 30 s covers a cold USB read; a real load failure rejects
- * in well under a second via the worker hook below. (#232)
+ * would block every later recognition. 30 s covers a cold USB read; a real load failure or a
+ * damaged language file rejects at once via the worker hook and `errorHandler` below. (#232, #1049)
  */
 export const DEFAULT_OCR_WORKER_START_TIMEOUT_MS = 30_000
 
@@ -287,10 +287,12 @@ export class TesseractOcrEngine implements OcrEngine {
    *       `'exit'` reject the start;
    *   (b) a start timeout, so a hung load rejects instead of blocking every later page;
    *   (c) tesseract's `errorHandler` option, so a `status: 'reject'` never throws from its
-   *       message handler;
-   *   (d) its message handler runs guarded (`guardMessageListeners`): a throw while starting fails
-   *       the start, so a language file that is not language data leaves the recognizer
-   *       `'unavailable'` instead of ending the app (P2 exit).
+   *       message handler; while starting it fails the start, because createWorker() passes on a
+   *       `load` reject alone and stays pending after a `loadLanguage` or `initialize` one: a
+   *       language file that does not unpack used to wait out (b) (#1049);
+   *   (d) its message handler runs guarded (`guardMessageListeners`): the throw that follows a
+   *       failed `initialize` (a language file that is not language data) never ends the app, and any
+   *       throw while starting fails the start (P2 exit).
    * Resolves with the worker and its OWN raw thread(s), start listeners detached — the caller
    * attaches the live-death handling. A failure reaps whatever was spawned and rejects.
    */
@@ -315,6 +317,7 @@ export class TesseractOcrEngine implements OcrEngine {
     const startFailed = new Promise<never>((_resolve, reject) => {
       rejectStart = reject
     })
+    startFailed.catch(() => undefined) // like `created` below: it may reject before the race observes it
     const onRawError = (err: unknown): void =>
       rejectStart(toError(err, 'OCR worker failed while starting'))
     const onRawExit = (code: number): void =>
@@ -335,11 +338,9 @@ export class TesseractOcrEngine implements OcrEngine {
         langPath: this.opts.langDir,
         gzip: true,
         cacheMethod: 'none',
-        // (c) A no-op is enough: a load reject already rejects createWorker(), a job reject
-        // rejects that job, a loadLanguage reject is settled by the start timeout, and a failed
-        // initialize by guard (d), through the stray resolve that follows it.
-        // The handler only replaces the `throw` tesseract would otherwise do.
-        errorHandler: (): void => undefined,
+        // (c) Called for every `status: 'reject'`, in place of the `throw` tesseract would otherwise do.
+        // Once the start has settled this changes nothing: a page's reject rejects that page's own job.
+        errorHandler: (err: unknown): void => rejectStart(toError(err, 'OCR worker failed while starting')),
         ...extra,
         ...(workerPath ? { workerPath } : {})
       }))()

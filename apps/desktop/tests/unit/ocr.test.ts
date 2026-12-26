@@ -38,7 +38,7 @@ import { fakeOcrEngine } from '../helpers/ocr-fixtures'
 // Phase 38 — scanned-PDF detection (step 0), the OCR engine seam + offline wiring
 // (R-O2), the factory's availability rule (D14/D9: null, never a mock), and the no-CDN
 // sentinel. CI posture: zero network, zero models — the real tesseract.js module is loaded by
-// one row only (a placeholder language file in a temp folder, its WASM core from node_modules).
+// one test only (a placeholder language file in a temp folder, its WASM core from node_modules).
 
 function tmp(): string {
   return mkdtempSync(join(tmpdir(), 'hilbertraum-ocr-'))
@@ -996,16 +996,22 @@ describe('TesseractOcrEngine — worker boundary (#232)', () => {
   // answers the failed `initialize` twice, `reject('initialization failed')` and then `resolve()`
   // (worker-script/index.js:305-312), and its message handler then reads the settled job's entry again
   // (createWorker.js:208): a TypeError thrown from the Worker's 'message' event, the uncaughtException that ended the
-  // packaged 0.1.64 and 0.1.66 at start-up (their startup probe). The REAL tesseract.js here, the one row in this file
-  // that loads it: its WASM core from node_modules, the language file from a temp folder, no network. The start timer is
-  // faked, so the probe can only settle through the failure itself, never through the 30 s bound.
-  it('a language file that is not language data ends the start unavailable, and nothing escapes as an uncaught exception', async () => {
+  // packaged 0.1.64 and 0.1.66 at start-up (their startup probe).
+  // #1049: a file whose compressed data does not unpack (a broken download) is answered once, by the `loadLanguage` reject,
+  // which createWorker never passes on: only the `errorHandler` option hears it, and the start waited out its 30 s bound.
+  // The REAL tesseract.js here, the one test in this file that loads it: its WASM core from node_modules, the language
+  // file from a temp folder, no network. The start timer is faked, so the probe can only settle through the failure
+  // itself, never through the 30 s bound.
+  it.each([
+    ['that is not language data', (gz: Buffer) => gz],
+    ['cut short, so it does not unpack (#1049)', (gz: Buffer) => gz.subarray(0, gz.length - 1)]
+  ])('a language file %s ends the start unavailable at once, and nothing escapes as an uncaught exception', async (_what, damage) => {
     // setImmediate stays real: the engine's worker start waits one real macrotask (its capture hop).
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     await withUncaughtCapture(async (captured) => {
       const langDir = tmp()
       const junk = Buffer.from('placeholder - not tesseract language data\n'.repeat(64))
-      writeFileSync(join(langDir, 'eng.traineddata.gz'), gzipSync(junk))
+      writeFileSync(join(langDir, 'eng.traineddata.gz'), damage(gzipSync(junk)))
       // Every thread the start spawns, so the row ends only once each has exited (nothing can land after the capture).
       const exits: Promise<void>[] = []
       const onWorker = (raw: Worker): void => {
@@ -1044,7 +1050,36 @@ describe('TesseractOcrEngine — worker boundary (#232)', () => {
     expect(typeof errorHandler).toBe('function')
     // The handler itself never throws (tesseract calls it with the rejection payload).
     expect(() => (errorHandler as (d: unknown) => void)('bad image')).not.toThrow()
+    // One page's rejection after a healthy start is no start failure: OCR stays, on the same worker (#1049).
+    expect(dev.availability()).toBe('available')
+    await dev.recognize(Buffer.from('img'))
+    expect(healthy.starts).toHaveLength(1)
     await dev.stop()
+  })
+
+  // #1049: on a busy main thread the worker's rejection can be read before the engine watches the start.
+  it('a start rejection that arrives before the engine watches the start still fails it, with no unhandled rejection', async () => {
+    const unhandled: unknown[] = []
+    const onUnhandled = (reason: unknown): void => {
+      unhandled.push(reason)
+    }
+    process.on('unhandledRejection', onUnhandled)
+    try {
+      const early: TesseractModule = {
+        createWorker: (_langs, _oem, options) => {
+          ;(options.errorHandler as (data: unknown) => void)('Error: unexpected end of file')
+          return new Promise<never>(() => undefined) // tesseract.js never settles it either
+        }
+      }
+      const engine = new TesseractOcrEngine({ ...base, loadTesseract: async () => early, probeRequired: true })
+      await expect(within(engine.recognize(Buffer.from('img')), 'the rejected start failing')).rejects.toThrow(
+        /unexpected end of file/
+      )
+      expect(engine.availability()).toBe('unavailable')
+      expect(unhandled).toEqual([])
+    } finally {
+      process.off('unhandledRejection', onUnhandled)
+    }
   })
 })
 
