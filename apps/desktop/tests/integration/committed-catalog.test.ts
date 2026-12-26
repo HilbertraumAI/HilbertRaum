@@ -868,6 +868,15 @@ describe('committed catalog — Qwen3.8 wave (2026-08-16 promotion, §9.4)', () 
     }
   })
 
+  // #1087: on 2026-11-10 the publisher replaced these three files under their old names, so `resolve/main` serves bytes
+  // the pins refuse after a 16 to 22 GB download. Only the named revision still holds the pinned ones: never back to `main`.
+  it('the three UD successors download from the revision that holds the pinned bytes (#1087)', () => {
+    const byId = Object.fromEntries(committedManifests().map((m) => [m.id, m]))
+    for (const id of ['qwen3.8-27b-ud-q4km', 'qwen3.8-27b-ud-q5km', 'qwen3.8-27b-ud-q6k']) {
+      expect(byId[id].download!.url, id).toContain('/resolve/4ca720788d1e01f1bff70c033e0d0028fd02e502/')
+    }
+  })
+
   // The general rule, not just this wave: a model the app cannot obtain or verify must never be the auto-pick. Rank 0 is the
   // established "selectable, never recommended" convention; a legacy profile is the other road to a recommendation.
   it('no committed manifest is both recommended and unobtainable', () => {
