@@ -1,26 +1,34 @@
 import { describe, it, expect, afterAll } from 'vitest'
-import { existsSync, mkdirSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
-import { join, relative, sep } from 'node:path'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
+import { dirname, join, relative, sep } from 'node:path'
 import { parse as parseYaml } from 'yaml'
 import { testBudgetMs } from '../helpers/hang-budget'
 import {
   BUILDER_REL,
   BUILDER_YML,
+  CHAT_REL,
+  CHAT_YAML,
   DEAD_PROXY,
   DESKTOP_PACKAGE,
   ELECTRON_ZIP,
   ELECTRON_ZIP_SHA,
+  NEW_YAML,
+  OLD_YAML,
   PACKAGE_REL,
+  RUNTIME_YAML_REL,
   SIGNING_ENV,
   WALK_NAME,
   asarFile,
   gitIn,
   manifest,
+  manifestsSource,
   publicKey,
   scratch,
   setUpWalkFixtures,
   toolRuns,
   toolsSource,
+  trackedChanges,
   unlinkByName,
   variantWith,
   walkBuild,
@@ -146,6 +154,9 @@ describe('buildWalkApps: the walk apps of one build copy (T7.7a, Q1, Q6, Q8, Q12
   }
   const APPS_LIST = 'walk-build: apps must list 1 to 8 walk apps, each { version, stub } once'
   const BAD_CONFIG = "walk-build: the copy's electron-builder.yml does not build the portable app into release; nothing built"
+  const YAML_NO_COMMIT = "walk-build: an app's yaml revision does not name a commit; nothing built"
+  const YAML_NO_FILE = "walk-build: an app's yaml revision holds no model-manifests/runtime-sources.yaml as a regular file; nothing built"
+  const BAD_EXTRA = "walk-build: the copy's electron-builder.yml does not carry model-manifests once as an extra resource from ../../model-manifests, so no app can bundle another yaml; nothing built"
   const ymlVariant = (from: RegExp | null, to: string) => (src: Source) => variantWith(src, BUILDER_REL, from === null ? `${BUILDER_YML}${to}` : BUILDER_YML.replace(from, to))
   const refusals: Array<[string, BuildCase, string]> = [
     ['a copy whose packages are links to the source (made by make)', { kind: 'links' }, 'walk-build: the copy builds through a link out of it (a copy made by make, not make-build); nothing built'],
@@ -207,7 +218,17 @@ describe('buildWalkApps: the walk apps of one build copy (T7.7a, Q1, Q6, Q8, Q12
     ['more than eight apps', { kind: 'build', apps: Array.from({ length: 9 }, (_, i) => ({ version: `0.1.${i}` })) }, APPS_LIST],
     ['an app with a key of another name', { kind: 'build', apps: [{ version: '0.1.66', name: '@hilbertraum/desktop' }] }, APPS_LIST],
     ['a step time limit below one second', { kind: 'build', stepLimitMs: 10 }, 'walk-build: stepLimitMs must be a whole number of milliseconds from 1000 to 14400000'],
-    ['a step time limit that is no number', { kind: 'build', stepLimitMs: '60000' }, 'walk-build: stepLimitMs must be a whole number of milliseconds from 1000 to 14400000']
+    ['a step time limit that is no number', { kind: 'build', stepLimitMs: '60000' }, 'walk-build: stepLimitMs must be a whole number of milliseconds from 1000 to 14400000'],
+    // P11b T11.6 (the per-app yaml): what an app's yaml revision names is checked before anything is written or run.
+    ['an app whose yaml revision is no string', { kind: 'build', apps: [{ version: '0.1.65', yamlRev: 42 }] }, APPS_LIST],
+    ['an app whose yaml revision is empty', { kind: 'build', apps: [{ version: '0.1.65', yamlRev: '' }] }, APPS_LIST],
+    ['an app whose yaml revision names no commit', { kind: 'build', apps: [{ version: '0.1.65', yamlRev: 'no-such-revision' }] }, YAML_NO_COMMIT],
+    ['an app whose yaml revision holds no model-manifests/runtime-sources.yaml (this source has none)', { kind: 'build', apps: [{ version: '0.1.65', yamlRev: 'HEAD' }] }, YAML_NO_FILE],
+    [
+      'a build config without the model-manifests resource while an app names a yaml revision',
+      { kind: 'build', rev: ymlVariant(/^ {2}- from: \.\.\/\.\.\/model-manifests\r?\n {4}to: model-manifests\r?\n/m, ''), apps: [{ version: '0.1.65', yamlRev: 'HEAD' }] },
+      BAD_EXTRA
+    ]
   ]
 
   it.each(refusals)('refuses %s before it writes or runs anything', async (_label, given, message) => {
@@ -241,6 +262,46 @@ describe('buildWalkApps: the walk apps of one build copy (T7.7a, Q1, Q6, Q8, Q12
 
   // The build folder is the copy's own: the config and the logs are written only into a real folder (review m4). A link
   // that leads out of the copy is refused by the link check before this one; here it leads into the copy.
+  // App-update P11b T11.6 (design §2 "Pin change", round 1): the walk's fourth app vAp bundles an older revision's
+  // engine pins (b9849's runtime-sources.yaml, `defe725b^`) while every other app bundles the copy's own (HEAD's), so
+  // an update from vAp to vB is a pin change. electron-builder takes the bundle from the build config's extra resource
+  // `../../model-manifests` (electron-builder.yml), so the app with a yaml revision gets a config of its own that points
+  // that one entry at a folder in .walk-build holding the copy's model manifests with the revision's yaml; the copy's
+  // tracked files stay untouched (its build date needs a clean tree). Each build names the sha256 of the yaml it bundles,
+  // read from its own resources (part 0 writes it into builds.json).
+  it('an app with a yaml revision bundles that revision\u{2019}s runtime-sources.yaml (its other manifests the copy\u{2019}s), every other app and the stub the copy\u{2019}s own; each build names its yaml\u{2019}s sha256; the copy\u{2019}s tracked files untouched', async () => {
+    const src = manifestsSource('yaml-rev')
+    const { makeBuildCopy, buildWalkApps } = await walkBuild()
+    const copy = await makeBuildCopy({ repo: src.repo, rev: 'HEAD', root: scratch('yaml-rev-root'), publicKeys: [publicKey()] })
+    try {
+      const apps = [{ version: '0.1.66' }, { version: '0.1.65', yamlRev: src.old }, { version: '0.1.67', stub: true }]
+      const { builds } = await buildWalkApps({ repo: src.repo, dir: copy.dir, apps })
+      const sha = (text: string): string => createHash('sha256').update(text).digest('hex')
+      expect(builds.map((b) => [b.kind, b.version, b.yaml])).toEqual([
+        ['app', '0.1.66-e2e', sha(NEW_YAML)],
+        ['app', '0.1.65-e2e', sha(OLD_YAML)],
+        ['stub', '0.1.67-e2e', sha(NEW_YAML)]
+      ])
+      const bundled = (b: { asar: string }, rel: string): string => readFileSync(join(dirname(b.asar), ...rel.split('/')), 'utf8')
+      expect(builds.map((b) => bundled(b, RUNTIME_YAML_REL))).toEqual([NEW_YAML, OLD_YAML, NEW_YAML])
+      expect(builds.map((b) => bundled(b, CHAT_REL))).toEqual([CHAT_YAML, CHAT_YAML, CHAT_YAML])
+      // The config of the app with the revision: the copy's own with only the manifests entry pointed at .walk-build.
+      const folder = join(copy.dir, '.walk-build')
+      const runs = toolRuns(copy.dir).filter((r) => r.tool === 'electron-builder')
+      const configOf = (r: (typeof runs)[number]): string => r.argv[r.argv.indexOf('--config') + 1]!
+      expect(runs.map(configOf)).toEqual([join(folder, 'builder.json'), join(folder, 'builder-app-0.1.65-e2e.json'), join(folder, 'builder.json')])
+      const own = runs[0]!.config as { extraResources: Array<Record<string, unknown>> }
+      const swapped = runs[1]!.config as typeof own
+      const at = own.extraResources.findIndex((e) => e.from === '../../model-manifests')
+      expect(at).toBeGreaterThanOrEqual(0)
+      expect(swapped).toEqual({ ...own, extraResources: own.extraResources.map((e, i) => (i === at ? { ...e, from: '../../.walk-build/manifests-app-0.1.65-e2e' } : e)) })
+      expect(readFileSync(join(copy.dir, ...RUNTIME_YAML_REL.split('/')), 'utf8')).toBe(NEW_YAML)
+      expect(trackedChanges(copy.dir)).toBe('')
+    } finally {
+      copy.remove()
+    }
+  }, testBudgetMs(60_000))
+
   it('refuses a copy whose .walk-build is a link, and writes nothing through it', async () => {
     const src = toolsSource()
     const { makeBuildCopy, buildWalkApps } = await walkBuild()

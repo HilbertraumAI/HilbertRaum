@@ -1,0 +1,138 @@
+# GitHub Actions run 50791975487, workflow update-walk; cut to result lines (00-protocol.md)
+
+== windows-11-arm, attempt 1: success; at 9d5b98ab; 2026-12-21T11:36:30Z to 2026-12-21T12:16:04Z
+runner fact: image: win11-vs2026-arm64 20261213.244.1; Microsoft Windows 11 Enterprise 10.0.26200.0; processor ARM64
+runner fact: node: v24.23.0/x64
+  ✓ builds vA, vB and the stub, signs the seven update files (macOS and Linux: two, U-B and U-S) and keeps them  1088314ms
+  Tests  1 passed | 96 skipped (97)
+12:04:42 time A press to the vB window: 21951 ms
+12:08:26 time A press to the vB window: 23643 ms
+  ✓ G0 8447ms
+  ✓ W1 194226ms
+  ✓ K1 122128ms
+  Tests  3 passed | 94 skipped (97)
+  ✓ G0 6666ms
+  ✓ F-E 136936ms
+  Tests  2 passed | 95 skipped (97)
+12:12:23 time A press to the vB window: 22806 ms
+12:14:43 time A press to the vB window: 23256 ms
+  ✓ G0 6702ms
+  ✓ EF 151434ms
+  ✓ ED 126627ms
+  Tests  3 passed | 94 skipped (97)
+walk-row-check: every row of 8 passed in %TEMP%\hr-walk-34a4c6c4e1a9\hr-walk-run.json
+walk-row-check, rows passed (8): 1:G0 1:W1 1:K1 3:G0 3:F-E 8:G0 8:EF 8:ED
+
+== windows-2025, attempt 1: success; at 9d5b98ab; 2026-12-21T11:36:30Z to 2026-12-21T12:25:49Z
+runner fact: image: win25-vs2026 20261213.340.1; Microsoft Windows Server 2025 Datacenter 10.0.26100.0; processor AMD64
+runner fact: node: v24.23.0/x64
+  ✓ builds vA, vB and the stub, signs the seven update files (macOS and Linux: two, U-B and U-S) and keeps them  679104ms
+  Tests  1 passed | 96 skipped (97)
+11:52:15 time A press to the vB window: 10049 ms
+11:53:35 time A press to the vB window: 10063 ms
+11:54:15 time A press to the vB window: 9686 ms
+11:54:43 time A press to the vB window: 10162 ms
+11:55:57 time A press to the vB window: 9705 ms
+11:56:56 time A press to the vB window: 10142 ms
+11:58:32 time A press to the vB window: 10055 ms
+12:00:40 time A press to the vB window: 10048 ms
+12:04:40 time A press to the vB window: 9391 ms
+  ✓ G0 1683ms
+  ✓ W1 101721ms
+  ✓ H1 39598ms
+  ✓ H2 27337ms
+  ✓ H3 51085ms
+  ✓ H4 22979ms
+  ✓ GB1 59368ms
+  ✓ GB2 59075ms
+  ✓ K1 64532ms
+  ✓ K1b 127775ms
+  ✓ K2 137365ms
+  ✓ K3 59864ms
+  ✓ K4 43376ms
+  ✓ K5 82350ms
+  Tests  14 passed | 83 skipped (97)
+  ✓ G0 1648ms
+  ✓ R: the refusals and the control row R5  54893ms
+  ✓ M1 14573ms
+  ✓ M2 73087ms
+  ✓ M3 38034ms
+  ✓ M4 36870ms
+  ✓ X1 72601ms
+  ✓ CE3 124792ms
+  ✓ D1 143277ms
+  ✓ OD-2 179803ms
+  Tests  10 passed | 87 skipped (97)
+12:19:06 time A press to the vB window: 9849 ms
+12:20:18 time A press to the vB window: 10818 ms
+12:21:20 time A press to the vB window: 11780 ms
+12:24:05 time A press to the vB window: 10403 ms
+12:25:22 time A press to the vB window: 10494 ms
+  ✓ G0 1747ms
+  ✓ EF 77436ms
+  ✓ ED 62210ms
+  ✓ EI 166887ms
+  ✓ EG 127049ms
+  Tests  5 passed | 92 skipped (97)
+walk-row-check: every row of 29 passed in %TEMP%\hr-walk-6c252fae5497\hr-walk-run.json
+walk-row-check, rows passed (29): 1:G0 1:W1 1:H1 1:H2 1:H3 1:H4 1:GB1 1:GB2 1:K1 1:K1b 1:K2 1:K3 1:K4 1:K5 2:G0 2:R 2:M1 2:M2 2:M3 2:M4 2:X1 2:CE3 2:D1 2:OD-2 8:G0 8:EF 8:ED 8:EI 8:EG
+
+== macos-15, attempt 1: success; at 9d5b98ab; 2026-12-21T11:41:30Z to 2026-12-21T11:52:09Z
+runner fact: image: macos15 20261215.0602.1; Darwin 24.6.0 arm64
+runner fact: node: v24.23.0/arm64
+runner fact: macOS: 15.8.3 (24H241)
+11:42:48 part 0 (MS-C): MS NOT WALKED: no multi-key.pub in this checkout (the box part 0’s public key; MS-C)
+  ✓ builds vA, vB and the stub, signs the seven update files (macOS and Linux: two, U-B and U-S) and keeps them  176862ms
+  Tests  1 passed | 96 skipped (97)
+11:47:06 time A press to the vB window: 8751 ms
+11:47:33 time A press to the vB window: 5133 ms
+11:48:02 time A press to the vB window: 5470 ms
+11:48:42 time A press to the vB window: 11911 ms
+  ✓ W1 66444ms
+  ✓ H1 30638ms
+  ✓ GB1 32361ms
+  ✓ K1 31890ms
+  ✓ H4-mac 5842ms
+  Tests  5 passed | 92 skipped (97)
+  ✓ F-E 30876ms
+  Tests  1 passed | 96 skipped (97)
+11:49:42 RN: RN: mac/ holds 63 entries, 18 of them links; 0 "links copied" line(s) in the log tail
+11:49:42 HF: part 8 RN (mac): 18 links kept in mac/ on the runner’s own disk
+11:49:59 RN: RN: 6.14 (Install the AI engine again) NOT WALKED: offered for a damaged engine only, which takes a model start; no runner starts a model (rulings 3 fact 1)
+11:50:24 time A press to the vB window: 5907 ms
+11:51:40 time A press to the vB window: 4324 ms
+  ✓ RN 30178ms
+  ✓ EF 79744ms
+  ✓ ED 27487ms
+  Tests  3 passed | 94 skipped (97)
+walk-row-check: every row of 9 passed in /private/var/folders/q5/xlpmsm3s0x30clpb_kxky0lr0000gn/T/hr-walk-caf8b8fd05ee/hr-walk-run.json
+walk-row-check, rows passed (9): 1:W1 1:H1 1:GB1 1:K1 1:H4-mac 3:F-E 8:RN 8:EF 8:ED
+
+== ubuntu-24-04, attempt 1: failure; at 9d5b98ab; 2026-12-21T11:36:30Z to 2026-12-21T11:44:09Z
+runner fact: image: ubuntu24 20261129.29.1; Linux 7.0.0-1020-azure x86_64
+runner fact: node: v24.23.0/x64
+11:37:53 part 0 (MS-C): MS NOT WALKED: no multi-key.pub in this checkout (the box part 0’s public key; MS-C)
+  ✓ builds vA, vB and the stub, signs the seven update files (macOS and Linux: two, U-B and U-S) and keeps them  133540ms
+  Tests  1 passed | 96 skipped (97)
+11:40:36 time A press to the vB window: 7619 ms
+11:40:49 time A press to the vB window: 2861 ms
+11:41:06 time A press to the vB window: 3119 ms
+11:41:32 time A press to the vB window: 9397 ms
+  ✓ W1 22682ms
+  ✓ H1 16545ms
+  ✓ GB1 19895ms
+  ✓ K1 19943ms
+  Tests  4 passed | 93 skipped (97)
+  ✓ F-E 17682ms
+  Tests  1 passed | 96 skipped (97)
+11:42:10 RN: RN: linux/ holds 65 entries, 10 of them links; 0 "links copied" line(s) in the log tail
+11:42:10 HF: part 8 RN (linux): 10 links kept in linux/ on the runner’s own disk
+11:42:12 RN: RN: 6.14 (Install the AI engine again) NOT WALKED: offered for a damaged engine only, which takes a model start; no runner starts a model (rulings 3 fact 1)
+11:42:25 time A press to the vB window: 3868 ms
+11:43:40 row EF FAILED: Error: the file way did not start: {"answer":"cancelled"}
+11:43:51 time A press to the vB window: 3401 ms
+  ✓ RN 14383ms
+  × EF 87369ms
+  ✓ ED 24084ms
+  Error: the file way did not start: {"answer":"cancelled"}
+  Tests  1 failed | 2 passed | 94 skipped (97)

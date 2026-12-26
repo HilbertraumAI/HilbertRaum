@@ -4,10 +4,13 @@
 // and their checks are the T7.7b row plan's (22 rows in three parts, plus part 0, which builds and signs).
 //
 // Skipped unless HILBERTRAUM_UPDATE_WALK=1. HILBERTRAUM_UPDATE_WALK_PART picks the part (times: the last run, 2026-12-14):
-//   0  builds vA 0.1.66-e2e, vB 0.1.67-e2e and the stub, and signs the seven update files (about 8 min; no window);
+//   0  builds vA 0.1.66-e2e, vB 0.1.67-e2e, vAp 0.1.65-e2e (P11b T11.6: this checkout with VAP_YAML_REV's engine pins,
+//      b9849) and the stub, and signs the seven update files, and U-F when HILBERTRAUM_UPDATE_WALK_MULTI is set (about
+//      11 min; no window);
 //   1  G0, W1, H1, H2, H3, H4 (app-update T8.3: the post-update hook, the reconcile, UPD-APP-DAMAGED, the model
-//      manifests' overlay), GB1 (app-update T7.5b: "Go back to version {n}" after a real update, the data kept), K1,
-//      K1b, K2, K3, K4, K5 (about 18.5 min before GB1, 2026-12-19);
+//      manifests' overlay), GB1 (app-update T7.5b: "Go back to version {n}" after a real update, the data kept), GB2
+//      (P11b T11.6: Go back writes the saved bytes back; needs the tag v0.1.65, so a full clone), K1, K1b, K2, K3, K4, K5
+//      (about 18.5 min before GB1, 2026-12-19; GB2 about 12 min more);
 //   2  G0, R, M1, M2, M3, M4, X1, CE3, D1, OD-2 (about 14 min);
 //   3  G0, W2-NA, K-NA, W-E, H5-E (T8.3: the hook's times on the stick), K-E, F-E, then the final teardown (about 6 min
 //      before H5-E; HILBERTRAUM_UPDATE_WALK_STICK = <letter>:\HR-P7\T7.7b, <letter>:\HR-P8\T8.3 or
@@ -30,21 +33,51 @@
 //   6  (P11a T11.8 C4, Windows only, this box; design.md §1.3 and §1.4 as ruled, brief-impl-3's changes) the engine rows on
 //      the USB 3 stick (HILBERTRAUM_UPDATE_WALK_TIMING_E): G0, RM-1a to RM-1d, R1, D-1 (kills at the swap's moments), R6
 //      (the stick nearly full), RM-2a to RM-2e and RM-3a/b (holds, a quarantined library, a server from win.old), R4,
-//      D61-1 to D61-4, D61-16, D61-9, R3. Each row's root gets the model (HILBERTRAUM_UPDATE_WALK_MODEL, read only) and
-//      the engine the app installs on it; the drive's policy and the app's internet switch are open for an engine job
-//      only. RM-1a's first try is a true update from HILBERTRAUM_UPDATE_WALK_OLD_ENGINE's older engine when it is set;
-//      D61-16's halves use HILBERTRAUM_UPDATE_WALK_ZIM and HILBERTRAUM_UPDATE_WALK_SPEECH when set. About 5 h;
+//      D61-1 to D61-4, D61-16, D61-9, (P11b T11.6 round 4b-1) PF-HOLD, PF-NEW, PF-NOTICE, PF-KILL, PF-AV, PF-CASE (the
+//      pin folder win@b12110 that vB's jobs write on part 8's updated root: held, killed, read-only, an antivirus'
+//      stand-ins, its name's case), R3. Each row's root gets the model (HILBERTRAUM_UPDATE_WALK_MODEL, read only) and
+//      the engine the app installs on it (the PF rows: vAp's b9849 and vB's b12110, C39); the drive's policy and the
+//      app's internet switch are open for an engine job only. RM-1a's first try is a true update from
+//      HILBERTRAUM_UPDATE_WALK_OLD_ENGINE's older engine when it is set; D61-16's halves use HILBERTRAUM_UPDATE_WALK_ZIM
+//      and HILBERTRAUM_UPDATE_WALK_SPEECH when set; the PF rows record HILBERTRAUM_UPDATE_WALK_AV_EXCEPTION (in, out,
+//      or not stated: the owner's Norton exception, K-O6). About 9 h (the PF rows about 4 h);
 //   7  (P11a T11.8 C4, Windows only, with the owner at the box) G0, RM-1e and R2 (the owner pulls the pull stick
 //      HILBERTRAUM_UPDATE_WALK_PULL = <letter>:\HR-P11a\T11.8 at a beep), D61-14 and D61-15 (re-plugs, the network off),
 //      R8, D61-16 on the pull stick (its bus read by HILBERTRAUM_UPDATE_WALK_USB_SCRIPT on
-//      HILBERTRAUM_UPDATE_WALK_USB_PORT, never refused), R7-W (a virtual disk HILBERTRAUM_UPDATE_WALK_VHD =
+//      HILBERTRAUM_UPDATE_WALK_USB_PORT, never refused), (P11b T11.6 round 4b-2, Δ-145) S5-P2 and S5-P3 (pulls with the
+//      apply parked after its out-move, and right after the update), S5-E1 to S5-E5 (spike 5 Part E: pulls 1, 3 and 6 s
+//      after vAp's restart to vB, at vB's window, 60 s after it), M2D6 and PF-U1 to PF-U4 (pulls in vB's pin-folder job:
+//      `.new` standing, around the switch's rename, in the drive definitions' refresh, and in vAp's own install after Go
+//      back), D61-11 and D61-12 (a pull at the model's start after the unlock; one with the app open), FL-U (the owner
+//      kit's fat-lock-probe.cmd, HILBERTRAUM_UPDATE_WALK_FAT_PROBE, on the stick; a pull while its holder holds the
+//      lock), VF and RO (virtual disks in HILBERTRAUM_UPDATE_WALK_VHD's folder: FAT32 with two admin prompts; exFAT
+//      attached read-only three times, eight prompts), R7-W (a virtual disk HILBERTRAUM_UPDATE_WALK_VHD =
 //      <letter>:\HR-P11a\T11.8 through the owner's four admin prompts) and Q14 (the owner starts PC D's stick,
 //      HILBERTRAUM_UPDATE_WALK_PCD = <letter>:, once, the walk profile removed first; the walk only watches, and lists
-//      the stick's updates\, config\ and workspace\ before and after, read only). The walk beeps in a window of its own
+//      the stick's updates\, config\ and workspace\ before and after, read only). The new rows record
+//      HILBERTRAUM_UPDATE_WALK_AV_EXCEPTION (K-O6); the PF rows and S5-E need HILBERTRAUM_UPDATE_WALK_MODEL and
+//      HILBERTRAUM_UPDATE_WALK_OLD_ENGINE as part 8 does. The walk beeps in a window of its own
 //      and waits, with a bound, for each step of the owner's; it clicks nothing while it waits. A missed pull beep is a
 //      try not reached (a moment missed in every try, or R2's one, stops the row); a re-plug waits up to 30 min, CLEAN's
-//      too (T11.R S2-3, S2-4). About 3 h.
-// HILBERTRAUM_UPDATE_WALK_LAST (3 to 7, default 3) names the walk's last part: the final teardown runs at its end (only
+//      too (T11.R S2-3, S2-4). About 3 h before round 4b-2's rows, about 10 h with them (three sittings by `-t`);
+//   8  (P11b T11.6, design.md §2 and §3 as ruled) the engines after an update: G0, EF, ED, EI, EG on roots in the run
+//      folder (vAp with b9849 in runtime\llama.cpp\win, updated by U-B to vB, whose job writes win@b12110 and never
+//      win\), then on the USB 3 stick (HILBERTRAUM_UPDATE_WALK_STICK = <letter>:\HR-P11b\T11.6) EP (a model answers on
+//      b12110, HILBERTRAUM_UPDATE_WALK_MODEL), MS and MS-K (one root of three systems by U-F, then Linux in WSL on a C:
+//      copy; MS NOT WALKED without U-F). Each engine row ends at four checks (rulings 3 fact 1); the archives come only
+//      from github.com/ggml-org/llama.cpp's pinned releases, each download logged with its host, size and sha256 (C39,
+//      C41); no model is fetched. vAp's b9849 is HILBERTRAUM_UPDATE_WALK_OLD_ENGINE's copy when set, else vAp's own
+//      install, once per run. (P11b T11.6 round 4b-1) TC-E (three whole updates by U-F on MS's root, timed, seven disk
+//      points each; NOT WALKED without U-F) and TB-E (two timed downloads of b12110 on the stick), spike 6's parts A and
+//      B, the box's only. About 3 h 45 on the box (EI with every moment tried three times: 4 h 45); windows-2025 runs EF,
+//      ED, EI and EG (about 1 h 15), windows-11-arm EF and ED (the x64 app under emulation, the x64 archives), macOS and
+//      Linux RN, ED and EF (below), and (P11b T11.6 round 4b-3, cut B) in their own step XF-PIN, XF-R5 and XF-RM, each on
+//      its own exFAT image a GitHub-hosted runner makes (Linux without the kernel's exfat driver: NOT WALKED). (P11b
+//      T11.0b, the visit kit) With HILBERTRAUM_UPDATE_WALK_KIT=1 (part 8 only) MS keeps its root as MS-kit and MS-K a
+//      byte-compared copy of its parked root, made before the WSL resume, as MS-K-kit, both in the stick's walk run
+//      folder with their tree digests in kit-kept.json and the run's facts, for the kit's travel-stick.ps1; the walk
+//      never deletes them, and the final teardown then leaves the run folder and that stick folder;
+// HILBERTRAUM_UPDATE_WALK_LAST (3 to 8, default 3) names the walk's last part: the final teardown runs at its end (only
 // when every row of every part up to it passed in this run), and part 5 keeps its TM-F root while the last part is later.
 // Parts 1 to 3 use part 0's run folder (HILBERTRAUM_UPDATE_WALK_RUN, or the only one). Part 0 with
 // HILBERTRAUM_UPDATE_WALK_RUN set builds again in that run folder (its id and path kept): beside the old builds, which
@@ -55,10 +88,13 @@
 // and its native dialogs: nobody may use the box. Windows x64, and (P11a T11.1b, entry decision A1) macOS arm64 and
 // Linux x64 for A1's rows, two of T8.3's and T7.5b's GB1 only: part 0's builds of that system, W1, H1, GB1 ("Go back"
 // on each system's own apply.sh and start) and K1 (part 1, `-t '(W1|H1|GB1|K1):'`; macOS adds H4-mac, the app skills,
-// `-t '(W1|H1|GB1|K1|H4-mac):'`) and F-E (part 3, `-t '(F-E):'`),
-// with update-walk-bash.ts's means (the start file as a user starts it; the native open dialog through System Events or
-// xdotool under the walk's own Xvfb; K1 parked at B-2, the in-move, by a PATH stub for mv, and recovered by the start
-// file's resume; F-E's fallback through the start file's counter). Every other row refuses there by name,
+// `-t '(W1|H1|GB1|K1|H4-mac):'`), F-E (part 3, `-t '(F-E):'`) and (P11b T11.6) RN, ED and EF (part 8,
+// `-t '(RN|ED|EF):'`: RN, vAp's own engine install on the runner's own disk, macOS APFS and Linux ext4, which ED's and
+// EF's roots then copy, and (round 4b-4) Install the AI engine again on it from the AI Model screen with no model, T11.3l
+// 6.14 b and T11.3m R5-6; each of the two ends at the four checks), with update-walk-bash.ts's means (the start file as a
+// user starts it; the native open dialog through System Events or xdotool under the walk's own Xvfb; K1 parked at B-2,
+// the in-move, by a PATH stub for mv, and recovered by the start file's resume; F-E's fallback through the start file's
+// counter). Every other row refuses there by name,
 // and part 3's final teardown does not run there (the job packs the builds after the walk, A3). Run it from apps/desktop
 // with `--maxWorkers=1 --no-file-parallelism`, one file, no other vitest run at the same time.
 //
@@ -89,15 +125,19 @@ import { basename, dirname, isAbsolute, join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { MessageKey } from '../../src/shared/i18n'
 import { en } from '../../src/shared/i18n/en'
+import { type RuntimeOs, validateRuntimeSources } from '../../src/shared/runtime-sources'
 import type { WorkspaceStateInfo } from '../../src/shared/types'
 import { UNLOCK_FAILURE_KEYS, startFailureKey } from '../../src/shared/workspace-failure-keys'
+import { parse as parseYaml } from 'yaml'
 import { hangBudgetMs, testBudgetMs } from '../helpers/hang-budget'
 import { REPO_ROOT } from '../helpers/repo-files'
 import * as bash from '../helpers/update-walk-bash'
 import {
   type AppRun,
   type ApplyingSnapshot,
+  type BuildsManifest,
   type CheckTOptions,
+  type DiskSnapshot,
   type Facts,
   type NativeBox,
   PageClosed,
@@ -106,17 +146,23 @@ import {
   type RaceEnd,
   type RaceTarget,
   type StartsWatch,
+  type WinProc,
   GuardRefusal,
   type Hold,
+  FAT_PROBE_VARIABLE,
   L,
   L_DE,
   LAST_VARIABLE,
   MODEL_VARIABLE,
   OLD_ENGINE_VARIABLE,
+  OTHER_APP_NAME,
+  P11B_FOLDER,
   PCD_VARIABLE,
   PULL_VARIABLE,
   REPLUG_MS,
+  RUNTIME_YAML,
   SPEECH_VARIABLE,
+  VAP_YAML_SHA256,
   VHD_VARIABLE,
   ZIM_VARIABLE,
   type Root,
@@ -129,8 +175,14 @@ import {
   type UpdateId,
   UNTIL_VARIABLE,
   ADDED_ON_A_WALK_ROOT,
+  AV_EXCEPTION_VARIABLE,
   HOOK_EVENTS,
+  KIT_RECORD,
+  KIT_ROOTS,
+  KIT_VARIABLE,
   VA,
+  VAP,
+  VAP_YAML_REV,
   VB,
   WALK_PACKAGE,
   WALK_VARIABLE,
@@ -144,6 +196,7 @@ import {
   applyWriter,
   asarPackageName,
   at,
+  avException,
   busOf,
   checkConf,
   checkH,
@@ -158,7 +211,13 @@ import {
   clipboardText,
   committedBytes,
   comparable,
+  copyForKit,
+  copyForWsl,
+  diskSnapshot,
+  engineFolders,
   exeName,
+  fatProbe,
+  fetchEngineArchives,
   fileSha,
   filesIn,
   freeBytes,
@@ -171,15 +230,23 @@ import {
   isLine,
   keyChord,
   keyValues,
+  kitFact,
+  kitFolder,
+  kitKeep,
+  kitRequested,
+  kitStands,
   lastBoxPress,
   lastPart,
   lastResultLines,
   lineTime,
+  logLines,
   makeBuilds,
   minimize,
   nap,
   nsFolders,
+  orphanTmps,
   ownedHashLines,
+  pinFolderProblems,
   postClose,
   processes,
   psText,
@@ -189,11 +256,16 @@ import {
   redact,
   replugText,
   retryWhileHeld,
+  realInside,
+  removeAtSize,
   rmHolders,
   rmRefusal,
+  rootSystemsOf,
   scriptChecked,
+  securityRead,
   securityState,
   setClipboardText,
+  setNetwork,
   sha256,
   statedMinutes,
   stickParent,
@@ -208,12 +280,16 @@ import {
   uiaNames,
   uiaUnlock,
   uncLocal,
+  unconfirmedVersion,
   untimed,
   vhdParent,
   walkProfile,
   watchApplying,
+  watchEngineFolders,
   windowsOf,
-  writeWalkTexts
+  writeWalkTexts,
+  wslKillArgv,
+  wslPath
 } from '../helpers/update-walk'
 
 const ON = process.env[WALK_VARIABLE] === '1'
@@ -229,13 +305,20 @@ const DOC_TITLE = 'walk-doc'
 /** Each part's rows (F10): every one of every part up to the last (Q12) must have passed in this run before the final
  *  teardown removes the run folder; a row whose name is not its part's is refused. */
 const PART_ROWS: Record<string, readonly string[]> = {
-  '1': ['G0', 'W1', 'H1', 'H2', 'H3', 'H4', 'GB1', 'K1', 'K1b', 'K2', 'K3', 'K4', 'K5'],
+  '1': ['G0', 'W1', 'H1', 'H2', 'H3', 'H4', 'GB1', 'GB2', 'K1', 'K1b', 'K2', 'K3', 'K4', 'K5'],
   '2': ['G0', 'R', 'M1', 'M2', 'M3', 'M4', 'X1', 'CE3', 'D1', 'OD-2'],
   '3': ['G0', 'W2-NA', 'K-NA', 'W-E', 'H5-E', 'K-E', 'F-E'],
   '4': ['G0', 'PO', 'TK-S', 'TK-O', 'KA', 'KD', 'KJ5', 'KJ6', 'KFL', 'KF', 'UNC'],
   '5': ['G0', 'TM-F', 'TM-E', 'S10'],
-  '6': ['G0', 'RM-1a', 'RM-1b', 'RM-1c', 'RM-1d', 'R1', 'D-1', 'R6', 'RM-2a', 'RM-2b', 'RM-2c', 'RM-2d', 'RM-2e', 'RM-3a', 'RM-3b', 'R4', 'D61-1', 'D61-2', 'D61-3', 'D61-4', 'D61-16', 'D61-9', 'R3'],
-  '7': ['G0', 'RM-1e', 'R2', 'D61-14', 'D61-15', 'R8', 'D61-16', 'R7-W', 'Q14']
+  // P11b T11.6 round 4b-1 (draft §4): the pin-folder rows (PF-*) on the USB 3 stick go before R3, which reads the
+  // security program's events since the part's first engine root.
+  '6': ['G0', 'RM-1a', 'RM-1b', 'RM-1c', 'RM-1d', 'R1', 'D-1', 'R6', 'RM-2a', 'RM-2b', 'RM-2c', 'RM-2d', 'RM-2e', 'RM-3a', 'RM-3b', 'R4', 'D61-1', 'D61-2', 'D61-3', 'D61-4', 'D61-16', 'D61-9', 'PF-HOLD', 'PF-NEW', 'PF-NOTICE', 'PF-KILL', 'PF-AV', 'PF-CASE', 'R3'],
+  // P11b T11.6 round 4b-2 (draft §4 "Box, part 7"; ledger Δ-145): the owner-round rows on the pull stick and on two
+  // virtual disks go between D61-16 and R7-W.
+  '7': ['G0', 'RM-1e', 'R2', 'D61-14', 'D61-15', 'R8', 'D61-16', 'S5-P2', 'S5-P3', 'S5-E1', 'S5-E2', 'S5-E3', 'S5-E4', 'S5-E5', 'M2D6', 'PF-U1', 'PF-U2', 'PF-U3', 'PF-U4', 'D61-11', 'D61-12', 'FL-U', 'VF', 'RO', 'R7-W', 'Q14'],
+  // P11b T11.6 (design §2 as ruled): the engines after an update. The rows on the USB 3 stick (EP, MS, MS-K) come last
+  // (rulings 3, K-O6: a scanned-E: engine row runs last).
+  '8': ['G0', 'EF', 'ED', 'EI', 'EG', 'EP', 'MS', 'MS-K', 'TC-E', 'TB-E']
 }
 
 let walk: Walk
@@ -277,7 +360,7 @@ function partHooks(n: string): void {
     bwalk = await bash.BashWalk.open(n)
     if (n === '0') return
     const m = bwalk.manifest()
-    for (const b of [m.vA, m.vB, m.stub]) expect(fileSha(b.exe), `${basename(b.exe)} is unchanged since part 0`).toBe(b.sha256)
+    for (const b of [m.vA, m.vB, m.vAp, m.stub]) expect(fileSha(b.exe), `${basename(b.exe)} is unchanged since part 0`).toBe(b.sha256)
     for (const [id, u] of Object.entries(m.updates)) expect(fileSha(u.file), `${id} is unchanged since part 0`).toBe(u.sha256)
   }, testBudgetMs(5 * MIN))
   afterAll(async () => {
@@ -467,8 +550,8 @@ const STAGED_POLL =
   "const end = Date.now() + 300000; for (;;) { const s = await window.api.updatesStatus(); const v = s.drive.kind === 'prepared' && s.drive.staged ? s.drive.staged.version : null; if (s.import.state === 'idle' && v) return { version: v, state: s.import.state }; if (Date.now() > end) return { version: v, state: s.import.state }; await w.sleep(300) }"
 
 /** An update file imported through the import button the screen shows (`open` first: the gate's sheet link). */
-async function importUpdate(r: Row, root: Root, app: AppRun, id: UpdateId, opts: { open?: string } = {}): Promise<void> {
-  const file = walk.manifest.updates[id].file
+async function importUpdate(r: Row, root: Root, app: AppRun, id: UpdateId, opts: { open?: string; file?: string } = {}): Promise<void> {
+  const file = opts.file ?? walk.manifest.updates[id].file
   if (opts.open !== undefined) {
     const opened = await page(app).run<string>(`await w.until(() => w.buttons(${JSON.stringify(opts.open)}).length > 0, 'the link', 30000); return w.click(${JSON.stringify(opts.open)})`, 40_000)
     if (!opened.startsWith('clicked')) throw new Error(`the sheet: ${opened}`)
@@ -508,15 +591,22 @@ interface Pressed {
   dialogButtons?: string[]
 }
 
-function facts(root: Root, offset: number, mainPid: number, n: number, snap: ApplyingSnapshot | null, id: UpdateId, startIds: Map<string, bigint | null>): Facts {
+/** Part 8 (P11b T11.6): an update from vAp (`from`), or by U-F (`uF`: MS's file of three systems). */
+interface FactsFrom {
+  from?: 'vAp'
+  uF?: boolean
+}
+function facts(root: Root, offset: number, mainPid: number, n: number, snap: ApplyingSnapshot | null, id: UpdateId, startIds: Map<string, bigint | null>, o: FactsFrom = {}): Facts {
   const m = walk.manifest
-  return { root, offset, from: VA, to: VB, mainPid, n, snap, update: m.updates[id], fromSha: m.vA.sha256, toSha: id === 'U-S' ? m.stub.sha256 : m.vB.sha256, startIds, launchers: m.launchers }
+  const update = o.uF === true && m.uF !== null ? m.uF : m.updates[id]
+  const [from, fromSha] = o.from === 'vAp' ? [VAP, m.vAp.sha256] : [VA, m.vA.sha256]
+  return { root, offset, from, to: VB, mainPid, n, snap, update, fromSha, toSha: id === 'U-S' ? m.stub.sha256 : m.vB.sha256, startIds, launchers: m.launchers }
 }
 
 /** "Restart and update" (or `label`) pressed and confirmed; the app's tree is waited out (the acknowledgement plus its
  *  quit) for `goneMs` (60 s; part 5's large workspace locks for longer). `startIds` defaults to the root's start files'
- *  ids now. */
-async function pressRestart(r: Row, root: Root, app: AppRun, id: UpdateId, opts: { label?: string; title?: string; n?: number; startIds?: Map<string, bigint | null>; goneMs?: number } = {}): Promise<Pressed> {
+ *  ids now. `from`, `uF`: part 8's update from vAp, by U-F (`facts`). */
+async function pressRestart(r: Row, root: Root, app: AppRun, id: UpdateId, opts: { label?: string; title?: string; n?: number; startIds?: Map<string, bigint | null>; goneMs?: number } & FactsFrom = {}): Promise<Pressed> {
   const offset = r.logCount(root)
   const startIds = opts.startIds ?? r.startFileIds(root)
   // Cap (c): the app makes the lowest free finish-<n>; `n` must be it before the press.
@@ -578,7 +668,7 @@ async function pressRestart(r: Row, root: Root, app: AppRun, id: UpdateId, opts:
     r.note(`the old app at the hand-off: main ${app.mainPid} ended ${mainExit - pressed} ms after the press, its stub ${app.stubPid} ${stubExit - mainExit} ms after main (20 ms polls)`)
   }
   if (watch.snap.stale.length > 0) r.note(`applying/ held files from before the press (F3: counted only once made or written again): ${watch.snap.stale.join(', ')}; counted so far: ${watch.snap.names.join(', ')}`)
-  return { f: facts(root, offset, app.mainPid, n, watch.snap, id, startIds), stop: watch.stop, at: pressed, mainExit, stubExit, dialogButtons: said.dialogButtons ?? [] }
+  return { f: facts(root, offset, app.mainPid, n, watch.snap, id, startIds, { from: opts.from, uF: opts.uF }), stop: watch.stop, at: pressed, mainExit, stubExit, dialogButtons: said.dialogButtons ?? [] }
 }
 
 function lines(r: Row, p: Pressed): string[] {
@@ -642,7 +732,8 @@ async function confAp(r: Row, p: Pressed, applySeen: ReadonlySet<number> = new S
 }
 /** F13: "window to confirmed" is the confirmed file's creation time less the window's time (this machine's clock, both),
  *  read without the 1000 ms nap below (that nap only lets the log lines land before CONF's check). At or below 0: the
- *  app confirms at or before its window. */
+ *  app confirms at or before its window. CONF reads the root's systems (T11.6 fix 6): on a root that also carries another
+ *  system's app (U-F's: TC-E, MS) unconfirmed.txt stays, naming vB (record §5.7), which is noted. */
 async function confirmed(r: Row, p: Pressed, app: AppRun): Promise<void> {
   const file = at(p.f.root, 'updates', 'confirmed', `${VB}_win32`)
   const until = Date.now() + 90_000
@@ -658,6 +749,8 @@ async function confirmed(r: Row, p: Pressed, app: AppRun): Promise<void> {
     r.note(`${app.kind}: confirmed/${VB}_win32 made ${made - app.windowAt} ms after the window (its creation time; negative: before)`)
   }
   await nap(1000)
+  const systems = rootSystemsOf(p.f.root) ?? []
+  if (systems.some((s) => s !== 'win32')) r.note(`${app.kind}: the root carries apps of ${systems.join(', ')}: unconfirmed.txt names ${String(unconfirmedVersion(p.f.root))} after Windows confirmed (it stays until each system confirms)`)
   expect(checkConf(p.f, lines(r, p)), `CONF-${app.kind}`).toEqual([])
 }
 async function confBx(r: Row, p: Pressed, app: AppRun): Promise<void> {
@@ -993,6 +1086,8 @@ async function g0(r: Row): Promise<void> {
     expect(timingParent(process.env[TIMING_E_VARIABLE] ?? '', 'TE')[0]?.toUpperCase(), `part 6: ${TIMING_E_VARIABLE} names the USB 3 stick, not F:`).not.toBe('F')
     // T11.R L2 (a): whether RM-1a's first try can be the true update, in the log before any row.
     r.note((process.env[OLD_ENGINE_VARIABLE] ?? '') === '' ? `${OLD_ENGINE_VARIABLE} is unset: RM-1a's true update will be NOT WALKED (its tries run the reinstall stand-in)` : `${OLD_ENGINE_VARIABLE} is set: RM-1a's first try is the true update`)
+    // P11b T11.6 round 4b-1 (K-O6): the owner's Norton exception the PF rows record (a value neither in nor out stops G0).
+    r.note(`K-O6: the owner\u{2019}s Norton exception for the walk\u{2019}s folders: ${avException()} (${AV_EXCEPTION_VARIABLE})`)
   }
   if (walk.part === '7') {
     // Part 7 (C4, brief-impl-3 change 1): the pull stick is never E: and has its shape; read now, it is removable, its
@@ -1006,15 +1101,39 @@ async function g0(r: Row): Promise<void> {
     r.note(`the pull stick\u{2019}s bus: ${busOf((line) => r.note(line), 'G0')}`)
     // T11.R S3-8: the stick's quick-removal policy before any pull (read only), as R2 reads it after RM-1e's pulls.
     await removalPolicy(r, 'G0')
+    // P11b T11.6 round 4b-2: K-O6 (the new rows record the owner's Norton exception; a value neither in nor out stops
+    // G0) and the kit's probe FL-U and VF start (its sha256 the kit MANIFEST's, else a refusal stops G0).
+    r.note(`K-O6: the owner\u{2019}s Norton exception for the walk\u{2019}s folders: ${avException()} (${AV_EXCEPTION_VARIABLE})`)
+    const probe = process.env[FAT_PROBE_VARIABLE] ?? ''
+    r.note(probe === '' ? `${FAT_PROBE_VARIABLE} is unset: FL-U and VF stop at their probe` : `the kit\u{2019}s probe for FL-U and VF: ${redact(fatProbe(probe))}`)
   }
-  expect(refusals.length - t118, 'the T11.8 probes refused').toBe(({ '4': 3, '5': 3, '6': 2, '7': 3 } as Record<string, number>)[walk.part] ?? 1)
+  if (walk.part === '8') {
+    // Part 8 (P11b T11.6, W3): a WSL start only from a copy on C: (E: is never mounted), and a kill of no group but the
+    // start's own. Its rows need vAp (round 1's part 0).
+    await refused('a WSL start from E:', () => wslPath(`E:\\${P11B_FOLDER}\\x`))
+    await refused('a WSL kill of process group 1', () => wslKillArgv(1))
+    expect(m.vAp === undefined ? null : basename(m.vAp.exe), 'part 8: the builds hold vAp').toBe(exeName(VAP))
+    const stick = process.env[STICK_VARIABLE] ?? ''
+    r.note(stick === '' ? `${STICK_VARIABLE} is unset: EP, MS and MS-K (the USB 3 stick\u{2019}s rows) stop at their root` : `EP, MS and MS-K\u{2019}s walk folder: ${stickParent(stick)}`)
+    r.note((process.env[MODEL_VARIABLE] ?? '') === '' ? `${MODEL_VARIABLE} is unset: no row starts a model (a runner\u{2019}s four checks only)` : `${MODEL_VARIABLE} is set: EP\u{2019}s model answers, EG\u{2019}s older engine starts to health`)
+    // P11b T11.6 round 4b-1 (K-O6): the owner's Norton exception TC-E and TB-E record (a value neither in nor out stops G0).
+    r.note(`K-O6: the owner\u{2019}s Norton exception for the walk\u{2019}s folders: ${avException()} (${AV_EXCEPTION_VARIABLE})`)
+    // P11b T11.0b (A2): whether MS and MS-K keep the travel stick's roots (Walk.open refused the variable on other parts).
+    r.note(
+      kitRequested(walk.part)
+        ? `${KIT_VARIABLE} is set: MS keeps its root as ${KIT_ROOTS['after-engine'].folder} and MS-K a byte-compared copy of its parked root, made before the WSL resume, as ${KIT_ROOTS.resume.folder}, in ${redact(dirname(kitFolder('resume', walk.run.id)))}, for the travel stick; the walk never deletes them`
+        : `${KIT_VARIABLE} is unset: MS and MS-K keep nothing`
+    )
+  }
+  expect(refusals.length - t118, 'the T11.8 probes refused').toBe(({ '4': 3, '5': 3, '6': 2, '7': 3, '8': 3 } as Record<string, number>)[walk.part] ?? 1)
   expect(walk.decoysAlive(), 'the decoys survived the probes').toBe(true)
-  // (4) each build is the walk's; (5) three distinct builds, unchanged since part 0.
-  for (const b of [m.vA, m.vB, m.stub]) {
+  // (4) each build is the walk's; (5) distinct builds (vA, vB, the stub and, since P11b T11.6, vAp), unchanged since part 0.
+  const builds = [m.vA, m.vB, m.stub, ...(m.vAp === undefined ? [] : [m.vAp])]
+  for (const b of builds) {
     expect(asarPackageName(b.asar), 'the asar\u{2019}s package name').toBe(WALK_PACKAGE)
     expect(fileSha(b.exe), 'the build is unchanged since part 0').toBe(b.sha256)
   }
-  expect(new Set([m.vA.sha256, m.vB.sha256, m.stub.sha256]).size, 'vA, vB and the stub differ').toBe(3)
+  expect(new Set(builds.map((b) => b.sha256)).size, 'vA, vB, vAp and the stub differ').toBe(builds.length)
   for (const [id, u] of Object.entries(m.updates)) expect(fileSha(u.file), `${id} is unchanged since part 0`).toBe(u.sha256)
   // (6) F8: the builds are HEAD's in what they build and run (read at the part's open; a change elsewhere only logged).
   expect(walk.buildsDrift, 'F8: the builds against HEAD in BUILD_PATHS').toBeNull()
@@ -1048,7 +1167,7 @@ async function bashRow(name: BashRowName, body: (r: bash.BashRow) => Promise<voi
   r.run.time(`row ${name}`, Date.now() - r.started)
   if (problems.length > 0) bwalk.stopped = `CLEAN of ${name}: ${problems.join(' | ')}`
   else if (failure !== null && name === 'W1') bwalk.stopped = 'W1 failed: no park row means anything without the main path'
-  bwalk.run.recordRow(bwalk.part, name, failure !== null || problems.length > 0 ? 'failed' : 'passed')
+  bwalk.run.recordRow(bwalk.part, name, failure !== null || problems.length > 0 ? 'failed' : 'passed', r.notWalked)
   if (failure !== null) {
     r.run.log(`row ${name} FAILED: ${failure instanceof Error ? (failure.stack ?? failure.message) : String(failure)}`)
     throw failure
@@ -1095,8 +1214,8 @@ interface BashPressed {
 }
 
 /** "Restart and update" (or T7.5b's `label` under the dialog `title`: "Go back to version {n}") pressed and confirmed over
- *  DevTools; the app's tree waited out (bounded), the press timed. */
-async function bashPress(r: bash.BashRow, root: Root, app: AppRun, id: bash.BashUpdateId, opts: { label?: string; title?: string } = {}): Promise<BashPressed> {
+ *  DevTools; the app's tree waited out (bounded), the press timed. `from: 'vAp'`: part 8's update from vAp (P11b T11.6). */
+async function bashPress(r: bash.BashRow, root: Root, app: AppRun, id: bash.BashUpdateId, opts: { label?: string; title?: string; from?: 'vAp' } = {}): Promise<BashPressed> {
   const m = bwalk.manifest()
   const offset = r.logCount(root)
   const startInodes = bash.startInodes(root)
@@ -1129,7 +1248,8 @@ async function bashPress(r: bash.BashRow, root: Root, app: AppRun, id: bash.Bash
     throw new Error(`the app did not end within ${Math.round(gone / 1000)} s of the confirmed restart`)
   }
   r.run.time('press to the app gone', Date.now() - pressed, root.leg)
-  const f: bash.BashFacts = { root, os: r.os, offset, mainPid: app.mainPid, snap: watch.snap, update: m.updates[id], fromSha: m.vA.sha256, toSha: id === 'U-S' ? m.stub.sha256 : m.vB.sha256, startInodes, launchers: m.launchers }
+  const ap = opts.from === 'vAp'
+  const f: bash.BashFacts = { root, os: r.os, offset, mainPid: app.mainPid, snap: watch.snap, update: m.updates[id], fromSha: ap ? m.vAp.sha256 : m.vA.sha256, toSha: id === 'U-S' ? m.stub.sha256 : m.vB.sha256, startInodes, launchers: m.launchers, ...(ap ? { from: VAP } : {}) }
   return { f, stop: watch.stop, at: pressed }
 }
 
@@ -1840,16 +1960,16 @@ async function h5e(r: Row): Promise<void> {
 
 /** A `{version}` message of the catalog filled as the app's `t` fills it (shared/i18n interpolate). */
 const filled = (template: string, version: string): string => template.split('{version}').join(version)
-/** The card's button and the dialog's confirm, and the dialog's title, for vA. */
-const goBackButton = (): string => filled(L.goBackButton, VA)
-const goBackTitle = (): string => filled(L.goBackTitle, VA)
+/** The card's button and the dialog's confirm, and the dialog's title, for vA (part 8's EG: for vAp). */
+const goBackButton = (to = VA): string => filled(L.goBackButton, to)
+const goBackTitle = (to = VA): string => filled(L.goBackTitle, to)
 
 /** The app's lines of Go back's quit (§6.10 "The order"), untimed, `ms=` emptied: the go-back line, the record, the
- *  content set put back (five added files removed, nothing saved), then the hand-off's two. */
-const goBackAppLines = (os: string): string[] => [
+ *  content set put back (five added files removed, nothing saved; GB2: its own counts), then the hand-off's two. */
+const goBackAppLines = (os: string, restore: { restored: number; removed: number } = { restored: 0, removed: ADDED_ON_A_WALK_ROOT.length }): string[] => [
   `${appWriter} ${os} go-back version=${VB} to=${VA}`,
   `${appWriter} ${os} release-written version=${VA} seen=${VB} by=go-back result=written`,
-  `${appWriter} ${os} content-restored version=${VA} restored=0 removed=${ADDED_ON_A_WALK_ROOT.length} kept=0 failed=0`,
+  `${appWriter} ${os} content-restored version=${VA} restored=${restore.restored} removed=${restore.removed} kept=0 failed=0`,
   `${appWriter} ${os} handoff-spawned version=${VB}`,
   `${appWriter} ${os} handoff-started version=${VB} ms=`
 ]
@@ -1861,17 +1981,17 @@ const goBackLinesOf = (since: readonly string[], os: string): string[] =>
 /** The apply's lines in reverse on a root of one system's artifact (golden journal-states/apply.json `back-app`; its
  *  writer the hand-off's version, vB), `waited`'s count emptied: golden `{wait0}`, `attempts=<n>` from apply.cmd and
  *  `s=<n>` from apply.sh (journal-states/schema.md; CI walk run 50541965332 read `waited s=1` on Linux and macOS). */
-const backApplyLines = (os: string): string[] => {
+const backApplyLines = (os: string, to = VA): string[] => {
   const w = `${applyWriter(VB)} ${os}`
   return [
     `${w} started by=app`,
     `${w} waited ${os === 'win32' ? 'attempts' : 's'}=`,
-    `${w} journal mode=back to=${VA}`,
+    `${w} journal mode=back to=${to}`,
     `${w} moved os=${os} dir=out version=${VB}`,
-    `${w} moved os=${os} dir=in version=${VA}`,
+    `${w} moved os=${os} dir=in version=${to}`,
     `${w} launchers replaced=0 deferred=0 unsaved=0`,
     `${w} result code=went-back`,
-    `${w} start os=${os} version=${VA}`
+    `${w} start os=${os} version=${to}`
   ]
 }
 /** The apply's lines among `since`, each without its trailing time (the scripts' own ` d="<local date and time>"`, or
@@ -1898,17 +2018,18 @@ function backHandoffProblems(snap: ApplyingSnapshot | null, mainPid: number, os:
 /** What Go back leaves on a root (§6.10, §8.5; golden `back-app`'s `after`), its problems: the record names vA and keeps
  *  vB as the highest seen; the five drive files the hook added are gone and so is saved.txt; the last result is
  *  `went-back vB <token>`; applying/, the confirmation and its counter are gone, applied/<vB>.json stays. */
-function backRootProblems(root: Root, os: string): string[] {
+function backRootProblems(root: Root, os: string, o: { to?: string; kept?: readonly string[] } = {}): string[] {
   const p: string[] = []
   try {
     const record = JSON.parse(fs.readFileSync(at(root, 'config', 'drive-release.json'), 'utf8')) as Record<string, unknown>
-    if (record.app_version !== VA) p.push(`the record's app_version is ${String(record.app_version)}`)
+    if (record.app_version !== (o.to ?? VA)) p.push(`the record's app_version is ${String(record.app_version)}`)
     if (record.highest_version_seen !== VB) p.push(`the record's highest_version_seen is ${String(record.highest_version_seen)}`)
     if (Object.keys(record).at(-1) !== 'highest_version_seen') p.push(`the record's last key is ${String(Object.keys(record).at(-1))}`)
   } catch (err) {
     p.push(`the record: ${String(err)}`)
   }
-  for (const [path] of ADDED_ON_A_WALK_ROOT) if (fs.existsSync(at(root, ...path.split('/')))) p.push(`${path} is still there`)
+  // GB2: the paths the update saved or kept (the guide put back, the user's file) stay; every other added one goes.
+  for (const [path] of ADDED_ON_A_WALK_ROOT) if (!(o.kept ?? []).includes(path) && fs.existsSync(at(root, ...path.split('/')))) p.push(`${path} is still there`)
   if (fs.existsSync(at(root, 'updates', 'previous', 'content', 'saved.txt'))) p.push('content/saved.txt is still there')
   const last = lastResultLines(root).pop() ?? null
   if (last === null || !/^went-back \S+ [0-9A-Za-z]+( |$)/.test(last) || last.split(/\s+/)[1] !== VB) p.push(`the last result is ${String(last)}`)
@@ -1959,10 +2080,10 @@ const chatSeen = (app: AppRun, chat: GbChat): Promise<{ found: boolean; title: s
   )
 
 /** vB's Settings → Updates, the "Previous version" card's text once its button shows. */
-async function goBackCard(app: AppRun): Promise<string> {
+async function goBackCard(app: AppRun, to = VA): Promise<string> {
   await page(app).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
   return page(app).run<string>(
-    `const label = ${JSON.stringify(goBackButton())}; await w.until(() => w.outside(label).length > 0, 'the Go back button', 60000); const b = w.outside(label)[0]; return ((b.closest('section') || b.parentElement || b).textContent || '').replace(/\\s+/g, ' ').trim()`,
+    `const label = ${JSON.stringify(goBackButton(to))}; await w.until(() => w.outside(label).length > 0, 'the Go back button', 60000); const b = w.outside(label)[0]; return ((b.closest('section') || b.parentElement || b).textContent || '').replace(/\\s+/g, ' ').trim()`,
     70_000
   )
 }
@@ -2064,6 +2185,84 @@ async function gb1(r: Row): Promise<void> {
   r.note(`vA after Go back: lastAttempt ${JSON.stringify(after.drive.lastAttempt)}`)
   await r.quit(back)
   r.step(6)
+}
+
+/**
+ * GB2 (P11b T11.6, design §2 "Further rows"): "Go back" writes the saved bytes back (§6.10 "Who puts it back, and how";
+ * no packaged row did before, record :7865). Before vA's first start, H2's (a) and (b): `docs/user-guide.md` at
+ * OLDER_TAG's bytes (an earlier release's, listed in the owned-hash table) and `docs/troubleshooting.md` with the user's
+ * own bytes. The update saves (a) and replaces it and keeps (b); Go back to vA puts (a)'s old bytes back (`restored=1`),
+ * removes the other added files and leaves (b) as the user wrote it, also after vA's next start. Needs OLDER_TAG in this
+ * checkout (windows-2025: `fetch-depth: 0`, ruling F-1); without it the row fails, as it would prove nothing.
+ */
+async function gb2(r: Row): Promise<void> {
+  const m = walk.manifest
+  if (!hasRevision(OLDER_TAG)) throw new Error(`GB2 needs ${OLDER_TAG} in this checkout (git show, local only; on a runner, F-1's fetch-depth 0)`)
+  const guide = 'docs/user-guide.md'
+  const older = committedBytes(OLDER_TAG, guide)
+  const listed = ownedHashLines(m.commit, guide).filter((l) => l.sha256 === sha256(older))
+  if (listed.length === 0 || listed.some((l) => l.shipped)) throw new Error(`STOP: ${OLDER_TAG}\u{2019}s ${guide} (sha256 ${sha256(older)}) is no earlier bytes the table lists: ${JSON.stringify(listed)}`)
+  const root = r.root('A')
+  const userBytes = Buffer.from('My own notes on troubleshooting (GB2 (b)).\n', 'latin1')
+  fs.mkdirSync(at(root, 'docs'))
+  fs.writeFileSync(at(root, 'docs', 'user-guide.md'), older, { flag: 'wx' })
+  fs.writeFileSync(at(root, 'docs', 'troubleshooting.md'), userBytes, { flag: 'wx' })
+  r.note(`(a) ${guide} at ${OLDER_TAG}\u{2019}s bytes, listed for ${listed.map((l) => l.version).join(', ')}; (b) docs/troubleshooting.md with the user\u{2019}s bytes`)
+  r.step(1)
+  // 2 the update and vB's first start: (a) saved and replaced by vB's, (b) kept, the rest added.
+  const va = await hookReady(r, root)
+  const { p: up, ap } = await hookRun(r, root, va)
+  const kept = [guide, 'docs/troubleshooting.md']
+  const added = ADDED_ON_A_WALK_ROOT.map(([path]) => path).filter((path) => !kept.includes(path))
+  expectHook(lines(r, up), 'win32', [
+    hookLine('win32', 'reverified', 'apps=1 starts=1 damaged=0 envelope=verified'),
+    hookLine('win32', 'content-saved', `saved=1 added=${added.length} facts=written result=saved`),
+    hookLine('win32', 'reconciled', `written=${added.length + 1} removed=0 kept=1 failed=0 chat=unchanged`),
+    hookLine('win32', 'release-written', `seen=${VB} by=hook result=written`)
+  ], 'vB\u{2019}s first start')
+  const content = at(root, 'updates', 'previous', 'content')
+  expect(fileSha(join(content, 'files', 'docs', 'user-guide.md')), '(a) its old bytes saved').toBe(sha256(older))
+  expect(fileSha(at(root, 'docs', 'user-guide.md')), '(a) the guide is vB\u{2019}s').toBe(sha256(committedBytes(m.commit, guide)))
+  expect(fs.readFileSync(at(root, 'docs', 'troubleshooting.md')).equals(userBytes), '(b) the user\u{2019}s file kept').toBe(true)
+  await r.quit(ap)
+  r.step(2)
+  // 3 vB again, Go back offered and pressed: the restore's line counts (a) put back and the other added files removed.
+  const vb = await r.bare(root, at(root, exeName(VB)))
+  await english(vb)
+  await toShell(r, vb)
+  expect(await goBackOf(vb), 'status.drive.goBack under vB').toEqual({ version: VA })
+  r.note(`the card: ${await goBackCard(vb)}`)
+  const p = await pressRestart(r, root, vb, 'U-B', { label: goBackButton(), title: goBackTitle() })
+  expect(goBackLinesOf(lines(r, p), 'win32'), 'the app\u{2019}s lines of Go back\u{2019}s quit: (a) restored, the other added files removed').toEqual(goBackAppLines('win32', { restored: 1, removed: added.length }))
+  r.step(3)
+  // 4 the apply in reverse to vA's start; (a)'s old bytes back, (b) as the user wrote it.
+  const w = applyWriter(VB)
+  const end = await r.waitLine(root, p.f.offset, (l) => isLine(l, w, 'start', `os=win32 version=${VA}`) || (isLine(l, w, 'result') && !l.includes(' code=went-back')), 6 * MIN)
+  if (end === null || !isLine(end, w, 'start')) throw new Error(`the apply in reverse did not start vA: ${String(end)}`)
+  const until = Date.now() + 60_000
+  while (fs.existsSync(at(root, 'updates', 'applying')) && Date.now() < until) await nap(200)
+  p.stop()
+  expect(backApplyLinesOf(lines(r, p), 'win32'), 'the apply\u{2019}s lines in reverse (golden back-app)').toEqual(backApplyLines('win32'))
+  expect(backRootProblems(root, 'win32', { kept }), 'the root after Go back').toEqual([])
+  const bytesBack = (what: string): void => {
+    expect(fileSha(at(root, 'docs', 'user-guide.md')), `(a) ${guide} holds ${OLDER_TAG}\u{2019}s bytes again (${what})`).toBe(sha256(older))
+    expect(fs.readFileSync(at(root, 'docs', 'troubleshooting.md')).equals(userBytes), `(b) the user\u{2019}s file as written (${what})`).toBe(true)
+  }
+  bytesBack('after Go back')
+  r.step(4)
+  // 5 the vA the apply started, then vA bare: the bytes stay (a start of vA writes nothing of the update back).
+  const apA = await r.appFrom(root, exeName(VA), p.at, 'AP')
+  await r.quit(apA)
+  const off5 = r.logCount(root)
+  const back = await r.bare(root, at(root, exeName(VA)))
+  await english(back)
+  await toShell(r, back)
+  const after = await status(back)
+  expect([after.drive.outcome?.code, after.drive.outcome?.version], 'vA\u{2019}s notice').toEqual(['UPD-WENT-BACK', VB])
+  r.note(`vA\u{2019}s start after Go back: the hook\u{2019}s lines ${JSON.stringify(hookLinesOf(r.since(root, off5), 'win32'))}`)
+  bytesBack('after vA\u{2019}s next start')
+  await r.quit(back)
+  r.step(5)
 }
 
 /** GB1 on macOS and Linux: the press through the window and the apply in reverse on each system's own apply.sh and start
@@ -2308,6 +2507,12 @@ describe.runIf(part('1'))('update walk part 1: the core', () => {
     'GB1: \u{201C}Go back to version vA\u{201D} after an update, the drive\u{2019}s files, a user skill and vB\u{2019}s conversation kept (T7.5b; macOS and Linux too, on each system\u{2019}s own apply and start)',
     () => (BASH ? bashRow('GB1', bashGb1) : row('GB1', gb1)),
     testBudgetMs(40 * MIN)
+  )
+
+  it(
+    'GB2: \u{201C}Go back\u{201D} writes the saved bytes back: an earlier release\u{2019}s guide restored, the user\u{2019}s file kept (P11b T11.6; needs the tag v0.1.65)',
+    () => row('GB2', gb2),
+    testBudgetMs(30 * MIN)
   )
 
   it(
@@ -2646,7 +2851,11 @@ describe.runIf(part('1'))('update walk part 1: the core', () => {
         await retryWhileHeld((t) => r.note(t), 'read 9: the sub\\ copy removed', () => fs.rmSync(at(root, 'sub'), { recursive: true, force: true }))
         r.step(4)
         // 5 read 1: two start files, each vB stub ended before its window: the count.
+        // Each count starts with vB's exe free for writing, as the start file probes it: in the closing run of 2026-12-26
+        // something still held the exe 1.6 s after the first stub had been killed, and start 2 read "in flight" and did not
+        // count, which is §5.6's intended, safe side ("an exe held by a scanner"), not what this row counts.
         for (const n of [1, 2]) {
+          await retryWhileHeld((t) => r.note(t), `vB\u{2019}s exe free for writing before the count, start ${n}`, () => fs.closeSync(fs.openSync(at(root, exeName(VB)), 'r+')))
           const offset = r.logCount(root)
           const t0 = Date.now()
           const sf = r.startFile(root)
@@ -3746,6 +3955,13 @@ function finalTeardown(n: string): (name: string, body: (r: Row) => Promise<void
     if (comparable(join(walk.run.dir, '..')) !== temp || !/^hr-walk-[0-9a-f]{12}$/.test(walk.run.dir.split('\\').pop() ?? '')) throw new Error('the run folder is not where the walk made it')
     if (!fs.existsSync(join(walk.run.dir, 'hr-walk-run.json'))) throw new Error('the run folder lacks its marker')
     const sticks = stickRunDirs(walk.run)
+    // P11b T11.0b (A2): a run that kept the travel stick's roots keeps its folders: the kept roots are never deleted by
+    // the walk, and travel-stick.ps1 -Write reads the builds (vAp, its start files and manifests) from the run folder.
+    const kit = sticks.filter((dir) => fs.existsSync(join(dir, KIT_RECORD)))
+    if (kit.length > 0) {
+      walk.run.log(`the final teardown leaves the run folder and the run\u{2019}s stick folders: ${kit.map((d) => redact(d)).join(', ')} holds the travel stick\u{2019}s roots (${KIT_RECORD}, ${KIT_VARIABLE})`)
+      return
+    }
     walk.run.log('the final teardown removes the run folder')
     fs.rmSync(walk.run.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 })
     for (const dir of sticks) {
@@ -3903,7 +4119,7 @@ const VB_RE = VB.replace(/\./g, '\\.')
 
 /** design.md §5.2: a race not reached in three tries passes, labelled so, naming the scripts' cases that test the states
  *  its moment leaves. */
-function notReached(r: Row, what: string, cases: string): void {
+function notReached(r: Row | bash.BashRow, what: string, cases: string): void {
   r.note(`NOT REACHED (design.md \u{a7}5.2): ${what} was not reached in three tries on the measured PC; the states it leaves are tested by the scripts' cases (${cases})`)
 }
 
@@ -5489,7 +5705,7 @@ function siblingsSame(r: Row, root: Root, before: readonly string[]): void {
 }
 
 /** The drive's policy closed again (GATE_POLICY); a root a pull took away is closed after its re-plug (`replug`). */
-function closePolicy(r: Row, root: Root): boolean {
+function closePolicy(r: Row | bash.BashRow, root: Root): boolean {
   try {
     fs.writeFileSync(at(root, 'config', 'policy.json'), GATE_POLICY)
     return true
@@ -5501,7 +5717,7 @@ function closePolicy(r: Row, root: Root): boolean {
 /** Part 6 and 7's policy and internet window (A9): the drive's policy allows the download and the app's switch is on for
  *  `body` only; both closed again after it, whatever happened (a killed app keeps its switch on until the next start
  *  turns it off: `engineApp`). */
-async function netWindow<T>(r: Row, root: Root, app: AppRun, what: string, body: () => Promise<T>): Promise<T> {
+async function netWindow<T>(r: Row | bash.BashRow, root: Root, app: AppRun, what: string, body: () => Promise<T>): Promise<T> {
   fs.writeFileSync(at(root, 'config', 'policy.json'), INSTALL_POLICY)
   const t0 = Date.now()
   r.note(`the network window opens: ${what}`)
@@ -5524,6 +5740,13 @@ interface EngineJob {
   families?: string[]
   reinstall?: boolean
   update?: boolean
+  /** Part 8: the archives' sha256 checked against the pins (false), the bytes, the file way's end (types.ts). */
+  unverified?: boolean
+  receivedBytes?: number
+  totalBytes?: number | null
+  way?: 'file'
+  ignored?: string[]
+  fileEnd?: { reason: string; files?: string[]; missing?: string[] }
 }
 interface EnginePreview {
   kind: string
@@ -5536,12 +5759,17 @@ interface EngineState {
   /** An optional family (kiwix-tools) missing: never in `missingFamilies` (runtime-download.ts:301-304). */
   missingOptionalFamilies?: string[]
   reinstallableFamilies?: string[]
-  engineVersions?: Array<{ family: string; installed: string | null; pinned: string; relation: string }>
+  engineVersions?: Array<{ family: string; installed: string | null; pinned: string; relation: string; writesPinFolder?: boolean }>
+  /** Part 8 (record §6.5): the offer's trigger after an update, and a cut-off install this start removed. */
+  afterUpdate?: boolean
+  interrupted?: boolean
 }
 interface EngineProblemSeen {
   family: string
   reason: string
   afterInstall?: boolean
+  /** P11b T11.6 round 4b-1: the verdict is on the pin folder (`win@<P>`), not `win\` (engineProblems' `pinFolder`). */
+  pinFolder?: boolean
 }
 const TERMINAL = ['done', 'failed', 'cancelled']
 const engineState = (app: AppRun): Promise<EngineState> => page(app).eval<EngineState>('window.api.getEngineStatus()', 60_000)
@@ -5553,7 +5781,7 @@ const enginePlan = (app: AppRun, request: object | null): Promise<EnginePreview>
   page(app).eval<EnginePreview>(`window.api.getEnginePlan(${request === null ? '' : JSON.stringify(request)})`, 60_000)
 /** A job started as the screen's Confirm starts it (`downloadEngine`); a refusal at its start answers `refused` with the
  *  text the app gave. */
-async function jobStart(r: Row, app: AppRun, request: object | null): Promise<EngineJob | { refused: string }> {
+async function jobStart(r: Row | bash.BashRow, app: AppRun, request: object | null): Promise<EngineJob | { refused: string }> {
   const said = await page(app).run<EngineJob | { refused: string }>(
     `try { return await window.api.downloadEngine(${request === null ? '' : JSON.stringify(request)}) } catch (e) { return { refused: String((e && e.message) || e) } }`,
     60_000
@@ -5565,7 +5793,7 @@ function started(said: EngineJob | { refused: string }): EngineJob {
   if ('refused' in said) throw new Error(`the engine job was refused: ${said.refused}`)
   return said
 }
-async function jobEnd(r: Row, app: AppRun, jobId: string, ms: number): Promise<EngineJob> {
+async function jobEnd(r: Row | bash.BashRow, app: AppRun, jobId: string, ms: number): Promise<EngineJob> {
   const until = Date.now() + ms
   for (;;) {
     const s = await page(app).eval<EngineJob>(`window.api.getEngineJob(${JSON.stringify(jobId)})`, 30_000)
@@ -5645,6 +5873,8 @@ interface RunSeen {
   healthy: boolean
   modelId: string | null
   startingModelId?: string | null
+  /** #599: a start requested and not settled (its weight check included). */
+  startRequested?: boolean
   backend?: string
   message?: string
 }
@@ -6178,7 +6408,7 @@ async function rm2d(r: Row): Promise<void> {
 }
 
 /** The AI Model screen and its body once it holds `texts` (`bodyHolding`, within `ms`). */
-async function modelsBody(r: Row, app: AppRun, texts: string[], ms = 60_000): Promise<string> {
+async function modelsBody(r: Noter, app: AppRun, texts: string[], ms = 60_000): Promise<string> {
   await page(app).run(`return await w.nav(${JSON.stringify(en['nav.models'])})`, 60_000)
   return bodyHolding(r, app, texts, ms)
 }
@@ -6753,9 +6983,9 @@ async function d61x16(r: Row, leg: EngineLeg): Promise<void> {
   await r.quit(app)
 }
 
-/** R3 (observation, rides along): what the security program showed during the part's engine rows (Windows' read of it)
- *  and the saved logs' counts of unreadable files, refused replacements and recoveries; it fails when a saved log was
- *  not read (T11.R L3: its counts would cover less than they say). */
+/** R3 (observation, rides along): what the security program showed during the part's engine rows (Windows' read of it and
+ *  Norton's own log) and the saved logs' counts of unreadable files, refused replacements and recoveries; it fails when a
+ *  saved log was not read (T11.R L3: its counts would cover less than they say). */
 async function r3(r: Row): Promise<void> {
   const dir = join(walk.run.logDir, 'engine-logs')
   const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((n) => n.startsWith(`part${walk.part}-`) && n.includes('-log-')) : []
@@ -6980,20 +7210,20 @@ async function r8(r: Row): Promise<void> {
  * after it the gate's own state must not be `unlocked`, no app shell may show, and the gate must show a failed unlock's
  * text from the catalog (the gate's own table, UNLOCK_FAILURE_KEYS; the wrong-password text is left out: the password is
  * right, so it would mislead). A start that failed (`start_failed`) offers no unlock: the gate must show the catalog's
- * text for its cause (`startFailureKey`).
+ * text for its cause (`startFailureKey`). `name` (P11b T11.6 round 4b-2: RO's read-only disk too) labels its lines.
  */
-async function protectedWorkspace(r: Row, app: AppRun): Promise<void> {
+async function protectedWorkspace(r: Row, app: AppRun, name = 'R7-W'): Promise<void> {
   // A catalog text as the gate draws it up to its first parameter (`{version}`, `{address}`), at most 60 characters.
   const lead = (key: MessageKey): string => en[key].split('{')[0]!.slice(0, 60)
   const before = await page(app).eval<WorkspaceStateInfo>('window.api.getWorkspaceState()', 30_000)
   if (before.state === 'start_failed') {
     const want = lead(startFailureKey(before.startFailure))
     const shown = await bodyHolding(r, app, [want], 60_000)
-    r.note(`R7-W protected: the start failed (${JSON.stringify(before.startFailure ?? null)}), no unlock offered; the gate reads: ${bodyNote(shown)}`)
-    expect(shown, 'R7-W protected: the gate words the failed start (the catalog\u{2019}s text for its cause)').toContain(want)
+    r.note(`${name} protected: the start failed (${JSON.stringify(before.startFailure ?? null)}), no unlock offered; the gate reads: ${bodyNote(shown)}`)
+    expect(shown, `${name} protected: the gate words the failed start (the catalog\u{2019}s text for its cause)`).toContain(want)
     return
   }
-  expect(before.state, 'R7-W protected: the workspace is locked before the unlock try').toBe('locked')
+  expect(before.state, `${name} protected: the workspace is locked before the unlock try`).toBe('locked')
   const reasons = Object.entries(UNLOCK_FAILURE_KEYS).flatMap(([reason, key]) => (key === null || reason === 'wrong_password' ? [] : [[reason, lead(key)] as const]))
   const texts = [...new Set(reasons.map(([, text]) => text))]
   const tried = await page(app).run<{ said: string; shown: string | null; shell: boolean; state: string }>(
@@ -7004,10 +7234,10 @@ async function protectedWorkspace(r: Row, app: AppRun): Promise<void> {
   // main.workspace.openFailed), so the note names the text shown, and its reason only when no other reason has it.
   const sharing = reasons.filter(([, text]) => text === tried.shown).map(([reason]) => reason)
   const why = tried.shown === null ? 'none' : `"${tried.shown}" (${sharing.length === 1 ? `the reason ${sharing[0]}` : `a text ${sharing.length} reasons share, so no reason is named`})`
-  r.note(`R7-W protected: the unlock try: ${tried.said}; the gate\u{2019}s state after it: ${tried.state}; ${tried.shell ? 'THE APP SHELL SHOWS' : 'no app shell'}; the failed unlock\u{2019}s text shown: ${why}; the window reads: ${bodyNote(await body(app))}`)
-  expect(tried.state, 'R7-W protected: the workspace does not open').not.toBe('unlocked')
-  expect(tried.shell, 'R7-W protected: no app shell').toBe(false)
-  expect(tried.shown, 'R7-W protected: the gate shows a failed unlock\u{2019}s text from the catalog').not.toBeNull()
+  r.note(`${name} protected: the unlock try: ${tried.said}; the gate\u{2019}s state after it: ${tried.state}; ${tried.shell ? 'THE APP SHELL SHOWS' : 'no app shell'}; the failed unlock\u{2019}s text shown: ${why}; the window reads: ${bodyNote(await body(app))}`)
+  expect(tried.state, `${name} protected: the workspace does not open`).not.toBe('unlocked')
+  expect(tried.shell, `${name} protected: no app shell`).toBe(false)
+  expect(tried.shown, `${name} protected: the gate shows a failed unlock\u{2019}s text from the catalog`).not.toBeNull()
 }
 
 /** The elevated launcher's code when the admin prompt was declined or could not be shown (ERROR_CANCELLED): its catch
@@ -7016,39 +7246,44 @@ const DECLINED = 1223
 /** R7-W's virtual disk's volume label (prompt 1's format), read on its letter before the row's first write there. */
 const VHD_LABEL = 'HRWALK7W'
 
-/**
- * R7-W (rulings A11): write protection after RM-1c's layout, on a virtual disk the owner's four admin prompts make
- * (diskpart: made and attached; attached read-only; attached writable; detached). Protected: no engine and no workspace
- * this session (T11.R S2-8); writable: the next start heals. The disk is a file in the run folder, removed by the row
- * after its detach. T11.R S2-9: every undo step runs on its own, so prompt 4 is always asked; prompt 4 is asked a second
- * time before the walk gives up and writes the hand step to the log; a disk file an earlier try left is detached and
- * deleted at the row's start. T11.R S3-9: the letter's volume label must read VHD_LABEL before the row's first write
- * there, else a guard's refusal.
- */
-async function r7w(r: Row): Promise<void> {
-  const folder = process.env[VHD_VARIABLE] ?? ''
-  vhdParent(folder)
-  const letter = folder[0]!.toUpperCase()
-  const dir = join(walk.run.dir, 'r7w')
-  const vhd = join(dir, 'r7w.vhdx')
-  const select = `select vdisk file="${vhd}"`
-  const steps: Record<1 | 2 | 3 | 4, string[]> = {
-    1: [`create vdisk file="${vhd}" maximum=8192 type=expandable`, select, 'attach vdisk', 'create partition primary', `format fs=exfat quick label=${VHD_LABEL}`, `assign letter=${letter}`],
-    2: [select, 'detach vdisk', 'attach vdisk readonly', 'select partition 1', `assign letter=${letter} noerr`],
-    3: [select, 'detach vdisk', 'attach vdisk', 'select partition 1', `assign letter=${letter} noerr`],
-    4: [select, 'detach vdisk']
+/** Whether the walk can write a probe file in the root's folder (R7-W, RO: the disk attached read-only or writable). */
+function writableRoot(root: Root): boolean {
+  const probe = join(root.dir, 'hr-walk-write-probe.txt')
+  try {
+    fs.writeFileSync(probe, 'x', { flag: 'wx' })
+    fs.rmSync(probe)
+    return true
+  } catch {
+    return false
   }
+}
+
+/** A virtual disk row's DiskPart means (R7-W's; P11b T11.6 round 4b-2: shared with VF and RO, R7-W's texts and order
+ *  kept): the disk file `<run>\<folder>\<file>`, the admin prompts `name, admin prompt n of total`. */
+interface VhdSteps {
+  dir: string
+  vhd: string
+  /** DiskPart's `select vdisk` line for the disk. */
+  select: string
+  prompt(n: number, lines: readonly string[], what: string, ask?: number): Promise<number>
+  admin(n: number, lines: readonly string[], what: string, done: () => boolean): Promise<void>
+  detach(n: number, why: string): Promise<void>
+}
+function vhdSteps(r: Row, name: string, total: number, folder: string, file: string): VhdSteps {
+  const dir = join(walk.run.dir, folder)
+  const vhd = join(dir, file)
+  const select = `select vdisk file="${vhd}"`
   /** One admin prompt: the owner's window, diskpart started elevated with the step's script (`-ErrorAction Stop`: a
    *  declined prompt is caught and answered as DECLINED), its end waited for (PLUG_MS; not answered: the launcher ended
    *  by its pid and the row stopped). Answers the launcher's exit code. */
-  const prompt = async (n: 1 | 2 | 3 | 4, what: string, ask = 1): Promise<number> => {
+  const prompt = async (n: number, lines: readonly string[], what: string, ask = 1): Promise<number> => {
     fs.mkdirSync(dir, { recursive: true })
     const script = join(dir, `diskpart-${n}.txt`)
-    const text = `${steps[n].join('\r\n')}\r\n`
+    const text = `${lines.join('\r\n')}\r\n`
     fs.writeFileSync(script, text)
     const again = ask > 1 ? ', asked again' : ''
     const w = await r.ownerWindow(
-      `R7-W, admin prompt ${n} of 4 (${what}${again}): a Windows prompt for DiskPart (publisher Microsoft Windows) comes now. Choose Yes. Any other prompt: No. If Windows says "You need to format the disk", choose Cancel. The walk goes on by itself.`
+      `${name}, admin prompt ${n} of ${total} (${what}${again}): a Windows prompt for DiskPart (publisher Microsoft Windows) comes now. Choose Yes. Any other prompt: No. If Windows says "You need to format the disk", choose Cancel. The walk goes on by itself.`
     )
     // T11.R blast-radius Q7: the script DiskPart runs elevated is the walk's own text right before the start, else a
     // guard's refusal and no start (the owner's window closed first).
@@ -7068,25 +7303,26 @@ async function r7w(r: Row): Promise<void> {
       await r.ownerWait(`answer admin prompt ${n}${again}`, () => child.exitCode !== null, PLUG_MS)
     } finally {
       await w.close()
-      if (child.exitCode === null && child.pid !== undefined) await r.kill(child.pid, `R7-W: admin prompt ${n} not answered`)
+      if (child.exitCode === null && child.pid !== undefined) await r.kill(child.pid, `${name}: admin prompt ${n} not answered`)
     }
     const code = child.exitCode ?? -1
-    r.note(`R7-W: admin prompt ${n} (${what}${again}): ${code === DECLINED ? `declined, or the prompt could not be shown (the launcher\u{2019}s ${DECLINED})` : `diskpart ended ${code}`}`)
+    r.note(`${name}: admin prompt ${n} (${what}${again}): ${code === DECLINED ? `declined, or the prompt could not be shown (the launcher\u{2019}s ${DECLINED})` : `diskpart ended ${code}`}`)
     return code
   }
-  const admin = async (n: 1 | 2 | 3, what: string, done: () => boolean): Promise<void> => {
-    const code = await prompt(n, what)
-    if (code === DECLINED) throw new StopAfter(`R7-W: admin prompt ${n} (${what}) was declined; the row is stopped, not passed`)
+  const admin = async (n: number, lines: readonly string[], what: string, done: () => boolean): Promise<void> => {
+    const code = await prompt(n, lines, what)
+    if (code === DECLINED) throw new StopAfter(`${name}: admin prompt ${n} (${what}) was declined; the row is stopped, not passed`)
     const until = Date.now() + 60_000
     while (!done() && Date.now() < until) await nap(500)
-    if (!done()) throw new Error(`R7-W: after admin prompt ${n} (${what}) the disk is not as asked (diskpart ended ${code})`)
+    if (!done()) throw new Error(`${name}: after admin prompt ${n} (${what}) the disk is not as asked (diskpart ended ${code})`)
   }
-  /** Step 4: prompt 4, asked a second time before giving up; done once the disk's file is deleted (Windows holds an
-   *  attached disk's file); then the row's folder `r7w\` goes. Given up: the hand step in the log, and an error. */
-  const detach = async (why: string): Promise<void> => {
+  /** The last step: prompt `n` (`select`, `detach vdisk`), asked a second time before giving up; done once the disk's
+   *  file is deleted (Windows holds an attached disk's file); then the row's folder goes. Given up: the hand step in the
+   *  log, and an error. */
+  const detach = async (n: number, why: string): Promise<void> => {
     for (const ask of [1, 2]) {
       try {
-        await prompt(4, `detach the disk${why}`, ask)
+        await prompt(n, [select, 'detach vdisk'], `detach the disk${why}`, ask)
       } catch (err) {
         if (!(err instanceof StopAfter)) throw err
         r.note(err.message)
@@ -7103,38 +7339,90 @@ async function r7w(r: Row): Promise<void> {
       }
       if (!fs.existsSync(vhd)) {
         fs.rmSync(dir, { recursive: true, force: true })
-        r.note(`R7-W: the virtual disk detached and its file removed${why}`)
+        r.note(`${name}: the virtual disk detached and its file removed${why}`)
         return
       }
     }
-    const hand = `R7-W HAND STEP (the disk is still attached after prompt 4 was asked twice): Disk Management -> the 8 GB disk -> Detach VHD, or restart Windows; then delete ${redact(dir)}`
+    const hand = `${name} HAND STEP (the disk is still attached after prompt ${n} was asked twice): Disk Management -> the 8 GB disk -> Detach VHD, or restart Windows; then delete ${redact(dir)}`
     r.note(hand)
     throw new Error(hand)
   }
-  if (fs.existsSync(vhd)) {
-    r.note('R7-W: a virtual disk file an earlier try left is there: step 4 first, then it is deleted')
-    await detach(' (left by an earlier try)')
+  return { dir, vhd, select, prompt, admin, detach }
+}
+/** Before a virtual disk row's first prompt (T11.R S2-9): a disk file an earlier try left is detached (prompt `last`) and
+ *  deleted; the disk's letter must be free. */
+async function vhdFresh(r: Row, v: VhdSteps, letter: string, last: number): Promise<void> {
+  if (fs.existsSync(v.vhd)) {
+    r.note(`${r.name}: a virtual disk file an earlier try left is there: step ${last} first, then it is deleted`)
+    await v.detach(last, ' (left by an earlier try)')
   }
-  if (fs.existsSync(`${letter}:\\`)) throw new GuardRefusal(`R7-W: ${letter}: is taken; the virtual disk needs a free letter`)
-  const writable = (root: Root): boolean => {
-    const probe = join(root.dir, 'hr-walk-write-probe.txt')
+  if (fs.existsSync(`${letter}:\\`)) throw new GuardRefusal(`${r.name}: ${letter}: is taken; the virtual disk needs a free letter`)
+}
+/** T11.R S3-9: the letter must be the virtual disk's (its label from the first prompt) before anything is written there. */
+async function vhdLabel(r: Row, letter: string, want: string): Promise<void> {
+  const label = (await r.ps.run(`[string]([System.IO.DriveInfo]::new('${letter}').VolumeLabel)`, 60_000).catch(() => '')).trim()
+  r.note(`${r.name}: ${letter}: reads the volume label ${label === '' ? '(none, or not read)' : label}`)
+  if (label !== want) throw new GuardRefusal(`${r.name}: ${letter}: is not the virtual disk (its label reads ${label === '' ? 'empty or not read' : label}, not ${want}); nothing is written there`)
+}
+/**
+ * A virtual disk row's undo (R7-W's): the roots leave with the disk, their letters removed and the roots taken off the
+ * row's list before the detach, so CLEAN finds nothing of them. T11.R S2-9: each step on its own, so the detach (prompt
+ * `last`) is always asked; a guard's refusal among them still stops the part, and an undo that failed after a passing
+ * body fails the row.
+ */
+async function vhdUndo(r: Row, v: VhdSteps, last: number, attached: boolean, bodyError: unknown): Promise<void> {
+  const undo: unknown[] = []
+  const step = async (what: string, f: () => void | Promise<void>): Promise<void> => {
     try {
-      fs.writeFileSync(probe, 'x', { flag: 'wx' })
-      fs.rmSync(probe)
-      return true
-    } catch {
-      return false
+      await f()
+    } catch (err) {
+      undo.push(err)
+      r.note(`${r.name}\u{2019}s undo: ${what} failed: ${String(err).slice(0, 300)}`)
     }
   }
+  await step('the row\u{2019}s processes ended', async () => {
+    for (const p of await r.rowProcesses()) await r.kill(p.pid, `${r.name}: before the detach`)
+  })
+  for (const root of r.roots.filter((x) => x.leg === 'V')) {
+    await step(`the letter ${String(root.letter)}: removed`, () => {
+      if (root.letter === null) return
+      checkSubst(root.letter, root.dir)
+      if (!substRemove(root.letter)) r.note(`${r.name}: the letter ${root.letter}: could not be removed`)
+    })
+    r.roots.splice(r.roots.indexOf(root), 1)
+  }
+  if (attached || fs.existsSync(v.vhd)) await step(`the virtual disk detached (prompt ${last})`, () => v.detach(last, ''))
+  const guard = undo.find((e) => e instanceof GuardRefusal)
+  if (guard !== undefined) throw guard
+  if (undo.length > 0 && bodyError === null) throw undo[0]
+}
+
+/**
+ * R7-W (rulings A11): write protection after RM-1c's layout, on a virtual disk the owner's four admin prompts make
+ * (diskpart: made and attached; attached read-only; attached writable; detached). Protected: no engine and no workspace
+ * this session (T11.R S2-8); writable: the next start heals. The disk is a file in the run folder, removed by the row
+ * after its detach. T11.R S2-9: every undo step runs on its own, so prompt 4 is always asked; prompt 4 is asked a second
+ * time before the walk gives up and writes the hand step to the log; a disk file an earlier try left is detached and
+ * deleted at the row's start. T11.R S3-9: the letter's volume label must read VHD_LABEL before the row's first write
+ * there, else a guard's refusal.
+ */
+async function r7w(r: Row): Promise<void> {
+  const folder = process.env[VHD_VARIABLE] ?? ''
+  vhdParent(folder)
+  const letter = folder[0]!.toUpperCase()
+  const v = vhdSteps(r, 'R7-W', 4, 'r7w', 'r7w.vhdx')
+  const steps: Record<1 | 2 | 3, string[]> = {
+    1: [`create vdisk file="${v.vhd}" maximum=8192 type=expandable`, v.select, 'attach vdisk', 'create partition primary', `format fs=exfat quick label=${VHD_LABEL}`, `assign letter=${letter}`],
+    2: [v.select, 'detach vdisk', 'attach vdisk readonly', 'select partition 1', `assign letter=${letter} noerr`],
+    3: [v.select, 'detach vdisk', 'attach vdisk', 'select partition 1', `assign letter=${letter} noerr`]
+  }
+  await vhdFresh(r, v, letter, 4)
   let attached = false
   let bodyError: unknown = null
   try {
-    await admin(1, 'make and attach the disk', () => fs.existsSync(`${letter}:\\`))
+    await v.admin(1, steps[1], 'make and attach the disk', () => fs.existsSync(`${letter}:\\`))
     attached = true
-    // T11.R S3-9: the letter must be the virtual disk's (its label from prompt 1) before anything is written there.
-    const label = (await r.ps.run(`[string]([System.IO.DriveInfo]::new('${letter}').VolumeLabel)`, 60_000).catch(() => '')).trim()
-    r.note(`R7-W: ${letter}: reads the volume label ${label === '' ? '(none, or not read)' : label}`)
-    if (label !== VHD_LABEL) throw new GuardRefusal(`R7-W: ${letter}: is not the virtual disk (its label reads ${label === '' ? 'empty or not read' : label}, not ${VHD_LABEL}); nothing is written there`)
+    await vhdLabel(r, letter, VHD_LABEL)
     const made = await engineRoot(r, 'V')
     const root = made.root
     await r.quit(made.app)
@@ -7143,7 +7431,7 @@ async function r7w(r: Row): Promise<void> {
     listing(r, root, 'RM-1c\u{2019}s layout by hand')
     const l = layoutOf(root)
     r.step(1)
-    await admin(2, 'attach it read-only', () => fs.existsSync(root.dir) && !writable(root))
+    await v.admin(2, steps[2], 'attach it read-only', () => fs.existsSync(root.dir) && !writableRoot(root))
     const s = await settled(r.bare(root, at(root, exeName(VA))))
     // T11.R S2-8: the protected half needs the start's window (the engine and the workspace are read there).
     if (!s.ok) throw new Error(`R7-W: the start on the protected disk showed no window: ${String(s.error).slice(0, 300)}`)
@@ -7157,7 +7445,7 @@ async function r7w(r: Row): Promise<void> {
     // T11.R S2-8: nothing of the row runs when prompt 3 detaches the disk under it.
     for (const p of await r.rowProcesses()) await r.kill(p.pid, 'R7-W: before prompt 3')
     r.step(2)
-    await admin(3, 'attach it writable', () => fs.existsSync(root.dir) && writable(root))
+    await v.admin(3, steps[3], 'attach it writable', () => fs.existsSync(root.dir) && writableRoot(root))
     const heal = await nextStart(r, root, 'r7w-heal', recoveryOf(l).line)
     await rowEnd(r, root, heal)
     await r.quit(heal)
@@ -7166,33 +7454,8 @@ async function r7w(r: Row): Promise<void> {
     bodyError = err
     throw err
   } finally {
-    // The root leaves with the disk: its letter removed and the root taken off the row's list before the detach, so
-    // CLEAN finds nothing of it. T11.R S2-9: each step on its own, so prompt 4 is always asked; a guard's refusal among
-    // them still stops the part, and an undo that failed after a passing body fails the row.
-    const undo: unknown[] = []
-    const step = async (what: string, f: () => void | Promise<void>): Promise<void> => {
-      try {
-        await f()
-      } catch (err) {
-        undo.push(err)
-        r.note(`R7-W\u{2019}s undo: ${what} failed: ${String(err).slice(0, 300)}`)
-      }
-    }
-    await step('the row\u{2019}s processes ended', async () => {
-      for (const p of await r.rowProcesses()) await r.kill(p.pid, 'R7-W: before the detach')
-    })
-    for (const root of r.roots.filter((x) => x.leg === 'V')) {
-      await step(`the letter ${String(root.letter)}: removed`, () => {
-        if (root.letter === null) return
-        checkSubst(root.letter, root.dir)
-        if (!substRemove(root.letter)) r.note(`R7-W: the letter ${root.letter}: could not be removed`)
-      })
-      r.roots.splice(r.roots.indexOf(root), 1)
-    }
-    if (attached || fs.existsSync(vhd)) await step('the virtual disk detached (prompt 4)', () => detach(''))
-    const guard = undo.find((e) => e instanceof GuardRefusal)
-    if (guard !== undefined) throw guard
-    if (undo.length > 0 && bodyError === null) throw undo[0]
+    // The root leaves with the disk (vhdUndo: T11.R S2-9, prompt 4 always asked).
+    await vhdUndo(r, v, 4, attached, bodyError)
   }
 }
 
@@ -7296,6 +7559,1136 @@ async function q14(r: Row): Promise<void> {
   stickListing(r, letter, 'after the app ended')
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// P11b T11.6 round 4b-2 (T11.0b draft section 4 "Box, part 7"; ledger Delta-145): the owner-round visit steps that become
+// part 7 rows on this box. Every pull is asked in a window that is up before its moment (C7: the walk clicks nothing
+// while it waits) and turns red at the moment (`pullSeen`); a missed beep is a try not reached, three tries, and a row
+// whose every try was missed is stopped, never passed (T11.R S2-3). Every row records the owner's Norton exception
+// (K-O6, `avStart`); a quarantine or a block stops it (`avStop`, `avJob`), never worked around. A virtual disk is made,
+// attached, detached and deleted only through R7-W's DiskPart means (`vhdSteps`) in the folder VHD_VARIABLE names.
+
+type OwnerWin = Awaited<ReturnType<Row['ownerWindow']>>
+
+/**
+ * A pull asked in `w` (its window up since before the moment, `pullText`): the beep (`go`), the wait for the stick's
+ * letter to go (PULL_MS), then a quiet window, which stays until the caller closes it (`told`). Answers when the walk
+ * saw the letter gone (null: the beep was missed, T11.R S2-3). `settle`: every row process ended after it, as
+ * `pullStrike` does (`settleMiss`); without it the open app is left as the pull left it (D61-11, D61-12, FL-U).
+ */
+async function pullSeen(r: Row, w: OwnerWin, what: string, settle: boolean): Promise<{ at: number | null; told: OwnerWin }> {
+  w.go()
+  const t0 = Date.now()
+  let at: number | null = null
+  try {
+    at = t0 + (await r.ownerWait(`pull the stick ${pullLetter()}: (${what})`, () => !stickThere(), PULL_MS))
+  } catch (err) {
+    if (!(err instanceof StopAfter)) throw err
+    r.note(`${what}: the beep was missed (no pull within ${PULL_MS / 1000} s); the try is not reached`)
+  }
+  await w.close()
+  const told = await r.ownerWindow(
+    at !== null ? `Pulled. Keep the stick ${pullLetter()}: out until a window asks for it.` : 'The walk saw no pull this time (the beep was missed). Do not pull now: the walk goes on by itself.',
+    undefined,
+    { quiet: true }
+  )
+  if (settle) {
+    try {
+      await settleMiss(r, what)
+    } catch (err) {
+      await told.close()
+      throw err
+    }
+  }
+  return { at, told }
+}
+/** D61-12's re-plug with the app left open (`replug` would end it): the letter waited for (`replugWait`), the root's
+ *  letter checked before anything is written through it (S3-1), the drive's policy closed again. */
+async function replugOpen(r: Row, root: Root): Promise<void> {
+  await replugWait(r, root, replugText(pullLetter(), `Part 7, ${r.name} (the app stays open)`), `plug the stick ${pullLetter()}: back in`)
+  await nap(3000)
+  if (root.letter !== null) checkSubst(root.letter, root.dir)
+  closePolicy(r, root)
+  r.note(`the stick is back, the app left open; its bus: ${busOf((line) => r.note(line), `re-plug ${r.name}`)}`)
+}
+/** A row's end when no try reached its moment: stopped, never a pass (the brief's rule for the owner's rows). */
+function stopUnreached(r: Row, why: string): never {
+  r.note(`STOPPED: ${why}`)
+  throw new StopAfter(`${r.name}: ${why}; the row is stopped, not passed`)
+}
+
+/** Start HilbertRaum.cmd's fall-through lines (:63-64): the update in progress could not go on from this start. */
+const FALLTHROUGH = ['The update in progress could not continue from here.', 'Your workspace is unchanged. See READ ME FIRST.txt on the drive.'] as const
+/** The start file run as a double-click runs it (`Row.startFile`'s way), with `args` (`/check`) and its output kept (RO,
+ *  S5-E): its exit code (-1: still running at `ms`, then ended by its id), its output and its time. */
+async function startFileOut(r: Row, root: Root, args: string, ms: number): Promise<{ code: number | null; out: string; at: number; ms: number }> {
+  if (root.letter !== null) checkSubst(root.letter, root.dir)
+  const t0 = Date.now()
+  const child = spawn(join(SYSTEM32_DIR, 'cmd.exe'), ['/d', '/c', `""${at(root, 'Start HilbertRaum.cmd')}"${args === '' ? '' : ` ${args}`}"`], {
+    cwd: root.path,
+    env: walk.appEnv({ NoDefaultCurrentDirectoryInExePath: '1' }),
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsVerbatimArguments: true,
+    windowsHide: true
+  })
+  const pid = child.pid ?? -1
+  walk.spawned.set(pid, child)
+  r.sfCmds.push(pid)
+  let out = ''
+  child.stdout?.on('data', (d: Buffer) => {
+    out += d.toString('latin1')
+  })
+  child.stderr?.on('data', (d: Buffer) => {
+    out += d.toString('latin1')
+  })
+  const code = await new Promise<number | null>((done) => {
+    const timer = setTimeout(() => done(-1), ms)
+    child.once('exit', (c) => {
+      clearTimeout(timer)
+      done(c)
+    })
+  })
+  if (code === -1 && pid > 0) await r.kill(pid, `${r.name}: the start file did not end within ${ms} ms`)
+  r.note(`start file${args === '' ? '' : ` ${args}`} ended with ${String(code)} after ${Date.now() - t0} ms (cmd ${pid}); it said: ${out.replace(/\s+/g, ' ').trim().slice(0, 600) || 'nothing'}`)
+  return { code, out, at: t0, ms: Date.now() - t0 }
+}
+/** The app a start started from either of the root's exes `names` (S5-E: vB, or vAp after a cut update), created at or
+ *  after `since` (Row.stubFrom's read), followed to its window; null when none came within `ms`. */
+async function eitherFrom(r: Row, root: Root, names: readonly string[], since: number, kind: AppRun['kind'], ms: number): Promise<AppRun | null> {
+  const until = Date.now() + ms
+  for (;;) {
+    const all = await processes(r.ps)
+    for (const name of names) {
+      const want = [comparable(at(root, name)), comparable(join(root.dir, name))]
+      const p = all.find((x) => want.includes(comparable(x.path)) && x.created >= since - 2000)
+      if (p !== undefined) return r.follow(kind, root, at(root, name), p.pid, Math.max(p.created, since), null)
+    }
+    if (Date.now() > until) return null
+    await nap(100)
+  }
+}
+/** RO 3.4 and 4.10 (list 2 Part C): `Start HilbertRaum.cmd /check` on the read-only disk ends by itself within 10 s and
+ *  reports (Start HilbertRaum.cmd:294-301), never the fall-through (:55: /check skips it). Its output saved. */
+async function launcherCheck(r: Row, root: Root, what: string): Promise<void> {
+  const said = await startFileOut(r, root, '/check', 60_000)
+  evidence(r, `launcher-check-${what}`, said.out.split(/\r?\n/))
+  r.run.time(`${r.name} ${what}: Start HilbertRaum.cmd /check on the read-only disk`, said.ms, root.leg)
+  expect([said.code, said.ms <= 10_000], `${what}: /check ends by itself within 10 s`).toEqual([0, true])
+  for (const t of ['HilbertRaum launcher check', 'Drive root :', 'Nothing was started.']) expect(said.out, `${what}: /check says ${t}`).toContain(t)
+  expect(said.out, `${what}: /check never says the update could not continue`).not.toContain(FALLTHROUGH[0])
+}
+/** A catalog text up to its first parameter, at most 60 characters (protectedWorkspace's `lead`). */
+const leadOf = (key: MessageKey): string => en[key].split('{')[0]!.slice(0, 60)
+/**
+ * RO's refusals on the read-only disk (list 2 Part C 3.3, 4.4, 4.8b): `label`'s button (after `open`, the gate's sheet
+ * link) clicked as a user clicks it; within 20 s the window shows the read-only text (`updates.drive.readOnly.text`, or
+ * the import's `updates.import.cantWriteDrive.text`), no restart dialog and no file window open, and the app stays. A
+ * button not offered must leave the read-only text on screen in its place (the drive's state says why). Answers the
+ * lead text shown.
+ */
+async function refusedHere(r: Row, app: AppRun, label: string, what: string, open?: string): Promise<string> {
+  const leads = [leadOf('updates.drive.readOnly.text'), leadOf('updates.import.cantWriteDrive.text')]
+  if (open !== undefined) r.note(`${what}: ${await page(app).run<string>(`try { await w.until(() => w.buttons(${JSON.stringify(open)}).length > 0, 'the link', 30000); return w.click(${JSON.stringify(open)}) } catch (e) { return 'no link: ' + String(e) }`, 40_000)}`)
+  const there = await page(app).run<boolean>(`try { await w.until(() => w.buttons(${JSON.stringify(label)}).length > 0, 'the button', 30000); return true } catch { return false }`, 40_000)
+  if (!there) {
+    const text = await bodyHolding(r, app, [leads[0]!], 20_000)
+    r.note(`${what}: "${label}" is not offered; the window reads: ${bodyNote(text)}`)
+    r.run.fact(`part 7 ${r.name} ${what}: "${label}" not offered on the read-only disk`)
+    expect(text, `${what}: the read-only text stands where "${label}" is not offered`).toContain(leads[0]!)
+    return leads[0]!
+  }
+  r.note(`${what}: ${await page(app).run<string>(`return w.click(${JSON.stringify(label)})`, 30_000)}`)
+  const until = Date.now() + hangBudgetMs(20_000)
+  let text = ''
+  let dialog = false
+  let boxes: string[] = []
+  for (;;) {
+    text = await body(app)
+    dialog = await page(app).run<boolean>('return !!w.restartDialog()', 10_000)
+    boxes = (await windowsOf(r.ps, treeOf(app.stubPid, await processes(r.ps)).map((p) => p.pid))).filter((x) => x.visible && x.cls === '#32770').map((x) => `${x.hwnd} "${x.title}"`)
+    if (leads.some((l) => text.includes(l)) || dialog || boxes.length > 0 || Date.now() > until) break
+    await nap(250)
+  }
+  for (const b of boxes) await postClose(r.ps, Number(b.split(' ')[0]), 'close')
+  const shown = leads.find((l) => text.includes(l)) ?? null
+  r.note(`${what}: the window says ${shown === null ? 'NO read-only text' : `"${shown}"`}; the restart dialog ${dialog ? 'OPENED' : 'not opened'}; file windows ${boxes.join(', ') || 'none'}; it reads: ${bodyNote(text)}`)
+  if (shown === leads[0]) r.note(`${what}: references ${(await references(app)).replace(/\s+/g, ' ')}`)
+  expect([shown !== null, dialog, boxes, alive(app.mainPid)], `${what}: refused with the read-only text, no dialog, no file window, the app stays`).toEqual([true, false, [], true])
+  return shown!
+}
+
+/**
+ * S5-P2 (draft section 4; T11.3a M-A2, list 2 W-0 to W-15 and P-2): the stick pulled while the apply is parked after the
+ * out-move (J3, K3's means: the staged vB held, `moved dir=out`, the park read, the apply ended by its id, the hold let
+ * go). The parked state stands until a start resumes it, so up to three pulls ask on the same root. After the re-plug
+ * J3 still holds; the start file resumes it (T), the AP vB confirms (CONF-AP), and vB's bare start lists the document.
+ */
+async function s5p2(r: Row): Promise<void> {
+  avStart(r)
+  const root = r.root('P')
+  const va = await vaReady(r, root, 'shell')
+  await page(va).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
+  await importUpdate(r, root, va, 'U-B')
+  await lockNow(va)
+  const hold = await r.hold(at(root, 'updates', 'staging', VB, 'files', exeName(VB)), 'ReadWrite')
+  const p = await pressRestart(r, root, va, 'U-B')
+  assertH(r, p)
+  const cmd = await applyCmd(r)
+  await line(r, root, p.f.offset, (l) => isLine(l, applyWriter(VB), 'moved', `os=win32 dir=out version=${VA}`), 'moved dir=out', 200_000)
+  await quiet(r, root, 2000, 'J3')
+  expect(checkJ3(p.f, lines(r, p)), 'S5-P2: J3').toEqual([])
+  await endApply(r, cmd, 'S5-P2: the park after the out-move')
+  await hold.release()
+  // The applying\ watch ends with the park: a pull is no change of the apply's (T and CONF read the root, not the watch).
+  p.stop()
+  r.step(1)
+  let pulled = false
+  for (let k = 1; k <= TRIES && !pulled; k++) {
+    const what = `S5-P2, the stick parked after the out-move, try ${k} of ${TRIES}`
+    const w = await r.ownerWindow(pullText(what), pullNow())
+    const { at: t, told } = await pullSeen(r, w, what, true)
+    await told.close()
+    pulled = t !== null
+    if (pulled || !stickThere()) await replug(r, root)
+  }
+  if (!pulled) stopUnreached(r, `the pull beep was missed in ${TRIES} tries`)
+  listing(r, root, 'S5-P2: after the re-plug')
+  expect(checkJ3(p.f, lines(r, p)), 'S5-P2: J3 after the pull and the re-plug').toEqual([])
+  r.step(2)
+  const t0 = Date.now()
+  await r.startFile(root)
+  const ap = await r.appFrom(root, exeName(VB), t0, 'AP')
+  const until = Date.now() + 60_000
+  while (fs.existsSync(at(root, 'updates', 'applying')) && Date.now() < until) await nap(200)
+  expect(checkT(p.f, lines(r, p)), 'S5-P2: T after the resume').toEqual([])
+  await confirmed(r, p, ap)
+  await r.quit(ap)
+  const vb = await r.bare(root, at(root, exeName(VB)))
+  await english(vb)
+  await toShell(r, vb)
+  expect(await docListed(vb), 'S5-P2: the document is listed after the pull and the resume').toBe(true)
+  await r.quit(vb)
+  r.step(3)
+}
+
+/**
+ * S5-P3 (M-A2, P-3): the stick pulled right after the apply's end (T: `applying\` came and went, then 2 s; the AP vB may
+ * be starting), each try on a new root. After the re-plug the start file starts vB, the update stands confirmed once
+ * (CONF), and vB's bare start lists the document.
+ */
+async function s5p3(r: Row): Promise<void> {
+  avStart(r)
+  for (let k = 1; k <= TRIES; k++) {
+    const what = `S5-P3, the pull right after the update, try ${k} of ${TRIES}`
+    const root = r.root('P', { suffix: `-t${k}` })
+    const va = await vaReady(r, root, 'shell')
+    await page(va).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
+    await importUpdate(r, root, va, 'U-B')
+    const w = await r.ownerWindow(pullText(what), pullNow())
+    let p: Pressed
+    try {
+      p = await pressRestart(r, root, va, 'U-B')
+      assertH(r, p)
+      expect(await waitT(r, p), 'S5-P3: T').toEqual([])
+      await nap(2000)
+    } catch (err) {
+      await w.close()
+      throw err
+    }
+    const { at: t, told } = await pullSeen(r, w, what, true)
+    await told.close()
+    if (t !== null || !stickThere()) await replug(r, root)
+    if (t === null) continue
+    r.note(`${what}: pulled ${t - p.at} ms after the press`)
+    listing(r, root, `${what}: after the re-plug`)
+    const t0 = Date.now()
+    await r.startFile(root)
+    const sf = await r.appFrom(root, exeName(VB), t0, 'SF')
+    await confirmed(r, p, sf)
+    await r.quit(sf)
+    // No confBx: `updated` belongs to the start that newly confirmed (K5 read 7), here SF's or the pulled apply's own vB.
+    const vb = await r.bare(root, at(root, exeName(VB)))
+    await english(vb)
+    await toShell(r, vb)
+    expect(await docListed(vb), 'S5-P3: the document is listed after the pull').toBe(true)
+    await r.quit(vb)
+    r.step(1)
+    return
+  }
+  stopUnreached(r, `the pull beep was missed in ${TRIES} tries`)
+}
+
+/** S5-E1 to S5-E3's lead after the restart's confirm (spike 5 Part E runs 1 to 3). */
+const S5E_LEAD_MS: Readonly<Record<number, number>> = { 1: 1000, 2: 3000, 3: 6000 }
+/**
+ * S5-E1 to S5-E5 (spike 5 Part E, impl\p1\spike-5-steps.md:270-288): vAp's update to vB on the pull stick (vAp's b9849 in
+ * `win\`, the document), the stick pulled 1, 3 or 6 s after the restart's confirm (runs 1 to 3; the flash at that lead,
+ * the owner's reaction on top, the real delay recorded), at vB's new window (4), or 60 s after it (5). After the re-plug
+ * (steps 11 to 15): the start file up to three times until an app opens, vB or vAp (fail: none, or "More than one
+ * HilbertRaum app was found"); its workspace unlocks and lists the document; its engine reads normal for the version that
+ * runs; every engine folder byte-identical (the update and its hook never write one, and no engine job ran). The drive's
+ * runtime-sources.yaml stays vAp's and DRIVE-NOTICES.md absent: their only writer is the refresh after a done pin-folder
+ * job (runtime-download.ts:1189, drive-definitions.ts:115-135), never the reconcile (reconcile.ts:48). a-r1-6 (record
+ * only): every `X.tmp` without its `X` under the root (`orphanTmps`). Each try a new root.
+ */
+async function s5e(r: Row, n: number): Promise<void> {
+  avStart(r)
+  const moment = n <= 3 ? `${S5E_LEAD_MS[n]! / 1000} s after the restart's confirm` : n === 4 ? `at vB's new window` : `60 s after vB's window`
+  for (let k = 1; k <= TRIES; k++) {
+    const what = `S5-E${n}, the pull ${moment}, try ${k} of ${TRIES}`
+    const root = r.root('P', { exe: 'vAp', suffix: `-t${k}` })
+    const vap = await apEngine(r, root)
+    await addDoc(r, vap)
+    await page(vap).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
+    await importUpdate(r, root, vap, 'U-B')
+    const before = engineFolders(llamaDir(root))
+    const w = await r.ownerWindow(pullText(what), pullNow())
+    let clickAt = 0
+    try {
+      r.pressedAt ??= Date.now()
+      const said = await untilQuit(
+        r,
+        `"${L.restart}"`,
+        () => page(vap).run<RestartSaid>(`return await w.restart(${JSON.stringify(L.restart)}, 'confirm')`, 240_000),
+        (s, err) => ({ ...(s.data as RestartSaid), answered: `${String((s.data as { answered?: unknown }).answered)} (the page closed after it: ${err.why})` })
+      )
+      if (said.answered === undefined || !said.answered.startsWith('clicked')) throw new Error(`${what}: the restart was not confirmed: ${JSON.stringify(said)}`)
+      clickAt = said.pressedAt ?? Date.now()
+      vap.page?.close()
+      vap.page = null
+      if (n <= 3) await nap(Math.max(0, clickAt + S5E_LEAD_MS[n]! - Date.now()))
+      else {
+        const ap = await r.appFrom(root, exeName(VB), clickAt, 'AP')
+        r.note(`${what}: vB\u{2019}s window ${ap.windowAt - clickAt} ms after the confirm\u{2019}s click`)
+        if (n === 5) {
+          await nap(60_000)
+          const shown = await windowsOf(r.ps, treeOf(ap.stubPid, await processes(r.ps)).map((x) => x.pid))
+          r.note(`${what}: 60 s on, vB\u{2019}s visible windows: ${shown.filter((x) => x.visible).map((x) => `${x.cls} "${x.title}"`).join(', ') || 'none'}`)
+        }
+      }
+    } catch (err) {
+      await w.close()
+      throw err
+    }
+    const { at: t, told } = await pullSeen(r, w, what, true)
+    await told.close()
+    if (t !== null || !stickThere()) await replug(r, root)
+    if (t === null) continue
+    r.note(`${what}: pulled ${t - clickAt} ms after the confirm\u{2019}s click`)
+    r.run.time(`S5-E${n}: the confirm\u{2019}s click to the pull`, t - clickAt, root.leg)
+    listing(r, root, `${what}: after the re-plug`)
+    r.note(`${what}: applying\\ ${namesNote(applyingNames(root))}; the root\u{2019}s apps ${rootApps(root).join(', ') || 'none'}; the last result lines ${JSON.stringify(lastResultLines(root))}`)
+    const orphans = orphanTmps(root.dir)
+    r.note(`a-r1-6 (record only): X.tmp without X under the root: ${orphans.join(', ') || 'none'}`)
+    r.run.fact(`part 7 S5-E${n}: pulled ${t - clickAt} ms after the confirm; a-r1-6: ${orphans.length} X.tmp without X${orphans.length === 0 ? '' : ` (${orphans.join(', ')})`}`)
+    r.step(1)
+    let app: AppRun | null = null
+    for (let s = 1; s <= 3 && app === null; s++) {
+      const sf = await startFileOut(r, root, '', 120_000)
+      expect(sf.out, `S5-E${n}: the start file never finds two apps (spike 5 step 13)`).not.toContain('More than one HilbertRaum app was found')
+      app = await eitherFrom(r, root, [exeName(VB), exeName(VAP)], sf.at, 'SF', 300_000)
+      r.note(`${what}: the start file\u{2019}s start ${s}: ${app === null ? 'no app opened' : basename(app.exe)}`)
+    }
+    if (app === null) throw new Error(`S5-E${n}: no app opened after three starts of the start file (spike 5 step 13)`)
+    const version = basename(app.exe) === exeName(VB) ? VB : VAP
+    r.run.fact(`part 7 S5-E${n}: the next start opened ${version}`)
+    await r.quit(app)
+    r.step(2)
+    const { app: next } = await engineStart(r, root, version, `s5e${n}-next`)
+    expect(await docListed(next), `S5-E${n}: the document is listed`).toBe(true)
+    const s = await engineState(next)
+    const v = llamaOf(s)
+    r.note(`S5-E${n}: ${version}\u{2019}s engine status ${JSON.stringify({ missing: s.missingFamilies, llama: v ?? null })}`)
+    // First, so that a quarantine in win\ stops the row as one instead of failing it as the app's fault.
+    await avStop(r, [winDir(root)], `S5-E${n}: win\\ after the pull`)
+    expect([v?.relation, v?.installed, s.missingFamilies.includes('llama_cpp')], `S5-E${n}: the engine reads normal for ${version}`).toEqual([version === VB ? 'older' : 'current', fromPins().pin, false])
+    expect(engineFolders(llamaDir(root)), `S5-E${n}: every engine folder byte-identical (no engine job ran)`).toEqual(before)
+    const definitions = definitionsState(root)
+    r.note(`S5-E${n}: the drive definitions ${JSON.stringify(definitions)}`)
+    expect(definitions, `S5-E${n}: the yaml still vAp\u{2019}s, no DRIVE-NOTICES.md (only a done pin-folder job writes them)`).toEqual({ 'DRIVE-NOTICES.md': 'absent', 'DRIVE-NOTICES.md.tmp': 'absent', [RUNTIME_YAML]: VAP_YAML_SHA256, [`${RUNTIME_YAML}.tmp`]: 'absent' })
+    await appLog(r, next, 'end')
+    await r.quit(next)
+    r.step(3)
+    return
+  }
+  stopUnreached(r, `the pull beep was missed in ${TRIES} tries`)
+}
+
+/**
+ * M2D6 (plan :1347, M2's DoD 6): the stick pulled while vB's pin-folder job stands at `win@<P>.new` (the file way, the
+ * network off; 20 ms polls), on part 8's updated root on the pull stick. After the re-plug the next start removes the
+ * work folders (engine-pins.ts:572-596): no `.new`, no `.download`, no pin folder, `interrupted`, the offer stands again,
+ * every engine folder as before the job (`win\` byte-identical). Then the file way installs the pin folder (the four
+ * checks). Each try not reached is reset as EI's (`resetPin`).
+ */
+async function m2d6(r: Row): Promise<void> {
+  avStart(r)
+  const ready = await updatedRoot(r, 'P')
+  const root = ready.root
+  let app = ready.app
+  const name = pinName(toPins().pin)
+  const pinDir = join(llamaDir(root), name)
+  const stage = `${pinDir}.new`
+  const download = `${pinDir}.download`
+  const files = await planArchives(r, app)
+  let reached = false
+  for (let k = 1; k <= TRIES && !reached; k++) {
+    const what = `M2D6, the pull while ${name}.new stands, try ${k} of ${TRIES}`
+    const before = engineFolders(llamaDir(root))
+    const w = await r.ownerWindow(pullText(what), pullNow())
+    let seenAt: number | null = null
+    let jobAt = 0
+    try {
+      const said = await filesJob(r, app, files)
+      if (said.answer !== 'started') throw new Error(`${what}: the file way did not start: ${JSON.stringify(said)}`)
+      jobAt = Date.now()
+      const until = Date.now() + testBudgetMs(15 * MIN)
+      while (seenAt === null && !fs.existsSync(pinDir) && Date.now() < until) {
+        if (fs.existsSync(stage)) seenAt = Date.now()
+        else await nap(20)
+      }
+    } catch (err) {
+      await w.close()
+      throw err
+    }
+    if (seenAt === null) {
+      await w.close()
+      r.note(`${what}: ${name}.new was never seen (the job ran past it): not reached`)
+      await r.quit(app)
+      resetPin(r, root, `${what} not reached`)
+      app = (await engineStart(r, root, VB, `m2d6-again-${k}`)).app
+      continue
+    }
+    r.note(`${what}: ${name}.new seen ${seenAt - jobAt} ms after the job began`)
+    const { at: t, told } = await pullSeen(r, w, what, true)
+    await told.close()
+    if (t !== null || !stickThere()) await replug(r, root)
+    const l = [fs.existsSync(stage), fs.existsSync(download), fs.existsSync(pinDir)]
+    listing(r, root, `${what}: after the ${t === null ? 'missed beep' : 're-plug'}`)
+    reached = t !== null && (l[0]! || (l[1]! && !l[2]!))
+    r.note(`${what}: ${t === null ? 'no pull' : `pulled ${t - seenAt} ms after ${name}.new was seen`}; .new ${l[0]}, .download ${l[1]}, the pin folder ${l[2]}: ${reached ? 'the moment is reached' : 'not reached'}`)
+    app = (await engineStart(r, root, VB, `m2d6-next-${k}`)).app
+    if (!reached) {
+      await r.quit(app)
+      resetPin(r, root, `${what} not reached`)
+      app = (await engineStart(r, root, VB, `m2d6-again-${k}`)).app
+      continue
+    }
+    const until = Date.now() + 60_000
+    while ((fs.existsSync(stage) || fs.existsSync(download)) && Date.now() < until) await nap(500)
+    const s = await engineState(app)
+    r.note(`M2D6: the next start\u{2019}s engine status ${JSON.stringify({ interrupted: s.interrupted, llama: llamaOf(s) ?? null })}`)
+    expect([fs.existsSync(stage), fs.existsSync(download), fs.existsSync(pinDir)], 'M2D6: the next start removes .new and .download; no pin folder').toEqual([false, false, false])
+    expect([s.interrupted, llamaOf(s)?.relation], 'M2D6: interrupted, and the offer stands again').toEqual([true, 'older'])
+    expect(engineFolders(llamaDir(root)), 'M2D6: every engine folder as before the job').toEqual(before)
+    await avStop(r, [winDir(root)], 'M2D6: win\\ after the pull')
+  }
+  if (!reached) stopUnreached(r, `the moment (${name}.new standing at the pull) was not reached in ${TRIES} tries`)
+  r.step(3)
+  const before = new Map([...engineFolders(llamaDir(root))].filter(([n]) => n !== name))
+  await fileInstall(r, app, files)
+  app = await fourChecks(r, root, app, before, 'M2D6: the install after the re-plug')
+  pinInside(r, root)
+  await r.quit(app)
+}
+
+/** A PF pull row's root on the pull stick (leg P): part 8's updated root with the model on it (`pfRoot`'s, there on E:). */
+async function pfPullRoot(r: Row): Promise<{ root: Root; app: AppRun }> {
+  if (!modelHere()) throw new Error(`${r.name} needs ${MODEL_VARIABLE} (a PF row ends on the model\u{2019}s answer)`)
+  avStart(r)
+  return updatedRoot(r, 'P', { model: true })
+}
+/**
+ * PF-U1 and PF-U2 (draft section 4; T8.8 r1 :151 r1-3, its unplug halves): a pull inside the pin-folder switch
+ * (runtime-download.ts:1829-1847). PF-U1, between (c) and (d): a standing complete `win@<P>` (`pfInstall`), its "files
+ * damaged" verdict (`pinVerdict`), then the file way repairs it; PF-NEW's hold (share Read on
+ * `win@<P>.new\llama-server.exe`, taken at the stage's marker) keeps (d)'s rename in its 12 s of retries
+ * (engine-pins.ts:446-460) after (c) removed the standing folder; the pull once no pin folder and only `.new` stands.
+ * The next start removes `.new` and `.download` (engine-pins.ts:572-596, `interrupted`), the offer stands again, every
+ * other folder as before; the file way installs again. PF-U2, right after (d): a hold (share Read) on a small file the
+ * row puts into `win@<P>.download\` once the stage stands (the stage moves each archive out of that folder,
+ * runtime-download.ts:2762, so none is left there to hold), taken at the stage's marker, keeps step (4)'s removal of
+ * `.download` in its 12 s of retries
+ * (engine-pins.ts:413-428; that removal's end is not the job's, runtime-download.ts:1846); the pull once `win@<P>`
+ * stands. The next start removes `.download` (not `interrupted`: the pin folder is complete) and the pin folder passes
+ * checks 1 to 3 and the app's own check 4. The drive's two definition files are written only by the refresh after a done
+ * pin-folder job (runtime-download.ts:1189; drive-definitions.ts:115-135; never the reconcile, reconcile.ts:48): a pull
+ * before it leaves them as they stood, which the next start does not change (recorded, then asserted unchanged).
+ */
+async function pfU(r: Row, which: 'U1' | 'U2'): Promise<void> {
+  const ready = await pfPullRoot(r)
+  const root = ready.root
+  let app = ready.app
+  const name = pinName(toPins().pin)
+  const pinDir = join(llamaDir(root), name)
+  const stage = `${pinDir}.new`
+  const download = `${pinDir}.download`
+  const files = await planArchives(r, app)
+  if (which === 'U1') app = await pfInstall(r, root, app, files, 'PF-U1: the standing pin folder')
+  let reached = false
+  let stands: Record<string, string> = {}
+  let before: ReadonlyMap<string, ReadonlyMap<string, string>> = new Map()
+  for (let k = 1; k <= TRIES && !reached; k++) {
+    const what = `PF-${which}, the pull ${which === 'U1' ? 'between (c) and (d)' : 'right after (d)'}, try ${k} of ${TRIES}`
+    let back = (): void => undefined
+    if (which === 'U1') {
+      // As PF-HOLD (ii) (fix 6): the model this root carries starts at every unlock, and its healthy start drops the
+      // verdict; and LIB stays away until the file way has answered: a whole pin folder is the one the lookup picks, so
+      // the engine reads `current` and the file way is not offered (registerEngineIpc.ts fileWayRefusal).
+      await runtimeStopped(r, app, `pf-u1-${k}`)
+      back = await pinVerdict(r, root, app, `pf-u1-${k}`, true)
+    }
+    before = new Map([...engineFolders(llamaDir(root))].filter(([n]) => n !== name))
+    const held = which === 'U1' ? join(stage, SERVER) : join(download, 'hr-walk-hold.txt')
+    let placed = which === 'U1'
+    let seenAt: number | null = null
+    let over = false
+    let off = 0
+    let w: Awaited<ReturnType<Row['ownerWindow']>> | null = null
+    try {
+      await r.holdWhen(held, 'Read', [{ path: join(stage, MARKER) }], testBudgetMs(15 * MIN))
+      off = r.logCount(root)
+      w = await r.ownerWindow(pullText(what), pullNow())
+      const said = await filesJob(r, app, files).finally(back)
+      if (said.answer !== 'started') throw new Error(`${what}: the file way did not start: ${JSON.stringify(said)}`)
+      void jobEnd(r, app, said.job.jobId, testBudgetMs(15 * MIN)).then(
+        () => {
+          over = true
+        },
+        () => {
+          over = true
+        }
+      )
+      const until = Date.now() + testBudgetMs(15 * MIN)
+      while (seenAt === null && !over && Date.now() < until) {
+        const s = fs.existsSync(stage)
+        const p = fs.existsSync(pinDir)
+        if (!placed && s) {
+          fs.writeFileSync(held, 'held by the update walk')
+          placed = true
+        }
+        if (which === 'U1' ? s && !p : p && !s) seenAt = Date.now()
+        else await nap(20)
+      }
+    } catch (err) {
+      back()
+      await w?.close()
+      throw err
+    }
+    let t: number | null = null
+    if (seenAt === null) {
+      await w.close()
+      r.note(`${what}: the moment never stood (the job ${over ? 'ended first' : 'ran past the bound'}): not reached`)
+    } else {
+      const pulled = await pullSeen(r, w, what, true)
+      t = pulled.at
+      await pulled.told.close()
+    }
+    await releaseHolds(r)
+    if (t !== null || !stickThere()) await replug(r, root)
+    listing(r, root, `${what}: after the ${t === null ? 'try' : 're-plug'}`)
+    const refreshed = r.since(root, off).find((x) => isLine(x, appWriter, 'drive-definitions')) ?? null
+    reached = t !== null && seenAt !== null && t - seenAt < 11_000 && (which === 'U1' || refreshed === null)
+    r.note(`${what}: ${t === null || seenAt === null ? 'no pull' : `pulled ${t - seenAt} ms after the moment was seen`}; the drive-definitions line ${refreshed === null ? 'not written' : untimed(refreshed)}: ${reached ? 'the moment is reached' : 'not reached'}`)
+    if (reached && which === 'U2') {
+      stands = definitionsState(root)
+      r.note(`PF-U2: at the paths after the re-plug ${JSON.stringify(stands)}`)
+      r.run.fact(`part 7 PF-U2: after a pull right after (d) the drive definitions read ${JSON.stringify(stands)}`)
+    }
+    if (seenAt !== null || t !== null) app = (await engineStart(r, root, VB, `pf-${which.toLowerCase()}-next-${k}`)).app
+    if (reached) break
+    await r.quit(app)
+    resetPin(r, root, `${what} not reached`)
+    app = (await engineStart(r, root, VB, `pf-${which.toLowerCase()}-again-${k}`)).app
+    if (which === 'U1') app = await pfInstall(r, root, app, files, `PF-U1: the standing pin folder again (try ${k + 1})`)
+  }
+  if (!reached) stopUnreached(r, `the moment was not reached in ${TRIES} tries`)
+  r.step(3)
+  const until = Date.now() + 60_000
+  while ((fs.existsSync(stage) || fs.existsSync(download)) && Date.now() < until) await nap(500)
+  const s = await engineState(app)
+  r.note(`PF-${which}: the next start\u{2019}s engine status ${JSON.stringify({ interrupted: s.interrupted, llama: llamaOf(s) ?? null })}`)
+  if (which === 'U1') {
+    expect([fs.existsSync(stage), fs.existsSync(download), fs.existsSync(pinDir)], 'PF-U1: the next start removes .new and .download; no pin folder').toEqual([false, false, false])
+    expect([s.interrupted, llamaOf(s)?.relation], 'PF-U1: interrupted, and the offer stands again').toEqual([true, 'older'])
+    expect(engineFolders(llamaDir(root)), 'PF-U1: every other engine folder as before the job').toEqual(before)
+    app = await pfInstall(r, root, app, files, 'PF-U1: the re-install')
+  } else {
+    expect([fs.existsSync(stage), fs.existsSync(download), s.interrupted === true], 'PF-U2: the next start removes .download, not interrupted (the pin folder is complete)').toEqual([false, false, false])
+    expect(pinFolderProblems(llamaDir(root), 'win', toPins().pin, before), 'PF-U2: checks 1 to 3').toEqual([])
+    await engineOwn(app, toPins().pin, 'PF-U2: check 4 after the pull')
+    expect(definitionsState(root), 'PF-U2: the next start changes neither definition file (reconcile.ts:48; no job ran)').toEqual(stands)
+    await avStop(r, [winDir(root), pinDir], 'PF-U2: after the pull')
+    pinInside(r, root)
+  }
+  r.step(4)
+  await pfEnd(r, root, app)
+}
+
+/**
+ * PF-U3 (draft section 4; T8.8 r2 :98-99 r2-2, its unplug half; PF-KILL (i)'s means): `DRIVE-NOTICES.md` holds
+ * VAP_YAML_REV's bytes (which the refresh replaces) and is held (share Read), so the refresh after the done job
+ * (runtime-download.ts:1189; drive-definitions.ts:115-135, its paths in order, DRIVE-NOTICES.md first, each by a
+ * retrying rename) is in its rename's retries; the pull once the job reads done (the page polls it every 10 ms). After
+ * the re-plug what stands at the two paths and their `.tmp` names is recorded (no `drive-definitions` line: the refresh
+ * did not end); the next start changes none of them (the reconcile never writes them, reconcile.ts:48, and no job runs);
+ * the pin folder passes checks 1 to 3 and the app's own check 4.
+ */
+async function pfU3(r: Row): Promise<void> {
+  const ready = await pfPullRoot(r)
+  const root = ready.root
+  let app = ready.app
+  const name = pinName(toPins().pin)
+  const files = await planArchives(r, app)
+  const { older } = noticeBytes()
+  const notices = join(root.dir, 'DRIVE-NOTICES.md')
+  let reached = false
+  for (let k = 1; k <= TRIES && !reached; k++) {
+    const what = `PF-U3, the pull in the refresh's retries, try ${k} of ${TRIES}`
+    if (k > 1) {
+      await r.quit(app)
+      resetPin(r, root, `before ${what}`)
+      app = (await engineStart(r, root, VB, `pf-u3-${k}`)).app
+    }
+    const before = new Map([...engineFolders(llamaDir(root))].filter(([n]) => n !== name))
+    fs.writeFileSync(notices, older)
+    await r.hold(notices, 'Read')
+    const off = r.logCount(root)
+    const w = await r.ownerWindow(pullText(what), pullNow())
+    let job: EngineJob
+    try {
+      const said = await filesJob(r, app, files)
+      if (said.answer !== 'started') throw new Error(`${what}: the file way did not start: ${JSON.stringify(said)}`)
+      const end = await page(app).run<string>(`for (;;) { const s = await window.api.getEngineJob(${JSON.stringify(said.job.jobId)}); if (['done', 'failed', 'cancelled'].includes(s.status)) return s.status; await w.sleep(10) }`, testBudgetMs(15 * MIN))
+      job = await page(app).eval<EngineJob>(`window.api.getEngineJob(${JSON.stringify(said.job.jobId)})`, 30_000)
+      r.note(`${what}: the job ${end}`)
+    } catch (err) {
+      await w.close()
+      throw err
+    }
+    if (job.status !== 'done') {
+      await w.close()
+      await releaseHolds(r)
+      await avJob(r, job, what)
+      expect(job.status, `${what}: the install`).toBe('done')
+    }
+    const doneAt = Date.now()
+    const { at: t, told } = await pullSeen(r, w, what, true)
+    await told.close()
+    await releaseHolds(r)
+    if (t !== null || !stickThere()) await replug(r, root)
+    const refreshed = r.since(root, off).find((x) => isLine(x, appWriter, 'drive-definitions')) ?? null
+    const stands = definitionsState(root)
+    listing(r, root, `${what}: after the ${t === null ? 'missed beep' : 're-plug'}`)
+    reached = t !== null && refreshed === null
+    r.note(`${what}: ${t === null ? 'no pull' : `pulled ${t - doneAt} ms after done was read`}; the drive-definitions line ${refreshed === null ? 'not written' : untimed(refreshed)}; at the paths ${JSON.stringify(stands)}: ${reached ? 'the moment is reached' : 'not reached'}`)
+    app = (await engineStart(r, root, VB, `pf-u3-next-${k}`)).app
+    if (!reached) continue
+    r.run.fact(`part 7 PF-U3: a pull in the refresh's retries left ${JSON.stringify(stands)}`)
+    await engineState(app)
+    expect(definitionsState(root), 'PF-U3: the next start changes none of them (reconcile.ts:48; no job ran)').toEqual(stands)
+    expect(pinFolderProblems(llamaDir(root), 'win', toPins().pin, before), 'PF-U3: checks 1 to 3').toEqual([])
+    await engineOwn(app, toPins().pin, 'PF-U3: check 4 after the pull')
+  }
+  if (!reached) stopUnreached(r, `the moment was not reached in ${TRIES} tries`)
+  r.step(3)
+  pinInside(r, root)
+  await pfEnd(r, root, app)
+}
+
+/**
+ * PF-U4 (draft section 4; T8.8 r3 :120-122 r3-P1, its unplug half; PF-KILL (ii)'s means): vB's pin folder installed,
+ * then Go back to vAp (EG's way); the later version's `win@<P2>\` (installed), `.new` and `.download` (the walk's
+ * copies) beside; vAp's own pin-folder install (its verdict on `win\`, Install the AI engine again, the download of b9849
+ * by vAp in a network window, C39) with a hold (share Read) on `win@b9849.new\llama-server.exe` taken at its marker, which
+ * keeps (d)'s rename in its 12 s of retries; the pull while `win@b9849.new` stands. vAp's next start: the three later
+ * folders byte-identical, its own work folders gone, its engine runs (b9849, to health only).
+ */
+async function pfU4(r: Row): Promise<void> {
+  const ready = await pfPullRoot(r)
+  const root = ready.root
+  const name = pinName(toPins().pin)
+  const files = await planArchives(r, ready.app)
+  const vb = await pfInstall(r, root, ready.app, files, 'PF-U4: the later version\u{2019}s pin folder')
+  await engineOwn(vb, toPins().pin, 'PF-U4: before Go back')
+  await goBackToVap(r, root, vb, engineFolders(llamaDir(root)))
+  const p2 = join(llamaDir(root), name)
+  fs.cpSync(p2, `${p2}.new`, { recursive: true, errorOnExist: true, force: false })
+  fs.mkdirSync(`${p2}.download`)
+  fs.copyFileSync(files[0]!, join(`${p2}.download`, basename(files[0]!)), fs.constants.COPYFILE_EXCL)
+  const later = new Map([...engineFolders(llamaDir(root))].filter(([n]) => n === name || n === `${name}.new` || n === `${name}.download`))
+  const own = pinName(fromPins().pin)
+  const ownDir = join(llamaDir(root), own)
+  const ownStage = `${ownDir}.new`
+  r.step(3)
+  let reached = false
+  for (let k = 1; k <= TRIES && !reached; k++) {
+    const what = `PF-U4, the pull while ${own}.new stands, try ${k} of ${TRIES}`
+    const { app: vap } = await engineStart(r, root, VAP, `pf-u4-vap-${k}`)
+    await verdict(r, root, vap)
+    noteDownload(r, await enginePlan(vap, REINSTALL), fromPins())
+    const hold = await r.holdWhen(join(ownStage, SERVER), 'Read', [{ path: join(ownStage, MARKER) }], testBudgetMs(15 * MIN))
+    const w = await r.ownerWindow(pullText(what), pullNow())
+    let heldAt: number | null = null
+    try {
+      await netWindow(r, root, vap, `${what}: vAp\u{2019}s own install of ${own}`, async () => {
+        const job = started(await jobStart(r, vap, REINSTALL))
+        const ended = jobEnd(r, vap, job.jobId, testBudgetMs(15 * MIN)).then(
+          () => null,
+          () => null
+        )
+        heldAt = await Promise.race([hold.held, ended])
+      })
+    } catch (err) {
+      await w.close()
+      throw err
+    }
+    let t: number | null = null
+    if (heldAt === null) {
+      await w.close()
+      r.note(`${what}: the hold on ${own}.new was not taken before the job ended: not reached`)
+    } else {
+      const pulled = await pullSeen(r, w, what, true)
+      t = pulled.at
+      await pulled.told.close()
+    }
+    await releaseHolds(r)
+    if (t !== null || !stickThere()) await replug(r, root)
+    else if (vap.page !== null) await r.quit(vap)
+    listing(r, root, `${what}: after the ${t === null ? 'try' : 're-plug'}`)
+    const staged = fs.existsSync(ownStage)
+    reached = t !== null && heldAt !== null && t - heldAt < 11_000 && staged && !fs.existsSync(ownDir)
+    r.note(`${what}: ${t === null || heldAt === null ? 'no pull' : `pulled ${t - heldAt} ms after the hold was taken`}; ${own}.new ${staged ? 'stands' : 'gone'}, ${own} ${fs.existsSync(ownDir) ? 'stands' : 'absent'}: ${reached ? 'the moment is reached' : 'not reached'}`)
+    if (!reached) {
+      for (const n of [own, `${own}.new`, `${own}.download`]) {
+        const dir = join(llamaDir(root), n)
+        if (!fs.existsSync(dir)) continue
+        checkPlace(dir, 'delete')
+        fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+      }
+      r.note(`${what}: the walk removed vAp\u{2019}s ${own} and its work folders from its own root`)
+      continue
+    }
+    expect(new Map([...engineFolders(llamaDir(root))].filter(([n]) => later.has(n))), `${what}: the three later folders byte-identical after the pull`).toEqual(later)
+  }
+  if (!reached) stopUnreached(r, `the moment (${own}.new standing at the pull) was not reached in ${TRIES} tries`)
+  r.step(4)
+  const { app: next } = await engineStart(r, root, VAP, 'pf-u4-vap-next')
+  const until = Date.now() + 60_000
+  while ((fs.existsSync(ownStage) || fs.existsSync(join(llamaDir(root), `${own}.download`))) && Date.now() < until) await nap(500)
+  const s = await engineState(next)
+  r.note(`PF-U4: vAp\u{2019}s next start ${JSON.stringify({ interrupted: s.interrupted, llama: llamaOf(s) ?? null })}`)
+  expect([fs.existsSync(ownStage), fs.existsSync(join(llamaDir(root), `${own}.download`))], 'PF-U4: vAp\u{2019}s own work folders gone').toEqual([false, false])
+  expect(new Map([...engineFolders(llamaDir(root))].filter(([n]) => later.has(n))), 'PF-U4: the three later folders byte-identical').toEqual(later)
+  await oldEngineStarts(r, next)
+  const servers = await chatFrom(r, root, 'PF-U4: vAp\u{2019}s engine')
+  expect(servers.length > 0 && servers.every((x) => x === 'win' || x === 'win\\cpu' || x === own || x === `${own}\\cpu`), 'PF-U4: vAp\u{2019}s engine runs from its own pin\u{2019}s folders').toBe(true)
+  await page(next).eval("window.api.stopRuntime().then(() => 'ok')", 120_000)
+  listing(r, root, 'at the row\u{2019}s end')
+  await avStop(r, [winDir(root), p2], 'the row\u{2019}s end')
+  pinInside(r, root)
+  await appLog(r, next, 'end')
+  r.note(`PF-U4: the security program since the row began: ${(await avSeen(r)).state}`)
+  await r.quit(next)
+  r.step(5)
+}
+
+/**
+ * D61-11 (T11.3a D-C12, list 1 C-12; Delta-61 row 11): three tries, each one session: the stick pulled about 2 s after the
+ * unlock, while the active model starts by itself (registerModelIpc.ts:552-) and its engine's files are checked; what
+ * the window shows one minute on is recorded (its words, the runtime's status, the engine's problems, the app's visible
+ * windows: a race, so any message is a result); the app closed (forced after 30 s), the stick plugged back in, and a
+ * fresh start answers a question (fail: the workspace does not open, or no answer). The flash leads the 2 s by the
+ * owner's reaction (1 s for try 1, then the last try's measured one).
+ */
+async function d61x11(r: Row): Promise<void> {
+  avStart(r)
+  const made = await engineRoot(r, 'P')
+  const root = made.root
+  await modelOk(r, made.app, 'D61-11: the active model set')
+  await r.quit(made.app)
+  r.step(1)
+  // Box sittings 3 and 4: the owner's pulls came 2.9 to 4.7 s after the flash.
+  let reaction = 4000
+  let pulls = 0
+  for (let k = 1; k <= TRIES; k++) {
+    const what = `D61-11, the pull about 2 s after the unlock, try ${k} of ${TRIES}`
+    const cur = await r.bare(root, at(root, exeName(VA)))
+    await english(cur)
+    const w = await r.ownerWindow(pullText(what), pullNow())
+    let unlockAt = 0
+    const unlock = (): Promise<string> => {
+      unlockAt = Date.now()
+      return toShell(r, cur).then(
+        () => 'unlocked',
+        (err: unknown) => `the unlock did not end: ${String(err).slice(0, 200)}`
+      )
+    }
+    // A hand slower than 2 s sees the flash before the unlock begins, a quicker one after it.
+    let unlocked = reaction > 2000 ? null : unlock()
+    if (unlocked !== null) await nap(2000 - reaction)
+    const flashAt = Date.now()
+    const pull = pullSeen(r, w, what, false)
+    if (unlocked === null) {
+      pull.catch(() => undefined)
+      await nap(reaction - 2000)
+      unlocked = unlock()
+    }
+    const { at: t, told } = await pull
+    if (t !== null) {
+      pulls++
+      reaction = t - flashAt
+      r.note(`${what}: pulled ${t - unlockAt} ms after the unlock began (the owner\u{2019}s reaction ${reaction} ms)`)
+      r.run.fact(`part 7 D61-11 try ${k}: pulled ${t - unlockAt} ms after the unlock began`)
+    }
+    r.note(`${what}: ${await unlocked}`)
+    await nap(60_000)
+    const state = await page(cur)
+      .run<string>('const s = await window.api.getRuntimeStatus(); return JSON.stringify(s)', 30_000)
+      .catch((err: unknown) => `not read (${String(err).slice(0, 200)})`)
+    const problems = await problemsOf(cur).catch(() => [])
+    const shown = await windowsOf(r.ps, treeOf(cur.stubPid, await processes(r.ps)).map((x) => x.pid))
+    const text = await body(cur).catch((err: unknown) => `not read (${String(err).slice(0, 200)})`)
+    r.note(`${what}: one minute on: the runtime ${state.slice(0, 400)}; the engine\u{2019}s problems ${JSON.stringify(problems)}; visible windows ${shown.filter((x) => x.visible).map((x) => `${x.cls} "${x.title}"`).join(', ') || 'none'}; the window reads: ${bodyNote(text)}`)
+    await appLog(r, cur, `try${k}-pulled`).catch(() => [])
+    await told.close()
+    // With the stick out a process of it may read no path, which the kill rules refuse: `replug` ends what is left.
+    await r.quit(cur, 'close', 30_000).catch((err: unknown) => {
+      if (t === null) throw err
+      r.note(`${what}: the quit with the stick out: ${String(err).slice(0, 300)}`)
+    })
+    if (t !== null || !stickThere()) await replug(r, root)
+    const next = await engineApp(r, root, `d61-11-next-${k}`)
+    await modelOk(r, next.app, `D61-11 try ${k}: the start after the re-plug`)
+    await r.quit(next.app)
+    r.step(k + 1)
+  }
+  if (pulls === 0) stopUnreached(r, `the pull beep was missed in ${TRIES} tries`)
+}
+
+/**
+ * D61-12 (T11.3a D-C13, list 1 C-13; Delta-61 row 12): with the model answering, the runtime stopped, the stick pulled
+ * and plugged back in after 10 s with the app open (`replugOpen`); Use this model again in the same session (recorded:
+ * the app does not check the files again until its next start) and a question (recorded: a message is a result); then
+ * the app closed and a fresh start's row end (a model answer).
+ */
+async function d61x12(r: Row): Promise<void> {
+  avStart(r)
+  const { root, app } = await engineRoot(r, 'P')
+  await modelOk(r, app, 'D61-12: the model answering before the pull')
+  await page(app).eval("window.api.stopRuntime().then(() => 'ok')", 120_000)
+  r.step(1)
+  let pulled = false
+  for (let k = 1; k <= TRIES && !pulled; k++) {
+    const what = `D61-12, the pull with the app open, try ${k} of ${TRIES}`
+    const w = await r.ownerWindow(pullText(what), pullNow())
+    const { at: t, told } = await pullSeen(r, w, what, false)
+    pulled = t !== null
+    if (pulled) await nap(10_000)
+    await told.close()
+    if (pulled || !stickThere()) await replugOpen(r, root)
+  }
+  if (!pulled) stopUnreached(r, `the pull beep was missed in ${TRIES} tries`)
+  r.step(2)
+  const s = await modelRun(r, app, 'D61-12: Use this model again in the same session').catch((err: unknown) => `refused: ${String(err).slice(0, 300)}`)
+  const answer = await page(app)
+    .run<string>("const c = await window.api.createConversation({ mode: 'chat' }); const m = await window.api.sendChatMessage(c.id, 'In one short sentence: what is a portable drive?'); return String(m.content || '')", testBudgetMs(10 * MIN))
+    .catch((err: unknown) => `NO ANSWER: ${String(err).slice(0, 300)}`)
+  r.note(`D61-12: after the re-plug in the same session: the model ${typeof s === 'string' ? s : JSON.stringify(s)}; the question: ${JSON.stringify(answer.slice(0, 200))}; the window reads: ${bodyNote(await body(app))}`)
+  r.run.fact(`part 7 D61-12: the same session after the re-plug: ${typeof s === 'string' ? s.slice(0, 120) : s.running && s.healthy ? 'the model runs' : 'the model does not run'}; ${answer.startsWith('NO ANSWER') ? 'no answer' : 'an answer'}`)
+  await appLog(r, app, 'after-replug')
+  await r.quit(app, 'close', 30_000)
+  r.step(3)
+  const next = await engineApp(r, root, 'd61-12-next')
+  await rowEnd(r, root, next.app)
+  await r.quit(next.app)
+}
+
+/** The fat-lock probe's lines that pass (the kit's fat-lock-probe.cmd:20-35; list 2 B-6 to B-8). */
+const PROBE_PASS = ['while held: LOCKFAIL - excluded, as on NTFS', 'holder ended by its process id: 1', 'after taskkill /T /F: ACQUIRED - no stale lock', 'rename while held: FAILED - sharing violation, as on NTFS', 'rename after close: SUCCEEDED', 'move: OK'] as const
+/** The kit's probe (FAT_PROBE_VARIABLE, checked by `fatProbe` right before the start) on `dir`, a new folder under a
+ *  row's root; its result.txt read and saved, each of PROBE_PASS among its lines and its last line "done.". */
+async function runProbe(r: Row, dir: string, what: string, again = true): Promise<void> {
+  const probe = fatProbe(process.env[FAT_PROBE_VARIABLE] ?? '')
+  const child = spawn(join(SYSTEM32_DIR, 'cmd.exe'), ['/d', '/c', `""${probe}" "${dir}""`], { cwd: dir, env: walk.appEnv(), stdio: 'ignore', windowsVerbatimArguments: true, windowsHide: true })
+  const pid = child.pid ?? -1
+  walk.spawned.set(pid, child)
+  const t0 = Date.now()
+  const code = await new Promise<number | null>((done) => {
+    const timer = setTimeout(() => done(-1), 3 * MIN)
+    child.once('exit', (c) => {
+      clearTimeout(timer)
+      done(c)
+    })
+  })
+  if (code === -1 && pid > 0) await r.kill(pid, `${what}: the probe did not end within 3 min`)
+  const out = fs.existsSync(join(dir, 'result.txt')) ? fs.readFileSync(join(dir, 'result.txt'), 'latin1') : ''
+  const said = out.split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== '')
+  evidence(r, `fat-lock-probe-${r.name}`, said)
+  r.note(`${what}: the probe ended ${String(code)} after ${Date.now() - t0} ms: ${said.join(' / ') || 'no result.txt'}`)
+  // The probe leaves its reader about 1 s to start before the second rename (fat-lock-probe.cmd:27-31), and its bytes
+  // are pinned: a slow PowerShell start alone is asked once more, in a new folder.
+  const missing = PROBE_PASS.filter((l) => !said.includes(l))
+  if (again && missing.length === 1 && missing[0] === 'rename after close: SUCCEEDED') {
+    r.note(`${what}: only the rename after the close failed (the reader may have started late): the probe runs once more`)
+    fs.mkdirSync(`${dir}-2`)
+    return runProbe(r, `${dir}-2`, `${what}, again`, false)
+  }
+  for (const l of PROBE_PASS) expect(said, `${what}: the probe says ${l}`).toContain(l)
+  expect(said.at(-1)?.startsWith('done.'), `${what}: the probe ran to its end`).toBe(true)
+}
+/** A volume's file system name as Windows reads it (DriveInfo.DriveFormat), or '' when not read. */
+async function driveFormat(r: Row, letter: string): Promise<string> {
+  return (await r.ps.run(`[string]([System.IO.DriveInfo]::new('${letter}').DriveFormat)`, 60_000).catch(() => '')).trim()
+}
+/** B-13's and B-14's read of the probe's lock: `cmd` takes `lock` as the apply does (a redirection handle on 9);
+ *  ACQUIRED or LOCKFAIL (fat-lock-probe.cmd:36's line). */
+function lockTry(r: Row, lock: string, what: string): string {
+  const said = spawnSync(join(SYSTEM32_DIR, 'cmd.exe'), ['/d', '/s', '/c', `"2>nul (9>>"${lock}" (call )) && echo ACQUIRED || echo LOCKFAIL"`], { encoding: 'latin1', windowsVerbatimArguments: true, windowsHide: true, timeout: 30_000 })
+  const out = String(said.stdout ?? '').trim()
+  r.note(`${what}: the lock reads ${out || `nothing (exit ${String(said.status)})`}`)
+  return out
+}
+
+/**
+ * FL-U (T11.3a M-B5, list 2 B-13 and B-14; B-8 on the real stick): the kit's fat-lock-probe.cmd on the pull stick (its
+ * file system recorded): its reads (the lock held excludes, the holder ended by its id leaves no stale lock, a held file's
+ * rename refused, a move), then its holder.cmd started alone (unchanged since the probe wrote it) and the stick pulled
+ * within the holder's 20 s; after the re-plug the lock can be taken: ACQUIRED, no stale lock after the unplug (read again
+ * once after 30 s).
+ */
+async function flU(r: Row): Promise<void> {
+  avStart(r)
+  if ((process.env[FAT_PROBE_VARIABLE] ?? '') === '') stopUnreached(r, `${FAT_PROBE_VARIABLE} is unset: the kit\u{2019}s fat-lock-probe.cmd is not named`)
+  fatProbe(process.env[FAT_PROBE_VARIABLE]!)
+  const root = r.root('P', { exe: 'none' })
+  const format = await driveFormat(r, pullLetter())
+  r.note(`FL-U: the pull stick\u{2019}s file system: ${format || 'not read'}`)
+  r.run.fact(`part 7 FL-U: the pull stick ${pullLetter()}: reads ${format || 'no file system'}`)
+  const dir = at(root, 'fl-probe')
+  fs.mkdirSync(dir)
+  await runProbe(r, dir, `FL-U B-8 (${format || '?'})`)
+  r.step(1)
+  const holder = join(dir, 'holder.cmd')
+  const holderText = fs.readFileSync(holder, 'latin1')
+  const lock = join(dir, 'updates', 'applying', 'apply.lock')
+  let reached = false
+  for (let k = 1; k <= TRIES && !reached; k++) {
+    const what = `FL-U, the pull while the probe's holder holds the lock, try ${k} of ${TRIES}`
+    const w = await r.ownerWindow(pullText(what), pullNow())
+    let child: ReturnType<typeof spawn>
+    let started = 0
+    try {
+      scriptChecked(holder, holderText)
+      started = Date.now()
+      child = spawn(join(SYSTEM32_DIR, 'cmd.exe'), ['/d', '/c', `""${holder}""`], { cwd: dir, env: walk.appEnv(), stdio: 'ignore', windowsVerbatimArguments: true, windowsHide: true })
+      if (child.pid !== undefined) walk.spawned.set(child.pid, child)
+      await nap(3000)
+      expect(lockTry(r, lock, `${what}: while held`), 'B-13: the lock excludes while the holder holds it').toBe('LOCKFAIL')
+    } catch (err) {
+      await w.close()
+      throw err
+    }
+    const { at: t, told } = await pullSeen(r, w, what, false)
+    const holding = child.exitCode === null
+    await told.close()
+    if (child.pid !== undefined && child.exitCode === null) await r.kill(child.pid, `${what}: the holder after the pull`)
+    if (t !== null || !stickThere()) await replug(r, root)
+    reached = t !== null && t - started < 19_000 && holding
+    r.note(`${what}: ${t === null ? 'no pull' : `pulled ${t - started} ms after the holder started`}; the holder ${holding ? 'still held' : 'had ended'}: ${reached ? 'the moment is reached' : 'not reached'}`)
+    if (!reached) continue
+    let after = lockTry(r, lock, `${what}: after the re-plug`)
+    if (after !== 'ACQUIRED') {
+      await nap(30_000)
+      after = lockTry(r, lock, `${what}: 30 s later`)
+    }
+    r.run.fact(`part 7 FL-U (${format || '?'}): after the unplug the lock reads ${after}`)
+    expect(after, 'B-14: no stale lock after the unplug').toBe('ACQUIRED')
+  }
+  if (!reached) stopUnreached(r, `the moment (the holder holding at the pull) was not reached in ${TRIES} tries`)
+  r.step(2)
+}
+
+/** VF's virtual disk's volume label (prompt 1's format). */
+const VF_LABEL = 'HRWALKVF'
+/**
+ * VF (T11.3a M-B1: list 2 B-1, B-4 to B-7, B-17 and B-18; M-B3: B-11; M-B4: B-12, Delta-61 row 5): a FAT32 virtual disk
+ * of 8 GB through R7-W's DiskPart means (two admin prompts: made and attached; detached), its label read before the first
+ * write (T11.R S3-9), its file system FAT32; the kit's probe there; an update imported onto it (the prepared update
+ * stands); RM-1a's kill while tar writes `win.new` there (`momentRow`, the model fitting FAT32's 4 GB); the disk
+ * detached and its file removed, its letter gone. M-B2's Norton half (B-9, scripts/release/run-hold.ps1) is not built:
+ * run-hold refuses while any HilbertRaum process runs (lib.ps1 Wait-NoApp), and the walk's decoy HilbertRaum.exe runs
+ * the whole part (a ruling is asked).
+ */
+async function vf(r: Row): Promise<void> {
+  avStart(r)
+  if ((process.env[FAT_PROBE_VARIABLE] ?? '') === '') stopUnreached(r, `${FAT_PROBE_VARIABLE} is unset: the kit\u{2019}s fat-lock-probe.cmd is not named`)
+  fatProbe(process.env[FAT_PROBE_VARIABLE]!)
+  const model = await modelSource(r)
+  if (model.size >= 4 * 1024 ** 3) stopUnreached(r, `the model (${model.size} bytes) does not fit FAT32`)
+  const folder = process.env[VHD_VARIABLE] ?? ''
+  vhdParent(folder)
+  const letter = folder[0]!.toUpperCase()
+  const v = vhdSteps(r, 'VF', 2, 'vf', 'vf.vhdx')
+  await vhdFresh(r, v, letter, 2)
+  r.note(`VF B-1: the security program now: ${await securityState(r.ps, r.started)}`)
+  let attached = false
+  let bodyError: unknown = null
+  try {
+    await v.admin(1, [`create vdisk file="${v.vhd}" maximum=8192 type=expandable`, v.select, 'attach vdisk', 'create partition primary', `format fs=fat32 quick label=${VF_LABEL}`, `assign letter=${letter}`], 'make a FAT32 disk and attach it', () => fs.existsSync(`${letter}:\\`))
+    attached = true
+    await vhdLabel(r, letter, VF_LABEL)
+    const format = await driveFormat(r, letter)
+    r.note(`VF B-5: ${letter}: reads ${format || 'no file system'}`)
+    expect(format, 'VF B-5: the disk is FAT32').toBe('FAT32')
+    r.step(1)
+    const probeRoot = r.root('V', { exe: 'none', suffix: '-probe' })
+    const dir = at(probeRoot, 'fl-probe')
+    fs.mkdirSync(dir)
+    await runProbe(r, dir, 'VF B-6/B-7 (FAT32)')
+    r.note('VF B-9: run-hold.ps1 NOT WALKED (it refuses while the walk\u{2019}s decoy HilbertRaum.exe runs; a ruling is asked)')
+    r.step(2)
+    // Its own name: `momentRow` below makes the row's plain root on this disk.
+    const root = r.root('V', { suffix: '-import' })
+    const va = await vaReady(r, root, 'shell', { doc: false })
+    await page(va).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
+    // B-11: importUpdate throws unless the import ends idle with vB staged and the drive prepared (STAGED_POLL).
+    await importUpdate(r, root, va, 'U-B')
+    r.note('VF B-11: the prepared update stands on FAT32')
+    await r.quit(va)
+    r.step(3)
+    await momentRow(r, 'V', ['1a'], 'kill')
+    r.step(4)
+  } catch (err) {
+    bodyError = err
+    throw err
+  } finally {
+    await vhdUndo(r, v, 2, attached, bodyError)
+    r.note(`VF B-18: after the detach ${letter}: ${fs.existsSync(`${letter}:\\`) ? 'STILL THERE' : 'is gone'}, the disk file ${fs.existsSync(v.vhd) ? 'STILL THERE' : 'removed'}`)
+  }
+}
+
+/** RO's virtual disk's volume label (prompt 1's format). */
+const RO_LABEL = 'HRWALKRO'
+/**
+ * RO (T11.3a M-C, list 2 Part C 1.1 to 4.11, on a virtual disk as rulings 3 K-O2 rules): an exFAT virtual disk through
+ * R7-W's DiskPart means, attached read-only three times and writable in between (eight admin prompts). S0 (read-only):
+ * the start, the workspace not opened (`protectedWorkspace`), the import refused with the read-only text, /check reports
+ * and ends. S2: the update imported (writable); read-only, Restart and update refused. S4: the apply parked at its wait
+ * (writable; K1's means) and ended by its id, `applying\` left with vA alone at the top; read-only, three start files
+ * each print the fall-through's two lines (Start HilbertRaum.cmd:57-65: no launch marker can be made) and open vA,
+ * Continue refused, /check without the fall-through; writable again, the start file finishes the update (T, CONF), and
+ * vB lists the document and says it was updated. The disk is detached and its file removed at the end.
+ */
+async function ro(r: Row): Promise<void> {
+  avStart(r)
+  const folder = process.env[VHD_VARIABLE] ?? ''
+  vhdParent(folder)
+  const letter = folder[0]!.toUpperCase()
+  const v = vhdSteps(r, 'RO', 8, 'ro', 'ro.vhdx')
+  const readOnlyLines = [v.select, 'detach vdisk', 'attach vdisk readonly', 'select partition 1', `assign letter=${letter} noerr`]
+  const writableLines = [v.select, 'detach vdisk', 'attach vdisk', 'select partition 1', `assign letter=${letter} noerr`]
+  await vhdFresh(r, v, letter, 8)
+  let attached = false
+  let bodyError: unknown = null
+  try {
+    await v.admin(1, [`create vdisk file="${v.vhd}" maximum=8192 type=expandable`, v.select, 'attach vdisk', 'create partition primary', `format fs=exfat quick label=${RO_LABEL}`, `assign letter=${letter}`], 'make and attach the disk', () => fs.existsSync(`${letter}:\\`))
+    attached = true
+    await vhdLabel(r, letter, RO_LABEL)
+    const root = r.root('V')
+    // Nothing of the row runs when a prompt detaches the disk under it (T11.R S2-8, as R7-W).
+    const attach = async (n: number, readOnly: boolean, what: string): Promise<void> => {
+      for (const p of await r.rowProcesses()) await r.kill(p.pid, `RO: before prompt ${n}`)
+      await v.admin(n, readOnly ? readOnlyLines : writableLines, what, () => fs.existsSync(root.dir) && writableRoot(root) !== readOnly)
+      if (root.letter !== null) checkSubst(root.letter, root.dir)
+    }
+    const va = await vaReady(r, root, 'shell')
+    await r.quit(va)
+    r.step(1)
+    // S0 (3.1 to 3.4).
+    await attach(2, true, 'S0: attach it read-only')
+    const s0 = await settled(r.bare(root, at(root, exeName(VA))))
+    if (!s0.ok) throw new Error(`RO S0: the start on the read-only disk showed no window: ${String(s0.error).slice(0, 300)}`)
+    await english(s0.value)
+    const state = await page(s0.value).eval<WorkspaceStateInfo>('window.api.getWorkspaceState()', 30_000)
+    await protectedWorkspace(r, s0.value, 'RO S0')
+    if (state.state === 'start_failed') r.note('RO S0 3.3: the start failed, so no gate sheet: the import is not offered')
+    else await refusedHere(r, s0.value, L.importButton, 'RO S0 3.3: the import', L.gateUpdates)
+    await r.quit(s0.value)
+    await launcherCheck(r, root, 'S0')
+    r.step(2)
+    // S2 (4.2 to 4.4).
+    await attach(3, false, 'S2: attach it writable')
+    const va2 = await vaReady(r, root, 'shell', { doc: false })
+    await page(va2).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
+    await importUpdate(r, root, va2, 'U-B')
+    await r.quit(va2)
+    await attach(4, true, 'S2: attach it read-only')
+    const s2 = await r.bare(root, at(root, exeName(VA)))
+    await english(s2)
+    await refusedHere(r, s2, L.restart, 'RO S2 4.4: Restart and update', L.gateUpdates)
+    await r.quit(s2)
+    r.step(3)
+    // S4 (4.6): the apply parked at its wait and ended by its id.
+    await attach(5, false, 'S4: attach it writable')
+    const va4 = await vaReady(r, root, 'shell', { doc: false })
+    await page(va4).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
+    const hold = await r.hold(at(root, exeName(VA)), 'Read')
+    const p = await pressRestart(r, root, va4, 'U-B')
+    assertH(r, p)
+    const cmd = await applyCmd(r)
+    expect(checkJ1(p.f, lines(r, p)), 'RO S4: J1').toEqual([])
+    await endApply(r, cmd, 'RO S4: the park in the wait')
+    await hold.release()
+    // The applying\ watch ends with the park: the disk is detached under it below (T and CONF read the root).
+    p.stop()
+    const names = applyingNames(root)
+    r.note(`RO S4 4.6: applying\\ ${namesNote(names)} at the park`)
+    expect(['apply.cmd', 'handoff.txt', 'started'].filter((n) => !(names ?? []).includes(n)), 'RO S4: applying\\ holds the hand-off\u{2019}s files').toEqual([])
+    expect([applyingNames(root) !== null, rootApps(root)], 'RO S4: applying\\ stays, vA alone at the top').toEqual([true, [exeName(VA)]])
+    r.step(4)
+    // 4.8 to 4.10: read-only.
+    await attach(6, true, 'S4: attach it read-only')
+    for (const n of [1, 2, 3]) {
+      const sf = await startFileOut(r, root, '', 120_000)
+      for (const l of FALLTHROUGH) expect(sf.out, `RO S4 start ${n}: the start file says: ${l}`).toContain(l)
+      const app = await r.appFrom(root, exeName(VA), sf.at, 'SF', testBudgetMs(3 * MIN))
+      await r.quit(app)
+      if (n === 1) {
+        const back = await r.bare(root, at(root, exeName(VA)))
+        await english(back)
+        await refusedHere(r, back, L.continueUpdate, 'RO S4 4.8b: Continue the update', L.gateUpdates)
+        await r.quit(back)
+      }
+    }
+    expect(applyingNames(root), 'RO S4: applying\\ as the park left it').toEqual(names)
+    await launcherCheck(r, root, 'S4')
+    r.step(5)
+    // 4.11: writable, the start file finishes the update.
+    await attach(7, false, 'S4: attach it writable')
+    const t7 = Date.now()
+    await r.startFile(root)
+    const ap = await r.appFrom(root, exeName(VB), t7, 'AP')
+    const until = Date.now() + 6 * MIN
+    while (fs.existsSync(at(root, 'updates', 'applying')) && Date.now() < until) await nap(200)
+    expect(checkT(p.f, lines(r, p)), 'RO S4 4.11: T after the start file').toEqual([])
+    // CONF's files and log lines only: the start file's app has no DevTools page, so nothing can read its
+    // `status.drive.updated` (T11.6 fix 6c), and a later start reads it null (K5 read 7).
+    await confirmed(r, p, ap)
+    await r.quit(ap)
+    const vb = await r.bare(root, at(root, exeName(VB)))
+    await english(vb)
+    await toShell(r, vb)
+    expect(await docListed(vb), 'RO S4 4.11: the document is listed').toBe(true)
+    await r.quit(vb)
+    r.step(6)
+  } catch (err) {
+    bodyError = err
+    throw err
+  } finally {
+    await vhdUndo(r, v, 8, attached, bodyError)
+  }
+}
+
 describe.runIf(part('6'))('update walk part 6: the engine rows on the USB 3 stick (Windows only)', () => {
   const track = finalTeardown('6')
   partHooks('6')
@@ -7322,6 +8715,13 @@ describe.runIf(part('6'))('update walk part 6: the engine rows on the USB 3 stic
   it('D61-4: the markers held at a model start', track('D61-4', d61x4), testBudgetMs(25 * MIN))
   it('D61-16: the kiwix-tools and whisper.cpp copies on the USB 3 stick', track('D61-16', (r) => d61x16(r, 'TE')), testBudgetMs(60 * MIN))
   it('D61-9: no name-refused fault, and an engine start from the loopback root', track('D61-9', d61x9), testBudgetMs(40 * MIN))
+  // P11b T11.6 round 4b-1 (draft §4): the pin folder `win@<P>` that vB's jobs write after an update (part 8's root).
+  it('PF-HOLD: a standing win@<P> held at the switch (a server from it, a held DLL); an older pin folder held at the prune', track('PF-HOLD', pfHold), testBudgetMs(80 * MIN))
+  it('PF-NEW: a hold on win@<P>.new at the rename, let go within its retries and kept past them', track('PF-NEW', pfNew), testBudgetMs(60 * MIN))
+  it('PF-NOTICE: DRIVE-NOTICES.md held, read-only and free at the install\u{2019}s end', track('PF-NOTICE', pfNotice), testBudgetMs(60 * MIN))
+  it('PF-KILL: a kill right after done; vAp\u{2019}s own pin-folder install killed after Go back', track('PF-KILL', pfKill), testBudgetMs(90 * MIN))
+  it('PF-AV: an antivirus\u{2019} stand-ins on a new pin folder (a library away, a hold, a copy removed)', track('PF-AV', pfAv), testBudgetMs(150 * MIN))
+  it('PF-CASE: the pin folder renamed Win@<P>', track('PF-CASE', pfCase), testBudgetMs(40 * MIN))
   it('R3: what the security program showed during the engine rows (observation)', track('R3', r3), testBudgetMs(5 * MIN))
 })
 
@@ -7344,6 +8744,2451 @@ describe.runIf(part('7'))('update walk part 7: the pulls, the re-plugs and the w
   it('D61-15: the same with the network off', track('D61-15', d61x15), testBudgetMs(90 * MIN))
   it('R8: two whole leftovers beside an incomplete install folder on the stick', track('R8', r8), testBudgetMs(40 * MIN))
   it('D61-16: the kiwix-tools and whisper.cpp copies on the pull stick', track('D61-16', (r) => d61x16(r, 'P')), testBudgetMs(60 * MIN))
+  // P11b T11.6 round 4b-2 (draft §4 "Box, part 7"; ledger Δ-145): spike 5's pulls, the pin folder's pulls, D61-11/12, the
+  // probe on the stick, and two virtual disks (FAT32; exFAT attached read-only). Each budget: up to three tries and one
+  // REPLUG_MS wait beyond the measured time.
+  it('S5-P2: a pull with the apply parked after the out-move (J3); the start file resumes it', track('S5-P2', s5p2), testBudgetMs(50 * MIN))
+  it('S5-P3: a pull right after the update; vB starts, confirms and lists the document', track('S5-P3', s5p3), testBudgetMs(70 * MIN))
+  it('S5-E1: a pull 1 s after the restart\u{2019}s confirm (vAp to vB); the next start opens one app', track('S5-E1', (r) => s5e(r, 1)), testBudgetMs(70 * MIN))
+  it('S5-E2: a pull 3 s after the restart\u{2019}s confirm', track('S5-E2', (r) => s5e(r, 2)), testBudgetMs(70 * MIN))
+  it('S5-E3: a pull 6 s after the restart\u{2019}s confirm', track('S5-E3', (r) => s5e(r, 3)), testBudgetMs(70 * MIN))
+  it('S5-E4: a pull at vB\u{2019}s new window', track('S5-E4', (r) => s5e(r, 4)), testBudgetMs(70 * MIN))
+  it('S5-E5: a pull 60 s after vB\u{2019}s window', track('S5-E5', (r) => s5e(r, 5)), testBudgetMs(75 * MIN))
+  it('M2D6: a pull while win@<P>.new stands; the next start removes it, the file way installs', track('M2D6', m2d6), testBudgetMs(80 * MIN))
+  it('PF-U1: a pull between the switch\u{2019}s (c) and (d)', track('PF-U1', (r) => pfU(r, 'U1')), testBudgetMs(110 * MIN))
+  it('PF-U2: a pull right after the switch\u{2019}s (d)', track('PF-U2', (r) => pfU(r, 'U2')), testBudgetMs(100 * MIN))
+  it('PF-U3: a pull in the drive definitions\u{2019} refresh (DRIVE-NOTICES.md held)', track('PF-U3', pfU3), testBudgetMs(90 * MIN))
+  it('PF-U4: a pull in vAp\u{2019}s own pin-folder install after Go back', track('PF-U4', pfU4), testBudgetMs(110 * MIN))
+  it('D61-11: a pull about 2 s after the unlock, three tries', track('D61-11', d61x11), testBudgetMs(80 * MIN))
+  it('D61-12: a pull and re-plug with the app open; the model again in the same session', track('D61-12', d61x12), testBudgetMs(55 * MIN))
+  it('FL-U: the kit\u{2019}s fat-lock probe on the stick; a pull while its holder holds the lock', track('FL-U', flU), testBudgetMs(50 * MIN))
+  it('VF: a FAT32 virtual disk: the probe, an import, a kill while tar writes (two admin prompts)', track('VF', vf), testBudgetMs(80 * MIN))
+  it('RO: a read-only virtual disk at S0, S2 and S4 (eight admin prompts)', track('RO', ro), testBudgetMs(100 * MIN))
   it('R7-W: write protection after RM-1c\u{2019}s layout on a virtual disk (four admin prompts)', track('R7-W', r7w), testBudgetMs(75 * MIN))
   it('Q14: the owner\u{2019}s PC D stick started once on this box', track('Q14', q14), testBudgetMs(45 * MIN))
+})
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Part 8 (P11b T11.6; design.md §2 and §3 as ruled: rulings-design-1 and -3, the owner's C39 and C41): the engines after
+// an update. vAp (0.1.65-e2e, which bundles b9849's pins) runs on a root whose `runtime\llama.cpp\win` holds b9849; U-B
+// updates it to vB (b12110's pins); vB's engine job then writes the pin folder `win@b12110` (record §6.6) and never
+// `win\`. The engine archives come only from github.com/ggml-org/llama.cpp's pinned releases (C39, C41): the app's own
+// download (vAp's b9849 on a runner, ED) or the walk's fetch into `<run>\engine-files\` for the file way
+// (`fetchEngineArchives`), each logged with its host, size and sha256; every file-way job runs with the app's network
+// switch off. A row ends at rulings 3's four checks (`fourChecks`); "a model answers" only where
+// HILBERTRAUM_UPDATE_WALK_MODEL is set (the box: EP, and EG's older engine to health); no runner fetches a model.
+
+/** One request: the chat engine's family only (C39/C41: whisper.cpp is never fetched here). */
+const LLAMA = { families: ['llama_cpp'] } as const
+/** The llama.cpp pin and its archives for `os` that the runtime-sources.yaml in `manifests` names (the app's validator). */
+interface Pins {
+  pin: string
+  builds: Array<{ backend: string; url: string; sha256: string; sizeBytes: number | null }>
+}
+function pinsOf(manifests: string, os: RuntimeOs): Pins {
+  const read = validateRuntimeSources(parseYaml(fs.readFileSync(join(manifests, 'runtime-sources.yaml'), 'utf8')))
+  if (!read.ok || read.sources === undefined) throw new Error(`${redact(manifests)}: no runtime-sources.yaml the app reads`)
+  return { pin: read.sources.version, builds: read.sources.builds.filter((b) => b.os === os).map((b) => ({ backend: b.backend, url: b.url, sha256: b.sha256, sizeBytes: b.sizeBytes ?? null })) }
+}
+/** vB's pins (this checkout's yaml) and vAp's (VAP_YAML_REV's), on Windows. */
+const toPins = (): Pins => pinsOf(walk.manifest.manifests, 'win')
+const fromPins = (): Pins => pinsOf(walk.manifest.manifestsAp, 'win')
+const pinName = (pin: string, os = 'win'): string => `${os}@${pin}`
+const llamaOf = (s: EngineState): NonNullable<EngineState['engineVersions']>[number] | undefined => s.engineVersions?.find((f) => f.family === 'llama_cpp')
+/** "A model answers" is the box's (rulings 3 fact 1): only where the model file is named. */
+const modelHere = (): boolean => (process.env[MODEL_VARIABLE] ?? '') !== ''
+/** The engine folder's system name of a row (record §6.6: `<os>` and `<os>@<pin>`): `win` on Windows, `mac` or `linux`
+ *  on a bash job (round 4: ED and EF walk there too). */
+const engineOsOf = (r: Row | bash.BashRow): RuntimeOs => (r instanceof bash.BashRow ? (r.os === 'darwin' ? 'mac' : 'linux') : 'win')
+/** vB's pins and vAp's for the row's system. */
+const pinsTo = (r: Row | bash.BashRow): Pins => (r instanceof bash.BashRow ? pinsOf(bwalk.manifest().manifests, engineOsOf(r)) : toPins())
+const pinsFrom = (r: Row | bash.BashRow): Pins => (r instanceof bash.BashRow ? pinsOf(bwalk.manifest().manifestsAp, engineOsOf(r)) : fromPins())
+
+/** The plan's llama.cpp archives (`engine:plan`), each logged as the download it is (C39/C41: its host, size and the
+ *  sha256 the app checks it against); anything but github.com, a family but llama.cpp or an archive the yaml does not pin
+ *  fails. Answers the plan's bytes. */
+function noteDownload(r: Row | bash.BashRow, plan: EnginePreview, pins: Pins): number {
+  expect(plan.items.map((i) => i.family).filter((f) => f !== 'llama_cpp'), 'C39/C41: the chat engine only').toEqual([])
+  let bytes = 0
+  for (const i of plan.items) {
+    const pinned = pins.builds.find((b) => b.url === i.url)
+    r.note(`engine download (C39/C41): ${i.url} from ${new URL(i.url).host}, ${String(i.sizeBytes)} bytes, sha256 ${pinned?.sha256 ?? 'NOT PINNED'} (the app checks it)`)
+    expect(pinned, `${i.url} is an archive the yaml pins`).toBeDefined()
+    expect(new URL(i.url).host, 'C39/C41: github.com only').toBe('github.com')
+    bytes += i.sizeBytes ?? 0
+  }
+  return bytes
+}
+
+/** The run's b9849 for vAp's roots (design §2 "Where vAp's win/ comes from"): made by the first row of the run that needs
+ *  it. */
+const apSeedDir = (): string => join(walk.run.dir, 'engine-vAp', 'win')
+/** A bare start of `version`'s exe on the root: English, its log tail before the unlock (a start's recovery lines), the
+ *  workspace made or unlocked, the app's network switch off and read back off (`setNetwork`). */
+async function engineStart(r: Row, root: Root, version: string, label: string): Promise<{ app: AppRun; log: string[] }> {
+  const app = await r.bare(root, at(root, exeName(version)))
+  await english(app)
+  const log = await appLog(r, app, `${label}-start`)
+  await toShell(r, app)
+  await setNetwork(page(app), false)
+  return { app, log }
+}
+/**
+ * vAp's engine in `<root>\runtime\llama.cpp\win` before the update: the run's copy (`apSeedDir`, an earlier row's), else
+ * HILBERTRAUM_UPDATE_WALK_OLD_ENGINE's (the box: D:'s b9849, read only), else vAp's own install in release 1's mode (a
+ * runner; RN-APFS's "R1's own install"): the network window, the llama.cpp family only, its `win\` then kept as the run's
+ * copy. Its marker must name vAp's pin. Answers vAp, started on the root, either way.
+ */
+async function apEngine(r: Row, root: Root): Promise<AppRun> {
+  const pin = fromPins().pin
+  const seed = apSeedDir()
+  const old = oldEngine()
+  if (fs.existsSync(seed) || old !== null) {
+    const from = fs.existsSync(seed) ? seed : old!
+    fs.mkdirSync(llamaDir(root), { recursive: true })
+    fs.cpSync(from, winDir(root), { recursive: true, errorOnExist: true, force: false })
+    r.note(`vAp\u{2019}s engine copied from ${from === seed ? 'the run\u{2019}s copy' : `${redact(old!)} (read only)`}: marker ${markerOf(winDir(root))?.version ?? 'none'}`)
+    expect(markerOf(winDir(root))?.version, 'win\\ holds vAp\u{2019}s pin').toBe(pin)
+    return (await engineStart(r, root, VAP, 'vAp')).app
+  }
+  const { app } = await engineStart(r, root, VAP, 'vAp-own-install')
+  const plan = await enginePlan(app, LLAMA)
+  const bytes = noteDownload(r, plan, fromPins())
+  const t0 = Date.now()
+  const job = await netWindow(r, root, app, 'vAp\u{2019}s own install (release 1\u{2019}s mode)', async () => jobEnd(r, app, started(await jobStart(r, app, LLAMA)).jobId, testBudgetMs(30 * MIN)))
+  expect([job.status, job.unverified ?? false], 'vAp\u{2019}s own install: done, its archives\u{2019} sha256 the pins\u{2019}').toEqual(['done', false])
+  r.run.time('vAp\u{2019}s own engine install (download and unpack)', Date.now() - t0, root.leg)
+  r.run.fact(`part 8 ${r.name}: vAp\u{2019}s own install of llama.cpp ${pin} into win\\, ${bytes} bytes by the plan`)
+  expect([markerOf(winDir(root))?.version, fs.existsSync(join(llamaDir(root), pinName(pin)))], 'release 1\u{2019}s mode: win\\ holds vAp\u{2019}s pin, no pin folder').toEqual([pin, false])
+  fs.mkdirSync(dirname(seed), { recursive: true })
+  fs.cpSync(winDir(root), seed, { recursive: true, errorOnExist: true, force: false })
+  r.note('vAp\u{2019}s win\\ kept as the run\u{2019}s copy for the later rows')
+  return app
+}
+
+/** vAp's update to vB on an engine root (U-B; MS: U-F), as H1's: the import in Settings → Updates, the press, H, T,
+ *  CONF-AP, the hook to its end; previous\ holds vAp and the root's runtime-sources.yaml is as it was before the update:
+ *  the reconcile never writes it (record §6.3, RECONCILE_NEVER_WRITES), only §6.5's refresh after an engine job does
+ *  (fourChecks reads that). Walk/p11b-2 (run 50772301208) found "vB's" wrong; walk/p11b-3 (run 50782042545) found
+ *  "vAp's" wrong for EG's forward re-import, whose root an earlier install had already refreshed. Answers the press and
+ *  the AP (vB). */
+async function apUpdate(r: Row, root: Root, app: AppRun, uF = false): Promise<{ p: Pressed; ap: AppRun }> {
+  const m = walk.manifest
+  const yamlBefore = yamlOf(r, root, 'before the update')
+  await page(app).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
+  await importUpdate(r, root, app, 'U-B', uF && m.uF !== null ? { file: m.uF.file } : {})
+  const p = await pressRestart(r, root, app, 'U-B', { from: 'vAp', uF })
+  assertH(r, p)
+  expect(await waitT(r, p), 'T').toEqual([])
+  const ap = await confAp(r, p)
+  await hookEnd(r, root, p.f.offset)
+  const hook = hookLinesOf(lines(r, p), 'win32')
+  r.note(`the hook on the vAp root: ${JSON.stringify(hook)}`)
+  expect(hook[0] ?? '', 'the hook\u{2019}s (2a)').toMatch(/ reverified version=\S+ apps=\d starts=\d damaged=0 envelope=verified$/)
+  expect(hook.at(-1), 'the hook\u{2019}s (6)').toBe(hookLine('win32', 'release-written', `seen=${VB} by=hook result=written`))
+  expect(fileSha(at(root, 'updates', 'previous', exeName(VAP))), 'previous\\ holds vAp').toBe(m.vAp.sha256)
+  expect(yamlOf(r, root, 'after the update'), 'the root\u{2019}s runtime-sources.yaml as before the update (the reconcile never writes it, record \u{a7}6.3)').toBe(yamlBefore)
+  return { p, ap }
+}
+/** The root's runtime-sources.yaml's sha256, noted as vAp's (VAP_YAML_REV's), vB's (this checkout's, an earlier
+ *  install's refresh, record §6.5) or neither. */
+function yamlOf(r: Row | bash.BashRow, root: Root, when: string): string | null {
+  const sha = fileSha(at(root, ...RUNTIME_YAML.split('/')))
+  const vb = fileSha(join((r instanceof bash.BashRow ? bwalk.manifest() : walk.manifest).manifests, 'runtime-sources.yaml'))
+  r.note(`the root\u{2019}s runtime-sources.yaml ${when}: ${sha === VAP_YAML_SHA256 ? 'vAp\u{2019}s' : sha === vb ? 'vB\u{2019}s' : `neither (${String(sha)})`}`)
+  return sha
+}
+
+/** A part 8 root (vAp, its b9849) updated to vB, and vB started again with the offer standing (record §6.5 "When the
+ *  offer stands", §6.6): llama.cpp `older` from vAp's pin to vB's, written to the pin folder, after the update. */
+async function updatedRoot(r: Row, leg: 'A' | 'E' | 'TE' | 'P', opts: { model?: boolean } = {}): Promise<{ root: Root; app: AppRun }> {
+  const root = r.root(leg, { exe: 'vAp' })
+  if (opts.model === true) await modelOnto(r, root)
+  const vap = await apEngine(r, root)
+  r.step(1)
+  const { ap } = await apUpdate(r, root, vap)
+  await r.quit(ap)
+  const { app } = await engineStart(r, root, VB, 'vB')
+  await expectOffer(r, app)
+  r.step(2)
+  return { root, app }
+}
+async function expectOffer(r: Row | bash.BashRow, app: AppRun): Promise<void> {
+  const s = await engineState(app)
+  const v = llamaOf(s)
+  r.note(`the engine status after the update: ${JSON.stringify({ afterUpdate: s.afterUpdate, interrupted: s.interrupted, llama: v })}`)
+  expect([v?.relation, v?.installed, v?.pinned, v?.writesPinFolder, s.afterUpdate], 'the offer: older, vAp\u{2019}s pin to vB\u{2019}s, into its pin folder, after the update').toEqual(['older', pinsFrom(r).pin, pinsTo(r).pin, true, true])
+}
+/** The model (HILBERTRAUM_UPDATE_WALK_MODEL, read only) onto the root, as part 6's engine roots get it. */
+async function modelOnto(r: Row, root: Root): Promise<void> {
+  const model = await modelSource(r)
+  const dest = at(root, 'models', 'chat', TIMING_MODEL_FILE)
+  fs.mkdirSync(dirname(dest), { recursive: true })
+  await fs.promises.copyFile(model.path, dest, fs.constants.COPYFILE_EXCL)
+  expect(fs.statSync(dest).size, 'the model copy\u{2019}s size').toBe(model.size)
+}
+
+/** The archives the file way gives (the plan's llama.cpp items), from the run's fetch into `<run>\engine-files\<pin>\`
+ *  (`fetchEngineArchives`: github.com/ggml-org only, sha256 and size checked, each fetch logged; once per run). On a bash
+ *  job (round 4) they are copied alone into `<run>/<row>-files/`, the folder its dialog's select-all picks from. */
+async function planArchives(r: Row | bash.BashRow, app: AppRun): Promise<string[]> {
+  const plan = await enginePlan(app, UPDATE)
+  const need = plan.items.filter((i) => i.family === 'llama_cpp').map((i) => basename(new URL(i.url).pathname))
+  const manifests = r instanceof bash.BashRow ? bwalk.manifest().manifests : walk.manifest.manifests
+  const all = await fetchEngineArchives(r.run.dir, fs.readFileSync(join(manifests, 'runtime-sources.yaml'), 'utf8'), engineOsOf(r), { log: (line) => r.note(line) })
+  const files = need.map((n) => all.find((a) => basename(a.file) === n)?.file)
+  if (need.length === 0 || files.some((f) => f === undefined)) throw new Error(`the plan\u{2019}s archives (${need.join(', ') || 'none'}) are not among those fetched: ${all.map((a) => basename(a.file)).join(', ')}`)
+  r.note(`the file way\u{2019}s archives (the plan\u{2019}s, ${plan.kind}): ${need.join(', ')}`)
+  if (!(r instanceof bash.BashRow)) return files as string[]
+  const pick = join(r.run.dir, `${r.name}-files`)
+  fs.mkdirSync(pick)
+  return (files as string[]).map((f) => {
+    const to = join(pick, basename(f))
+    fs.copyFileSync(f, to, fs.constants.COPYFILE_EXCL)
+    return to
+  })
+}
+type FilesAnswer = { answer: 'started'; job: EngineJob } | { answer: 'cancelled' } | { answer: 'refused'; word: string }
+/**
+ * The file way (record §6.5; preload `installEngineFromFiles`): asked for as the screen asks, its open dialog (several
+ * files) answered by the Win32 driver: one archive by its path; more by the folder first (the dialog moves there and
+ * stays open), then their names, quoted, in the file name box. Answers what the app answered.
+ */
+async function filesJob(r: Row, app: AppRun, files: readonly string[]): Promise<FilesAnswer> {
+  await page(app).eval("(window.__walkFiles = window.api.installEngineFromFiles({ families: ['llama_cpp'] }), 'ok')", 10_000)
+  const dialog: string[] = []
+  if (files.length === 1) dialog.push(await answerOpenDialog(r.ps, app.mainPid, files[0]!, 60_000))
+  else {
+    const folder = dirname(files[0]!)
+    if (files.some((f) => comparable(dirname(f)) !== comparable(folder))) throw new Error('the archives of one dialog lie in one folder')
+    dialog.push(await answerOpenDialog(r.ps, app.mainPid, folder, 60_000))
+    if (dialog[0]!.startsWith('closed')) throw new Error(`the engine files dialog closed on the folder: ${dialog[0]}`)
+    dialog.push(await answerOpenDialog(r.ps, app.mainPid, files.map((f) => `"${basename(f)}"`).join(' '), 30_000))
+  }
+  r.note(`the engine files dialog: ${dialog.join(' / ')}`)
+  if (!dialog.at(-1)!.startsWith('closed')) {
+    // No dialog can mean that the app refused at once: say what it answered, if it did.
+    const early = await page(app).run<unknown>("return await Promise.race([window.__walkFiles, w.sleep(2000).then(() => 'no answer yet')])", 10_000).catch((err: unknown) => String(err))
+    throw new Error(`the engine files dialog: ${dialog.join(' / ')}; the app answered ${JSON.stringify(early).slice(0, 200)}`)
+  }
+  const said = await page(app).run<FilesAnswer>('return await window.__walkFiles', 60_000)
+  r.note(`installEngineFromFiles answered ${JSON.stringify(said).slice(0, 300)}`)
+  return said
+}
+/** The file way on a bash job (round 4): the same call, its dialog answered by `pickMany` (System Events on macOS, one
+ *  archive; xdotool's select-all in the pick folder on Linux). */
+async function bashFilesJob(r: bash.BashRow, app: AppRun, files: readonly string[]): Promise<FilesAnswer> {
+  // Linux, several files: GTK's bookmark 1 is their folder before the dialog is made (LINUX_MANY_WAYS' alt+1; walk/p11b-6).
+  const undo = r.os === 'linux' && files.length > 1 ? r.gtkBookmark(dirname(files[0]!)) : null
+  let said: string
+  try {
+    await page(app).eval("(window.__walkFiles = window.api.installEngineFromFiles({ families: ['llama_cpp'] }), 'ok')", 10_000)
+    said = await r.pickMany(app, files, en['main.dialog.importEngine'])
+  } finally {
+    undo?.()
+  }
+  r.note(`the engine files dialog: ${said}`)
+  if (!said.startsWith('closed')) throw new Error(`the engine files dialog: ${said}`)
+  const answer = await page(app).run<FilesAnswer>('return await window.__walkFiles', 60_000)
+  r.note(`installEngineFromFiles answered ${JSON.stringify(answer).slice(0, 300)}`)
+  return answer
+}
+/** A file job to its end: started, then done as a file job with no end word (`fileEnd`) and nothing ignored. */
+async function fileInstall(r: Row | bash.BashRow, app: AppRun, files: readonly string[]): Promise<EngineJob> {
+  const said = r instanceof bash.BashRow ? await bashFilesJob(r, app, files) : await filesJob(r, app, files)
+  if (said.answer !== 'started') throw new Error(`the file way did not start: ${JSON.stringify(said)}`)
+  const job = await jobEnd(r, app, said.job.jobId, testBudgetMs(15 * MIN))
+  expect([job.status, job.way, job.fileEnd ?? null, job.ignored ?? []], 'the file job').toEqual(['done', 'file', null, []])
+  return job
+}
+
+/**
+ * Rulings 3 fact 1: an engine row's four checks after vB installed its pin on `root`: (1) to (3) `pinFolderProblems`
+ * against `before` (the pin folder complete under its marker, no work folder, `win\` and every other folder
+ * byte-identical); (4) the app's own engine check: its status names the pin current and Check again (recheckEngine)
+ * finds no llama.cpp problem, in the installing session and after a fresh start, which then reads (1) to (3) again.
+ * Before check 4 the root's runtime-sources.yaml is vB's: the done pin-folder job's refresh from the app's bundle (record
+ * §6.5 "The yaml and the notices", drive-definitions.ts), read for up to 2 min, as PF-NOTICE waits for its line.
+ * Answers the fresh start.
+ */
+async function fourChecks(r: Row | bash.BashRow, root: Root, app: AppRun, before: ReadonlyMap<string, ReadonlyMap<string, string>>, what: string): Promise<AppRun> {
+  const pin = pinsTo(r).pin
+  const os = engineOsOf(r)
+  if (r instanceof bash.BashRow) r.note(`runtime/llama.cpp ${what}: ${[...engineFolders(llamaDir(root)).keys()].sort().join(', ') || 'empty'}`)
+  else listing(r, root, what)
+  expect(pinFolderProblems(llamaDir(root), os, pin, before), `${what}: checks 1 to 3`).toEqual([])
+  const yaml = at(root, ...RUNTIME_YAML.split('/'))
+  const vbYaml = fileSha(join((r instanceof bash.BashRow ? bwalk.manifest() : walk.manifest).manifests, 'runtime-sources.yaml'))
+  const until = Date.now() + 2 * MIN
+  while (fileSha(yaml) !== vbYaml && Date.now() < until) await nap(250)
+  expect(fileSha(yaml), `${what}: the root\u{2019}s runtime-sources.yaml is vB\u{2019}s (\u{a7}6.5\u{2019}s refresh after the job)`).toBe(vbYaml)
+  await engineOwn(app, pin, `${what}: check 4 (the installing session)`)
+  await r.quit(app)
+  const fresh = await engineAgain(r, root, VB, `${r.name}-fresh`)
+  await engineOwn(fresh, pin, `${what}: check 4 (a fresh start)`)
+  expect(pinFolderProblems(llamaDir(root), os, pin, before), `${what}: checks 1 to 3 after a fresh start`).toEqual([])
+  return fresh
+}
+/** Check 4 (rulings 3 fact 1), the app's own engine check: its status names `pin` current with nothing missing, and
+ *  Check again (recheckEngine) finds no llama.cpp problem. */
+async function engineOwn(app: AppRun, pin: string, what: string): Promise<void> {
+  const s = await engineState(app)
+  const v = llamaOf(s)
+  expect([v?.relation, v?.installed, s.missingFamilies.includes('llama_cpp')], `${what}: the engine status`).toEqual(['current', pin, false])
+  const again = await page(app).eval<{ problems: EngineProblemSeen[] }>('window.api.recheckEngine()', 120_000)
+  expect(again.problems.filter((p) => p.family === 'llama_cpp'), `${what}: Check again`).toEqual([])
+}
+/** A bare start on an engine root, on either side (`engineStart`, `bashEngineStart`). */
+const engineAgain = async (r: Row | bash.BashRow, root: Root, version: string, label: string): Promise<AppRun> =>
+  r instanceof bash.BashRow ? bashEngineStart(r, root, version) : (await engineStart(r, root, version, label)).app
+/** The folders under `runtime\llama.cpp` the running llama-servers of the row come from (Win32_Process's path); `except`
+ *  (P11b T11.6 round 4b-1: PF-HOLD's server started by hand) left out. */
+async function serverFolders(r: Row, root: Root, except = 0): Promise<string[]> {
+  const bases = [llamaDir(root), at(root, 'runtime', 'llama.cpp')].map((b) => `${comparable(b)}\\`)
+  return (await r.rowProcesses())
+    .filter((p) => p.name.toLowerCase() === SERVER && p.pid !== except)
+    .map((p) => {
+      const dir = `${comparable(dirname(p.path))}\\`
+      const base = bases.find((b) => dir.startsWith(b))
+      return base === undefined ? redact(p.path) : dir.slice(base.length, -1)
+    })
+}
+/** The walk's reset of its own root between EI's tries: the pin folder and its work folders removed, so the offer stands
+ *  again (never `win\`). */
+function resetPin(r: Row, root: Root, why: string): void {
+  const name = pinName(toPins().pin)
+  for (const n of [name, `${name}.new`, `${name}.download`]) {
+    const dir = join(llamaDir(root), n)
+    if (!fs.existsSync(dir)) continue
+    checkPlace(dir, 'delete')
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+  }
+  r.note(`the walk removed ${name} and its work folders from its own root (${why}); the offer stands again`)
+}
+
+// ---- Part 8 on macOS and Linux (round 4; rulings 3 RN-APFS; C39, C41): vAp's own install on the runner's own disk (RN,
+// macOS APFS and Linux ext4), then ED and EF on roots in the run folder that copy it (one b9849 download a run).
+
+/** An engine folder copied with its links as links, their targets as written (Linux's `.so` names, T11.3l 6.13). */
+const COPY_ENGINE = { recursive: true, errorOnExist: true, force: false, verbatimSymlinks: true } as const
+/** The run's vAp engine for the bash roots: RN's install (else the first row's own), `<run>/engine-vAp/<os>`. */
+const bashSeedDir = (r: bash.BashRow): string => join(r.run.dir, 'engine-vAp', engineOsOf(r))
+/** A root's own install folder `<os>` (release 1's mode). */
+const osDirOf = (r: Row | bash.BashRow, root: Root): string => join(llamaDir(root), engineOsOf(r))
+
+/** A bare start on a bash engine root: English, the workspace made or unlocked, the app's network switch off and read
+ *  back off (`setNetwork`). macOS: the root's start file has unpacked `version` before (BX starts the cached binary). */
+async function bashEngineStart(r: bash.BashRow, root: Root, version: string): Promise<AppRun> {
+  const app = await r.bare(root, version)
+  await english(app)
+  await toShell(r, app)
+  await setNetwork(page(app), false)
+  return app
+}
+
+/** vAp's own install in release 1's mode on a bash root (RN-APFS's "R1's own install", C39): the network window for the
+ *  job only, the llama.cpp family only, each archive logged; then `<os>/` holds vAp's pin and no pin folder stands. The
+ *  run's first one is kept as the run's copy (`bashSeedDir`), unless `keepSeed` is false (round 4b-3: an install on an
+ *  exFAT image, whose links the app copied, is never the copy the runner's-disk rows start from). Answers vAp, still
+ *  running, and its log tail after the install. */
+async function bashOwnInstall(r: bash.BashRow, root: Root, keepSeed = true): Promise<{ app: AppRun; log: string[] }> {
+  const from = pinsFrom(r)
+  const os = engineOsOf(r)
+  const app = await bashEngineStart(r, root, VAP)
+  const plan = await enginePlan(app, LLAMA)
+  const bytes = noteDownload(r, plan, from)
+  const t0 = Date.now()
+  const job = await netWindow(r, root, app, 'vAp\u{2019}s own install (release 1\u{2019}s mode)', async () => jobEnd(r, app, started(await jobStart(r, app, LLAMA)).jobId, testBudgetMs(30 * MIN)))
+  expect([job.status, job.unverified ?? false], 'vAp\u{2019}s own install: done, its archives\u{2019} sha256 the pins\u{2019}').toEqual(['done', false])
+  r.run.time('vAp\u{2019}s own engine install (download and unpack)', Date.now() - t0, root.leg)
+  r.run.fact(`part 8 ${r.name} (${os}): vAp\u{2019}s own install of llama.cpp ${from.pin} into ${os}/, ${bytes} bytes by the plan`)
+  expect([markerOf(osDirOf(r, root))?.version, fs.existsSync(join(llamaDir(root), pinName(from.pin, os)))], `release 1\u{2019}s mode: ${os}/ holds vAp\u{2019}s pin, no pin folder`).toEqual([from.pin, false])
+  const log = await page(app)
+    .eval<string[]>('window.api.getLogTail()', 30_000)
+    .catch((err: unknown) => [`${LOG_NOT_READ}: ${String(err)}`])
+  const seed = bashSeedDir(r)
+  if (keepSeed && !fs.existsSync(seed)) {
+    fs.mkdirSync(dirname(seed), { recursive: true })
+    fs.cpSync(osDirOf(r, root), seed, COPY_ENGINE)
+    r.note(`vAp\u{2019}s ${os}/ kept as the run\u{2019}s copy for the later rows`)
+  }
+  return { app, log }
+}
+
+/** vAp on a new bash root with its engine in `<os>/`: the run's copy (RN's), else vAp's own install. The start file starts
+ *  vAp once first (macOS: it unpacks the app). Answers vAp, started bare. */
+async function bashApEngine(r: bash.BashRow, root: Root): Promise<AppRun> {
+  await r.quit(await r.sf(root, VAP))
+  const seed = bashSeedDir(r)
+  if (!fs.existsSync(seed)) return (await bashOwnInstall(r, root)).app
+  fs.mkdirSync(llamaDir(root), { recursive: true })
+  fs.cpSync(seed, osDirOf(r, root), COPY_ENGINE)
+  expect(markerOf(osDirOf(r, root))?.version, `${engineOsOf(r)}/ holds vAp\u{2019}s pin (the run\u{2019}s copy)`).toBe(pinsFrom(r).pin)
+  r.note(`vAp\u{2019}s engine copied from the run\u{2019}s copy (links as links)`)
+  return bashEngineStart(r, root, VAP)
+}
+
+/** vAp's update to vB on a bash engine root (U-B), as H1-bash's: the import, the press, H, T, CONF-AP, the hook to its end
+ *  ((2a) and (6) read); previous/ holds vAp and the root's runtime-sources.yaml is as before the update (apUpdate's note).
+ *  `afterImport` (round 4b-3, XF-PIN's CF61-a) reads the staged import before the press. Answers the AP (vB). */
+async function bashApUpdate(r: bash.BashRow, root: Root, app: AppRun, opts: { afterImport?: () => void } = {}): Promise<AppRun> {
+  const m = bwalk.manifest()
+  const yamlBefore = yamlOf(r, root, 'before the update')
+  await page(app).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
+  await bashImport(r, root, app, 'U-B')
+  opts.afterImport?.()
+  const p = await bashPress(r, root, app, 'U-B', { from: 'vAp' })
+  expect(bash.checkH(p.f, r.since(root, p.f.offset)), 'H').toEqual([])
+  expect(await bashWaitT(r, p), 'T').toEqual([])
+  const ap = await bashConfAp(r, p)
+  await r.waitLine(root, p.f.offset, (l) => bash.osLine(r.os, l, appWriter, 'release-written'), 120_000, 'the hook\u{2019}s release-written')
+  const hook = hookLinesOf(r.since(root, p.f.offset), r.os)
+  r.note(`the hook on the vAp root: ${JSON.stringify(hook)}`)
+  expect(hook[0] ?? '', 'the hook\u{2019}s (2a)').toMatch(/ reverified version=\S+ apps=\d starts=\d damaged=0 envelope=verified$/)
+  expect(hook.at(-1), 'the hook\u{2019}s (6)').toBe(hookLine(r.os, 'release-written', `seen=${VB} by=hook result=written`))
+  expect(fileSha(at(root, 'updates', 'previous', bash.appName(r.os, VAP))), 'previous/ holds vAp').toBe(m.vAp.sha256)
+  expect(yamlOf(r, root, 'after the update'), 'the root\u{2019}s runtime-sources.yaml as before the update (the reconcile never writes it, record \u{a7}6.3)').toBe(yamlBefore)
+  return ap
+}
+
+/** A bash part 8 root (vAp, its engine) updated to vB, and vB started again with the offer standing (`updatedRoot`'s). */
+async function bashUpdatedRoot(r: bash.BashRow): Promise<{ root: Root; app: AppRun }> {
+  const root = r.root({ exe: 'vAp' })
+  const vap = await bashApEngine(r, root)
+  r.step(1)
+  await r.quit(await bashApUpdate(r, root, vap))
+  const app = await bashEngineStart(r, root, VB)
+  await expectOffer(r, app)
+  r.step(2)
+  return { root, app }
+}
+const updatedRootOf = (r: Row | bash.BashRow): Promise<{ root: Root; app: AppRun }> => (r instanceof bash.BashRow ? bashUpdatedRoot(r) : updatedRoot(r, 'A'))
+
+/**
+ * RN (round 4; rulings 3 RN-APFS; T11.3l 6.13, the control): vAp's own engine install in release 1's mode on the runner's
+ * own disk (macOS APFS, `mac/`; Linux ext4, `linux/`), C39's download of vAp's pin from github.com/ggml-org only, each
+ * archive logged. `<os>/` whole under vAp's marker, each file it records its sha256, nothing else under runtime/llama.cpp;
+ * the app's own engine check, again after a fresh start, which changes no engine folder. Linux (6.13): the archive's links
+ * kept as links and no "links copied" line; macOS: its links counted, never asserted. The install is the run's copy ED and
+ * EF start from. Round 4b-4: then 6.14 b (T11.3m 7D's R5-6 on macOS), Install the AI engine again on that install with no
+ * model (`rnAgain`); 6.14 c stays on the Linux visit (its note).
+ */
+async function bashRn(r: bash.BashRow): Promise<void> {
+  const root = r.root({ exe: 'vAp' })
+  const os = engineOsOf(r)
+  const pin = pinsFrom(r).pin
+  await r.quit(await r.sf(root, VAP))
+  r.step(1)
+  const { app, log } = await bashOwnInstall(r, root)
+  const dir = osDirOf(r, root)
+  const tree = engineFolders(llamaDir(root))
+  expect([...tree.keys()], `RN: runtime/llama.cpp holds ${os}/ only`).toEqual([os])
+  expect(stateOf(dir), `RN: ${os}/ whole under its marker`).toBe('whole')
+  expect(markerMismatches(dir), `RN: each file ${os}/\u{2019}s marker records, its sha256`).toEqual([])
+  if (fs.existsSync(join(dir, 'cpu'))) expect(markerMismatches(join(dir, 'cpu')), `RN: each file ${os}/cpu\u{2019}s marker records, its sha256`).toEqual([])
+  const links = [...tree.get(os)!.values()].filter((v) => v.startsWith('link ')).length
+  const copied = log.filter((l) => l.includes('links copied'))
+  r.note(`RN: ${os}/ holds ${tree.get(os)!.size} entries, ${links} of them links; ${copied.length} "links copied" line(s) in the log tail`)
+  r.run.fact(`part 8 RN (${os}): ${links} links kept in ${os}/ on the runner\u{2019}s own disk`)
+  if (r.os === 'linux') {
+    expect(links, 'RN (6.13): the archive\u{2019}s links kept as links').toBeGreaterThan(0)
+    expect(copied, 'RN (6.13): no "links copied" line').toEqual([])
+  }
+  r.step(2)
+  await engineOwn(app, pin, 'RN: vAp\u{2019}s own engine check (the installing session)')
+  await r.quit(app)
+  const fresh = await bashEngineStart(r, root, VAP)
+  await engineOwn(fresh, pin, 'RN: vAp\u{2019}s own engine check (a fresh start)')
+  expect(engineFolders(llamaDir(root)), 'RN: a fresh start changes no engine folder').toEqual(tree)
+  await r.quit(fresh)
+  r.step(3)
+  await rnAgain(r, root, tree)
+  r.step(4)
+}
+
+/** An engine tree (`engineFolders`) without its install markers' bytes: a marker is read (`markerOf`), never compared
+ *  byte for byte. */
+const withoutMarkers = (tree: ReadonlyMap<string, ReadonlyMap<string, string>>): Map<string, Map<string, string>> =>
+  new Map([...tree].map(([name, files]) => [name, new Map([...files].filter(([rel]) => rel !== MARKER && !rel.endsWith(`/${MARKER}`)))]))
+
+/** The replaced copy's delete after an engine job (round 4b-4; walk/p11b-5's XF-R5 on macOS read the folder in between):
+ *  the job is done before the app's background delete of `<os>.old` ends (runtime-download.ts deleteEngineFolderLater),
+ *  so `<os>.new` and `<os>.old` are waited for, every 500 ms within testBudgetMs(60 s), and then none may be left. */
+async function swapLeftoversGone(r: bash.BashRow, root: Root, what: string): Promise<void> {
+  const os = engineOsOf(r)
+  const left = (): string[] => ['.new', '.old'].filter((s) => fs.existsSync(`${osDirOf(r, root)}${s}`)).map((s) => `${os}${s}`)
+  const t0 = Date.now()
+  const until = t0 + testBudgetMs(60_000)
+  while (left().length > 0 && Date.now() < until) await nap(500)
+  const still = left()
+  r.note(`${what}: ${still.length === 0 ? `no ${os}.new or ${os}.old` : still.join(' and ')} after ${Date.now() - t0} ms (the app\u{2019}s background delete of the replaced copy)`)
+  expect(still, `${what}: no ${os}.new or ${os}.old left (the app\u{2019}s background delete)`).toEqual([])
+}
+
+/**
+ * RN's 6.14 b (round 4b-4; T11.3l 6.14 b on the ext4 control, T11.3m 7D R5-6 on the APFS one; rulings 3 fact 1, K-Q2):
+ * Install the AI engine again on RN's own install from the AI Model screen, as a person does it, with no model. The
+ * verdict from a fresh start's own engine check (`bashVerdict`: a library aside); the reinstall's plan is vAp's pin from
+ * github.com only (`noteDownload`, C39); in the network window the screen, read again (its policy), shows the notice with
+ * "Install it again to replace them." and the button; the button, the library moved back (T11.3l [V] (iv)), then the
+ * dialog's confirm; the job (its id from the audit's engine_install_started of kind reinstall) done with its archives'
+ * sha256 the pins'; "The AI engine was installed again.". Then the replaced copy's delete (`swapLeftoversGone`) and RN's
+ * checks again: `<os>/` whole under vAp's marker, each file it records its sha256; file for file RN's install (each
+ * sha256, each link and its target; the marker read, `withoutMarkers`); Linux: its links kept, no "links copied" line;
+ * the app's own engine check in this session and after a fresh start, which changes no engine folder.
+ */
+async function rnAgain(r: bash.BashRow, root: Root, tree: ReadonlyMap<string, ReadonlyMap<string, string>>): Promise<void> {
+  const os = engineOsOf(r)
+  const pin = pinsFrom(r).pin
+  const dir = osDirOf(r, root)
+  const marker = markerOf(dir)
+  const label = en['models.engineProblem.reinstall']
+  const { app, back } = await bashVerdict(r, root, VAP)
+  const t0 = Date.now()
+  let bytes = 0
+  const job = await (async () => {
+    try {
+      const plan = await enginePlan(app, REINSTALL)
+      bytes = noteDownload(r, plan, pinsFrom(r))
+      expect([plan.kind, [...new Set(plan.items.map((i) => i.version))]], 'RN 6.14: the plan reinstalls vAp\u{2019}s pin').toEqual(['reinstall', [pin]])
+      return await netWindow(r, root, app, 'RN 6.14: Install the AI engine again from the AI Model screen', async () => {
+        await page(app).run(`return await w.nav(${JSON.stringify(en['nav.chat'])})`, 30_000)
+        const shown = await modelsBody(r, app, [en['models.engineProblem.title'], en['models.engineProblem.filesDamagedReinstall'], label])
+        expect(shown, 'RN 6.14: the notice\u{2019}s title').toContain(en['models.engineProblem.title'])
+        expect(shown, 'RN 6.14: "Install it again to replace them."').toContain(en['models.engineProblem.filesDamagedReinstall'])
+        const pressed = await page(app).run<string>(
+          `await w.until(() => w.buttons(${JSON.stringify(label)}).length > 0, 'the reinstall button', 30000); const a = w.click(${JSON.stringify(label)}); if (!a.startsWith('clicked ')) return a; const d = await w.until(() => w.dialog(), 'the confirm dialog', 30000); await w.until(() => w.buttons(${JSON.stringify(label)}, d).length > 0, 'the dialog\u{2019}s confirm', 30000); return a`,
+          100_000
+        )
+        expect(pressed, 'RN 6.14: the notice\u{2019}s Install the AI engine again').toMatch(/^clicked /)
+        back()
+        const confirmed = await page(app).run<string>(`const d = w.dialog(); return d ? w.click(${JSON.stringify(label)}, d, -1) : 'no dialog'`, 30_000)
+        r.note(`RN 6.14: ${pressed} / the library back / the dialog: ${confirmed}`)
+        expect(confirmed, 'RN 6.14: the dialog\u{2019}s Install the AI engine again').toMatch(/^clicked /)
+        const id = await page(app).run<string | null>(
+          "const end = Date.now() + 30000; for (;;) { const e = (await window.api.getAuditEvents(50)).find((x) => x.type === 'engine_install_started' && x.metadata && x.metadata.kind === 'reinstall'); if (e) return String(e.metadata.jobId); if (Date.now() > end) return null; await w.sleep(250) }",
+          60_000
+        )
+        if (id === null) throw new Error('RN 6.14: no engine_install_started of kind reinstall in the audit within 30 s')
+        const end = await jobEnd(r, app, id, testBudgetMs(30 * MIN))
+        const toast = await bodyHolding(r, app, [en['models.engineProblem.reinstalled']], 60_000)
+        expect([end.status, end.reinstall ?? false, end.unverified ?? false], 'RN 6.14: the reinstall done, its archives\u{2019} sha256 the pins\u{2019}').toEqual(['done', true, false])
+        expect(toast, 'RN 6.14: "The AI engine was installed again."').toContain(en['models.engineProblem.reinstalled'])
+        return end
+      })
+    } finally {
+      back()
+    }
+  })()
+  r.run.time('RN 6.14: Install the AI engine again from the screen (start to done)', Date.now() - t0, root.leg)
+  r.note(`RN 6.14: the job ${JSON.stringify(job)}`)
+  await swapLeftoversGone(r, root, 'RN 6.14')
+  const after = engineFolders(llamaDir(root))
+  expect([...after.keys()], `RN 6.14: runtime/llama.cpp holds ${os}/ only`).toEqual([os])
+  expect([stateOf(dir), markerOf(dir)?.version], `RN 6.14: ${os}/ whole under vAp\u{2019}s marker`).toEqual(['whole', pin])
+  expect(markerMismatches(dir), `RN 6.14: each file ${os}/\u{2019}s marker records, its sha256`).toEqual([])
+  if (fs.existsSync(join(dir, 'cpu'))) expect(markerMismatches(join(dir, 'cpu')), `RN 6.14: each file ${os}/cpu\u{2019}s marker records, its sha256`).toEqual([])
+  expect(withoutMarkers(after), `RN 6.14: ${os}/ file for file RN\u{2019}s install (each sha256, each link and its target)`).toEqual(withoutMarkers(tree))
+  expect(markerOf(dir), `RN 6.14: ${os}/\u{2019}s marker records what RN\u{2019}s install recorded`).toEqual(marker)
+  const links = [...after.get(os)!.values()].filter((v) => v.startsWith('link ')).length
+  const copied = (await bashLogTail(app)).filter((l) => l.includes('links copied'))
+  r.note(`RN 6.14: ${os}/ holds ${after.get(os)!.size} entries, ${links} of them links; ${copied.length} "links copied" line(s) in the log tail`)
+  r.run.fact(`part 8 RN (${os}) 6.14 b: Install the AI engine again from the AI Model screen with no model, ${bytes} bytes by the plan; ${links} links kept in ${os}/`)
+  if (r.os === 'linux') {
+    expect(links, 'RN 6.14: the archive\u{2019}s links kept as links').toBeGreaterThan(0)
+    expect(copied, 'RN 6.14: no "links copied" line').toEqual([])
+  }
+  await engineOwn(app, pin, 'RN 6.14: the app\u{2019}s own engine check (the reinstalling session)')
+  await r.quit(app)
+  const fresh = await bashEngineStart(r, root, VAP)
+  await engineOwn(fresh, pin, 'RN 6.14: the app\u{2019}s own engine check (a fresh start)')
+  expect(engineFolders(llamaDir(root)), 'RN 6.14: a fresh start changes no engine folder').toEqual(after)
+  await r.quit(fresh)
+  r.note(
+    'RN: 6.14 c (\u{394}-61 row 2, chmod 000 on a library) NOT WALKED: "could not read one of its files just now" comes only from a model start (index.ts onEngineFilesUnreadable); the startup check and Check again leave an unreadable file with no verdict and no notice (gpu.ts, engine-health.ts), and no runner starts a model (rulings 3 fact 1): it stays on the Linux visit'
+  )
+}
+
+/** EF (design §2; rulings 3 fact 1): the file way with the network switch off, on a root in the run folder; the work
+ *  folders watched every 50 ms (no other name may come), then the four checks. Round 4: on macOS and Linux too (EF-m,
+ *  EF-l), its dialog answered by `pickMany`. */
+async function ef(r: Row | bash.BashRow): Promise<void> {
+  const { root, app } = await updatedRootOf(r)
+  const files = await planArchives(r, app)
+  const pin = pinsTo(r).pin
+  const before = engineFolders(llamaDir(root))
+  const watch = watchEngineFolders(llamaDir(root), engineOsOf(r), pin)
+  watchers.add(() => void watch.stop())
+  const t0 = Date.now()
+  await fileInstall(r, app, files)
+  const seen = watch.stop()
+  r.run.time('EF: the file way (dialog to done)', Date.now() - t0, root.leg)
+  r.note(`EF: the work folders seen (50 ms polls): ${JSON.stringify(seen)}`)
+  expect(seen.others, 'EF: no other name beside the pin folder\u{2019}s work folders').toEqual([])
+  r.step(3)
+  await fourChecks(r, root, app, before, 'EF')
+  r.step(4)
+}
+
+/** ED-w (design §2; C41): the download way, the network window open for the job only; the plan's archives logged; the
+ *  download's work folder seen; then the four checks. Round 4: on macOS and Linux too (ED-m, ED-l). */
+async function ed(r: Row | bash.BashRow): Promise<void> {
+  const { root, app } = await updatedRootOf(r)
+  await pinDownload(r, root, app, 'ED')
+}
+/** ED's download into the pin folder on an updated root with the offer standing (round 4b-3: XF-PIN's too, on exFAT): the
+ *  plan's archives logged, the network window for the job only, the work folders watched every 50 ms (the download's
+ *  came, no other name), then the four checks. Answers the four checks' fresh start. */
+async function pinDownload(r: Row | bash.BashRow, root: Root, app: AppRun, what: string): Promise<AppRun> {
+  const pin = pinsTo(r).pin
+  const plan = await enginePlan(app, UPDATE)
+  const bytes = noteDownload(r, plan, pinsTo(r))
+  const before = engineFolders(llamaDir(root))
+  const watch = watchEngineFolders(llamaDir(root), engineOsOf(r), pin)
+  watchers.add(() => void watch.stop())
+  const t0 = Date.now()
+  const job = await netWindow(r, root, app, `${what}: the engine update by download`, async () => jobEnd(r, app, started(await jobStart(r, app, UPDATE)).jobId, testBudgetMs(30 * MIN)))
+  const seen = watch.stop()
+  r.run.time(`${what}: the download way (start to done)`, Date.now() - t0, root.leg)
+  r.note(`${what}: the work folders seen (50 ms polls): ${JSON.stringify(seen)}; the job ${JSON.stringify(job)}`)
+  r.run.fact(`part 8 ${what}: ${bytes} bytes of llama.cpp ${pin} by the plan (${plan.items.map((i) => i.backend).join(', ')})`)
+  expect([job.status, job.unverified ?? false], `${what}: done, its archives\u{2019} sha256 the pins\u{2019}`).toEqual(['done', false])
+  expect(seen.download, `${what}: the download\u{2019}s work folder came`).not.toBeNull()
+  expect(seen.others, `${what}: no other name beside the pin folder\u{2019}s work folders`).toEqual([])
+  r.step(3)
+  const fresh = await fourChecks(r, root, app, before, what)
+  r.step(4)
+  return fresh
+}
+
+// ---- Part 8 on an exFAT image (P11b T11.6 round 4b-3, cut B; rulings 3 K-O1; T11.0b draft §4 "Runners"): the macOS and
+// Linux visit steps a GitHub runner can walk on an exFAT file system, each row on its own image (bash.BashRow.image:
+// macOS hdiutil, Linux a loop device and the kernel's exfat driver; made only on a GitHub-hosted runner, in the run's
+// images folder under RUNNER_TEMP; detached and removed by CLEAN, nothing left attached). A Linux runner that cannot
+// mount exFAT with the kernel's own driver makes each row NOT WALKED, with its reason, and fails none; the job's row check
+// then fails, unless the workflow's exFAT step had found the tools or the module missing (T11.Rb L4). No row starts a
+// model (rulings 3 fact 1): the "files damaged" verdict comes from a start's own engine check (`bashVerdict`).
+
+/** The row's exFAT image and a vAp root on it, the start file run once (macOS: it unpacks vAp); null when the row is NOT
+ *  WALKED here (its reason noted, a host fact, and in the row's record). */
+async function imageRoot(r: bash.BashRow): Promise<Root | null> {
+  const image = await r.image()
+  if ('notWalked' in image) {
+    r.notWalked = image.notWalked
+    r.note(`${r.name} NOT WALKED: ${image.notWalked}`)
+    r.run.fact(`part 8 ${r.name} (${r.os}) NOT WALKED: ${image.notWalked}`)
+    return null
+  }
+  const root = r.root({ exe: 'vAp', image })
+  await r.quit(await r.sf(root, VAP))
+  return root
+}
+/** macOS keeps extended attributes on exFAT in AppleDouble files (`._<name>`): listed apart, noted, never counted. */
+const appleDouble = (r: bash.BashRow, name: string): boolean => r.os === 'darwin' && name.startsWith('._')
+/** The app's log tail (at most 200 lines; LOG_NOT_READ's line when it could not be read). */
+const bashLogTail = (app: AppRun): Promise<string[]> =>
+  page(app)
+    .eval<string[]>('window.api.getLogTail()', 30_000)
+    .catch((err: unknown) => [`${LOG_NOT_READ}: ${String(err)}`])
+
+/** Release 1's mode on exFAT (T11.0b r2-3 and Mc-7B; T11.3l 6.9): `<os>/` whole under vAp's marker, each file it records
+ *  its sha256. Linux: no link (the kernel's exfat holds none) and at least one "links copied" line (the app's copy of the
+ *  archive's links after tar failed, runtime-download.ts:2729); macOS (its exFAT driver keeps links in its own way): links and
+ *  lines counted and written, never asserted. */
+function exfatInstall(r: bash.BashRow, root: Root, log: readonly string[], what: string): void {
+  const os = engineOsOf(r)
+  const dir = osDirOf(r, root)
+  const links = [...(engineFolders(llamaDir(root)).get(os)?.values() ?? [])].filter((v) => v.startsWith('link ')).length
+  const copied = log.filter((l) => l.includes('links copied'))
+  r.note(`${what}: ${os}/ on exFAT holds ${links} link(s); ${copied.length} "links copied" line(s) in the log tail${copied.length === 0 ? '' : `: ${copied[0]}`}`)
+  r.run.fact(`part 8 ${r.name} (${os}): ${what}: ${links} link(s) in ${os}/ on exFAT, ${copied.length} "links copied" line(s)`)
+  expect([stateOf(dir), markerOf(dir)?.version], `${what}: ${os}/ whole under vAp\u{2019}s marker`).toEqual(['whole', pinsFrom(r).pin])
+  expect(markerMismatches(dir), `${what}: each file ${os}/\u{2019}s marker records, its sha256`).toEqual([])
+  if (r.os === 'linux') {
+    expect(links, `${what}: no link in ${os}/ on exFAT`).toBe(0)
+    expect(copied.length, `${what}: the archive\u{2019}s links copied (a "links copied" line)`).toBeGreaterThan(0)
+  }
+}
+
+/** CF61-a (T11.3m :448-459; CF-61, the import's folder fsyncs on exFAT): after the import `updates/staging` holds one
+ *  `<vB>` folder (nothing named `.incoming-…`), which holds `files/`, the envelope, staged.txt and staged.json and no
+ *  `.tmp` name; one import-staged line of vB since `offset`. Answers the problems. */
+function stagingProblems(r: bash.BashRow, root: Root, offset: number): string[] {
+  const p: string[] = []
+  const names = (dir: string): string[] => {
+    const all = fs.existsSync(dir) ? fs.readdirSync(dir) : []
+    const apple = all.filter((n) => appleDouble(r, n))
+    if (apple.length > 0) r.note(`CF61-a: AppleDouble names in ${basename(dir)}: ${apple.join(', ')}`)
+    return all.filter((n) => !apple.includes(n)).sort()
+  }
+  const staging = at(root, 'updates', 'staging')
+  const top = names(staging)
+  const inV = names(join(staging, VB))
+  r.note(`CF61-a: updates/staging holds ${top.join(', ') || 'nothing'}; ${VB}/ holds ${inV.join(', ') || 'nothing'}`)
+  if (top.length !== 1 || top[0] !== VB) p.push(`staging holds ${top.join(', ') || 'nothing'}, not one ${VB} folder`)
+  for (const want of ['files', 'hilbertraum-release.dsse.json', 'staged.txt', 'staged.json']) if (!inV.includes(want)) p.push(`${VB}/ lacks ${want}`)
+  if (inV.includes('files') && !fs.statSync(join(staging, VB, 'files')).isDirectory()) p.push(`${VB}/files is no folder`)
+  const tmp = inV.filter((n) => n.endsWith('.tmp'))
+  if (tmp.length > 0) p.push(`${VB}/ holds ${tmp.join(', ')}`)
+  const staged = r.since(root, offset).filter((l) => bash.osLine(r.os, l, appWriter, 'import-staged', `version=${VB}`))
+  r.note(`CF61-a: ${staged.join(' / ') || 'no import-staged line'}`)
+  if (staged.length !== 1) p.push(`${staged.length} import-staged lines of ${VB}`)
+  return p
+}
+
+/**
+ * XF-PIN (round 4b-3; T11.0b r2-3, r1-4, Mc-1's CF61-a and CF61-b; a-r4-m7): part 8's download way on an exFAT root. vAp's
+ * own install there (release 1's mode; `exfatInstall`); the update to vB, CF61-a read after the import (`stagingProblems`)
+ * and CF61-b after the press (one handoff-spawned, then one handoff-started, its ms written; checkH counts them too);
+ * vB's download of its pin into `<os>@<pin>` (`pinDownload`: the work folders, the four checks); r1-4 (`pinInside`): the
+ * pin folder reads inside runtime/llama.cpp; a case-changed spelling's read is written, never asserted.
+ */
+async function xfPin(r: bash.BashRow): Promise<void> {
+  const root = await imageRoot(r)
+  if (root === null) return
+  const os = engineOsOf(r)
+  const { app: vap, log } = await bashOwnInstall(r, root, false)
+  exfatInstall(r, root, log, 'XF-PIN: vAp\u{2019}s own install')
+  r.step(1)
+  const offset = r.logCount(root)
+  const ap = await bashApUpdate(r, root, vap, { afterImport: () => expect(stagingProblems(r, root, offset), 'CF61-a: the staged import on exFAT').toEqual([]) })
+  const lines = r.since(root, offset)
+  const spawned = lines.filter((l) => bash.osLine(r.os, l, appWriter, 'handoff-spawned', `version=${VB}`))
+  const handed = lines.filter((l) => bash.osLine(r.os, l, appWriter, 'handoff-started', `version=${VB}`))
+  const ms = handed.length === 1 ? (/ ms=(\d+)( |$)/.exec(handed[0]!)?.[1] ?? null) : null
+  r.note(`CF61-b: ${[...spawned, ...handed].join(' / ') || 'no hand-off line'}`)
+  r.run.fact(`part 8 XF-PIN (${os}): CF61-b handoff-started ms=${String(ms)} on exFAT`)
+  expect([spawned.length, handed.length, ms !== null], 'CF61-b: one handoff-spawned, one handoff-started with its ms').toEqual([1, 1, true])
+  expect(lines.findIndex((l) => spawned.includes(l)), 'CF61-b: handoff-spawned before handoff-started').toBeLessThan(lines.findIndex((l) => handed.includes(l)))
+  await r.quit(ap)
+  const app = await bashEngineStart(r, root, VB)
+  await expectOffer(r, app)
+  r.step(2)
+  const fresh = await pinDownload(r, root, app, 'XF-PIN')
+  const name = pinName(pinsTo(r).pin, os)
+  pinInside(r, root, name)
+  const other = realInside(llamaDir(root), name.toUpperCase())
+  r.note(`r1-4 (exFAT): the case-changed spelling ${name.toUpperCase()} reads ${other.verdict} (realpathSync.native: ${other.real === null ? 'none' : redact(other.real)})`)
+  await r.quit(fresh)
+  r.step(5)
+}
+
+/** A top-level library `<os>/`'s marker records (a `.dylib` or `.so`), the stand-in's file to move aside. */
+function standInLib(r: bash.BashRow, root: Root): string {
+  const keys = Object.keys(markerOf(osDirOf(r, root))?.binaries ?? {})
+  const lib = keys.filter((k) => !k.includes('/') && /\.(dylib|so)$|\.so\.\d/.test(k)).sort()[0]
+  if (lib === undefined) throw new Error(`${engineOsOf(r)}/\u{2019}s marker records no library: ${keys.join(', ')}`)
+  return lib
+}
+/**
+ * The reinstall stand-in's verdict without a model (round 4b-3; `verdict`'s, whose model start no runner makes): a
+ * library `<os>/`'s marker records moved aside within the root (`hr-walk-aside/`, the same file system), then a fresh
+ * bare start of `version`. Its engine check at startup verifies the engine's files before it spawns anything
+ * (engine-health.ts startEngineCheck, gpu.ts probeGpuDevices, binary-verifier.ts verifyBinaryBeforeSpawn) and reports
+ * "files damaged" (engine-load.ts reportDamagedEngineFiles), not `afterInstall` (no copy installed in this session), so
+ * Install the AI engine again is admitted (registerEngineIpc `repairable`). Answers the app and `back`, which moves the
+ * library back once: the caller's, right before the job (no later check may clear the verdict first); on a failure here
+ * it is moved back at once.
+ */
+async function bashVerdict(r: bash.BashRow, root: Root, version: string): Promise<{ app: AppRun; back: () => void }> {
+  const lib = standInLib(r, root)
+  const file = join(osDirOf(r, root), lib)
+  const away = join(root.dir, 'hr-walk-aside', lib)
+  fs.mkdirSync(dirname(away), { recursive: true })
+  fs.renameSync(file, away)
+  let aside = true
+  const back = (): void => {
+    if (!aside) return
+    aside = false
+    fs.renameSync(away, file)
+  }
+  try {
+    const app = await bashEngineStart(r, root, version)
+    const until = Date.now() + 2 * MIN
+    let problems = await problemsOf(app)
+    while (!problems.some((p) => p.family === 'llama_cpp' && p.reason === 'files-damaged') && Date.now() < until) {
+      await nap(500)
+      problems = await problemsOf(app)
+    }
+    r.note(`the stand-in\u{2019}s verdict without a model (${lib} moved aside, a fresh start): ${JSON.stringify(problems)}`)
+    expect(problems.some((p) => p.family === 'llama_cpp' && p.reason === 'files-damaged' && p.afterInstall !== true), 'the "files damaged" verdict, not afterInstall').toBe(true)
+    return { app, back }
+  } catch (err) {
+    back()
+    throw err
+  }
+}
+/** T11.3l 6.9's and T11.3m 7B's siblings beside `<os>/`: `<os>@b99999`, a marked copy of it (its links as written), and
+ *  `<os>@b99999.new`, one library of it. Answers their trees (`engineFolders`) for the end's comparison. */
+function bashSiblings(r: bash.BashRow, root: Root): Map<string, ReadonlyMap<string, string>> {
+  const os = engineOsOf(r)
+  const dir = osDirOf(r, root)
+  const names = [`${os}@b99999`, `${os}@b99999.new`]
+  fs.cpSync(dir, join(llamaDir(root), names[0]!), { ...COPY_ENGINE, filter: (src) => !appleDouble(r, basename(src)) })
+  fs.mkdirSync(join(llamaDir(root), names[1]!))
+  const lib = standInLib(r, root)
+  fs.copyFileSync(join(dir, lib), join(llamaDir(root), names[1]!, lib), fs.constants.COPYFILE_EXCL)
+  const tree = engineFolders(llamaDir(root))
+  r.note(`the siblings ${names.join(' and ')} made: ${names.map((n) => `${tree.get(n)?.size ?? 0} entries`).join(', ')}`)
+  return new Map(names.map((n) => [n, tree.get(n)!]))
+}
+/** XF-R5's and XF-RM's end (T11.3l 6.9 (4), T11.3m 7B): `<os>/` whole under vAp's marker, each file it records its sha256
+ *  (its `cpu/` net's too), Linux: no link; no `<os>.new` or `.old` and no other name under runtime/llama.cpp (AppleDouble
+ *  names noted, not counted); the siblings as they were. Answers the tree. */
+function osChecks(r: bash.BashRow, root: Root, siblings: ReadonlyMap<string, ReadonlyMap<string, string>>, what: string): Map<string, Map<string, string>> {
+  const os = engineOsOf(r)
+  const dir = osDirOf(r, root)
+  const tree = engineFolders(llamaDir(root))
+  const apple = [...tree.keys()].filter((n) => appleDouble(r, n))
+  if (apple.length > 0) r.note(`${what}: AppleDouble names in runtime/llama.cpp: ${apple.join(', ')}`)
+  const names = [...tree.keys()].filter((n) => !apple.includes(n)).sort()
+  r.note(`${what}: runtime/llama.cpp holds ${names.join(', ') || 'nothing'}`)
+  expect(names, `${what}: ${os}/ and the siblings, nothing else`).toEqual([os, ...siblings.keys()].sort())
+  expect([stateOf(dir), markerOf(dir)?.version], `${what}: ${os}/ whole under vAp\u{2019}s marker`).toEqual(['whole', pinsFrom(r).pin])
+  expect(markerMismatches(dir), `${what}: each file ${os}/\u{2019}s marker records, its sha256`).toEqual([])
+  if (fs.existsSync(join(dir, 'cpu'))) expect(markerMismatches(join(dir, 'cpu')), `${what}: each file ${os}/cpu\u{2019}s marker records, its sha256`).toEqual([])
+  if (r.os === 'linux') expect([...tree.get(os)!.values()].filter((v) => v.startsWith('link ')).length, `${what}: no link in ${os}/ on exFAT`).toBe(0)
+  for (const [name, files] of siblings) expect(tree.get(name), `${what}: the sibling ${name} as it was`).toEqual(files)
+  return tree
+}
+
+/**
+ * XF-R5 (round 4b-3; T11.3m 7B's R5 and T11.3l 6.9 and [V]; T11.0b Mc-7B, L-6b): Install the AI engine again on an exFAT
+ * root with two siblings beside `<os>/` that no job may touch. vAp's own install there (`exfatInstall`), the siblings
+ * (`bashSiblings`), the verdict without a model (`bashVerdict`), the library back, the reinstall to its end in the network
+ * window; then `osChecks` (Linux: the archive's links copied again), the app's own engine check in the installing
+ * session and after a fresh start, which changes no engine folder.
+ */
+async function xfR5(r: bash.BashRow): Promise<void> {
+  const root = await imageRoot(r)
+  if (root === null) return
+  const pin = pinsFrom(r).pin
+  const { app: first, log } = await bashOwnInstall(r, root, false)
+  exfatInstall(r, root, log, 'XF-R5: vAp\u{2019}s own install')
+  await r.quit(first)
+  const siblings = bashSiblings(r, root)
+  r.step(1)
+  const { app, back } = await bashVerdict(r, root, VAP)
+  const t0 = Date.now()
+  const job = await (async () => {
+    try {
+      return await netWindow(r, root, app, 'XF-R5: Install the AI engine again', async () => {
+        back()
+        return jobEnd(r, app, started(await jobStart(r, app, REINSTALL)).jobId, testBudgetMs(30 * MIN))
+      })
+    } finally {
+      back()
+    }
+  })()
+  r.run.time('XF-R5: the reinstall on exFAT (start to done)', Date.now() - t0, root.leg)
+  expect([job.status, job.unverified ?? false], 'XF-R5: the reinstall done, its archives\u{2019} sha256 the pins\u{2019}').toEqual(['done', false])
+  r.step(2)
+  // Run 50801594004's macOS XF-R5 listed `mac.old` and lost it while reading: the job's done comes before the
+  // background delete of the replaced copy ends.
+  await swapLeftoversGone(r, root, 'XF-R5')
+  exfatInstall(r, root, await bashLogTail(app), 'XF-R5: the reinstall')
+  const tree = osChecks(r, root, siblings, 'XF-R5 after the reinstall')
+  await engineOwn(app, pin, 'XF-R5: the app\u{2019}s own engine check (the installing session)')
+  await r.quit(app)
+  const fresh = await bashEngineStart(r, root, VAP)
+  await engineOwn(fresh, pin, 'XF-R5: the app\u{2019}s own engine check (a fresh start)')
+  expect(engineFolders(llamaDir(root)), 'XF-R5: a fresh start changes no engine folder').toEqual(tree)
+  await r.quit(fresh)
+  r.step(3)
+}
+
+/** `<os>`, `<os>.new` and `<os>.old` as the next start judges them (`layoutOf`'s, with the bash system's names), for
+ *  `recoveryOf`. */
+function bashLayoutOf(r: bash.BashRow, root: Root): Layout {
+  const dir = (suffix: '' | '.new' | '.old'): string => `${osDirOf(r, root)}${suffix}`
+  const v = (suffix: '' | '.new' | '.old'): string | null => markerOf(dir(suffix))?.version ?? null
+  return { win: stateOf(dir('')), next: stateOf(dir('.new')), old: stateOf(dir('.old')), versions: { win: v(''), next: v('.new'), old: v('.old') } }
+}
+/** XF-RM's points by MOMENT_CASES' names (RM-1d: the delete of `.old`). */
+const XF_RM_CASES: Record<bash.KillPoint, Moment> = { '1a': '1a', '1b': '1b', '1c': '1c', '1d': '1d-old' }
+
+/**
+ * One XF-RM try at `point` (T11.3m RM-a to RM-e, T11.3l 6.10 W-a to W-d): the verdict (`bashVerdict`), a watcher on the
+ * engine folder's picture every 5 ms (bash.enginePicture), Install the AI engine again in the network window, and at
+ * the watcher's trigger (bash.momentTrigger; RM-1a TAR_LEAD_MS later, while tar writes) the start's whole process group
+ * killed (`killGroup`: the lists' `pkill -9 -x HilbertRaum; pkill -9 -x tar`). The picture once the group is gone is a
+ * hit or a miss (bash.momentHit, the lists' pictures). Then the next start: its recovery line as `recoveryOf` says, no
+ * `.new` or `.old` within 60 s, `<os>/` whole under vAp's marker, every marked copy's files as their marker records.
+ * A try whose job ended before its trigger is a miss with no kill. Answers whether the try hit.
+ */
+async function xfRmTry(r: bash.BashRow, root: Root, point: bash.KillPoint, t: number): Promise<boolean> {
+  const os = engineOsOf(r)
+  const dir = llamaDir(root)
+  const label = `XF-RM ${point} try ${t}`
+  const { app, back } = await bashVerdict(r, root, VAP)
+  const tree = bash.treeOf(app.mainPid)
+  const strike: { fired: number | null; at: number | null; alive: boolean } = { fired: null, at: null, alive: false }
+  let lead: NodeJS.Timeout | null = null
+  const kill = (): void => {
+    if (strike.at !== null) return
+    strike.alive = r.killGroup(app)
+    strike.at = Date.now()
+  }
+  const watch = setInterval(() => {
+    if (strike.fired !== null || !bash.momentTrigger(point, bash.enginePicture(dir, os))) return
+    strike.fired = Date.now()
+    clearInterval(watch)
+    if (point === '1a') lead = setTimeout(kill, TAR_LEAD_MS)
+    else kill()
+  }, 5)
+  const stopWatch = (): void => {
+    clearInterval(watch)
+    if (lead !== null) clearTimeout(lead)
+  }
+  watchers.add(stopWatch)
+  const t0 = Date.now()
+  const last: { job: EngineJob | null } = { job: null }
+  try {
+    await netWindow(r, root, app, label, async () => {
+      back()
+      const id = started(await jobStart(r, app, REINSTALL)).jobId
+      const until = Date.now() + MOMENT_MS
+      while (strike.at === null && Date.now() < until) {
+        const s = await page(app)
+          .eval<EngineJob>(`window.api.getEngineJob(${JSON.stringify(id)})`, 30_000)
+          .catch(() => null)
+        if (s !== null) last.job = s
+        if (s !== null && TERMINAL.includes(s.status) && strike.fired === null) break
+        await nap(100)
+      }
+    })
+  } finally {
+    back()
+    stopWatch()
+  }
+  if (strike.at === null) {
+    r.note(`${label}: MOMENT MISSED, the watcher never fired (the job ${last.job === null ? 'not read' : `${last.job.status}${last.job.error === null ? '' : ` (${last.job.error})`}`}); no kill`)
+    await r.quit(app)
+    return false
+  }
+  const gone = Date.now() + hangBudgetMs(10_000)
+  while (tree.some(bash.alivePid) && Date.now() < gone) await nap(50)
+  const left = tree.filter(bash.alivePid)
+  for (const pid of left) bash.killTree(pid)
+  app.page?.close()
+  app.page = null
+  const picture = bash.enginePicture(dir, os)
+  const hit = bash.momentHit(point, picture)
+  const l = bashLayoutOf(r, root)
+  r.note(
+    `${label}: the watcher fired ${strike.fired! - t0} ms after the job\u{2019}s window opened, the group killed ${strike.at - strike.fired!} ms later (its main ${strike.alive ? 'alive' : 'gone already'}; ${left.length} process(es) left after it, killed); the picture ${JSON.stringify(picture)}: ${hit ? 'a hit' : 'a miss'}; the layout ${JSON.stringify(l)}`
+  )
+  for (const d of ['', '.new', '.old']) expect(markerMismatches(`${osDirOf(r, root)}${d}`), `${label}: a marker never stands over a short or other file (${os}${d})`).toEqual([])
+  const want = recoveryOf(l)
+  const next = await r.bare(root, VAP)
+  await english(next)
+  const log = await bashLogTail(next)
+  await toShell(r, next)
+  await setNetwork(page(next), false)
+  if (want.line !== null) expect(log.some((x) => x.includes(want.line!)), `${label}: the next start\u{2019}s recovery line: ${want.line}`).toBe(true)
+  const until = Date.now() + 60_000
+  while ((fs.existsSync(`${osDirOf(r, root)}.new`) || fs.existsSync(`${osDirOf(r, root)}.old`)) && Date.now() < until) await nap(500)
+  const after = bashLayoutOf(r, root)
+  r.note(`${label}: after the next start ${JSON.stringify(after)} (expected ${String(want.version)})`)
+  expect([after.win, after.versions.win, after.next, after.old], `${label}: the next start leaves ${os}/ whole under vAp\u{2019}s marker and no leftovers`).toEqual(['whole', want.version ?? pinsFrom(r).pin, 'absent', 'absent'])
+  expect(markerMismatches(osDirOf(r, root)), `${label}: each file ${os}/\u{2019}s marker records, its sha256`).toEqual([])
+  await r.quit(next)
+  return hit
+}
+
+/**
+ * XF-RM (round 4b-3; T11.3m RM-1a to RM-1d with RM-e, T11.3l 6.10; T11.0b Mc-7B's RM half): the engine swap killed at its
+ * four points on an exFAT root, siblings beside `<os>/`. vAp's own install there (`exfatInstall`), the siblings, then
+ * each point tried up to TRIES times (`xfRmTry`); a point not hit in TRIES tries is NOT REACHED in design.md §5.2's words
+ * (`notReached`) and fails nothing. At the end `osChecks`.
+ */
+async function xfRm(r: bash.BashRow): Promise<void> {
+  const root = await imageRoot(r)
+  if (root === null) return
+  const { app: first, log } = await bashOwnInstall(r, root, false)
+  exfatInstall(r, root, log, 'XF-RM: vAp\u{2019}s own install')
+  await r.quit(first)
+  const siblings = bashSiblings(r, root)
+  r.step(1)
+  let step = 1
+  for (const point of ['1a', '1b', '1c', '1d'] as const) {
+    let hit = false
+    for (let t = 1; t <= TRIES && !hit; t++) hit = await xfRmTry(r, root, point, t)
+    r.run.fact(`part 8 XF-RM (${engineOsOf(r)}): RM-${point} ${hit ? 'hit' : 'NOT REACHED'} on exFAT`)
+    if (!hit) notReached(r, `XF-RM ${point}`, MOMENT_CASES[XF_RM_CASES[point]])
+    r.step(++step)
+  }
+  osChecks(r, root, siblings, 'XF-RM at its end')
+}
+
+/**
+ * EI (design §2): the file way cut off while `win@<pin>.new` stands, first by a kill of vB's tree (its stub's pid), then by
+ * a quit through the window. Each try: the job started, `.new` polled every 20 ms, the strike. vB's next start removes
+ * the cut-off stage (no `.new`, no `.download`), says `interrupted` exactly when a stage stood, has no pin folder and
+ * left `win\` byte-identical; the offer stands, and a re-install completes (the four checks). A moment not reached in
+ * TRIES tries is written so (part 4's rule) and fails nothing; before another try the walk removes the install it let
+ * finish (`resetPin`, its own root).
+ */
+async function ei(r: Row): Promise<void> {
+  const ready = await updatedRoot(r, 'A')
+  const root = ready.root
+  let app = ready.app
+  const files = await planArchives(r, app)
+  const pin = toPins().pin
+  const name = pinName(pin)
+  const stage = join(llamaDir(root), `${name}.new`)
+  const download = join(llamaDir(root), `${name}.download`)
+  const pinDir = join(llamaDir(root), name)
+  for (const strike of ['kill', 'quit'] as const) {
+    let reached = false
+    for (let t = 1; t <= TRIES && !reached; t++) {
+      const before = engineFolders(llamaDir(root))
+      const said = await filesJob(r, app, files)
+      if (said.answer !== 'started') throw new Error(`EI ${strike} try ${t}: the file way did not start: ${JSON.stringify(said)}`)
+      const until = Date.now() + testBudgetMs(10 * MIN)
+      let seenAt: number | null = null
+      while (Date.now() < until) {
+        if (fs.existsSync(stage)) {
+          seenAt = Date.now()
+          break
+        }
+        if (fs.existsSync(pinDir) && !fs.existsSync(download)) break
+        await nap(20)
+      }
+      if (seenAt !== null) {
+        if (strike === 'kill') {
+          await r.kill(app.stubPid, `EI try ${t}: vB\u{2019}s tree while ${name}.new stands`)
+          const gone = Date.now() + 30_000
+          while ((alive(app.mainPid) || alive(app.stubPid)) && Date.now() < gone) await nap(100)
+          app.page?.close()
+          app.page = null
+        } else {
+          const noted = r.notes.length
+          await r.quit(app, 'close')
+          if (r.notes.slice(noted).some((n) => n.includes('did not end within'))) r.note(`EI quit try ${t}: the window\u{2019}s close did not end vB within 60 s: the walk forced it (a kill, written so)`)
+        }
+      } else {
+        await jobEnd(r, app, said.job.jobId, testBudgetMs(10 * MIN))
+        await r.quit(app)
+      }
+      const cut = fs.existsSync(stage) || (fs.existsSync(download) && !fs.existsSync(pinDir))
+      listing(r, root, `EI ${strike} try ${t} after the ${seenAt === null ? 'job\u{2019}s end' : strike}`)
+      if (seenAt === null || (fs.existsSync(pinDir) && !cut)) {
+        r.note(`EI ${strike} try ${t}: MOMENT MISSED (${seenAt === null ? `the install ended before ${name}.new was seen` : `the switch happened before the ${strike} landed`})`)
+        resetPin(r, root, `EI ${strike} try ${t} missed`)
+        app = (await engineStart(r, root, VB, `ei-${strike}-${t}-again`)).app
+        continue
+      }
+      reached = true
+      r.note(`EI ${strike} try ${t}: struck ${name}.new; a cut-off stage stood after it: ${cut}`)
+      const next = await engineStart(r, root, VB, `ei-${strike}-next`)
+      app = next.app
+      const s = await engineState(app)
+      r.note(`EI ${strike}: the next start\u{2019}s engine status ${JSON.stringify({ interrupted: s.interrupted, llama: llamaOf(s) })}`)
+      expect([fs.existsSync(stage), fs.existsSync(download), fs.existsSync(pinDir)], `EI ${strike}: the next start leaves no .new, no .download, no pin folder`).toEqual([false, false, false])
+      expect(s.interrupted ?? false, `EI ${strike}: interrupted, exactly when a cut-off stage stood`).toBe(cut)
+      expect(engineFolders(llamaDir(root)).get('win'), `EI ${strike}: win\\ byte-identical`).toEqual(before.get('win'))
+      expect(llamaOf(s)?.relation, `EI ${strike}: the offer stands again`).toBe('older')
+      const again = engineFolders(llamaDir(root))
+      await fileInstall(r, app, files)
+      app = await fourChecks(r, root, app, again, `EI ${strike}: the re-install`)
+      if (strike === 'kill') {
+        await r.quit(app)
+        resetPin(r, root, 'before the quit\u{2019}s tries')
+        app = (await engineStart(r, root, VB, 'ei-quit')).app
+      }
+    }
+    if (!reached) {
+      r.note(`EI ${strike}: the moment was not reached in ${TRIES} tries (written so, part 4\u{2019}s rule)`)
+      r.run.fact(`part 8 EI: the ${strike}\u{2019}s moment (${name}.new standing) not reached in ${TRIES} tries`)
+    }
+    r.step(strike === 'kill' ? 3 : 4)
+  }
+}
+
+/**
+ * EG (design §2): "Go back" after a pin-folder install. The file way installs `win@<pin>` (the four checks); Go back to
+ * vAp (GB1's way): Go back leaves `win@<pin>` byte-identical; vAp runs its own pin from `win\` (F-31: release 1 reads only
+ * its own pin's folders; the box: its server's path and a start to health, `oldEngineStarts`); then the forward re-import
+ * of U-B: vB starts on `win@<pin>` with no offer, no job and no work folder, every engine folder byte-identical.
+ */
+async function eg(r: Row): Promise<void> {
+  const { root, app } = await updatedRoot(r, 'A', { model: modelHere() })
+  const pin = toPins().pin
+  const files = await planArchives(r, app)
+  const before = engineFolders(llamaDir(root))
+  await fileInstall(r, app, files)
+  const vb = await fourChecks(r, root, app, before, 'EG: the install')
+  const installed = engineFolders(llamaDir(root))
+  r.step(3)
+  // 4 Go back to vAp.
+  await goBackToVap(r, root, vb, installed)
+  r.step(4)
+  // 5 vAp on its own pin from win\.
+  const { app: vap } = await engineStart(r, root, VAP, 'vAp-after-go-back')
+  const s = await engineState(vap)
+  r.note(`vAp after Go back: ${JSON.stringify({ afterUpdate: s.afterUpdate, llama: llamaOf(s) })}`)
+  expect([llamaOf(s)?.relation, llamaOf(s)?.installed], 'vAp after Go back: its own pin, current').toEqual(['current', fromPins().pin])
+  if (modelHere()) {
+    await oldEngineStarts(r, vap)
+    expect(await serverFolders(r, root), 'vAp\u{2019}s server runs from win\\').toEqual(['win'])
+    await page(vap).eval("window.api.stopRuntime().then(() => 'ok')", 120_000)
+  } else r.note('no model here (a runner): vAp\u{2019}s server is not started (rulings 3 fact 1)')
+  expect(engineFolders(llamaDir(root)), 'vAp reads and writes no engine folder').toEqual(installed)
+  r.step(5)
+  // 6 the forward re-import: vB on its pin folder, no offer, no job.
+  const { ap } = await apUpdate(r, root, vap)
+  await r.quit(ap)
+  const watch = watchEngineFolders(llamaDir(root), 'win', pin)
+  watchers.add(() => void watch.stop())
+  const { app: vb2 } = await engineStart(r, root, VB, 'vB-again')
+  const s2 = await engineState(vb2)
+  await nap(10_000)
+  const seen = watch.stop()
+  expect([llamaOf(s2)?.relation, llamaOf(s2)?.installed], 'vB after the re-import: its pin, current (no offer)').toEqual(['current', pin])
+  expect([seen.download, seen.newFolder, seen.others], 'vB after the re-import: no job, no work folder').toEqual([null, null, []])
+  const again = await page(vb2).eval<{ problems: EngineProblemSeen[] }>('window.api.recheckEngine()', 120_000)
+  expect(again.problems.filter((x) => x.family === 'llama_cpp'), 'vB after the re-import: Check again').toEqual([])
+  expect(engineFolders(llamaDir(root)), 'after the re-import every engine folder is byte-identical').toEqual(installed)
+  r.step(6)
+}
+/** EG's Go back from vB to vAp (GB1's way): the card, the press, the apply in reverse to its start of vAp, its lines and
+ *  the root as GB1 reads them, every engine folder byte-identical (`installed`); the AP vAp quit. PF-KILL's (ii) walks
+ *  it too. */
+async function goBackToVap(r: Row, root: Root, vb: AppRun, installed: ReadonlyMap<string, ReadonlyMap<string, string>>): Promise<void> {
+  expect(await goBackOf(vb), 'status.drive.goBack under vB').toEqual({ version: VAP })
+  r.note(`the card: ${await goBackCard(vb, VAP)}`)
+  const p = await pressRestart(r, root, vb, 'U-B', { label: goBackButton(VAP), title: goBackTitle(VAP) })
+  const w = applyWriter(VB)
+  const end = await r.waitLine(root, p.f.offset, (l) => isLine(l, w, 'start', `os=win32 version=${VAP}`) || (isLine(l, w, 'result') && !l.includes(' code=went-back')), 6 * MIN)
+  if (end === null || !isLine(end, w, 'start')) throw new Error(`the apply in reverse did not start vAp: ${String(end)}`)
+  const until = Date.now() + 60_000
+  while (fs.existsSync(at(root, 'updates', 'applying')) && Date.now() < until) await nap(200)
+  p.stop()
+  expect(backApplyLinesOf(lines(r, p), 'win32'), 'the apply\u{2019}s lines in reverse').toEqual(backApplyLines('win32', VAP))
+  expect(backRootProblems(root, 'win32', { to: VAP }), 'the root after Go back').toEqual([])
+  expect(engineFolders(llamaDir(root)), 'Go back leaves every engine folder byte-identical').toEqual(installed)
+  const apA = await r.appFrom(root, exeName(VAP), p.at, 'AP')
+  await r.quit(apA)
+}
+
+/**
+ * EP (design §2; the box): the pin change on the USB 3 stick (leg E, HILBERTRAUM_UPDATE_WALK_STICK), the file way with
+ * the network off, the model on the root. The four checks, then the model on b12110 with one answer and its server's
+ * path in `win@<pin>` (Win32_Process). A file the security program takes fails the row by its name (K-O6: reported,
+ * never worked around); its state since the row began is noted.
+ */
+async function ep(r: Row): Promise<void> {
+  if (!modelHere()) throw new Error(`EP needs ${MODEL_VARIABLE} (the box: a model answers on b12110)`)
+  const { root, app } = await updatedRoot(r, 'E', { model: true })
+  const pin = toPins().pin
+  const files = await planArchives(r, app)
+  const before = engineFolders(llamaDir(root))
+  const watch = watchEngineFolders(llamaDir(root), 'win', pin)
+  watchers.add(() => void watch.stop())
+  await fileInstall(r, app, files)
+  const seen = watch.stop()
+  r.note(`EP: the work folders seen (50 ms polls): ${JSON.stringify(seen)}`)
+  expect(seen.others, 'EP: no other name beside the pin folder\u{2019}s work folders').toEqual([])
+  r.step(3)
+  const vb = await fourChecks(r, root, app, before, 'EP')
+  await modelOk(r, vb, 'EP: vB on b12110')
+  const servers = await serverFolders(r, root)
+  r.note(`EP: the llama-servers run from ${servers.join(', ') || 'nowhere'}`)
+  expect(servers.length > 0 && servers.every((s) => s === pinName(pin) || s === `${pinName(pin)}\\cpu`), `EP: vB\u{2019}s server runs from ${pinName(pin)}`).toBe(true)
+  await appLog(r, vb, 'end')
+  r.note(`EP: the security program since the row began: ${await securityState(r.ps, r.started)}`)
+  r.step(4)
+}
+
+/** A root as Linux's start finds it: the W3 copy as a Root of its own (never in the row's roots: the walk removes it). */
+const copyRoot = (root: Root, copy: string): Root => ({ ...root, dir: copy, path: `${copy}\\`, letter: null, kept: undefined })
+/** W3's copy in the run folder, removed by the walk at the row's end (it is no root of the row). */
+function dropCopy(r: Row, copy: string): void {
+  if (!fs.existsSync(copy)) return
+  checkPlace(copy, 'delete')
+  fs.rmSync(copy, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+  r.note(`W3: the copy ${redact(copy)} removed`)
+}
+/** MS and MS-K's root on the USB 3 stick: vAp of every system U-F carries at its root name (`suffix`: TC-E's three). */
+function msRoot(r: Row, uF: NonNullable<BuildsManifest['uF']>, suffix = ''): Root {
+  const root = r.root('E', { exe: 'vAp', suffix })
+  for (const o of uF.others) fs.copyFileSync(o.vAp.file, at(root, OTHER_APP_NAME[o.system](VAP)), fs.constants.COPYFILE_EXCL)
+  r.note(`the root holds vAp for win32${uF.others.map((o) => `, ${o.system}`).join('')}`)
+  return root
+}
+
+/**
+ * MS (design §3 as ruled: MS-C, W3): one root of three systems on the USB 3 stick (two when no macOS build came), with
+ * stand-ins in `runtime\llama.cpp\linux` and `mac` (D:'s are empty). Windows: vAp imports U-F, the apply replaces every
+ * system's app, vB installs its pin by the file way (the four checks). Then W3: the root copied to C: byte for byte and
+ * Linux vB started there in WSL to its confirmation; `config\drive-release.json` removed from the stick's root (H3's
+ * trick), copied again, Linux's start runs (2a), which verifies the envelope. The stand-ins stay byte-identical. Without
+ * U-F the row is MS NOT WALKED with part 0's reason. Its named limit: Linux runs on the C: copy through /mnt/c.
+ * P11b T11.0b (A2): with KIT_VARIABLE set its root is `MS-kit`, kept when the row reaches its end (CLEAN records its
+ * tree's digest, `kitKeep`): the travel stick's `after-engine\`. A failed row's root goes as any other.
+ */
+async function ms(r: Row): Promise<void> {
+  const m = walk.manifest
+  if (m.uF === null || !m.uF.others.some((o) => o.system === 'linux')) {
+    r.note(`MS NOT WALKED: ${m.uF === null ? m.multi : 'U-F carries no Linux app'}`)
+    r.run.fact(`part 8 MS NOT WALKED: ${m.uF === null ? m.multi : 'U-F carries no Linux app'}`)
+    return
+  }
+  const kit = kitRequested(walk.part)
+  const kitThere = kit ? kitStands('after-engine', walk.run.id) : null
+  if (kitThere !== null) throw new Error(`MS (${KIT_VARIABLE}): ${kitThere}`)
+  const uF = m.uF
+  const { root, app } = await updatedMsRoot(r, uF, kit ? KIT_ROOTS['after-engine'].folder.slice(r.name.length) : '')
+  const files = await planArchives(r, app)
+  const before = engineFolders(llamaDir(root))
+  await fileInstall(r, app, files)
+  const vb = await fourChecks(r, root, app, before, 'MS: the Windows install')
+  await r.quit(vb)
+  const stands = new Map([...engineFolders(llamaDir(root))].filter(([n]) => n === 'linux' || n === 'mac'))
+  r.step(3)
+  // 4 W3: Linux vB on the copy, to its confirmation.
+  const linuxLine = (copy: string, offset: number, event: string, rest: string, what: string, ms: number): Promise<string> =>
+    line(r, copyRoot(root, copy), offset, (l) => l.startsWith(`${appWriter} linux ${event} `) && l.includes(rest), what, ms)
+  const copy1 = join(walk.run.dir, 'ms-linux-1')
+  const copy2 = join(walk.run.dir, 'ms-linux-2')
+  try {
+    r.note(`W3: ${copyForWsl(root.dir, copy1)} entries copied to ${redact(copy1)}, byte-identical`)
+    const off1 = logLines(copyRoot(root, copy1)).length
+    const s1 = await r.wslStart(root.dir, copy1)
+    try {
+      r.note(await linuxLine(copy1, off1, 'confirmed', `version=${VB}`, 'Linux vB\u{2019}s confirmation', 5 * MIN))
+    } finally {
+      r.wslKill(s1.pid, 'MS: Linux vB confirmed')
+    }
+    r.step(4)
+    // 5 H3's trick on the stick's root, a new copy: Linux's (2a) verifies the envelope of every app.
+    fs.rmSync(at(root, 'config', 'drive-release.json'))
+    r.note(`W3: ${copyForWsl(root.dir, copy2)} entries copied to ${redact(copy2)}, byte-identical`)
+    const off2 = logLines(copyRoot(root, copy2)).length
+    const s2 = await r.wslStart(root.dir, copy2)
+    let reverified = ''
+    try {
+      reverified = await linuxLine(copy2, off2, 'reverified', `version=${VB}`, 'Linux\u{2019}s (2a)', 5 * MIN)
+    } finally {
+      r.wslKill(s2.pid, 'MS: Linux\u{2019}s (2a) read')
+    }
+    r.note(`MS: Linux\u{2019}s (2a): ${reverified}`)
+    expect(untimed(reverified), 'MS: Linux\u{2019}s (2a): every app, verified').toMatch(new RegExp(` apps=${uF.systems.length} .*damaged=0 envelope=verified$`))
+    for (const [where, dir] of [['the stick', llamaDir(root)], ['the Linux copy', join(copy2, 'runtime', 'llama.cpp')]] as const) {
+      expect(new Map([...engineFolders(dir)].filter(([n]) => n === 'linux' || n === 'mac')), `MS: the linux and mac stand-ins byte-identical (${where})`).toEqual(stands)
+    }
+    for (const o of uF.others) expect(fileSha(at(root, OTHER_APP_NAME[o.system](VB))), `MS: the ${o.system} app is U-F\u{2019}s`).toBe(o.vB.sha256)
+    r.note('MS: a named limit: Linux started on the C: copy through /mnt/c, not on the stick\u{2019}s exFAT (W3)')
+    r.step(5)
+    if (kit) {
+      root.kept = true
+      root.kit = 'after-engine'
+      r.note(`MS (${KIT_VARIABLE}): the root ${redact(root.dir)} is kept for the travel stick as after-engine; CLEAN records its tree`)
+    }
+  } finally {
+    dropCopy(r, copy1)
+    dropCopy(r, copy2)
+  }
+}
+/** MS's root (`msRoot`, `suffix` its name's end) with the stand-ins and vAp's b9849, updated by U-F, vB started again with
+ *  the offer standing; the apply replaced every system's app. */
+async function updatedMsRoot(r: Row, uF: NonNullable<BuildsManifest['uF']>, suffix = ''): Promise<{ root: Root; app: AppRun }> {
+  const root = msRoot(r, uF, suffix)
+  for (const os of ['linux', 'mac']) {
+    fs.mkdirSync(join(llamaDir(root), os), { recursive: true })
+    fs.writeFileSync(join(llamaDir(root), os, 'hr-walk-stand-in.txt'), `A stand-in of the ${os} engine (MS: byte-identical after every start).\n`, { flag: 'wx' })
+  }
+  const vap = await apEngine(r, root)
+  r.step(1)
+  const { p, ap } = await apUpdate(r, root, vap, true)
+  const reverified = hookLinesOf(lines(r, p), 'win32')[0] ?? ''
+  expect(reverified, 'MS: Windows\u{2019} (2a), every app verified').toMatch(new RegExp(` apps=${uF.systems.length} .*damaged=0 envelope=verified$`))
+  for (const o of uF.others) {
+    expect(fileSha(at(root, OTHER_APP_NAME[o.system](VB))), `MS: the ${o.system} app replaced by U-F\u{2019}s`).toBe(o.vB.sha256)
+    expect(fs.existsSync(at(root, OTHER_APP_NAME[o.system](VAP))), `MS: the ${o.system} vAp moved out`).toBe(false)
+  }
+  await r.quit(ap)
+  const { app } = await engineStart(r, root, VB, 'vB')
+  await expectOffer(r, app)
+  r.step(2)
+  return { root, app }
+}
+
+/**
+ * MS-K (K-O3, rulings 3): the Windows-to-Linux resume on MS's root of three systems. The Windows apply of U-F is held at
+ * its in-move (the staged vB held, share none) and killed once the root's vAp moved out (J3; a Windows kill in place of
+ * the pull); the root copied to C: (W3) and Linux's start file resumes the update in WSL: apply.sh ends it applied and
+ * Linux vB confirms. Without U-F: MS NOT WALKED. Its named limit: Linux resumes on the C: copy through /mnt/c, not on the
+ * stick's exFAT.
+ * P11b T11.0b (A2): with KIT_VARIABLE set the parked root is first copied to `MS-K-kit` in the stick's walk run folder,
+ * compared byte for byte and its tree's digest recorded (`copyForKit`, `kitKeep`): the travel stick's `resume\`. It is
+ * kept whatever the Linux resume then does (it holds the state before it), and never deleted by the walk.
+ */
+async function msK(r: Row): Promise<void> {
+  const m = walk.manifest
+  if (m.uF === null || !m.uF.others.some((o) => o.system === 'linux')) {
+    r.note(`MS NOT WALKED (MS-K): ${m.uF === null ? m.multi : 'U-F carries no Linux app'}`)
+    r.run.fact(`part 8 MS-K NOT WALKED: ${m.uF === null ? m.multi : 'U-F carries no Linux app'}`)
+    return
+  }
+  const kit = kitRequested(walk.part)
+  const kitThere = kit ? kitStands('resume', walk.run.id) : null
+  if (kitThere !== null) throw new Error(`MS-K (${KIT_VARIABLE}): ${kitThere}`)
+  const uF = m.uF
+  const root = msRoot(r, uF)
+  const { app } = await engineStart(r, root, VAP, 'vAp')
+  await page(app).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
+  await importUpdate(r, root, app, 'U-B', { file: uF.file })
+  await lockNow(app)
+  r.step(1)
+  // K3's park after the out-move (J3): the staged vB held, the apply parked at its in-move, then killed.
+  const hold = await r.hold(at(root, 'updates', 'staging', VB, 'files', exeName(VB)), 'ReadWrite')
+  const p = await pressRestart(r, root, app, 'U-B', { from: 'vAp', uF: true })
+  assertH(r, p)
+  const cmd = await applyCmd(r)
+  await line(r, root, p.f.offset, (l) => isLine(l, applyWriter(VB), 'moved', `os=win32 dir=out version=${VAP}`), 'moved dir=out', 200_000)
+  await quiet(r, root, 2000, 'J3')
+  expect(checkJ3(p.f, lines(r, p)), 'J3').toEqual([])
+  await endApply(r, cmd, 'MS-K: the Windows kill in place of the pull')
+  await hold.release()
+  p.stop()
+  expect(checkJ3(p.f, lines(r, p)), 'J3 after the kill').toEqual([])
+  r.step(2)
+  // P11b T11.0b (A2): the parked root kept for the travel stick, before the WSL resume.
+  if (kit) {
+    const kept = copyForKit(root.dir, walk.run.id)
+    r.run.fact(kitFact(walk.part, 'resume', kept, kitKeep('resume', kept, walk.run.id)))
+    r.note(`MS-K (${KIT_VARIABLE}): the parked root copied to ${redact(kept)}, byte-identical, kept for the travel stick as resume`)
+  }
+  // 3 W3: the copy, then Linux's start file resumes in WSL.
+  const copy = join(walk.run.dir, 'ms-k-linux')
+  try {
+    r.note(`W3: ${copyForWsl(root.dir, copy)} entries copied to ${redact(copy)}, byte-identical`)
+    const cr = copyRoot(root, copy)
+    const off = logLines(cr).length
+    const s = await r.wslStart(root.dir, copy)
+    try {
+      const w = applyWriter(VB)
+      const end = await line(r, cr, off, (l) => l.startsWith(`${w} linux result `), 'the Linux apply\u{2019}s result', 10 * MIN)
+      r.note(`MS-K: Linux\u{2019}s resume: ${end}`)
+      expect(end, 'MS-K: the Linux resume ends applied').toContain(' code=applied')
+      r.note(await line(r, cr, off, (l) => l.startsWith(`${appWriter} linux confirmed version=${VB}`), 'Linux vB\u{2019}s confirmation', 5 * MIN))
+    } finally {
+      r.wslKill(s.pid, 'MS-K: Linux vB confirmed')
+    }
+    const linux = uF.others.find((o) => o.system === 'linux')!
+    expect(fileSha(join(copy, OTHER_APP_NAME.linux(VB))), 'MS-K: the copy\u{2019}s Linux app is U-F\u{2019}s').toBe(linux.vB.sha256)
+    // T11.6 fix 6, record §5.7 on the copy: Linux's confirmation keeps unconfirmed.txt (naming vB) while a system with an
+    // app at the copy's top lacks its confirmed/<vB>_<os> (Windows and macOS never started vB there). Only that way is
+    // asserted: the start was ended right after its confirmed line, so a delete that was due may not have run yet.
+    expect(fs.existsSync(at(cr, 'updates', 'confirmed', `${VB}_linux`)), 'MS-K: confirmed/<vB>_linux on the copy').toBe(true)
+    const unconfirmedOn = (rootSystemsOf(cr) ?? []).filter((s) => !fs.existsSync(at(cr, 'updates', 'confirmed', `${VB}_${s}`)))
+    r.note(`MS-K: on the copy, the systems without confirmed/<vB>_<os>: ${unconfirmedOn.join(', ') || 'none'}; unconfirmed.txt names ${String(unconfirmedVersion(cr))}`)
+    if (unconfirmedOn.length > 0) expect(unconfirmedVersion(cr), `MS-K: unconfirmed.txt stays on the copy, naming vB (${unconfirmedOn.join(', ')} unconfirmed)`).toBe(VB)
+    evidence(r, 'linux-log', logLines(cr).slice(off))
+    r.note(`MS-K: the copy\u{2019}s Windows app after the Linux resume: ${fileSha(join(copy, exeName(VB))) === m.vB.sha256 ? 'vB' : 'not vB'} (recorded)`)
+    r.note('MS-K: a named limit: Linux resumed on the C: copy through /mnt/c, not on the stick\u{2019}s exFAT (W3)')
+    r.step(3)
+  } finally {
+    dropCopy(r, copy)
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// P11b T11.6 round 4b-1 (T11.0b draft.md §4; rulings 3 K-O1 (2), K-O6; the owner's C39): part 6's pin-folder rows (PF-*)
+// on the USB 3 stick (leg TE, HILBERTRAUM_UPDATE_WALK_TIMING_E's scanned E:) and part 8's timing rows TC-E and TB-E (spike
+// 6's parts A and B), the box's only (a bash host refuses each by name). A PF root is part 8's (`pfRoot`: vAp with b9849,
+// U-B to vB, whose jobs write `win@b12110` and never `win\`, record §6.6), the model on it; part 6's own means (RM-2b's,
+// RM-2e's, RM-3a's, Δ61-3's and D61-4's holds, watchers and screens) act on the pin folder and its work folders, and the
+// engines come from the rows' own installs (b12110; b9849 only through vAp). Every PF row reads r1-4 (`pinInside`) and
+// records K-O6: the owner's Norton exception (`avStart`), and a file a marker records gone from a copy the walk did not
+// touch, or a job that failed while Norton logged, stops the row (`avStop`, `avJob`: stopped, never a pass), written with
+// what the walk saw; it is never worked around. A moment is tried three times; one missed is written so (part 4's rule).
+// PF-PACK is not built (a ruling is asked: kiwix-tools' Windows archive comes from download.kiwix.org, outside C39).
+
+/** K-O6: the owner's Norton exception for the walk's folders, recorded at a row's start (G0 refused a value not stated). */
+function avStart(r: Row): void {
+  if (engineSince === 0) engineSince = Date.now()
+  r.note(`K-O6: the owner\u{2019}s Norton exception for the walk\u{2019}s folders: ${avException()} (${AV_EXCEPTION_VARIABLE})`)
+}
+/** K-O6: the security program's state since the row began, and the count of its events in it: Norton's detections and the
+ *  Application log's Norton-family events, never a scan alone (`securityRead`). */
+async function avSeen(r: Row): Promise<{ state: string; events: number }> {
+  return securityRead(r.ps, r.started)
+}
+/** K-O6: a file a marker records gone or changed in `dirs` (and their `cpu\` nets), copies the walk did not touch, stops the
+ *  row: recorded with the security program's state since the row began, never worked around. */
+async function avStop(r: Row, dirs: readonly string[], what: string): Promise<void> {
+  const gone = dirs.flatMap((d) => [d, join(d, 'cpu')].flatMap((x) => markerMismatches(x).map((k) => `${basename(d)}${x === d ? '' : '\\cpu'}\\${k}`)))
+  if (gone.length === 0) return
+  const seen = await avSeen(r)
+  r.note(`K-O6 STOP (${what}): ${gone.join(', ')} gone or changed under a marker in a copy the walk did not touch; the security program since the row began: ${seen.state}`)
+  r.run.fact(`part ${walk.part} ${r.name}: K-O6 stop (${what}): ${gone.join(', ')}`)
+  throw new StopAfter(`${r.name}: K-O6: ${gone.join(', ')} gone or changed (${what}): a quarantine or a block, recorded and never worked around`)
+}
+const AV_NOT_TIED = 'none of them is tied to this job (Norton\u{2019}s log names no file), so read the job\u{2019}s own error first: it may be the app\u{2019}s fault'
+/** K-O6: a job that should have ended done and did not, while Norton raised a detection (or its family logged) since the
+ *  row began, stops the row (recorded); without such an event the row's own check fails on it. A scan is none, so a
+ *  failed job Norton only looked at still fails, and a job that ended done passes here whatever Norton logged. Norton's
+ *  log names no file for a detection, so nothing ties one to this job: the note and the stop say so, for whoever files it. */
+async function avJob(r: Row, job: EngineJob | { refused: string }, what: string): Promise<void> {
+  if (!('refused' in job) && job.status === 'done') return
+  const seen = await avSeen(r)
+  r.note(`K-O6 (${what}): the job ${'refused' in job ? `was refused: ${job.refused}` : `ended ${job.status} (${String(job.error)}${job.fileEnd ? `; ${JSON.stringify(job.fileEnd)}` : ''})`}; the security program since the row began: ${seen.state}${seen.events === 0 ? '' : `; ${AV_NOT_TIED}`}`)
+  if (seen.events === 0) return
+  r.run.fact(`part ${walk.part} ${r.name}: K-O6 stop (${what}): the job did not end done, ${seen.events} Norton detections and events (${AV_NOT_TIED})`)
+  throw new StopAfter(`${r.name}: K-O6: ${what} did not end done while the security program logged ${seen.events} events: recorded, never worked around; ${AV_NOT_TIED}`)
+}
+/** r1-4 (T8.8 r1 :152-153): `name` (the pin folder by default) reads inside `runtime\llama.cpp`, spelled as the app spells
+ *  the root (its subst letter); the real path the medium answers is noted. */
+function pinInside(r: Row | bash.BashRow, root: Root, name = pinName(toPins().pin)): void {
+  const read = realInside(at(root, 'runtime', 'llama.cpp'), name)
+  r.note(`r1-4: ${name} reads ${read.verdict} (realpathSync.native: ${read.real === null ? 'none' : redact(read.real)})`)
+  expect(read.verdict, `r1-4: ${name} reads inside runtime\\llama.cpp`).toBe('inside')
+}
+/** A PF row's root on E: (leg TE): `updatedRoot`'s, the model on it (part 6's roots all carry it). */
+async function pfRoot(r: Row): Promise<{ root: Root; app: AppRun }> {
+  if (!modelHere()) throw new Error(`${r.name} needs ${MODEL_VARIABLE} (part 6\u{2019}s roots carry the model)`)
+  avStart(r)
+  return updatedRoot(r, 'TE', { model: true })
+}
+/** A file way job (`files`, C39's archives, the network off) to its end; K-O6 read on a job that did not end done. */
+async function pfFileJob(r: Row, app: AppRun, files: readonly string[], what: string): Promise<EngineJob> {
+  const said = await filesJob(r, app, files)
+  if (said.answer !== 'started') throw new Error(`${what}: the file way did not start: ${JSON.stringify(said)}`)
+  const job = await jobEnd(r, app, said.job.jobId, testBudgetMs(15 * MIN))
+  await avJob(r, job, what)
+  return job
+}
+/** vB's pin folder by the file way, then K-O6's read of it, the four checks against every engine folder but the pin's own
+ *  name now (a leftover of it is replaced), and r1-4. Answers the fresh start. */
+async function pfInstall(r: Row, root: Root, app: AppRun, files: readonly string[], what: string): Promise<AppRun> {
+  const name = pinName(toPins().pin)
+  const before = new Map([...engineFolders(llamaDir(root))].filter(([n]) => n !== name))
+  const job = await pfFileJob(r, app, files, what)
+  expect([job.status, job.way, job.fileEnd ?? null, job.ignored ?? []], `${what}: the file job`).toEqual(['done', 'file', null, []])
+  await avStop(r, [join(llamaDir(root), name)], what)
+  const fresh = await fourChecks(r, root, app, before, what)
+  pinInside(r, root)
+  return fresh
+}
+/** A download-way job (`request`) in a network window (C39: github.com only; its plan logged by the caller), to its end. */
+const netJob = (r: Row, root: Root, app: AppRun, request: object, what: string): Promise<EngineJob | { refused: string }> =>
+  netWindow(r, root, app, what, async () => {
+    const said = await jobStart(r, app, request)
+    return 'refused' in said ? said : jobEnd(r, app, said.jobId, testBudgetMs(30 * MIN))
+  })
+/** The pin folder's "files damaged" verdict (T8.8 E13): LIB moved out of `win@<P>\` (within the root), the engine status
+ *  read (readEngineStatus reports it, `pinFolder`), LIB moved back; with `keep`, LIB stays away and the answer moves it
+ *  back (call it in a `finally`; a pin folder that holds a LIB again, or is gone, keeps the moved one in the aside
+ *  folder, noted). The session keeps the verdict until a program it is about runs (a healthy start or the device probe:
+ *  engine-load.ts clearEngineProblemFor, #530/#655), so **Install the AI engine again** of the pin folder is admitted
+ *  (registerEngineIpc `repairable`) while it stands. */
+async function pinVerdict(r: Row, root: Root, app: AppRun, label: string, keep = false): Promise<() => void> {
+  const dir = join(llamaDir(root), pinName(toPins().pin))
+  const away = join(root.dir, 'hr-walk-aside', label, LIB)
+  fs.mkdirSync(dirname(away), { recursive: true })
+  fs.renameSync(join(dir, LIB), away)
+  const back = (): void => {
+    if (!fs.existsSync(away)) return
+    if (fs.existsSync(dir) && !fs.existsSync(join(dir, LIB))) fs.renameSync(away, join(dir, LIB))
+    else r.note(`${label}: ${LIB} stays in hr-walk-aside\\${label} (${basename(dir)}\\ ${fs.existsSync(dir) ? 'holds one again' : 'is gone'})`)
+  }
+  try {
+    await engineState(app)
+    const problems = await problemsOf(app)
+    r.note(`${label}: the pin folder\u{2019}s verdict (${LIB} moved away${keep ? ', kept away until the request has run' : ''}): ${JSON.stringify(problems)}`)
+    expect(problems.some((p) => p.family === 'llama_cpp' && p.reason === 'files-damaged' && p.pinFolder === true && p.afterInstall !== true), `${label}: the pin folder\u{2019}s "files damaged" verdict`).toBe(true)
+  } catch (err) {
+    back()
+    throw err
+  }
+  if (keep) return back
+  back()
+  return () => undefined
+}
+/** P11b T11.6 fix 6 (round 5's PF-HOLD (ii)): no model start of the app in flight, then the runtime stopped, before a
+ *  pin-folder verdict. A workspace that has used a model starts it again at every unlock (`autoStartActiveModel`, on by
+ *  default: src/shared/types.ts:750; registerModelIpc.ts maybeAutoStartActiveModel), from the folder the lookup picks;
+ *  its healthy start drops a verdict about its own program (sidecar.ts:924 → engine-load.ts:458
+ *  clearEngineProblemFor), which then refuses the reinstall ("There is nothing to repair"). */
+async function runtimeStopped(r: Row, app: AppRun, label: string, ms = 5 * MIN): Promise<void> {
+  const s = await page(app).run<RunSeen>(
+    `const t0 = Date.now(); for (;;) { const s = await window.api.getRuntimeStatus(); if ((s.startingModelId == null && s.startRequested !== true) || Date.now() - t0 > ${ms}) return s; await w.sleep(250) }`,
+    ms + MIN
+  )
+  r.note(`${label}: the runtime before the verdict: ${s.running ? `running ${String(s.modelId)}` : 'not running'}${s.healthy ? ', healthy' : ''} on ${String(s.backend)}${s.startingModelId != null || s.startRequested === true ? ' (a start still in flight at the bound)' : ''}; stopped`)
+  await page(app).eval("window.api.stopRuntime().then(() => 'ok')", 120_000)
+}
+/** The counts an update.log line carries (`removed=`, `failed=`, `written=`, `kept=`); null for no line. */
+const countsOf = (line: string | null): Record<string, number> | null =>
+  line === null ? null : Object.fromEntries([...untimed(line).matchAll(/ (removed|failed|written|kept)=(\d+)/g)].map((m) => [m[1]!, Number(m[2])]))
+/** The chat servers' folders the row's processes run from (`serverFolders`), the walk's own server by hand left out. */
+async function chatFrom(r: Row, root: Root, label: string, except = 0): Promise<string[]> {
+  const servers = await serverFolders(r, root, except)
+  r.note(`${label}: the chat server runs from ${servers.join(', ') || 'nowhere'}`)
+  return servers
+}
+const runsFrom = (servers: readonly string[], name: string): boolean => servers.length > 0 && servers.every((s) => s === name || s === `${name}\\cpu`)
+/** A PF row's end: the listing, K-O6's read of `win\` and the pin folder, r1-4, the model on b12110 with one answer from
+ *  the pin folder (Win32_Process's path), the log saved, the security program noted. */
+async function pfEnd(r: Row, root: Root, app: AppRun): Promise<void> {
+  const name = pinName(toPins().pin)
+  listing(r, root, 'at the row\u{2019}s end')
+  await avStop(r, [winDir(root), join(llamaDir(root), name)], 'the row\u{2019}s end')
+  pinInside(r, root)
+  await modelOk(r, app, `${r.name}: the row\u{2019}s end on ${toPins().pin}`)
+  expect(runsFrom(await chatFrom(r, root, `${r.name}: the row\u{2019}s end`), name), `${r.name}: the chat server runs from ${name}`).toBe(true)
+  await appLog(r, app, 'end')
+  r.note(`${r.name}: the security program since the row began: ${(await avSeen(r)).state}`)
+  await r.quit(app)
+}
+
+/**
+ * PF-HOLD (draft §4; T8.8 r1 :148 r1-1, r5 :135 r5-2, r6 :104 r6-4): the switch's step (c) meets a standing `win@<P>` that
+ * cannot go. (i) RM-3a's means: a llama-server started by hand from `win@<P>\`, then **Install the AI engine again** of the
+ * pin folder (`pinVerdict`; the download in a network window, C39): the removal's 12 s of retries (engine-pins.ts
+ * removePinFolderTree), then `filesInUse`; `.new` and `.download` gone, `win@<P>` left without its marker (m4: the marker
+ * goes first), `win\` byte-identical; the offer stands again and the Kit's chat server then runs from `win\` (b9849, to
+ * health only); the server ended, the file way heals it (the four checks). (ii) The same with a share-None hold on a
+ * library in `win@<P>\` (`ggml.dll` where the build has one), `ggml-base.dll` kept away until the request has run (T11.6
+ * fix 6: the verdict stands; before each verdict the runtime is stopped, `runtimeStopped`). (iii) Step (5a): a share-None
+ * hold in an older pin folder `win@b9849\` (the walk's copy of `win\`) at vB's start: `engines-pruned removed=0
+ * failed=1`; the next start without the hold `removed=1 failed=0`. On a walk root W's envelope
+ * (`updates\applied\<vAp>.dsse.json`) is never kept, so the prune keeps every pin folder (engine-pins.ts
+ * previousEnginePins); vAp is set aside from `updates\previous\` for (iii) (W none: no limit) and put back.
+ */
+async function pfHold(r: Row): Promise<void> {
+  const ready = await pfRoot(r)
+  const root = ready.root
+  const name = pinName(toPins().pin)
+  const pinDir = join(llamaDir(root), name)
+  const files = await planArchives(r, ready.app)
+  let app = await pfInstall(r, root, ready.app, files, 'PF-HOLD: the first install')
+  r.step(3)
+  for (const variant of ['server', 'held DLL'] as const) {
+    const label = `PF-HOLD (${variant})`
+    const dll = variant === 'held DLL'
+    // T11.6 fix 6: round 5's (ii) was refused "There is nothing to repair". The server half's oldEngineStarts had selected
+    // the model, so this session's unlock started it again from the whole pin folder, and its healthy start dropped the
+    // verdict before the request (`runtimeStopped`). Now no start runs while the verdict stands, and in (ii) LIB stays
+    // away until the request has run, so a later status read reports the folder again and no start runs from it; the
+    // share-None hold is then on another library inside win@<P>\, which step (c) meets as it met LIB.
+    const libs = fs.readdirSync(pinDir).filter((n) => /\.dll$/i.test(n) && n !== LIB).sort()
+    const heldFile = join(pinDir, dll ? (libs.includes('ggml.dll') ? 'ggml.dll' : (libs[0] ?? LIB)) : SERVER)
+    if (dll && basename(heldFile) === LIB) throw new Error(`${label}: ${name}\\ holds no library but ${LIB} to hold`)
+    await runtimeStopped(r, app, label)
+    const back = await pinVerdict(r, root, app, `pf-hold-${dll ? 'dll' : 'server'}`, dll)
+    const win = engineFolders(llamaDir(root)).get('win')
+    let pid = 0
+    let job: EngineJob | { refused: string }
+    let t0 = 0
+    let end = 0
+    let marked: number | null = null
+    try {
+      noteDownload(r, await enginePlan(app, REINSTALL), toPins())
+      if (dll) await r.hold(heldFile, 'None')
+      else pid = await serverFrom(r, root, pinDir)
+      const server = await r.raceServer()
+      const seen = r.firstSeen(server, [join(llamaDir(root), `${name}.new`, MARKER)], MOMENT_MS)
+      t0 = Date.now()
+      job = await netJob(r, root, app, REINSTALL, `${label}: ${name} installed again`)
+      end = Date.now()
+      marked = (await seen.end).times[0] ?? null
+      server.stop((line) => r.note(line))
+    } finally {
+      back()
+    }
+    r.note(`${label}: the job ended ${end - t0} ms after its start; ${marked === null ? 'the staged marker never seen' : `${end - marked} ms after the staged marker (the hang)`}`)
+    if (marked !== null && marked > 0) r.run.time(`${label}: the staged marker to the job\u{2019}s end`, end - marked, root.leg)
+    failedWith(r, job, en['main.engine.filesInUse'], `${label}: (c) could not remove the standing ${name}`)
+    if (marked !== null && marked > 0) {
+      expect(end - marked, `${label}: the removal\u{2019}s 12 s of retries (engine-pins.ts removePinFolderTree)`).toBeGreaterThanOrEqual(10_000)
+      expect(end - marked, `${label}: the retries and the clean-up within 45 s`).toBeLessThan(45_000)
+    }
+    listing(r, root, `after (c) refused (${variant})`)
+    expect([fs.existsSync(`${pinDir}.new`), fs.existsSync(`${pinDir}.download`)], `${label}: the failure removed .new and .download`).toEqual([false, false])
+    expect([markerOf(pinDir), fs.existsSync(heldFile)], `${label}: m4: the marker went first; the held file stays`).toEqual([null, true])
+    expect(engineFolders(llamaDir(root)).get('win'), `${label}: win\\ byte-identical`).toEqual(win)
+    r.note(`${label}: the Restart Manager on ${name}\\${basename(heldFile)}: ${(await rmHolders(r.ps, [heldFile])).join('; ') || 'no holder named'}`)
+    const s = await engineState(app)
+    r.note(`${label}: the engine status after the refusal ${JSON.stringify({ afterUpdate: s.afterUpdate, llama: llamaOf(s) })}`)
+    expect([llamaOf(s)?.relation, llamaOf(s)?.installed], `${label}: the offer stands again, the engine b9849 from win\\`).toEqual(['older', fromPins().pin])
+    // r1-1 "what the Kit runs afterwards": the chat server from win\ (b9849, to health only).
+    await oldEngineStarts(r, app)
+    expect(runsFrom(await chatFrom(r, root, `${label}: what the Kit runs afterwards`, pid), 'win'), `${label}: the chat server runs from win\\`).toBe(true)
+    await page(app).eval("window.api.stopRuntime().then(() => 'ok')", 120_000)
+    if (pid !== 0) await r.kill(pid, `${label}: the server by hand ends`)
+    else await releaseHolds(r)
+    app = await pfInstall(r, root, app, files, `${label}: the file way heals`)
+    r.step(variant === 'server' ? 4 : 5)
+  }
+  // (iii) r6-4: a held file in an older pin folder at the hook's step (5a).
+  await r.quit(app)
+  const older = join(llamaDir(root), pinName(fromPins().pin))
+  fs.cpSync(winDir(root), older, { recursive: true, errorOnExist: true, force: false })
+  const kept = new Map([...engineFolders(llamaDir(root))].filter(([n]) => n !== basename(older)))
+  const previous = at(root, 'updates', 'previous', exeName(VAP))
+  const aside = join(root.dir, 'hr-walk-aside', 'pf-hold-previous', exeName(VAP))
+  fs.mkdirSync(dirname(aside), { recursive: true })
+  fs.renameSync(previous, aside)
+  r.note(`PF-HOLD (iii): ${basename(older)}\\ made (the walk\u{2019}s copy of win\\); vAp set aside from updates\\previous\\ (W none: the prune keeps no older pin folder; with vAp there W\u{2019}s envelope is missing on a walk root, which keeps every one)`)
+  try {
+    await r.hold(join(older, LIB), 'None')
+    const off1 = r.logCount(root)
+    const held = await engineStart(r, root, VB, 'pf-hold-5a-held')
+    const line1 = await r.waitLine(root, off1, (l) => isLine(l, appWriter, 'engines-pruned'), 2 * MIN)
+    r.note(`PF-HOLD (iii): with the hold: ${String(line1)}`)
+    expect(countsOf(line1), 'PF-HOLD (iii): engines-pruned failed=1 (the held older pin folder)').toEqual({ removed: 0, failed: 1 })
+    expect(fs.existsSync(join(older, LIB)), 'PF-HOLD (iii): the held file stays').toBe(true)
+    await releaseHolds(r)
+    await r.quit(held.app)
+    const off2 = r.logCount(root)
+    const next = await engineStart(r, root, VB, 'pf-hold-5a-next')
+    app = next.app
+    const line2 = await r.waitLine(root, off2, (l) => isLine(l, appWriter, 'engines-pruned'), 2 * MIN)
+    r.note(`PF-HOLD (iii): the next start: ${String(line2)}`)
+    expect(countsOf(line2), 'PF-HOLD (iii): the next start removes it').toEqual({ removed: 1, failed: 0 })
+    expect(fs.existsSync(older), `PF-HOLD (iii): ${basename(older)} gone`).toBe(false)
+    expect(engineFolders(llamaDir(root)), 'PF-HOLD (iii): every other engine folder byte-identical').toEqual(kept)
+  } finally {
+    if (!fs.existsSync(previous) && fs.existsSync(aside)) fs.renameSync(aside, previous)
+  }
+  r.step(6)
+  await pfEnd(r, root, app)
+}
+
+/**
+ * PF-NEW (draft §4; T8.8 r1 :150 r1-2, r6 :101-102 r6-2; RM-2b's means): a hold (share Read, as a scan holds a fresh file)
+ * on `win@<P>.new\llama-server.exe`, taken the moment the stage's marker is written, meets the switch's rename (d) and its
+ * 12 s of retries (engine-pins.ts renamePinFolder). (i) Let go 4 s after it was taken: the retries clear it, the pin folder
+ * appears only after the release and the job is done (the four checks). (ii) Kept: `filesInUse`, `.new` and `.download`
+ * both kept; the next start removes both (the file way's copies), says `interrupted`, the offer stands again and `win\` is
+ * byte-identical; a re-install passes the four checks. Each half's moment (the hold taken while the job runs) is tried
+ * three times, the file way each time. r5-3's second family is not built (a ruling is asked: only llama.cpp's pin changes
+ * between vAp and vB).
+ */
+async function pfNew(r: Row): Promise<void> {
+  const ready = await pfRoot(r)
+  const root = ready.root
+  let app = ready.app
+  const name = pinName(toPins().pin)
+  const pinDir = join(llamaDir(root), name)
+  const stage = `${pinDir}.new`
+  const download = `${pinDir}.download`
+  const files = await planArchives(r, app)
+  for (const half of ['clears', 'kept'] as const) {
+    const label = `PF-NEW (${half})`
+    let reached = false
+    for (let t = 1; t <= TRIES && !reached; t++) {
+      const before = engineFolders(llamaDir(root))
+      const hold = await r.holdWhen(join(stage, SERVER), 'Read', [{ path: join(stage, MARKER) }], testBudgetMs(15 * MIN))
+      const server = await r.raceServer()
+      const appeared = r.firstSeen(server, [pinDir], MOMENT_MS)
+      const t0 = Date.now()
+      const said = await filesJob(r, app, files)
+      if (said.answer !== 'started') throw new Error(`${label} try ${t}: the file way did not start: ${JSON.stringify(said)}`)
+      const ended = jobEnd(r, app, said.job.jobId, testBudgetMs(15 * MIN))
+      const first = await Promise.race([hold.held.then((at) => ({ at, job: null })), ended.then((job) => ({ at: null, job }))])
+      const running = first.at !== null && !TERMINAL.includes((await page(app).eval<EngineJob>(`window.api.getEngineJob(${JSON.stringify(said.job.jobId)})`, 30_000)).status)
+      if (!running) {
+        await hold.release()
+        const job = await ended
+        server.stop((line) => r.note(line))
+        r.note(`${label} try ${t}: MOMENT MISSED (the hold was ${first.at === null ? 'not taken before the job ended' : 'taken as the job ended'}; the job ${job.status})`)
+        await r.quit(app)
+        resetPin(r, root, `${label} try ${t} missed`)
+        app = (await engineStart(r, root, VB, `pf-new-${half}-${t}-again`)).app
+        continue
+      }
+      reached = true
+      const heldAt = first.at!
+      let releasedAt = 0
+      if (half === 'clears') {
+        await nap(4000)
+        await hold.release()
+        releasedAt = Date.now()
+      }
+      const job = await ended
+      const end = Date.now()
+      // The kept half's pin folder never comes: its watch is ended at once (the folder's absence read below).
+      const pinAt = half === 'clears' ? ((await appeared.end).times[0] ?? null) : null
+      server.stop((line) => r.note(line))
+      r.note(`${label}: the hold taken ${heldAt - t0} ms after the file way was asked; the job ended ${end - heldAt} ms after the hold${half === 'clears' ? `; ${name} ${pinAt === null ? 'never appeared' : `appeared ${pinAt - heldAt} ms after the hold`}` : ''}${releasedAt === 0 ? '' : `; the hold let go ${releasedAt - heldAt} ms after it was taken`}`)
+      if (half === 'clears') {
+        await avJob(r, job, label)
+        expect(job.status, `${label}: the rename\u{2019}s retries clear the hold`).toBe('done')
+        expect(pinAt !== null && pinAt >= releasedAt - 50, `${label}: ${name} appears only after the release (the rename waited)`).toBe(true)
+        await avStop(r, [pinDir], label)
+        app = await fourChecks(r, root, app, before, label)
+        pinInside(r, root)
+        await r.quit(app)
+        resetPin(r, root, 'before the kept hold')
+        app = (await engineStart(r, root, VB, 'pf-new-kept')).app
+      } else {
+        failedWith(r, job, en['main.engine.filesInUse'], `${label}: the rename refused after its retries`)
+        expect(end - heldAt, `${label}: the 12 s of retries and the end within 45 s`).toBeLessThan(45_000)
+        expect([fs.existsSync(stage), fs.existsSync(download), fs.existsSync(pinDir)], `${label}: .new and .download both kept, no pin folder`).toEqual([true, true, false])
+        listing(r, root, `${label}: after the refusal`)
+        await releaseHolds(r)
+        await r.quit(app)
+        app = (await engineStart(r, root, VB, 'pf-new-next')).app
+        const s = await engineState(app)
+        r.note(`${label}: the next start\u{2019}s engine status ${JSON.stringify({ interrupted: s.interrupted, llama: llamaOf(s) })}`)
+        expect([fs.existsSync(stage), fs.existsSync(download), fs.existsSync(pinDir)], `${label}: the next start removes .new and .download`).toEqual([false, false, false])
+        expect([s.interrupted, llamaOf(s)?.relation], `${label}: interrupted, and the offer stands again`).toEqual([true, 'older'])
+        expect(engineFolders(llamaDir(root)), `${label}: every engine folder as before the job`).toEqual(before)
+        app = await pfInstall(r, root, app, files, `${label}: the re-install`)
+      }
+    }
+    if (!reached) {
+      r.note(`${label}: the moment was not reached in ${TRIES} tries (written so, part 4\u{2019}s rule)`)
+      r.run.fact(`part 6 PF-NEW: the ${half} half\u{2019}s moment not reached in ${TRIES} tries`)
+    }
+    r.step(half === 'clears' ? 3 : 4)
+  }
+  r.note('PF-NEW: r5-3\u{2019}s second family NOT WALKED (a ruling is asked: vAp and vB pin the same whisper.cpp and kiwix-tools, so only llama.cpp is offered)')
+  await pfEnd(r, root, app)
+}
+
+/** The bytes of `DRIVE-NOTICES.md` the PF rows put on a root (r2-1): VAP_YAML_REV's, whose hash the bundle's table lists
+ *  for the path without marking it shipped (so the refresh replaces it), and the bundle's own (the builds' commit, marked
+ *  shipped). */
+function noticeBytes(): { older: Buffer; bundle: Buffer } {
+  const m = walk.manifest
+  const older = committedBytes(VAP_YAML_REV, 'DRIVE-NOTICES.md')
+  const bundle = committedBytes(m.commit, 'DRIVE-NOTICES.md')
+  const table = ownedHashLines(m.commit, 'DRIVE-NOTICES.md')
+  const sha = (b: Buffer): string => createHash('sha256').update(b).digest('hex')
+  expect(table.some((l) => l.sha256 === sha(older) && !l.shipped), 'the older DRIVE-NOTICES.md: a listed hash, not shipped').toBe(true)
+  expect(table.some((l) => l.sha256 === sha(bundle) && l.shipped), 'the bundle\u{2019}s DRIVE-NOTICES.md: marked shipped').toBe(true)
+  return { older, bundle }
+}
+/** What stands at the two drive definition paths and their `.tmp` names (r2-2): each one's sha256, or absent. */
+function definitionsState(root: Root): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const rel of ['DRIVE-NOTICES.md', RUNTIME_YAML]) for (const n of [rel, `${rel}.tmp`]) out[n] = fileSha(join(root.dir, ...n.split('/'))) ?? 'absent'
+  return out
+}
+
+/**
+ * PF-NOTICE (draft §4; T8.8 r2 :96-97 r2-1): `DRIVE-NOTICES.md` at the install's end (the drive definitions' refresh, record
+ * §6.5 "The yaml and the notices", drive-definitions.ts). It holds VAP_YAML_REV's bytes, which the refresh replaces; (i)
+ * held open by another program (share Read: it reads, its rename is refused), (ii) read-only (its attribute), (iii)
+ * neither. Each: a file way install of `win@<P>`, then the file way's answer polled from "done" until the job slot is
+ * free (no longer `alreadyRunning`: a second job would be accepted), the `drive-definitions` line, the bytes, the `.tmp`
+ * name, and in (i) and (ii) the rename's code read by the walk's own rename of the same bytes over it. (i) and (ii):
+ * `kept=0 failed=1`, the older bytes kept; (iii): `failed=0`, the bundle's bytes. `written` also counts the yaml: the
+ * update left it vAp's (the reconcile never writes it, record §6.3), so the first case's refresh writes it (vB's bundle;
+ * vAp's bytes are a line of the bundle's table) and the later cases find it vB's already. The pin folder is reset between
+ * them (the offer stands again).
+ */
+async function pfNotice(r: Row): Promise<void> {
+  const ready = await pfRoot(r)
+  const root = ready.root
+  let app = ready.app
+  const files = await planArchives(r, app)
+  const { older, bundle } = noticeBytes()
+  const notices = join(root.dir, 'DRIVE-NOTICES.md')
+  const yaml = at(root, ...RUNTIME_YAML.split('/'))
+  const vbYaml = fileSha(join(walk.manifest.manifests, 'runtime-sources.yaml'))
+  let step = 3
+  for (const how of ['held', 'read-only', 'free'] as const) {
+    const label = `PF-NOTICE (${how})`
+    if (how !== 'held') {
+      await r.quit(app)
+      resetPin(r, root, `before ${label}`)
+      app = (await engineStart(r, root, VB, `pf-notice-${how}`)).app
+    }
+    fs.writeFileSync(notices, older)
+    if (how === 'held') await r.hold(notices, 'Read')
+    if (how === 'read-only') fs.chmodSync(notices, 0o444)
+    try {
+      const yamlWrites = fileSha(yaml) === vbYaml ? 0 : 1
+      r.note(`${label}: the yaml before the job is ${yamlWrites === 0 ? 'vB\u{2019}s' : fileSha(yaml) === VAP_YAML_SHA256 ? 'vAp\u{2019}s' : 'neither vAp\u{2019}s nor vB\u{2019}s'}`)
+      const off = r.logCount(root)
+      const job = await pfFileJob(r, app, files, label)
+      const doneAt = Date.now()
+      expect(job.status, `${label}: the install`).toBe('done')
+      const words: string[] = []
+      let freeAt: number | null = null
+      const until = Date.now() + 2 * MIN
+      while (freeAt === null && Date.now() < until) {
+        const a = await page(app).run<FilesAnswer>("return await window.api.installEngineFromFiles({ families: ['llama_cpp'] })", 30_000)
+        const word = a.answer === 'refused' ? a.word : a.answer
+        if (words.at(-1) !== word) words.push(word)
+        if (word !== 'alreadyRunning') freeAt = Date.now()
+        else await nap(100)
+      }
+      r.note(`${label}: the file way\u{2019}s answers after done: ${words.join(' -> ')}; the job slot free ${freeAt === null ? 'NOT within 2 min' : `${freeAt - doneAt} ms after done was read`}`)
+      if (freeAt !== null) r.run.time(`${label}: done to a second job accepted`, freeAt - doneAt, root.leg)
+      expect([freeAt !== null, words.at(-1)], `${label}: the job slot free again, the offer gone`).toEqual([true, 'notOffered'])
+      const line = await r.waitLine(root, off, (l) => isLine(l, appWriter, 'drive-definitions'), 2 * MIN)
+      const state = definitionsState(root)
+      r.note(`${label}: ${String(line)}; at the paths: ${JSON.stringify(state)}`)
+      if (how !== 'free') {
+        const probe = join(root.dir, 'DRIVE-NOTICES.md.hr-walk-probe')
+        fs.writeFileSync(probe, older, { flag: 'wx' })
+        let code = 'went through'
+        try {
+          fs.renameSync(probe, notices)
+        } catch (err) {
+          code = (err as NodeJS.ErrnoException).code ?? String(err)
+        } finally {
+          fs.rmSync(probe, { force: true })
+        }
+        r.note(`${label}: the rename\u{2019}s code on this medium (the walk\u{2019}s own rename of the same bytes over it): ${code}`)
+        r.run.fact(`part 6 ${label}: the rename\u{2019}s code ${code}`)
+        expect(code, `${label}: a rename over it is refused`).not.toBe('went through')
+        expect(countsOf(line), `${label}: the drive-definitions line`).toEqual({ written: yamlWrites, kept: 0, failed: 1 })
+        expect(fileSha(notices), `${label}: the older bytes kept`).toBe(createHash('sha256').update(older).digest('hex'))
+      } else {
+        expect(countsOf(line), `${label}: the drive-definitions line`).toEqual({ written: yamlWrites + 1, kept: 0, failed: 0 })
+        expect(fileSha(notices), `${label}: the bundle\u{2019}s bytes`).toBe(createHash('sha256').update(bundle).digest('hex'))
+      }
+      expect(fileSha(yaml), `${label}: the yaml is vB\u{2019}s after the refresh`).toBe(vbYaml)
+    } finally {
+      if (how === 'read-only') fs.chmodSync(notices, 0o666)
+      if (how === 'held') await releaseHolds(r)
+    }
+    r.step(step++)
+  }
+  pinInside(r, root)
+  await r.quit(app)
+  await pfEnd(r, root, (await engineStart(r, root, VB, 'pf-notice-end')).app)
+}
+
+/**
+ * PF-KILL (draft §4; T8.8 r2 :98-99 r2-2, r3 :120-122 r3-P1, their kill halves). (i) r2-2: vB's tree killed right after the
+ * job reads done (the page polls it every 10 ms): what stands at `DRIVE-NOTICES.md` (VAP_YAML_REV's bytes, which the
+ * refresh replaces), `runtime-sources.yaml` and their `.tmp` names is recorded, and the next start changes none; first
+ * with the file free, then held (share Read) so the refresh is in its rename's retries at the kill. (ii) r3-P1: "Go back"
+ * to vAp (EG's way); the later version's `win@<P2>\` (installed), `.new` and `.download` (the walk's copies) beside; vAp's
+ * own pin-folder install (its verdict on `win\`, **Install the AI engine again**, the download of b9849 by vAp, C39) killed
+ * while `win@b9849.new` stands (20 ms polls; three tries); vAp's next start: the three later folders byte-identical, its
+ * own work folders gone, its engine runs (b9849, to health only). Between the switch's delete and its rename is no
+ * separate moment here: no `win@b9849` stands, so (c) removes nothing.
+ */
+async function pfKill(r: Row): Promise<void> {
+  const ready = await pfRoot(r)
+  const root = ready.root
+  let app = ready.app
+  const name = pinName(toPins().pin)
+  const files = await planArchives(r, app)
+  const { older } = noticeBytes()
+  const notices = join(root.dir, 'DRIVE-NOTICES.md')
+  for (const how of ['free', 'held'] as const) {
+    const label = `PF-KILL (i, ${how})`
+    if (how === 'held') {
+      await r.quit(app)
+      resetPin(r, root, `before ${label}`)
+      app = (await engineStart(r, root, VB, 'pf-kill-held')).app
+    }
+    fs.writeFileSync(notices, older)
+    if (how === 'held') await r.hold(notices, 'Read')
+    const off = r.logCount(root)
+    const said = await filesJob(r, app, files)
+    if (said.answer !== 'started') throw new Error(`${label}: the file way did not start: ${JSON.stringify(said)}`)
+    const end = await page(app).run<string>(`for (;;) { const s = await window.api.getEngineJob(${JSON.stringify(said.job.jobId)}); if (['done', 'failed', 'cancelled'].includes(s.status)) return s.status; await w.sleep(10) }`, testBudgetMs(15 * MIN))
+    expect(end, `${label}: the job`).toBe('done')
+    const killed = await r.kill(app.stubPid, `${label}: vB\u{2019}s tree right after done`)
+    const gone = Date.now() + 30_000
+    while ((alive(app.mainPid) || alive(app.stubPid)) && Date.now() < gone) await nap(100)
+    app.page?.close()
+    app.page = null
+    const stands = definitionsState(root)
+    const line = logLines(root).slice(off).find((l) => isLine(l, appWriter, 'drive-definitions')) ?? null
+    const sha = createHash('sha256').update(older).digest('hex')
+    r.note(`${label}: the kill ${killed}; DRIVE-NOTICES.md ${stands['DRIVE-NOTICES.md'] === sha ? 'the older bytes' : stands['DRIVE-NOTICES.md']}; at the paths: ${JSON.stringify(stands)}; the drive-definitions line ${line ?? 'not written'}`)
+    r.run.fact(`part 6 ${label}: at the kill ${JSON.stringify(stands)}; the line ${line === null ? 'not written' : untimed(line)}`)
+    if (how === 'held') await releaseHolds(r)
+    listing(r, root, `${label}: after the kill`)
+    app = (await engineStart(r, root, VB, `pf-kill-${how}-next`)).app
+    await engineState(app)
+    expect(definitionsState(root), `${label}: the next start changes none of them`).toEqual(stands)
+    r.step(how === 'free' ? 3 : 4)
+  }
+  // (ii) r3-P1: Go back to vAp, the later folders beside, vAp's own install killed at its stage.
+  await engineOwn(app, toPins().pin, 'PF-KILL (ii): before Go back')
+  await goBackToVap(r, root, app, engineFolders(llamaDir(root)))
+  const p2 = join(llamaDir(root), name)
+  fs.cpSync(p2, `${p2}.new`, { recursive: true, errorOnExist: true, force: false })
+  fs.mkdirSync(`${p2}.download`)
+  fs.copyFileSync(files[0]!, join(`${p2}.download`, basename(files[0]!)), fs.constants.COPYFILE_EXCL)
+  const later = new Map([...engineFolders(llamaDir(root))].filter(([n]) => n === name || n === `${name}.new` || n === `${name}.download`))
+  r.note(`PF-KILL (ii): the later version\u{2019}s ${name}\\ (${fs.existsSync(join(p2, 'cpu')) ? 'its cpu\\ net inside' : `${NO_CPU_NET}`}), ${name}.new\\ and ${name}.download\\ (the walk\u{2019}s copies) beside`)
+  const own = pinName(fromPins().pin)
+  const ownStage = join(llamaDir(root), `${own}.new`)
+  let reached = false
+  for (let t = 1; t <= TRIES && !reached; t++) {
+    const label = `PF-KILL (ii) try ${t}`
+    const { app: vap } = await engineStart(r, root, VAP, `pf-kill-vap-${t}`)
+    r.note(`${label}: vAp\u{2019}s engine status ${JSON.stringify(llamaOf(await engineState(vap)) ?? null)}`)
+    await verdict(r, root, vap)
+    noteDownload(r, await enginePlan(vap, REINSTALL), fromPins())
+    let seenAt: number | null = null
+    await netWindow(r, root, vap, `${label}: vAp\u{2019}s own install of ${own}`, async () => {
+      const job = started(await jobStart(r, vap, REINSTALL))
+      const until = Date.now() + testBudgetMs(15 * MIN)
+      while (Date.now() < until) {
+        if (fs.existsSync(ownStage)) {
+          seenAt = Date.now()
+          break
+        }
+        const s = await page(vap).eval<EngineJob>(`window.api.getEngineJob(${JSON.stringify(job.jobId)})`, 30_000)
+        if (TERMINAL.includes(s.status)) break
+        await nap(20)
+      }
+      if (seenAt !== null) {
+        await r.kill(vap.stubPid, `${label}: vAp\u{2019}s tree while ${own}.new stands`)
+        const gone = Date.now() + 30_000
+        while ((alive(vap.mainPid) || alive(vap.stubPid)) && Date.now() < gone) await nap(100)
+        vap.page?.close()
+        vap.page = null
+      } else await jobEnd(r, vap, job.jobId, testBudgetMs(15 * MIN))
+    })
+    listing(r, root, `${label}: after the ${seenAt === null ? 'job\u{2019}s end' : 'kill'}`)
+    const staged = fs.existsSync(ownStage)
+    if (seenAt === null || !staged) {
+      r.note(`${label}: MOMENT MISSED (${seenAt === null ? `the install ended before ${own}.new was seen` : `${own}.new was gone when the kill landed`})`)
+      if (vap.page !== null) await r.quit(vap)
+      for (const n of [own, `${own}.new`, `${own}.download`]) {
+        const dir = join(llamaDir(root), n)
+        if (!fs.existsSync(dir)) continue
+        checkPlace(dir, 'delete')
+        fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+      }
+      r.note(`${label}: the walk removed vAp\u{2019}s ${own} and its work folders from its own root`)
+      continue
+    }
+    reached = true
+    r.note(`${label}: killed while ${own}.new stood`)
+    expect(new Map([...engineFolders(llamaDir(root))].filter(([n]) => later.has(n))), `${label}: the three later folders byte-identical after the kill`).toEqual(later)
+  }
+  if (!reached) {
+    r.note(`PF-KILL (ii): the moment was not reached in ${TRIES} tries (written so, part 4\u{2019}s rule)`)
+    r.run.fact(`part 6 PF-KILL (ii): the moment (${own}.new standing) not reached in ${TRIES} tries`)
+  }
+  r.step(5)
+  const { app: next } = await engineStart(r, root, VAP, 'pf-kill-vap-next')
+  const s = await engineState(next)
+  r.note(`PF-KILL (ii): vAp\u{2019}s next start ${JSON.stringify({ interrupted: s.interrupted, llama: llamaOf(s) })}`)
+  expect([fs.existsSync(ownStage), fs.existsSync(join(llamaDir(root), `${own}.download`))], 'PF-KILL (ii): vAp\u{2019}s own work folders gone').toEqual([false, false])
+  expect(new Map([...engineFolders(llamaDir(root))].filter(([n]) => later.has(n))), 'PF-KILL (ii): the three later folders byte-identical').toEqual(later)
+  await oldEngineStarts(r, next)
+  const servers = await chatFrom(r, root, 'PF-KILL (ii): vAp\u{2019}s engine')
+  expect(servers.length > 0 && servers.every((x) => x === 'win' || x === 'win\\cpu' || x === own || x === `${own}\\cpu`), 'PF-KILL (ii): vAp\u{2019}s engine runs from its own pin\u{2019}s folders').toBe(true)
+  await page(next).eval("window.api.stopRuntime().then(() => 'ok')", 120_000)
+  listing(r, root, 'at the row\u{2019}s end')
+  await avStop(r, [winDir(root), p2], 'the row\u{2019}s end')
+  pinInside(r, root)
+  await appLog(r, next, 'end')
+  r.note(`PF-KILL: the security program since the row began: ${(await avSeen(r)).state}`)
+  r.step(6)
+  await r.quit(next)
+}
+
+/** A body read of the AI Model screen with each of `texts` (`modelsBody`); each asserted. */
+async function modelsHolding(r: Row, app: AppRun, texts: string[], what: string): Promise<string> {
+  const shown = await modelsBody(r, app, texts)
+  for (const t of texts) expect(shown, `${what}: ${t}`).toContain(t)
+  return shown
+}
+/** Check again on the AI Model screen (Δ61-3's means): clicked; answers what the screen says within 2 min ("runs again";
+ *  "still can't start" once that text is new since the click, or stands at the bound), or that the button was not there
+ *  (no verdict stands). */
+async function checkAgain(r: Row, app: AppRun, what: string): Promise<string> {
+  const label = en['models.engineProblem.check']
+  const fixed = en['models.engineProblem.fixed']
+  const still = en['models.engineProblem.stillFailing']
+  const there = await page(app).run<boolean>(`try { await w.until(() => w.buttons(${JSON.stringify(label)}).length > 0, 'Check again', 15000); return true } catch { return false }`, 30_000)
+  if (!there) {
+    r.note(`${what}: no Check again on the screen (no verdict stands)`)
+    return 'no button'
+  }
+  const before = await body(app)
+  r.note(`${what}: ${await page(app).run<string>(`return w.click(${JSON.stringify(label)})`, 30_000)}`)
+  const until = Date.now() + hangBudgetMs(2 * MIN)
+  let text = before
+  for (;;) {
+    text = await body(app)
+    if (text.includes(fixed) || (text.includes(still) && !before.includes(still)) || Date.now() > until) break
+    await nap(250)
+  }
+  const said = text.includes(fixed) ? 'runs again' : text.includes(still) ? 'still can\u{2019}t start' : 'neither text within 2 min'
+  r.note(`${what}: Check again says: ${said}`)
+  return said
+}
+/** A library of `dir` moved to its own place under `<root>\hr-walk-aside\<label>\` (each move its own: nothing is
+ *  overwritten or deleted). Answers its way back. */
+function libraryAway(r: Row, root: Root, dir: string, label: string): () => void {
+  const away = join(root.dir, 'hr-walk-aside', label, LIB)
+  fs.mkdirSync(dirname(away), { recursive: true })
+  fs.renameSync(join(dir, LIB), away)
+  r.note(`${label}: ${LIB} moved out of ${basename(dir)}\\ (the quarantine\u{2019}s stand-in)`)
+  return () => fs.renameSync(away, join(dir, LIB))
+}
+
+/**
+ * PF-AV (draft §4; T8.8 r3 :125-128 r3-P3/P4, r4 :120-122 r4-1, r5 :133 r5-1, r6 :98-99 and :103 r6-1/r6-3): what an
+ * antivirus does to a new pin folder, by stand-ins (a library moved away, a share-None hold, a watcher's removal); what
+ * Norton itself does on the scanned E: is recorded (K-O6), never worked around.
+ * (a) r4-1, the updated Kit whose `win\` lost a library: the model start's verdict, **Install the AI engine again** (the
+ *     download, C39), which in pin-folder mode writes `win@<P>` and leaves `win\` as it was; the model again without a
+ *     restart (from `win@<P>`: the walk's stand-in for "import"); whether the verdict comes back after each reinstall
+ *     (recorded); a second one while it stands; a restart heals.
+ * (b) r3-P3/r6-1, the download way's new pin folder loses a library before its first start: the AI Model screen's pin
+ *     notice (its title, the reinstall sentence, "keeps working"), the chat server from `win\`; Check again with the
+ *     library away (recorded), then with it back: no verdict left.
+ * (c) r3-P3 "reinstall with the hold still on": the library away and a share-None hold on `llama-server.exe` in
+ *     `win@<P>\`: Install the AI engine again ends `filesInUse`; the hold let go, the file way installs (the four checks).
+ * (d) r5-1, after that file-way install: the library away at the next start; the screen and Check again read; the file
+ *     way repairs the folder (T8.8 E13), the four checks.
+ * (e) r3-P4 (D61-4's means): `win@<P>`'s marker held (share None) before a start: the folder chat runs from that session
+ *     (recorded); without the hold, the next start runs it from `win@<P>`. As ruled (round 4b-2's brief): chat stands
+ *     in for search (chat, embeddings and the reranker all go through `resolveLlamaServerPath`), and dictation is out
+ *     of scope (whisper.cpp's pin is the same in vAp and vB).
+ * (f) r6-3: the file way's `incoming-<n>` removed once whole, before its hash (`removeAtSize`): `fileMissing`, whose text
+ *     names a security program; three tries; then the file way installs.
+ */
+async function pfAv(r: Row): Promise<void> {
+  const ready = await pfRoot(r)
+  const root = ready.root
+  let app = ready.app
+  const pin = toPins().pin
+  const name = pinName(pin)
+  const pinDir = join(llamaDir(root), name)
+  const files = await planArchives(r, app)
+  const llama = (ps: readonly EngineProblemSeen[]): EngineProblemSeen[] => ps.filter((p) => p.family === 'llama_cpp')
+  // (a) r4-1
+  const winWhole = engineFolders(llamaDir(root)).get('win')
+  const winBack = libraryAway(r, root, winDir(root), 'pf-av-a')
+  const winShort = engineFolders(llamaDir(root)).get('win')
+  const latch = await latchOf(app)
+  const first = await modelRun(r, app, 'PF-AV (a): the model with win\\ short', 5 * MIN)
+  if (first.backend === 'mock') await mockOutcome(r, app, 'PF-AV (a)', en['main.runtime.engineCannotRun'], latch)
+  await page(app).eval("window.api.stopRuntime().then(() => 'ok')", 120_000)
+  for (const k of [1, 2]) {
+    let before = llama(await problemsOf(app))
+    const until = Date.now() + 2 * MIN
+    while (k === 1 && !before.some((p) => p.reason === 'files-damaged') && Date.now() < until) {
+      await nap(500)
+      before = llama(await problemsOf(app))
+    }
+    r.note(`PF-AV (a) before reinstall ${k}: ${JSON.stringify(before)}`)
+    if (k === 1) expect(before.some((p) => p.reason === 'files-damaged' && p.pinFolder !== true), 'PF-AV (a): the verdict on win\\').toBe(true)
+    if (before.length === 0) {
+      r.note('PF-AV (a): no verdict stands after the first reinstall, so none is offered again (r4-1: the notice did not return)')
+      break
+    }
+    noteDownload(r, await enginePlan(app, REINSTALL), toPins())
+    const job = await netJob(r, root, app, REINSTALL, `PF-AV (a): Install the AI engine again ${k}`)
+    await avJob(r, job, `PF-AV (a) reinstall ${k}`)
+    expect('refused' in job ? job.refused : job.status, `PF-AV (a) reinstall ${k}`).toBe('done')
+    await avStop(r, [pinDir], `PF-AV (a) reinstall ${k}`)
+    expect([stateOf(pinDir), markerOf(pinDir)?.version], `PF-AV (a) reinstall ${k}: written into ${name}`).toEqual(['whole', pin])
+    expect(engineFolders(llamaDir(root)).get('win'), `PF-AV (a) reinstall ${k}: win\\ as it was (short)`).toEqual(winShort)
+    await modelOk(r, app, `PF-AV (a): the model without a restart, after reinstall ${k}`)
+    expect(runsFrom(await chatFrom(r, root, `PF-AV (a) after reinstall ${k}`), name), `PF-AV (a) after reinstall ${k}: from ${name}`).toBe(true)
+    r.note(`PF-AV (a) after reinstall ${k}: the verdict ${JSON.stringify(llama(await problemsOf(app)))} (r4-1: whether the notice returns)`)
+    // The chat server from the pin folder ends before another job (a running model refuses it, R4).
+    await page(app).eval("window.api.stopRuntime().then(() => 'ok')", 120_000)
+  }
+  await r.quit(app)
+  app = (await engineStart(r, root, VB, 'pf-av-a-restart')).app
+  expect(llama(await problemsOf(app)), 'PF-AV (a): the restart heals (no verdict)').toEqual([])
+  await modelOk(r, app, 'PF-AV (a): after the restart')
+  expect(runsFrom(await chatFrom(r, root, 'PF-AV (a) after the restart'), name), `PF-AV (a): after the restart from ${name}`).toBe(true)
+  winBack()
+  expect(engineFolders(llamaDir(root)).get('win'), 'PF-AV (a): win\\ whole again').toEqual(winWhole)
+  pinInside(r, root)
+  r.step(3)
+  // (b) r3-P3, r6-1: the download way's new pin folder, a library gone before its first start.
+  await r.quit(app)
+  resetPin(r, root, 'PF-AV (b): a new pin folder by the download way')
+  app = (await engineStart(r, root, VB, 'pf-av-b-install')).app
+  expect(llamaOf(await engineState(app))?.relation, 'PF-AV (b): the offer stands again').toBe('older')
+  noteDownload(r, await enginePlan(app, UPDATE), toPins())
+  const update = await netJob(r, root, app, UPDATE, 'PF-AV (b): the download way')
+  await avJob(r, update, 'PF-AV (b): the download way')
+  expect('refused' in update ? update.refused : update.status, 'PF-AV (b): the download way').toBe('done')
+  await avStop(r, [pinDir], 'PF-AV (b): the download way')
+  pinInside(r, root)
+  const pinBack = libraryAway(r, root, pinDir, 'pf-av-b')
+  await r.quit(app)
+  app = (await engineStart(r, root, VB, 'pf-av-b-first')).app
+  await modelsHolding(r, app, [en['models.engineProblem.pinTitle'], en['models.engineProblem.filesDamagedReinstall'], en['models.engineProblem.pinKeepsWorking']], 'PF-AV (b): the pin notice')
+  await oldEngineStarts(r, app)
+  expect(runsFrom(await chatFrom(r, root, 'PF-AV (b): with the pin folder short'), 'win'), 'PF-AV (b): the chat server from win\\ (keeps working)').toBe(true)
+  await page(app).eval("window.api.stopRuntime().then(() => 'ok')", 120_000)
+  await checkAgain(r, app, 'PF-AV (b), the library away')
+  pinBack()
+  const said = await checkAgain(r, app, 'PF-AV (b), the library back')
+  r.note(`PF-AV (b): Check again with the library back: ${said}`)
+  expect(llama(await problemsOf(app)), 'PF-AV (b): no verdict left with the library back').toEqual([])
+  r.step(4)
+  // (c) r3-P3: Install the AI engine again with the hold still on.
+  libraryAway(r, root, pinDir, 'pf-av-c')
+  await engineState(app)
+  expect(llama(await problemsOf(app)).some((p) => p.pinFolder === true), 'PF-AV (c): the pin folder\u{2019}s verdict').toBe(true)
+  await r.hold(join(pinDir, SERVER), 'None')
+  noteDownload(r, await enginePlan(app, REINSTALL), toPins())
+  const heldJob = await netJob(r, root, app, REINSTALL, 'PF-AV (c): Install the AI engine again, the hold on')
+  failedWith(r, heldJob, en['main.engine.filesInUse'], 'PF-AV (c): the reinstall with the hold still on')
+  listing(r, root, 'PF-AV (c): after the reinstall with the hold')
+  await releaseHolds(r)
+  r.note(`PF-AV (c): ${name} after it: ${stateOf(pinDir)}; its library ${fs.existsSync(join(pinDir, LIB)) ? 'there' : 'away'} (the moved one stays in hr-walk-aside\\pf-av-c; the file way writes the folder whole)`)
+  app = await pfInstall(r, root, app, files, 'PF-AV (c): the file way after the hold')
+  r.step(5)
+  // (d) r5-1: after a file-way install, a library gone at the next start; the file way again.
+  await r.quit(app)
+  libraryAway(r, root, pinDir, 'pf-av-d')
+  app = (await engineStart(r, root, VB, 'pf-av-d')).app
+  await modelsHolding(r, app, [en['models.engineProblem.pinTitle'], en['models.engineProblem.filesDamagedReinstall']], 'PF-AV (d): the pin notice after the file way')
+  await checkAgain(r, app, 'PF-AV (d), the library away')
+  const s = await engineState(app)
+  r.note(`PF-AV (d): the engine status ${JSON.stringify({ afterUpdate: s.afterUpdate, llama: llamaOf(s) })} (T8.8 E13: the file way repairs a damaged pin folder)`)
+  app = await pfInstall(r, root, app, files, 'PF-AV (d): the file way again')
+  r.step(6)
+  // (e) r3-P4: the pin folder's marker held at a start.
+  await r.quit(app)
+  await r.hold(join(pinDir, MARKER), 'None')
+  if (fs.existsSync(join(pinDir, 'cpu', MARKER))) await r.hold(join(pinDir, 'cpu', MARKER), 'None')
+  const heldApp = (await engineStart(r, root, VB, 'pf-av-e-held')).app
+  const hs = await engineState(heldApp)
+  const run = await modelRun(r, heldApp, 'PF-AV (e): the marker held', 5 * MIN)
+  r.note(`PF-AV (e): with ${name}\u{2019}s marker held: the status ${JSON.stringify({ llama: llamaOf(hs), missing: hs.missingFamilies })}; the verdict ${JSON.stringify(llama(await problemsOf(heldApp)))}; the model ${run.running ? `runs on ${String(run.backend)}` : 'does not run'}`)
+  r.run.fact(`part 6 PF-AV (e): with ${name}\u{2019}s marker held chat runs from ${(await chatFrom(r, root, 'PF-AV (e): the marker held')).join(', ') || 'nowhere'}`)
+  r.note('PF-AV (e): chat stands in for search (chat, embeddings and the reranker all go through resolveLlamaServerPath); dictation is out of scope (whisper.cpp\u{2019}s pin is the same in vAp and vB)')
+  await appLog(r, heldApp, 'pf-av-e-held')
+  await releaseHolds(r)
+  await r.quit(heldApp)
+  app = (await engineStart(r, root, VB, 'pf-av-e-next')).app
+  await modelOk(r, app, 'PF-AV (e): without the hold')
+  expect(runsFrom(await chatFrom(r, root, 'PF-AV (e): without the hold'), name), `PF-AV (e): the next start runs chat from ${name}`).toBe(true)
+  r.step(7)
+  // (f) r6-3: incoming-<n> removed between the copy's flush and its hash.
+  const sizes = files.map((f) => fs.statSync(f).size)
+  let reached = false
+  for (let t = 1; t <= TRIES && !reached; t++) {
+    await r.quit(app)
+    resetPin(r, root, `PF-AV (f) try ${t}`)
+    app = (await engineStart(r, root, VB, `pf-av-f-${t}`)).app
+    const watch = removeAtSize(join(llamaDir(root), `${name}.download`), sizes)
+    watchers.add(() => void watch.stop())
+    const said = await filesJob(r, app, files)
+    if (said.answer !== 'started') throw new Error(`PF-AV (f) try ${t}: the file way did not start: ${JSON.stringify(said)}`)
+    const job = await jobEnd(r, app, said.job.jobId, testBudgetMs(15 * MIN))
+    const removed = await watch.stop()
+    r.note(`PF-AV (f) try ${t}: the watcher ${removed === null ? 'removed nothing' : `removed ${removed.name} ${removed.removedAt - removed.wholeAt} ms after it was whole${removed.refused.length > 0 ? ` (refused first: ${removed.refused.join(', ')})` : ''}`}; the job ${job.status} ${JSON.stringify(job.fileEnd ?? null)}`)
+    reached = removed !== null && job.status === 'failed' && job.fileEnd?.reason === 'fileMissing'
+    if (!reached) r.note(`PF-AV (f) try ${t}: MOMENT MISSED (${removed === null ? 'no copy came whole' : `the job ended ${job.status} ${job.fileEnd?.reason ?? String(job.error)}, not fileMissing`})`)
+  }
+  if (reached) {
+    r.note(`PF-AV (f): fileMissing; its words: ${en['updates.engine.file.fileMissing']}`)
+    expect([fs.existsSync(`${pinDir}.new`), fs.existsSync(`${pinDir}.download`), fs.existsSync(pinDir)], 'PF-AV (f): the failure leaves no work folder and no pin folder').toEqual([false, false, false])
+  } else {
+    r.note(`PF-AV (f): the moment was not reached in ${TRIES} tries (written so, part 4\u{2019}s rule)`)
+    r.run.fact(`part 6 PF-AV (f): incoming-<n> between flush and hash not reached in ${TRIES} tries`)
+    await r.quit(app)
+    resetPin(r, root, 'PF-AV (f): before the last install')
+    app = (await engineStart(r, root, VB, 'pf-av-f-last')).app
+  }
+  app = await pfInstall(r, root, app, files, 'PF-AV (f): the file way')
+  r.step(8)
+  await pfEnd(r, root, app)
+}
+
+/**
+ * A case-only rename of the entry `from` to `to` in `dir` (T11.6 fix 6c, PF-CASE), through a temporary name in the same
+ * folder (`<to>.tmp-case`): on exFAT a one-step case-only rename of a folder succeeds and leaves the old name (measured on
+ * the box, 2026-12-21; NTFS takes either way). Then the listing must hold the name once, spelled `to`, and no temporary
+ * name. Noted, so the record can name the way.
+ */
+function renameCase(r: Row, dir: string, from: string, to: string, what: string): void {
+  if (from === to || from.toLowerCase() !== to.toLowerCase()) throw new Error(`${what}: ${from} to ${to} is no case-only rename`)
+  const tmp = `${to}.tmp-case`
+  expect(fs.existsSync(join(dir, tmp)), `${what}: no ${tmp} before the rename`).toBe(false)
+  fs.renameSync(join(dir, from), join(dir, tmp))
+  fs.renameSync(join(dir, tmp), join(dir, to))
+  const names = fs.readdirSync(dir)
+  expect([names.filter((n) => n.toLowerCase() === to.toLowerCase()), names.includes(tmp)], `${what}: ${to} is the name on the disk (through ${tmp})`).toEqual([[to], false])
+  r.note(`${what}: ${from} renamed ${to} through the temporary name ${tmp} (two renames: on exFAT a one-step case-only rename succeeds and leaves the old name)`)
+}
+
+/**
+ * PF-CASE (draft §4; T8.8 r3 :129 r3-P5's Windows half, r1 :152-153 r1-4's other case): the pin folder renamed `Win@<P>`
+ * (its case only): it reads inside under either spelling; vB's start keeps it (no prune, no clean-up: every engine folder
+ * byte-identical), its status names the pin current with no offer, no verdict and no notice on the AI Model screen, and
+ * the chat server runs from it; the name put back. Both renames go through a temporary name (`renameCase`, T11.6 fix 6c):
+ * the root is on the USB 3 stick's exFAT, where a one-step case-only rename keeps the old name.
+ */
+async function pfCase(r: Row): Promise<void> {
+  const ready = await pfRoot(r)
+  const root = ready.root
+  const pin = toPins().pin
+  const name = pinName(pin)
+  const upper = pinName(pin, 'Win')
+  const files = await planArchives(r, ready.app)
+  await r.quit(await pfInstall(r, root, ready.app, files, 'PF-CASE: the install'))
+  renameCase(r, llamaDir(root), name, upper, 'PF-CASE: the rename')
+  const renamed = engineFolders(llamaDir(root))
+  expect(renamed.has(upper), `PF-CASE: ${upper} is the name on the disk`).toBe(true)
+  pinInside(r, root, upper)
+  pinInside(r, root, name)
+  r.step(3)
+  const { app } = await engineStart(r, root, VB, 'pf-case')
+  const s = await engineState(app)
+  r.note(`PF-CASE: the engine status ${JSON.stringify({ afterUpdate: s.afterUpdate, llama: llamaOf(s) })}`)
+  expect([llamaOf(s)?.relation, llamaOf(s)?.installed, s.missingFamilies.includes('llama_cpp')], `PF-CASE: the pin current from ${upper}`).toEqual(['current', pin, false])
+  expect((await problemsOf(app)).filter((p) => p.family === 'llama_cpp'), 'PF-CASE: no verdict').toEqual([])
+  await modelsHolding(r, app, [en['models.lead']], 'PF-CASE: the AI Model screen drawn')
+  // An absent notice: the screen drawn, then 10 s for either to come (neither may).
+  const absentUntil = Date.now() + hangBudgetMs(10_000)
+  let text = await body(app)
+  while (!text.includes(en['models.engineProblem.pinTitle']) && !text.includes(en['models.engineUpdate.title']) && Date.now() < absentUntil) {
+    await nap(250)
+    text = await body(app)
+  }
+  expect([text.includes(en['models.engineProblem.pinTitle']), text.includes(en['models.engineUpdate.title'])], 'PF-CASE: no pin notice, no update offer').toEqual([false, false])
+  await modelOk(r, app, `PF-CASE: the model from ${upper}`)
+  expect(runsFrom(await chatFrom(r, root, `PF-CASE: ${upper}`), name), `PF-CASE: the chat server runs from ${upper}`).toBe(true)
+  expect(engineFolders(llamaDir(root)), 'PF-CASE: the start kept every engine folder (no prune, no clean-up)').toEqual(renamed)
+  await appLog(r, app, 'pf-case')
+  await r.quit(app)
+  renameCase(r, llamaDir(root), upper, name, 'PF-CASE: the name put back')
+  r.step(4)
+  await pfEnd(r, root, (await engineStart(r, root, VB, 'pf-case-end')).app)
+}
+
+/** A disk snapshot of TC-E and TB-E (spike 6's `Save-DiskSnapshot`), its line in the walk log and in
+ *  `<logs>\engine-logs\part8-<row>-disk.txt`. */
+function snapshot(r: Row, root: Root, label: string): DiskSnapshot {
+  const s = diskSnapshot(label, root.dir)
+  r.note(`disk: ${s.line}`)
+  const dir = join(walk.run.logDir, 'engine-logs')
+  fs.mkdirSync(dir, { recursive: true })
+  fs.appendFileSync(join(dir, `part${walk.part}-${r.name}-disk.txt`), `${s.line}\n`)
+  return s
+}
+
+/**
+ * TC-E (draft §4; S6-A-N, spike-6-steps.md:49-99, its Part A on the box): three whole updates of MS's root of three systems
+ * by the full file U-F on the USB 3 stick, each on a root of its own and timed as spike 6 times it, read at seven points by
+ * `diskSnapshot` (spike A's five, and the walk's "after restart" and "after the hook"): vAp with b9849 and one document;
+ * the import (to "Restart and update"); the restart (the press to vB's window); the first start (the window to the unlock
+ * screen); the hook (the window to its release-written line); the unlock, the document listed and the offer; the engine
+ * offer's install by the download (C39; the network window for the job only) and one answer (spike A step 11); a second
+ * start to the unlocked app. Each run's update.log is saved and the security program read (K-O6: recorded, never worked
+ * around). Without U-F: TC-E NOT WALKED with MS's reason.
+ *
+ * T11.6 fix 6c: the AP (the apply's start of vB) has no DevTools page, so the first start is read in its window by UI
+ * Automation (the unlock screen's title, as the timing leg reads it; not read within its bound: null, noted, the row goes
+ * on). After the hook (and its snapshot) the AP is quit, and the unlock, the document, the offer, the AI Model screen, the
+ * engine install and the answer run in a walk start of vB with DevTools (as TB-E and MS reach their offer after the
+ * update), not in the AP's own session; the second start (`secondStart`) is the start after that one. The snapshot names
+ * stay.
+ */
+async function tcE(r: Row): Promise<void> {
+  const m = walk.manifest
+  if (m.uF === null) {
+    r.note(`TC-E NOT WALKED: ${m.multi}`)
+    r.run.fact(`part 8 TC-E NOT WALKED: ${m.multi}`)
+    return
+  }
+  const uF = m.uF
+  r.note(`K-O6: the owner\u{2019}s Norton exception for the walk\u{2019}s folders: ${avException()} (${AV_EXCEPTION_VARIABLE})`)
+  if (!modelHere()) r.note(`TC-E: ${MODEL_VARIABLE} is unset: spike A step 11\u{2019}s answer is NOT WALKED (the install is)`)
+  r.note('TC-E (T11.6 fix 6c): the AP has no DevTools page: its first start is read by UI Automation; after the hook the AP is quit, and the checks after the hook and the engine install run in a walk start of vB, not in the AP\u{2019}s own session; secondStart is the start after that one')
+  const pin = toPins().pin
+  for (const n of [1, 2, 3]) {
+    const t0Run = Date.now()
+    const t: Record<string, number | null> = {}
+    const root = msRoot(r, uF, `-${n}`)
+    for (const os of ['linux', 'mac']) {
+      fs.mkdirSync(join(llamaDir(root), os), { recursive: true })
+      fs.writeFileSync(join(llamaDir(root), os, 'hr-walk-stand-in.txt'), `A stand-in of the ${os} engine (TC-E).\n`, { flag: 'wx' })
+    }
+    if (modelHere()) await modelOnto(r, root)
+    const vap = await apEngine(r, root)
+    await addDoc(r, vap)
+    snapshot(r, root, 'A before import')
+    await page(vap).run('return await w.settingsTab(w.L.settings, w.L.updatesTab)', 60_000)
+    let t0 = Date.now()
+    await importUpdate(r, root, vap, 'U-B', { file: uF.file })
+    t.import = Date.now() - t0
+    const imported = snapshot(r, root, 'A after import')
+    r.note(`TC-E run ${n}: U-F is ${uF.size} bytes; updates\\ holds ${imported.updatesBytes} bytes after the import`)
+    const p = await pressRestart(r, root, vap, 'U-B', { from: 'vAp', uF: true })
+    assertH(r, p)
+    expect(await waitT(r, p), 'T').toEqual([])
+    const ap = await confAp(r, p)
+    t.restart = ap.windowAt - p.at
+    snapshot(r, root, 'A after restart')
+    // The AP has no DevTools page (fix 6c): the unlock screen's title read in its window by UI Automation.
+    const unlockAt = await uiaShown(r, ap.mainPid, en['gate.unlock.title'], testBudgetMs(5 * MIN))
+    t.firstStart = unlockAt === null ? null : unlockAt - ap.windowAt
+    if (unlockAt === null) r.note(`TC-E run ${n}: firstStart null: UI Automation did not read "${en['gate.unlock.title']}" in the AP\u{2019}s window within its bound`)
+    const last = await hookEnd(r, root, p.f.offset, 'release-written', testBudgetMs(5 * MIN))
+    // The hook's end by its release-written line's own time (to the second), else when the walk read it.
+    t.hook = (lineTime(last) ?? Date.now()) - ap.windowAt
+    const hook = hookLinesOf(lines(r, p), 'win32')
+    r.note(`TC-E run ${n}: the hook ${JSON.stringify(hook)} (its release-written ${lineTime(last) === null ? 'without a time, read' : 'timed'} ${t.hook} ms after the window)`)
+    expect(hook[0] ?? '', `TC-E run ${n}: Windows\u{2019} (2a), every app verified`).toMatch(new RegExp(` apps=${uF.systems.length} .*damaged=0 envelope=verified$`))
+    expect(hook.at(-1), `TC-E run ${n}: the hook\u{2019}s (6)`).toBe(hookLine('win32', 'release-written', `seen=${VB} by=hook result=written`))
+    snapshot(r, root, 'A after the hook')
+    // Fix 6c: the AP quit; the rest of the first start in a walk start of vB (English, the shell, the network off), as
+    // TB-E's and MS's after the update.
+    await r.quit(ap)
+    const vb = (await engineStart(r, root, VB, `tc-e-${n}-vb`)).app
+    expect(await docListed(vb), `TC-E run ${n}: the document is in Documents`).toBe(true)
+    await expectOffer(r, vb)
+    await modelsBody(r, vb, [en['models.lead']])
+    snapshot(r, root, 'A after first start')
+    const before = engineFolders(llamaDir(root))
+    noteDownload(r, await enginePlan(vb, UPDATE), toPins())
+    t0 = Date.now()
+    const job = await netWindow(r, root, vb, `TC-E run ${n}: the engine offer\u{2019}s install`, async () => jobEnd(r, vb, started(await jobStart(r, vb, UPDATE)).jobId, testBudgetMs(30 * MIN)))
+    t.engine = Date.now() - t0
+    await avJob(r, job, `TC-E run ${n}: the engine offer\u{2019}s install`)
+    expect([job.status, job.unverified ?? false], `TC-E run ${n}: the engine installed, its archives\u{2019} sha256 the pins\u{2019}`).toEqual(['done', false])
+    await avStop(r, [join(llamaDir(root), pinName(pin))], `TC-E run ${n}: the engine offer\u{2019}s install`)
+    if (modelHere()) await modelOk(r, vb, `TC-E run ${n}: the model after the engine`)
+    snapshot(r, root, 'A after engine')
+    await r.quit(vb)
+    t0 = Date.now()
+    const second = await engineStart(r, root, VB, `tc-e-${n}-second`)
+    t.secondStart = Date.now() - t0
+    expect(await docListed(second.app), `TC-E run ${n}: the document after the second start`).toBe(true)
+    expect(pinFolderProblems(llamaDir(root), 'win', pin, before), `TC-E run ${n}: checks 1 to 3`).toEqual([])
+    await engineOwn(second.app, pin, `TC-E run ${n}: check 4`)
+    await r.quit(second.app)
+    snapshot(r, root, 'A after second start')
+    for (const [k, ms] of Object.entries(t)) if (ms !== null) r.run.time(`TC-E: ${k}`, ms, root.leg)
+    r.note(`TC-E run ${n} (ms): ${JSON.stringify(t)}`)
+    r.run.fact(`part 8 TC-E run ${n} (ms): ${JSON.stringify(t)}`)
+    evidence(r, `run${n}-update-log`, logLines(root))
+    r.note(`TC-E run ${n}: the security program since the run began: ${await securityState(r.ps, t0Run)}`)
+    r.step(n)
+  }
+}
+
+/** A job's statuses (downloading, verifying, extracting, done) as the screen shows them, each with its first sighting
+ *  (100 ms polls) after `t0`; answers them and the job's end. */
+async function phasesOf(r: Row, app: AppRun, jobId: string, t0: number, ms: number): Promise<{ job: EngineJob; phases: Array<[string, number]> }> {
+  const phases: Array<[string, number]> = []
+  const until = Date.now() + ms
+  for (;;) {
+    const s = await page(app).eval<EngineJob>(`window.api.getEngineJob(${JSON.stringify(jobId)})`, 30_000)
+    if (phases.at(-1)?.[0] !== s.status) phases.push([s.status, Date.now() - t0])
+    if (TERMINAL.includes(s.status) || Date.now() > until) {
+      r.note(`the engine job ${jobId}: ${s.status}${s.error === null ? '' : ` (${s.error})`}; its statuses ${phases.map(([st, at]) => `${st} at ${at} ms`).join(', ')}`)
+      return { job: s, phases }
+    }
+    await nap(100)
+  }
+}
+
+/**
+ * TB-E (draft §4; S6-B-N, spike-6-steps.md:101-132, its Part B on the box; C39): two timed real downloads of b12110 into
+ * `win@b12110\` on the USB 3 stick: the first is the offer after U-B; for the second the pin folder is moved away within
+ * the root (spike B step 1's move), so the offer stands again. Each: the plan logged (host, size, sha256), the job's
+ * statuses with their first sightings (`phasesOf`), the four checks, the model's answer from the pin folder, the engine
+ * folder's bytes and B's snapshots; the moved folder deleted after the second (step 8). K-O6: the security program read
+ * and recorded.
+ */
+async function tbE(r: Row): Promise<void> {
+  if (!modelHere()) throw new Error(`TB-E needs ${MODEL_VARIABLE} (spike B step 5: the model answers)`)
+  r.note(`K-O6: the owner\u{2019}s Norton exception for the walk\u{2019}s folders: ${avException()} (${AV_EXCEPTION_VARIABLE})`)
+  const ready = await updatedRoot(r, 'E', { model: true })
+  const root = ready.root
+  let app = ready.app
+  const name = pinName(toPins().pin)
+  const moved = join(root.dir, 'spike6-engine-moved')
+  for (const n of [1, 2]) {
+    if (n === 2) {
+      await r.quit(app)
+      fs.renameSync(join(llamaDir(root), name), moved)
+      snapshot(r, root, 'B engine moved away')
+      app = (await engineStart(r, root, VB, 'tb-e-2')).app
+      expect(llamaOf(await engineState(app))?.relation, 'TB-E: the offer stands again (the pin folder moved away)').toBe('older')
+    }
+    const before = engineFolders(llamaDir(root))
+    const bytes = noteDownload(r, await enginePlan(app, UPDATE), toPins())
+    const t0 = Date.now()
+    const { job, phases } = await netWindow(r, root, app, `TB-E download ${n}`, async () => phasesOf(r, app, started(await jobStart(r, app, UPDATE)).jobId, t0, testBudgetMs(30 * MIN)))
+    for (const [status, ms] of phases) r.run.time(`TB-E: ${status} first seen`, ms, root.leg)
+    r.run.fact(`part 8 TB-E download ${n}: ${bytes} bytes by the plan; ${phases.map(([s, ms]) => `${s} ${ms} ms`).join(', ')}`)
+    await avJob(r, job, `TB-E download ${n}`)
+    expect([job.status, job.unverified ?? false], `TB-E download ${n}: done, its archives\u{2019} sha256 the pins\u{2019}`).toEqual(['done', false])
+    await avStop(r, [join(llamaDir(root), name)], `TB-E download ${n}`)
+    app = await fourChecks(r, root, app, before, `TB-E download ${n}`)
+    await modelOk(r, app, `TB-E download ${n}`)
+    expect(runsFrom(await chatFrom(r, root, `TB-E download ${n}`), name), `TB-E download ${n}: the chat server runs from ${name}`).toBe(true)
+    r.note(`TB-E download ${n}: ${filesIn(llamaDir(root)).bytes} bytes in the engine folder`)
+    snapshot(r, root, 'B after engine install')
+    r.note(`TB-E download ${n}: the security program since the row began: ${await securityState(r.ps, r.started)}`)
+    r.step(n + 2)
+  }
+  checkPlace(moved, 'delete')
+  fs.rmSync(moved, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+  snapshot(r, root, 'B old engine deleted')
+  await r.quit(app)
+}
+
+describe.runIf(part('8'))('update walk part 8: the engines after an update (P11b T11.6; the box and windows-2025, three rows on macOS and Linux, three more on their exFAT images)', () => {
+  // The final teardown (when part 8 is the last part) goes before the part's hooks (finalTeardown).
+  const track = finalTeardown('8')
+  partHooks('8')
+
+  it('G0: the guards, vAp and the host facts', track('G0', g0), testBudgetMs(5 * MIN))
+  // Round 4 (rulings 3 RN-APFS): the macOS and Linux jobs' row (bash.BASH_ONLY_ROWS, outside PART_ROWS), before their ED
+  // and EF, whose roots copy its install; the Windows side skips it.
+  it(
+    'RN: vAp\u{2019}s own engine install on the runner\u{2019}s own disk, its links kept, then Install the AI engine again with no model (macOS and Linux; RN-APFS, T11.3l 6.13 and 6.14 b)',
+    (ctx) => {
+      if (!BASH) ctx.skip('the macOS and Linux jobs\u{2019} row')
+      return bashRow('RN', bashRn)
+    },
+    testBudgetMs(40 * MIN)
+  )
+  it('EF: the file way with the network off, the four checks', BASH ? () => bashRow('EF', ef) : track('EF', ef), testBudgetMs(40 * MIN))
+  it('ED: the download way, the network on for the job only, the four checks', BASH ? () => bashRow('ED', ed) : track('ED', ed), testBudgetMs(40 * MIN))
+  // Round 4b-3 (cut B; rulings 3 K-O1): the macOS and Linux visit steps on an exFAT image a GitHub-hosted runner makes
+  // (bash.IMAGE_ROWS, bash-only rows outside PART_ROWS, walked by the bash jobs' own step after RN, EF and ED); the
+  // Windows side skips them. On a Linux runner whose kernel does not mount the image as exfat each is NOT WALKED, written.
+  it(
+    'XF-PIN: on an exFAT image, vAp\u{2019}s own install, the update with its folder fsyncs (CF-61), the download into the pin folder, r1-4 (macOS and Linux runners)',
+    (ctx) => {
+      if (!BASH) ctx.skip('the macOS and Linux jobs\u{2019} row')
+      return bashRow('XF-PIN', xfPin)
+    },
+    testBudgetMs(40 * MIN)
+  )
+  it(
+    'XF-R5: on an exFAT image, Install the AI engine again beside two siblings, the verdict without a model (macOS and Linux runners; T11.3m 7B, T11.3l 6.9)',
+    (ctx) => {
+      if (!BASH) ctx.skip('the macOS and Linux jobs\u{2019} row')
+      return bashRow('XF-R5', xfR5)
+    },
+    testBudgetMs(30 * MIN)
+  )
+  it(
+    'XF-RM: on an exFAT image, the engine swap killed at its four points and the next start\u{2019}s recovery (macOS and Linux runners; T11.3m RM, T11.3l 6.10)',
+    (ctx) => {
+      if (!BASH) ctx.skip('the macOS and Linux jobs\u{2019} row')
+      return bashRow('XF-RM', xfRm)
+    },
+    testBudgetMs(60 * MIN)
+  )
+  it('EI: the file way cut off at the stage, by a kill and by a quit; the next start and a re-install', track('EI', ei), testBudgetMs(120 * MIN))
+  it('EG: Go back after a pin-folder install, then the forward re-import', track('EG', eg), testBudgetMs(60 * MIN))
+  // The rows on the USB 3 stick, last (rulings 3, K-O6).
+  it('EP: the pin change on the USB 3 stick, the file way offline, a model answers (the box)', track('EP', ep), testBudgetMs(45 * MIN))
+  it('MS: one root of three systems, U-F, then Linux in WSL on its copy (the box)', track('MS', ms), testBudgetMs(90 * MIN))
+  it('MS-K: the Windows-to-Linux resume, a kill in place of the pull (the box)', track('MS-K', msK), testBudgetMs(60 * MIN))
+  // P11b T11.6 round 4b-1 (draft §4): spike 6's timings on the box (S6-A-N, S6-B-N).
+  it('TC-E: three whole updates by U-F on MS\u{2019}s root, timed, seven disk points each (spike 6 A, the box)', track('TC-E', tcE), testBudgetMs(150 * MIN))
+  it('TB-E: two timed downloads of b12110 into its pin folder on the USB 3 stick (spike 6 B, the box)', track('TB-E', tbE), testBudgetMs(60 * MIN))
 })

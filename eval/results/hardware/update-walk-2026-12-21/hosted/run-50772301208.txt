@@ -1,0 +1,144 @@
+# GitHub Actions run 50772301208, workflow update-walk; cut to result lines (00-protocol.md)
+
+== ubuntu-24-04, attempt 1: failure; at ec0a8897; 2026-12-21T09:40:53Z to 2026-12-21T09:47:36Z
+runner fact: image: ubuntu24 20261129.29.1; Linux 7.0.0-1020-azure x86_64
+runner fact: node: v24.23.0/x64
+09:42:34 part 0 (MS-C): MS NOT WALKED: no multi-key.pub in this checkout (the box part 0’s public key; MS-C)
+  ✓ builds vA, vB and the stub, signs the seven update files (macOS and Linux: two, U-B and U-S) and keeps them  133430ms
+  Tests  1 passed | 88 skipped (89)
+09:45:25 time A press to the vB window: 6839 ms
+09:45:40 time A press to the vB window: 3871 ms
+09:45:58 time A press to the vB window: 3409 ms
+09:46:24 time A press to the vB window: 9828 ms
+  ✓ W1 30833ms
+  ✓ H1 18681ms
+  ✓ GB1 19923ms
+  ✓ K1 20371ms
+  Tests  4 passed | 85 skipped (89)
+  ✓ F-E 18158ms
+  Tests  1 passed | 88 skipped (89)
+09:47:01 RN: RN: linux/ holds 65 entries, 10 of them links; 0 "links copied" line(s) in the log tail
+09:47:01 HF: part 8 RN (linux): 10 links kept in linux/ on the runner’s own disk
+09:47:04 RN: RN: 6.14 (Install the AI engine again) NOT WALKED: offered for a damaged engine only, which takes a model start; no runner starts a model (rulings 3 fact 1)
+09:47:17 time A press to the vB window: 4456 ms
+09:47:18 row EF FAILED: AssertionError: the root’s runtime-sources.yaml is vB’s: expected '3d31dafa741f8d53e194eaf0fde8a1b641d4a…' to be '293e26d50aeddd2ca5c0bd58f8e200c24cd2f…' // Object.is equality
+09:47:30 time A press to the vB window: 3669 ms
+09:47:31 row ED FAILED: AssertionError: the root’s runtime-sources.yaml is vB’s: expected '3d31dafa741f8d53e194eaf0fde8a1b641d4a…' to be '293e26d50aeddd2ca5c0bd58f8e200c24cd2f…' // Object.is equality
+  ✓ RN 13616ms
+  × EF 14066ms
+  × ED 12960ms
+  AssertionError: the root’s runtime-sources.yaml is vB’s: expected '3d31dafa741f8d53e194eaf0fde8a1b641d4a…' to be '293e26d50aeddd2ca5c0bd58f8e200c24cd2f…' // Object.is equality
+  Tests  2 failed | 1 passed | 86 skipped (89)
+
+== windows-11-arm, attempt 1: failure; at ec0a8897; 2026-12-21T09:40:53Z to 2026-12-21T10:15:54Z
+runner fact: image: win11-vs2026-arm64 20261213.244.1; Microsoft Windows 11 Enterprise 10.0.26200.0; processor ARM64
+runner fact: node: v24.23.0/x64
+  ✓ builds vA, vB and the stub, signs the seven update files (macOS and Linux: two, U-B and U-S) and keeps them  1017872ms
+  Tests  1 passed | 88 skipped (89)
+10:07:26 time A press to the vB window: 20495 ms
+10:10:59 time A press to the vB window: 21179 ms
+  ✓ G0 8162ms
+  ✓ W1 182764ms
+  ✓ K1 117105ms
+  Tests  3 passed | 86 skipped (89)
+  ✓ G0 6529ms
+  ✓ F-E 129273ms
+  Tests  2 passed | 87 skipped (89)
+10:14:41 time A press to the vB window: 21673 ms
+10:14:47 row EF FAILED: AssertionError: the root’s runtime-sources.yaml is vB’s: expected '3d31dafa741f8d53e194eaf0fde8a1b641d4a…' to be '293e26d50aeddd2ca5c0bd58f8e200c24cd2f…' // Object.is equality
+10:15:38 time A press to the vB window: 21820 ms
+10:15:45 row ED FAILED: AssertionError: the root’s runtime-sources.yaml is vB’s: expected '3d31dafa741f8d53e194eaf0fde8a1b641d4a…' to be '293e26d50aeddd2ca5c0bd58f8e200c24cd2f…' // Object.is equality
+  AssertionError: the root’s runtime-sources.yaml is vB’s: expected '3d31dafa741f8d53e194eaf0fde8a1b641d4a…' to be '293e26d50aeddd2ca5c0bd58f8e200c24cd2f…' // Object.is equality
+  ✓ G0 6590ms
+  × EF 65876ms
+  × ED 57612ms
+  Tests  2 failed | 1 passed | 86 skipped (89)
+
+== windows-2025, attempt 1: failure; at ec0a8897; 2026-12-21T09:40:53Z to 2026-12-21T10:26:30Z
+runner fact: image: win25-vs2026 20261213.340.1; Microsoft Windows Server 2025 Datacenter 10.0.26100.0; processor AMD64
+runner fact: node: v24.23.0/x64
+  ✓ builds vA, vB and the stub, signs the seven update files (macOS and Linux: two, U-B and U-S) and keeps them  666967ms
+  Tests  1 passed | 88 skipped (89)
+09:57:23 time A press to the vB window: 9984 ms
+09:58:44 time A press to the vB window: 10119 ms
+09:59:24 time A press to the vB window: 10226 ms
+09:59:52 time A press to the vB window: 10177 ms
+10:01:08 time A press to the vB window: 10278 ms
+10:02:11 time A press to the vB window: 10274 ms
+10:03:49 time A press to the vB window: 10151 ms
+10:06:01 time A press to the vB window: 11940 ms
+10:10:12 time A press to the vB window: 10840 ms
+  ✓ G0 1909ms
+  ✓ W1 102163ms
+  ✓ H1 40412ms
+  ✓ H2 27848ms
+  ✓ H3 52238ms
+  ✓ H4 23159ms
+  ✓ GB1 62259ms
+  ✓ GB2 61928ms
+  ✓ K1 65657ms
+  ✓ K1b 131689ms
+  ✓ K2 143484ms
+  ✓ K3 60709ms
+  ✓ K4 46867ms
+  ✓ K5 86355ms
+  Tests  14 passed | 75 skipped (89)
+  ✓ G0 1713ms
+  ✓ R: the refusals and the control row R5  56641ms
+  ✓ M1 15888ms
+  ✓ M2 72879ms
+  ✓ M3 39671ms
+  ✓ M4 37862ms
+  ✓ X1 73668ms
+  ✓ CE3 127688ms
+  ✓ D1 145745ms
+  ✓ OD-2 181841ms
+  Tests  10 passed | 79 skipped (89)
+10:24:54 time A press to the vB window: 10864 ms
+10:24:56 row EF FAILED: AssertionError: the root’s runtime-sources.yaml is vB’s: expected '3d31dafa741f8d53e194eaf0fde8a1b641d4a…' to be '293e26d50aeddd2ca5c0bd58f8e200c24cd2f…' // Object.is equality
+10:25:24 time A press to the vB window: 10917 ms
+10:25:26 row ED FAILED: AssertionError: the root’s runtime-sources.yaml is vB’s: expected '3d31dafa741f8d53e194eaf0fde8a1b641d4a…' to be '293e26d50aeddd2ca5c0bd58f8e200c24cd2f…' // Object.is equality
+10:25:55 time A press to the vB window: 11789 ms
+10:25:57 row EI FAILED: AssertionError: the root’s runtime-sources.yaml is vB’s: expected '3d31dafa741f8d53e194eaf0fde8a1b641d4a…' to be '293e26d50aeddd2ca5c0bd58f8e200c24cd2f…' // Object.is equality
+10:26:24 time A press to the vB window: 11664 ms
+10:26:27 row EG FAILED: AssertionError: the root’s runtime-sources.yaml is vB’s: expected '3d31dafa741f8d53e194eaf0fde8a1b641d4a…' to be '293e26d50aeddd2ca5c0bd58f8e200c24cd2f…' // Object.is equality
+  AssertionError: the root’s runtime-sources.yaml is vB’s: expected '3d31dafa741f8d53e194eaf0fde8a1b641d4a…' to be '293e26d50aeddd2ca5c0bd58f8e200c24cd2f…' // Object.is equality
+  ✓ G0 1727ms
+  × EF 34747ms
+  × ED 30064ms
+  × EI 30397ms
+  × EG 29744ms
+  Tests  4 failed | 1 passed | 84 skipped (89)
+  AssertionError: the root’s runtime-sources.yaml is vB’s: expected '3d31dafa741f8d53e194eaf0fde8a1b641d4a…' to be '293e26d50aeddd2ca5c0bd58f8e200c24cd2f…' // Object.is equality
+
+== macos-15, attempt 1: failure; at ec0a8897; 2026-12-21T09:40:55Z to 2026-12-21T09:50:08Z
+runner fact: image: macos15 20261215.0602.1; Darwin 24.6.0 arm64
+runner fact: node: v24.23.0/arm64
+runner fact: macOS: 15.8.3 (24H241)
+09:42:04 part 0 (MS-C): MS NOT WALKED: no multi-key.pub in this checkout (the box part 0’s public key; MS-C)
+  ✓ builds vA, vB and the stub, signs the seven update files (macOS and Linux: two, U-B and U-S) and keeps them  159939ms
+  Tests  1 passed | 88 skipped (89)
+09:45:47 time A press to the vB window: 5272 ms
+09:46:12 time A press to the vB window: 5267 ms
+09:46:39 time A press to the vB window: 5335 ms
+09:47:17 time A press to the vB window: 11642 ms
+  ✓ W1 51280ms
+  ✓ H1 27529ms
+  ✓ GB1 31418ms
+  ✓ K1 31210ms
+  ✓ H4-mac 7157ms
+  Tests  5 passed | 84 skipped (89)
+  ✓ F-E 40859ms
+  Tests  1 passed | 88 skipped (89)
+09:48:28 RN: RN: mac/ holds 63 entries, 18 of them links; 0 "links copied" line(s) in the log tail
+09:48:28 HF: part 8 RN (mac): 18 links kept in mac/ on the runner’s own disk
+09:48:44 RN: RN: 6.14 (Install the AI engine again) NOT WALKED: offered for a damaged engine only, which takes a model start; no runner starts a model (rulings 3 fact 1)
+09:49:20 time A press to the vB window: 4948 ms
+09:49:34 row EF FAILED: AssertionError: the root’s runtime-sources.yaml is vB’s: expected '3d31dafa741f8d53e194eaf0fde8a1b641d4a…' to be '293e26d50aeddd2ca5c0bd58f8e200c24cd2f…' // Object.is equality
+09:49:57 time A press to the vB window: 4556 ms
+09:49:59 row ED FAILED: AssertionError: the root’s runtime-sources.yaml is vB’s: expected '3d31dafa741f8d53e194eaf0fde8a1b641d4a…' to be '293e26d50aeddd2ca5c0bd58f8e200c24cd2f…' // Object.is equality
+  ✓ RN 27280ms
+  × EF 49364ms
+  × ED 24695ms
+  AssertionError: the root’s runtime-sources.yaml is vB’s: expected '3d31dafa741f8d53e194eaf0fde8a1b641d4a…' to be '293e26d50aeddd2ca5c0bd58f8e200c24cd2f…' // Object.is equality
+  Tests  2 failed | 1 passed | 86 skipped (89)

@@ -207,8 +207,9 @@ Key config points:
   `templates/nsis/portable.nsi` unpacks into the per-start `$PLUGINSDIR\app` (`%TEMP%\ns*.tmp\app`).
   `packaging.test.ts` pins the boolean `true` and re-reads both installed files, so an
   electron-builder bump that changes this mapping goes red. The cost: a stub that is killed leaves
-  its `%TEMP%\ns*.tmp` behind, about 1.1 GB once its app has started (`known-limitations.md`
-  "Security & privacy").
+  its `%TEMP%\ns*.tmp` behind, about 1.1 GB once its app has started, and a sign-out, a shut-down or a restart
+  of Windows with the app open leaves about 0.5 GB of it each time (measured 2026-12-26;
+  `known-limitations.md` "Security & privacy").
 - **The Linux AppImage uses electron-builder's static runtime** (`toolsets.appimage: "1.0.3"` in
   `electron-builder.yml`, app-update T7.12, G-6 (a); [`app-updates.md`](app-updates.md) §3.6, F-21).
   Up to v0.1.66 it used the legacy FUSE 2 toolset (no `toolsets` key). Read off the v0.1.62 artifact on
@@ -774,7 +775,7 @@ The drive root ships an obvious, double-clickable launcher (spec §6 names). Sou
 | OS | File | What it does |
 |---|---|---|
 | Windows | `Start HilbertRaum.cmd` | `%~dp0` → drive root → set `HILBERTRAUM_DRIVE_ROOT` → spawn the portable `.exe`. |
-| macOS | `Start HilbertRaum.command` | `cd "$(dirname "$0")"` → export `HILBERTRAUM_DRIVE_ROOT` → exec the `.app` binary. exFAT holds no symlinks, so a drive normally carries the `HilbertRaum-<version>-mac-arm64.app.zip`: the launcher unpacks it once with `ditto` into `$HOME/Library/Caches/HilbertRaum/<zip name without .zip>/`, and runs the bundle from there. Each start unpacks into its own `<zip name without .zip>.partial.<pid>` folder beside it and publishes that folder only when the zip and the unpacked app pass two checks ("What the launcher checks before it keeps an unpacked app" below) and an `.app` with its app binary landed in it (#769, #887). Every start, also once the cache is published, first removes the partial folders of its zip whose start has ended, and only those: a PID that is no longer running, another user's, or the start's own, and a name that is no PID (empty, starting with `0`, or holding anything but digits). So a second double-click during the first unpack leaves that unpack alone, and the next start removes what a stopped one left, a copy it left nested inside the published cache included; the second start then uses whichever copy was published first, drops a copy of its own that a concurrent publish nested inside the cache, and drops its own copy when a concurrent publish won the rename (#887). A start never reuses a partial folder: one of its own PID that the sweep could not remove stops it with "An earlier unpack at '…' could not be removed", naming the folder to delete. A partial folder that cannot be created at all (a full disk, a cache folder that cannot be written) stops it with "Could not create '…'" instead (#919). A zip or an unpacked app that fails one of the two checks stops with "Could not unpack all of '…'". An archive with no `.app` stops with "found no .app inside it", an `.app` without its app binary with "the app inside it lacks its program file", and a publish that fails with no copy published with "Could not finish unpacking" (#887). An extracted `.app` at the root runs in place. |
+| macOS | `Start HilbertRaum.command` | `cd "$(dirname "$0")"` → export `HILBERTRAUM_DRIVE_ROOT` → exec the `.app` binary. Windows and Linux keep no symlinks on exFAT (macOS does in its own way), so a drive normally carries the `HilbertRaum-<version>-mac-arm64.app.zip`: the launcher unpacks it once with `ditto` into `$HOME/Library/Caches/HilbertRaum/<zip name without .zip>/`, and runs the bundle from there. Each start unpacks into its own `<zip name without .zip>.partial.<pid>` folder beside it and publishes that folder only when the zip and the unpacked app pass two checks ("What the launcher checks before it keeps an unpacked app" below) and an `.app` with its app binary landed in it (#769, #887). Every start, also once the cache is published, first removes the partial folders of its zip whose start has ended, and only those: a PID that is no longer running, another user's, or the start's own, and a name that is no PID (empty, starting with `0`, or holding anything but digits). So a second double-click during the first unpack leaves that unpack alone, and the next start removes what a stopped one left, a copy it left nested inside the published cache included; the second start then uses whichever copy was published first, drops a copy of its own that a concurrent publish nested inside the cache, and drops its own copy when a concurrent publish won the rename (#887). A start never reuses a partial folder: one of its own PID that the sweep could not remove stops it with "An earlier unpack at '…' could not be removed", naming the folder to delete. A partial folder that cannot be created at all (a full disk, a cache folder that cannot be written) stops it with "Could not create '…'" instead (#919). A zip or an unpacked app that fails one of the two checks stops with "Could not unpack all of '…'". An archive with no `.app` stops with "found no .app inside it", an `.app` without its app binary with "the app inside it lacks its program file", and a publish that fails with no copy published with "Could not finish unpacking" (#887). An extracted `.app` at the root runs in place. |
 | Linux | `start-hilbertraum.sh` | same, next to the AppImage. |
 | all | `READ ME FIRST.txt` | friendly first-run + SmartScreen/Gatekeeper instructions. |
 
@@ -1518,8 +1519,8 @@ and the action list on every PR):
 - **`build-mac`** — `macos-15` (Apple Silicon): `npm ci` → typecheck → the tracked-changes print →
   `npm run package` (`dir` target) → **ad-hoc sign** (`codesign --force --deep --sign -`, required to launch on Apple
   Silicon) → **ditto-zip** (`HilbertRaum-<version>-mac-arm64.app.zip` — it must STAY zipped on
-  exFAT, which can't hold the `.app`'s framework symlinks; the drive launcher extracts to a local
-  cache) → **checks the signed app's embedded update keys and build date** on
+  exFAT, where only macOS keeps the `.app`'s framework symlinks, in its own way; the drive launcher extracts to
+  a local cache) → **checks the signed app's embedded update keys and build date** on
   `release/mac*/HilbertRaum.app/Contents/Resources/app.asar`, before the zip is uploaded (app-update
   W-3, W-17, blocking; "The update key check" below). Also fetches the mac Metal runtime via `scripts/fetch-runtime.sh` and zips it with
   symlinks **dereferenced** (`llama-runtime-mac-arm64.zip`) so it drops straight onto exFAT under
@@ -1753,7 +1754,7 @@ found is in [`app-updates.md`](app-updates.md) §10.4; this section is the workf
 | | `ci.yml` | `release.yml` | `update-walk.yml` |
 |---|---|---|---|
 | Runs on | pull requests, pushes to `master` and pushes to a `ci/**` branch | a tag, or a dispatch | a push to a `walk/**` branch, or a dispatch; never a pull request, a schedule or a tag |
-| Does | the tests, on every leg | builds the release packages into a draft | builds two test versions and walks an update between them |
+| Does | the tests, on every leg | builds the release packages into a draft | builds three test versions and a stub that never opens, and walks updates between them |
 | Required for a merge | yes (`ci-success`; on a `ci/**` push the job is `ci-branch-success`, never required) | no | no |
 | Counted by | branch protection | the release ritual | `check-draft.mjs`, for a release offered to Kits |
 
@@ -1768,21 +1769,31 @@ tags' walks are found.
 
 | Job | Runner | Time limit | Walks | Rows its check wants |
 |---|---|---|---|---|
-| `windows-2025` | `windows-2025`, x64 | 225 min | parts 0, 1 and 2, whole | 23 |
-| `windows-11-arm` | `windows-11-arm`, with an x64 Node (the x64 app runs under emulation) | 165 min | part 0; `G0`, `W1`, `K1` of part 1; `G0` and `F-E` of part 3 on a stand-in stick (`subst W:` over a folder of the runner's temp folder, removed again at the job's end) | 5 |
-| `macos-15` | `macos-15`, arm64 | 270 min | part 0; `W1`, `H1`, `GB1`, `K1`, `H4-mac`; `F-E` | 6 |
-| `ubuntu-24-04` | `ubuntu-24.04`, x64 | 270 min | part 0; `W1`, `H1`, `GB1`, `K1`; `F-E`; under the walk's own Xvfb, with xdotool | 5 |
+| `windows-2025` | `windows-2025`, x64 | 360 min | parts 0, 1 and 2, whole; part 8's `G0`, `EF`, `ED`, `EI` and `EG` | 29 |
+| `windows-11-arm` | `windows-11-arm`, with an x64 Node (the x64 app runs under emulation) | 270 min | part 0; `G0`, `W1`, `K1` of part 1; `G0` and `F-E` of part 3 on a stand-in stick (`subst W:` over a folder of the runner's temp folder, removed again at the job's end); part 8's `G0`, `EF` and `ED` | 8 |
+| `macos-15` | `macos-15`, arm64 | 360 min | part 0; `W1`, `H1`, `GB1`, `K1`, `H4-mac`; `F-E`; part 8's `RN`, `EF` and `ED`, and `XF-PIN`, `XF-R5` and `XF-RM` on exFAT disk images | 12 |
+| `ubuntu-24-04` | `ubuntu-24.04`, x64 | 360 min | part 0; `W1`, `H1`, `GB1`, `K1`; `F-E`; part 8's `RN`, `EF` and `ED`, and `XF-PIN`, `XF-R5` and `XF-RM` on exFAT disk images; under the walk's own Xvfb, with xdotool | 11 |
 
-Part 0 builds the old and the new test version and the stub with `scripts/release/walk-build.mjs` and
-signs the update files with a key made in that process and never written. `W1` imports an update and
+Part 0 builds the old and the new test version, an older one with the previous AI engine (vAp) and the
+stub with `scripts/release/walk-build.mjs` and signs the update files with a key made in that process
+and never written. `W1` imports an update and
 applies it, `K1` kills an update in the middle and recovers it, `F-E` is the fallback to the previous
 version. Since app-update P8 (PR-8a) part 1 also holds the post-update rows `H1` to `H4` (the hook,
 the reconcile, a damaged app, the bundle first), `GB1` ("Go back to version {n}") and, on macOS only,
-`H4-mac` (the app skills from the bundle). The walk steps' own time limits: `windows-2025` part 0 25
-minutes, part 1 75, part 2 45; `windows-11-arm` part 0 40, part 1's rows 25, part 3's 15; `macos-15`
-part 0 40, part 1's rows 85, part 3's 25; `ubuntu-24-04` part 0 40, part 1's rows 75, part 3's 25
-(_Was:_ the job limits 200, 165, 230 and 240 minutes and the rows 18, 5, 3 and 3, before PR-8a's rows). Part 3 as a whole (a real exFAT stick) and parts 4 to 7 (sticks, a model, the AI engine, the
-owner) run on the project's own Windows PC, not here.
+`H4-mac` (the app skills from the bundle). Since P11b (PR-11b) part 1 also holds `GB2` ("Go back" writes
+saved files back), and part 8 walks the AI engine after an update: `EF` installs the newer engine from
+files, `ED` downloads it, `EI` cuts the install short, `EG` goes back after it, and on macOS and Linux
+`RN` installs the older version's own engine twice. The three `XF-` rows walk an engine install on an exFAT
+disk image the job makes, because exFAT is the Kit's file system and Linux keeps no links there (macOS kept the
+engine's 18); on Linux the image is mounted by the kernel's own exFAT driver. No job starts a model: an engine row ends at the app's own check of the installed engine.
+
+The walk steps' own time limits, in minutes: `windows-2025` part 0 35, part 1 90, part 2 45, part 8's
+rows 110; `windows-11-arm` part 0 55, part 1's rows 25, part 3's 15, part 8's 90; `macos-15` part 0 45,
+part 1's rows 60, part 3's 20, part 8's 45, the image rows 50; `ubuntu-24-04` part 0 45, part 1's rows
+55, part 3's 20, part 8's 45, the image rows 45 (_Was:_ the job limits 225, 165, 270 and 270 minutes and
+the rows 23, 5, 6 and 5, before P11b's engine rows). Part 3 as a whole (a real exFAT stick), parts 4 to 7
+(sticks, a model, the AI engine, the owner) and part 8's `EP`, `MS`, `MS-K`, `TC-E` and `TB-E` (a stick, a
+model, an app of each system on one drive) run on the project's own Windows PC, not here.
 
 **Every job, in this order.** Checkout without a token; Node `24.23.0`, exact, with no npm cache; a
 check of Node's architecture; the runner-facts step (one `runner fact:` line per fact, the only step
@@ -1796,14 +1807,19 @@ its steps' limits.
 build (`npm run package:win -- -- --publish never` on Windows, `npm run package -- -- --publish never`
 on macOS and Linux, never publishing) fills the Electron and electron-builder caches. The walk's own
 builds then run with every proxy variable pointed at a dead address, so a build that needs the network
-fails there. On Linux one more step installs Xvfb and xdotool when the image lacks them (their absence
-fails the job), and ImageMagick for the walk's pictures of the display (its absence does not).
+fails there. The engine rows do use the network: the archives of the two pinned llama.cpp versions come
+from GitHub. On Linux one more step installs Xvfb and xdotool when the image lacks them (their absence
+fails the job), and ImageMagick for the walk's pictures of the display (its absence does not); another
+installs `exfatprogs` when `mkfs.exfat` is missing (its absence fails nothing by itself: the image rows
+then say `NOT WALKED`).
 
 **The row check** (`scripts/release/walk-row-check.mjs <part>:<row> …`). The walk writes each row's
 result into its run marker: `passed`, `failed`, or `stopped` (cut short by one of the walk's own
 bounds, never a pass). After the last walk step the script reads the marker and fails the job unless
 every row named for that job is `passed`. This is what keeps a `-t` filter that matches no row, or a
-renamed row, from turning a job green. It reads rows of parts 0 to 7.
+renamed row, from turning a job green. It reads rows of parts 0 to 8. On Linux it also fails the job for
+an image row that says `NOT WALKED`, unless that runner lacks `mkfs.exfat` or the kernel's exFAT module
+(P11b; _Was:_ "rows of parts 0 to 7").
 
 **What is uploaded, and what never is.**
 
@@ -1812,8 +1828,14 @@ renamed row, from turning a job green. It reads rows of parts 0 to 7.
   owner's walk on real hardware: `walk-<macos-arm64|linux-x64>-vA-0.1.66-e2e-vB-0.1.67-e2e-run-<run
   id>-<attempt>`. It holds a `tar.gz` of a Kit-shaped test drive of the old test version (the start
   files, the app, `config/drive.json`, the model manifests; no `updates/`), the new version's update
-  file, and `SHA256SUMS.txt` (also printed in the log). `scripts/release/walk-artifact.mjs pack` makes
-  it and `walk-artifact.mjs check` must pass before the upload.
+  file, and `SHA256SUMS.txt` (also printed in the log). On macOS the `tar.gz` also holds
+  `test-drive-vAp-0.1.65-e2e/`, the same kind of drive for vAp, the version with the older AI engine,
+  with vAp's model manifests (P11b T11.0b: the Mac visit's day on the older engine).
+  `scripts/release/walk-artifact.mjs pack` makes it and `walk-artifact.mjs check` must pass before the
+  upload.
+- The same two jobs also upload part 0's app files of vB and vAp, kept one day
+  (`walk-builds-<macos-arm64|linux-x64>-vB-0.1.67-e2e-vAp-0.1.65-e2e-run-<run id>-<attempt>`, P11b), after
+  the same check. The project's own Windows PC packs them into the one update file for three systems.
 - On a failure only, those two jobs also upload the walk's logs folders, kept one day
   (`walk-diag-<system>-run-<run id>-<attempt>`: the walk log, the timing, each start's output and, on
   Linux, pictures of the display), after the same check. Every job prints the walk log, the timing and
@@ -2823,6 +2845,14 @@ both. Delete them too before that final check, or do not browse `workspace/` and
    rule is that the next start either finishes the update or returns to the old version, and the app
    starts ([`app-updates.md`](app-updates.md) §5.5). Record machine, system, date and outcome, as
    for item 9.
+   **And the short update test on a Kit's own SSD (owner 2026-12-21; the update walk measured USB sticks
+   only).** Before the first Kit is sold, on a real Kit SSD of the model that ships, never the one that
+   goes to a buyer, about one to two hours: (a) one whole update with drive content on it, timed from
+   **Restart and update** to "Unlock your workspace"; (b) a few pulls of the drive during the update, each
+   followed by a start that either finishes the update or returns to the old version; (c) one install of
+   the AI engine from inside the app, and a first answer. Record machine, system, date, the times and each
+   outcome, as for item 9. The measured times of a USB 3 stick are in [`app-updates.md`](app-updates.md)
+   §10.4 ("As built in P11b", "The measured times").
 19. **The Smart App Control and ASR rows (Windows; possible once the code-signing certificate
    exists, O6; P11c runs them on the signed artifact).** On a PC with Smart App Control on, and on
    one with the attack-surface-reduction rule "Block untrusted and unsigned processes that run from

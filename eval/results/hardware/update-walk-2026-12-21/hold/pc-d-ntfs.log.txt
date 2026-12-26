@@ -1,0 +1,22 @@
+# run-hold pcd-hold runs=3 interval=25 settle=5000 maxProbeFree=1500 start 2026-12-25T23:42:45.6120743Z
+exe=C:\HR-PCD\test-drive\HilbertRaum-0.1.66-e2e-portable.exe sha256=91702fefa9e99d797a8cf45cf59b95e15149c46aac366d1481c4a6531f7a002d
+root exe=C:\HR-PCD\work\hold\drive\HilbertRaum-0.1.66-e2e-portable.exe sha256=91702fefa9e99d797a8cf45cf59b95e15149c46aac366d1481c4a6531f7a002d
+root=C:\HR-PCD\work\hold\drive (NTFS) ud=C:\HR-PCD\work\hold\ud harness pid=14500 in job=True
+run 1: PASS | start 11963,5 win 13780,9 | close: app 389.9 tree 324.2 unpack 602.0 plugins 729.1 handle 602.1 probe-free 792.7..831.4 (unpack then: absent) rename 573.5 (unpack then: absent; took 1.4+1.4 ms) stub 766.8 | k_app 321,5 k_stub 758,9 | while running: probe held, rename err 32 | unpack app (266 files) | stub exe handles: 0x2F0|0x120089|\\?\C:\HR-PCD\work\hold\drive\HilbertRaum-0.1.66-e2e-portable.exe
+run 2: PASS | start 16189,5 win 20417,9 | close: app 418.1 tree 339.2 unpack 639.5 plugins 829.9 handle 639.6 probe-free 761.0..804.2 (unpack then: absent) rename 612.4 (unpack then: absent; took 0.7+0.5 ms) stub 804.4 | k_app 322,5 k_stub 765,7 | while running: probe held, rename err 32 | unpack app (266 files) | stub exe handles: 0x2E4|0x120089|\\?\C:\HR-PCD\work\hold\drive\HilbertRaum-0.1.66-e2e-portable.exe
+run 3: PASS | start 21161,3 win 22515,4 | close: app 328.0 tree 265.2 unpack 528.5 plugins 648.7 handle 528.5 probe-free 648.7..685.9 (unpack then: absent) rename 500.2 (unpack then: absent; took 0.8+1.5 ms) stub 686.0 | k_app 271,1 k_stub 632,9 | while running: probe held, rename err 32 | unpack app (266 files) | stub exe handles: 0x2E8|0x120089|\\?\C:\HR-PCD\work\hold\drive\HilbertRaum-0.1.66-e2e-portable.exe
+start_ms       11963,5 / 16189,5 / 21161,3 (n=3)
+window_ms      13780,9 / 20417,9 / 22515,4 (n=3)
+app_exit       328 / 389,9 / 418,1 (n=3)
+tree_exit      265,2 / 324,2 / 339,2 (n=3)
+unpack_gone    528,5 / 602 / 639,5 (n=3)
+plugins_gone   648,7 / 729,1 / 829,9 (n=3)
+handle_closed  528,5 / 602,1 / 639,6 (n=3)
+probe_free     648,7 / 761 / 792,7 (n=3)
+probe_free_end 685,9 / 804,2 / 831,4 (n=3)
+rename_ok      500,2 / 573,5 / 612,4 (n=3)
+stub_exit      686 / 766,8 / 804,4 (n=3)
+k_app_exit     271,1 / 321,5 / 322,5 (n=3)
+k_stub_exit    632,9 / 758,9 / 765,7 (n=3)
+PASS: 3 of 3 runs on NTFS; probe held while the app ran, probe free <= 1500 ms after WM_CLOSE with the unpack dir absent
+# end 2026-12-25T23:44:07.8647717Z

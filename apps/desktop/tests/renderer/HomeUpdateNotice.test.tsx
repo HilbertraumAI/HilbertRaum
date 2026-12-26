@@ -21,6 +21,12 @@ import { MAY_SHOW_STANDING, outcomeOf, preparedDrive, readyDrive, standingStatus
 // "Where the notices show"): the reminders, and once per start the sweep's notice (code 29); never code 33, which is
 // Settings → Updates' only. A status read that fails leaves Home as it is with no notice (blast-radius A4).
 
+/**
+ * For a query by a notice's text after a press: the slot also says the new notice's text in its hidden status region, two
+ * animation frames after the turn, and on a slow machine the press outlasts them, so the text stands twice.
+ */
+const SHOWN = { ignore: 'script, style, [role="status"].sr-only *' }
+
 /** Noon UTC on 8 December 2026: the same local date wherever CI runs (UTC-11 to UTC+11). */
 const NOW = '2026-12-08T12:00:00Z'
 /** A build day 10 whole months before NOW. */
@@ -93,7 +99,7 @@ describe('Home — the update notice slot (T6.4b)', () => {
     expect(screen.getByText('Reference: UPD-FILE-DAMAGED-ON-DRIVE')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Dismiss' }))
-    expect(await screen.findByText(AGE_TEXT)).toBeVisible()
+    expect(await screen.findByText(AGE_TEXT, SHOWN)).toBeVisible()
     expect(screen.queryByText(DAMAGED_TEXT)).not.toBeInTheDocument()
 
     // Home again in the same start (a lock, another screen): the status still carries the notice; Home shows it no more.
@@ -843,7 +849,7 @@ describe('Home — the offers in the notice place (T7.9 part C; offers.json `pla
       updatesHandoff: vi.fn(async (): Promise<HandoffAnswer> => ({ kind: 'refused', refusal: { code: 'UPD-NOT-DRIVE-APP', params: {} }, recheck: false }))
     })
     await user.click(await screen.findByRole('button', { name: 'Restart and update' }))
-    expect(await screen.findByText(text)).toBeVisible()
+    expect(await screen.findByText(text, SHOWN)).toBeVisible()
     expect(document.querySelectorAll('.update-notice-slot .banner')).toHaveLength(1)
     expect(screen.queryByText(READY_TEXT)).not.toBeInTheDocument()
   })
@@ -880,7 +886,7 @@ describe('Home — the slot’s offers for the keyboard and the screen reader (T
     expect(button).toHaveAccessibleDescription(text)
 
     await user.click(button)
-    const refusal = (await screen.findByText(NOT_DRIVE_APP_TEXT)).closest('.banner') as HTMLElement
+    const refusal = (await screen.findByText(NOT_DRIVE_APP_TEXT, SHOWN)).closest('.banner') as HTMLElement
     expect(button).not.toBeInTheDocument()
     expect(document.activeElement).toBe(firstControl(refusal))
 
@@ -890,7 +896,7 @@ describe('Home — the slot’s offers for the keyboard and the screen reader (T
       placeFocused += 1
     })
     await user.click(within(refusal).getByRole('button', { name: 'Dismiss' }))
-    const notice = (await screen.findByText(text)).closest('.banner') as HTMLElement
+    const notice = (await screen.findByText(text, SHOWN)).closest('.banner') as HTMLElement
     expect(document.activeElement).toBe(firstControl(notice))
     expect(placeFocused).toBe(0)
   })
@@ -932,7 +938,7 @@ describe('Home — `shown` and `closed` (T7.9 part C; record §5.7 "When a shown
     const { notice, mount } = await homeStart(status, { updatesNotice: vi.fn(() => new Promise<never>(() => {})) })
     const shown = (await screen.findByText(FALLBACK_TEXT)).closest('.banner') as HTMLElement
     await user.click(within(shown).getByRole('button', { name: 'Dismiss' }))
-    expect(await screen.findByText(READY_TEXT)).toBeVisible()
+    expect(await screen.findByText(READY_TEXT, SHOWN)).toBeVisible()
     expect(window.api.updatesNotice).toHaveBeenCalledWith({ event: 'closed', code: 'UPD-FALLBACK' })
     expect(notice).not.toHaveBeenCalled() // the row's own bridge stands in for it
 

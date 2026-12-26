@@ -254,11 +254,17 @@ password recovery — are documented in
   and the archive), and the unpacked app itself at most once per build, because the next start of
   that build emptied and reused its one folder. HilbertRaum does not remove such folders, and
   whether Windows' own clean-up of temporary files does was not measured. Such a folder holds
-  `app\HilbertRaum.exe`; deleting it while no HilbertRaum is running frees the space. Three everyday
-  cases were not measured and may also leave such a folder: signing out or shutting Windows down
-  while HilbertRaum is open, and pulling the drive while it runs. Each such folder is about 1.1 GB,
-  and since every start has its own folder, they add up
-  ([`app-updates.md`](app-updates.md) §5.11 "Both stub builds").
+  `app\HilbertRaum.exe`; deleting it while no HilbertRaum is running frees the space.
+- **Signing out or shutting Windows down with HilbertRaum open leaves about half a gigabyte of
+  unpacked program files on the PC, each time.** Windows probably leaves the small launcher process too
+  little time to remove the unpacked copy. Measured on a Windows 11 PC (2026-12-26): 582 MB in 252
+  files after a sign-out, and once more, when the PC was switched off or restarted, 460 MB in 164 files,
+  in a folder `%TEMP%\ns*.tmp`. Pulling
+  the drive while HilbertRaum runs and then closing its window left one empty folder. The workspace is
+  not in that folder; it stays on the drive and opened as usual at each next start. Every start has a
+  folder of its own, so the leftovers add up, and HilbertRaum does not remove them. To avoid it, quit
+  HilbertRaum before you sign out or shut down. To clean up, delete the folder as described above, while
+  no HilbertRaum is running ([`app-updates.md`](app-updates.md) §5.11 "Both stub builds").
 - **A pre-envelope build cannot open a v2 (envelope) vault.** New vaults — and any vault after
   its first password change — use the descriptor-v2 envelope (`security-model.md`). An older
   app version derives the correct KEK and even passes the verifier, but then tries to decrypt
@@ -592,8 +598,8 @@ password recovery — are documented in
     rewrite the hashes.
   - **Residual — a link at the marker's path.** The marker is found with `stat`, which follows a link: a
     link to a file is read as that file, and a dangling link reads as no marker (a hand-placed bundle,
-    `skip-legacy`). exFAT, the Kit's file system, has no links; on another file system only someone who can
-    write the engine folder can place one.
+    `skip-legacy`). Windows and Linux keep no links on exFAT, the Kit's file system; macOS keeps them there in
+    its own way. Only someone who can write the engine folder can place one.
 - **App-skill integrity is by location, not signature (Skills §22-M2 — accept + document).** A
   shipped skill's `trusted_level: app` is assigned because it sits in `app-skills/`, copied there at
   drive-build. On a removable drive `app-skills/` is writable, so "verified" means build-time
@@ -4897,7 +4903,8 @@ reviews accepted as built is below, grouped by part.
   such build, a link to a folder, and a dangling link (no installer records them either).
 - **"Read-only" means the write bits or the Windows read-only attribute**: an ACL that denies writing a
   root app is not checked.
-- **The gate follows a link at `updates/`** (the app refuses one); exFAT holds no links.
+- **The gate follows a link at `updates/`** (the app refuses one). Windows and Linux keep no links on exFAT;
+  macOS keeps them there in its own way.
 
 ## App updates: the trust core ([`app-updates.md`](app-updates.md) §2)
 
@@ -5282,8 +5289,9 @@ prepare"). The limits its reviews accepted, beside those the record lists (its �
   folder on the way to a file that is swapped for a link between the app's check of that folder and
   its write, rename or removal is followed, and a removal does not check the folders again. Each needs
   another program writing the drive at that moment, with write access to the drive, which already
-  allows replacing the app; exFAT, the Kit's file system, has no links
-  ([`security-model.md`](security-model.md) "File handling on a drive the app did not prepare").
+  allows replacing the app. Windows and Linux keep no links on exFAT, the Kit's file system; macOS keeps them
+  there in its own way ([`security-model.md`](security-model.md) "File handling on a drive the app did not
+  prepare").
 - **The check of the apps after an update is against accidents, not attackers.** It compares each app
   with the size and checksum of the verified update it came from, so it finds a copy cut short or
   swapped by mistake; whoever can write the drive can also change the app ([`app-updates.md`](app-updates.md)
@@ -5312,6 +5320,18 @@ prepare"). The limits its reviews accepted, beside those the record lists (its �
   `app-skills/`: `prepare-drive` copies it, but the sell gate's copy of the release does not carry it,
   so the gate names it as "not a file of this release". None exists today
   ([`packaging.md`](packaging.md); [`app-updates.md`](app-updates.md) §9.5).
+- **After an update whose step for the chat models was skipped, the same chat models are listed as new
+  again at each later update.** The step is skipped when you changed one of the chat model definitions on
+  the drive: HilbertRaum then leaves all of them there as they are, so the drive's list never learns the
+  new ones ([`app-updates.md`](app-updates.md) §6.4).
+- **A second Kit shows no "After the update" card on a computer where that version's card was closed.**
+  The card's close is kept per computer, not per drive. So a second Kit of the same version, updated on
+  another computer, shows no card there, and two Kits of different versions used on one computer bring
+  each other's card back until its × is pressed again ([`app-updates.md`](app-updates.md) §6.4).
+- **After Go back, a model that the newer version replaced in place may not be usable.** When the newer
+  version points a model at a new file under the same name and you downloaded that file, the older
+  version finds a file that does not match the checksum it knows, and cannot use it. The question before
+  Go back says that such models can't be used ([`app-updates.md`](app-updates.md) §6.10).
 - **Two engine cases the record's model check accepted** (they stay as recorded with the engine half,
   the next section): a Go
   back made while the newer version's engine download runs leaves that download's folder on the drive
@@ -5371,14 +5391,27 @@ accepted, beside those the record lists (its §6.6 "Recorded limits of PR-8b's e
 - **A refused switch can say "wasn't finished" at the next start.** When the switch to the new engine
   was refused because the engine was busy, the next start removes what that install left and can show
   "Installing the new AI engine wasn’t finished last time. …"; start the install again.
+- **A second user account that starts HilbertRaum on the same drive can end an engine install of the
+  first.** One HilbertRaum runs at a time per account, not per drive. The second start removes the
+  first install's unfinished files as if they were left over; that install then fails and is offered
+  again ([`app-updates.md`](app-updates.md) §6.6).
+- **The clean-up of a temporary engine folder can act through a link on the drive.** If someone has replaced
+  one of the installer's temporary folders by a link to another folder, the app can change that other folder.
+  With any link at the replaced engine's place, the next start can move a folder named `cpu` out of it and into
+  the drive's engine folder. With a kind of Windows link that reads as a plain folder, the clean-up can also
+  remove one small file there, the one that marks an engine copy as installed (that copy then reads as not
+  installed until it is installed again), and an engine behind the link can be taken as the drive's own. Nothing
+  is sent. Windows and Linux keep no links on exFAT, the Kit's file system; macOS keeps them there in its own
+  way. Placing such a link needs write access to the drive, and whoever has that can already replace the app
+  (#1120; the fix is planned for the first update, owner 2026-12-21).
 - **Two copies of each engine.** The engine the drive had stays for the version before the update, so
   the drive holds both until a later update removes the older new-engine folders; the engine the Kit
   shipped with stays for the drive's life.
 - **The checks against links have gaps here too.** On every system, not only Windows, a chosen file's
   copy is checked and then used by its name, and a folder removal can follow a sub-folder swapped for a
   link between its own steps. Each needs another program writing the drive during the install, which
-  could already replace the app; exFAT has no links ([`security-model.md`](security-model.md) "The AI
-  engine's files after an update").
+  could already replace the app. Windows and Linux keep no links on exFAT; macOS keeps them there in its own
+  way ([`security-model.md`](security-model.md) "The AI engine's files after an update").
 
 ## App updates: what the update walk measured, and what it did not ([`app-updates.md`](app-updates.md) §10.4, §10.5)
 
@@ -5388,22 +5421,70 @@ walk: real test builds that take a real update, on four of GitHub's hosted syste
 project's one Windows PC, with the owner pulling a stick for some rows. It also ran stage A of the
 test-drive acceptance.
 The results are in the record ([`app-updates.md`](app-updates.md) §10.4 "As built in P11a", §10.5).
+
+The next phase, P11b (PR-11b), added the AI engine's part to the walk (an update that brings a newer
+engine, installed from files or by a download into a folder of its own), ran the rows that need the
+owner at the PC (pulls of the stick and admin prompts), and took the app to a second Windows PC with
+Defender only. The visits to a Mac and to a Linux desktop are prepared and rehearsed on GitHub's
+computers, not done yet. Its results are in the record's "As built in P11b".
+
 This section names what those runs did not measure. Each limit says where it was decided. "Owner
-2026-12-15" is the owner's choice of scope and hardware at the phase's entry.
+2026-12-15" and "owner 2026-12-21" are the owner's choices of scope and hardware at the two phases'
+entries; "owner 2026-12-22" are choices made during the second phase, about what may come after its merge and
+about the antivirus. "This phase" in an entry dated before 2026-12-20 is P11a.
+
+Still to come:
+
+- **Nobody has updated HilbertRaum on a real Mac or at a real Linux desktop from a real stick yet.** A
+  program went through the steps of both visits on GitHub's macOS 15 and Ubuntu 24.04 computers
+  (2026-12-26), and in the last runs all of them passed. What it could not do: pull a real stick, finish on
+  the Mac an update that Windows began, click in the Dock or in the Files app, restart the computer or let it
+  sleep, meet a second question of macOS' Gatekeeper, and use a desktop with GNOME Shell and Wayland. macOS 12
+  to 14 were not measured anywhere. Both visits are done before release 1 is tagged
+  (owner 2026-12-26).
+- **A really used drive has not been pulled out in the middle of an update yet** (stage B of the test-drive
+  acceptance). The project's used test drive, with ten documents and chats of its own, took an update, the newer
+  AI engine, "Go back", the same update again and a version that never opens on 2026-12-26, and its documents
+  and chats stayed as they were. The walk's pulls were on new drives with one document. The pull on the used
+  drive is done before release 1 is tagged.
+- **An update file downloaded by a browser from a link in an e-mail is not measured**, in any browser:
+  not what the browser asks before it keeps the file, and not that the import takes the file with the mark
+  the system puts on it. Edge on the Defender-only PC (Chrome and Firefox too, if they are installed
+  there) and Safari on the Mac are owed before release 1 is tagged.
 
 Time and media:
 
 - **The restart's time with the drive on a USB 2 port is not measured**, on Windows or on a Mac. The
   one USB 2 stick left the USB bus twice under the test's load, and the owner then skipped that leg
-  (2026-12-15). The dialog keeps "This can take a few minutes". Measured on Windows: a USB 3 stick,
-  worst 59.7 seconds from **Restart and update** to "Unlock your workspace".
+  (2026-12-15) and left it out of the next phase too (2026-12-21). Neither the time of a whole update on
+  such a port nor the space it needs on the way is measured. The dialog keeps "This can take a few
+  minutes". Measured on Windows: a USB 3 stick, worst 59.7 seconds from **Restart and update** to
+  "Unlock your workspace".
 - **The measured restart time is from one USB 3 stick on one computer.** Three runs with a workspace of
   about 1 GB took 59.7, 46.2 and 49.5 seconds. The walk's rounding rule gives "2 minutes" for that
   case only; it is not the dialog's number. Locking the workspace was the largest part, about 30
   seconds per GB, so a larger workspace takes longer. The security program did not scan the walk's
-  folder during these runs (below).
-- **The Kit's own SSD, an SD card with a lock switch and a USB 2 stick on a Mac are not tested.** None
-  was among the hardware for this phase (owner 2026-12-15).
+  folder during these runs (below). A second set on 2026-12-21, scanned: 49.5, 48.9 and 48.6 seconds. No
+  restart with a large workspace was timed on a Mac, and none is planned (owner 2026-12-21).
+- **The measured time of a whole update is from the same stick and computer.** Three updates of a drive
+  that holds the Windows, Mac and Linux apps, by one update file: the import took 9 to 12 seconds, the
+  restart about 20, the new version's first start and its work after the update about 2 each, the
+  download and install of the newer AI engine 15 to 17 (62 MB), and the next start 18. On the
+  Defender-only PC the Windows part was timed from its own disk only: an import of 116 MB in at most 0.6
+  seconds. No dialog states any of these numbers.
+- **The Kit's own SSD is not tested.** USB 3 sticks stood in for it in every update, pull and timing row
+  (owner 2026-12-21). One short test on a Kit's SSD is owed before the first Kit is sold: a timed update
+  with drive content, a few pulls and one engine install ([`packaging.md`](packaging.md), pre-ship item
+  18).
+- **An SD card or a stick with a real write-protect switch, and a USB 2 stick on a Mac, are not
+  tested.** None was among the hardware (owner 2026-12-15). A virtual disk attached read-only stands in
+  for the switch.
+- **FAT32 is tested on a virtual disk, not on a real stick.** There an import, the update script's lock
+  and the start after a killed engine install held. How long Windows holds the app's file after the app
+  was closed was measured on exFAT sticks and an NTFS disk only: at most 1.2 seconds in nine runs.
+- **A pull earlier than 4.5 seconds after "Restart and update" was confirmed is not measured.** The owner
+  pulled when the screen asked for it, and the time to react is in the number. The earliest moments are
+  covered by kills of the app and the update script, not by a pull.
 - **Quit in the notice "This drive has a newer version of HilbertRaum", pressed while an update file
   is still being copied in, is not measured.** The walk did not reach that moment in three tries on a
   fast disk, and its try on the slow USB 2 stick did not run (the skipped USB 2 leg).
@@ -5419,15 +5500,34 @@ The security program:
   restart's time, the first run of the engine rows and the second-Kit rows' runs before the last check
   are therefore unscanned results; the last check's second-Kit rows began at the minute the exclusion
   was removed. The rows with the owner on a second stick, and the last check of the engine rows, ran
-  scanned.
+  scanned. The virtual disk of the write-protection row was never on the exclusion list.
+- **The rows of 22 and 23 December with the owner at the stick ran in folders Norton did not scan.** The
+  walk's folders were excluded for that round (owner 2026-12-22), so that an alert could not stop a row in
+  the middle of a pull. What a pull does while Norton scans the same files is not measured. The update of the
+  used test drive (2026-12-26) ran unscanned too. The walk's
+  runs of 21 December were scanned; the closing run of 26 December was not. A short scanned run of the
+  update rows, after the exclusions are taken off, is still owed.
+- **Norton raised five alerts in one day of test runs** (2026-12-21, each named "IDP.Generic"); the owner
+  allowed each. By Norton's list of allowed programs, four were about the AI engine's program
+  (`llama-server.exe`, the same file in a release) and one about the unsigned test build of the app. Whether a
+  release meets the same alerts is not known.
+- **On a PC with Norton, a start of an unsigned test build can end before its window; the next start
+  works.** Seen once on 2026-12-21: two launcher processes had started 0.7 seconds apart, and the one the test
+  followed ended. Another start opened its window only after 77 seconds, and the test could not connect to it.
+- **An antivirus that takes or holds a file of the AI engine is played by the test.** The rows move a
+  library away, hold a file or remove a copy themselves. No row waits for a real antivirus to act by
+  itself; what Norton did by itself is in the entry on its alerts above and in the next one.
 - **Under Norton, a llama.cpp file of the AI engine was flagged three times.** At the last check, right
   after an engine install from inside the app, Norton flagged one; the owner made an exception and the
   model then ran. In stage A Norton quarantined one twice; the owner restored it. The engine installs
   in the rows with the owner, on the scanned second stick, met no Norton action that the run recorded.
   Which file, which start and why Norton acts is not established. What to do:
   [`troubleshooting.md`](troubleshooting.md), "The AI engine can't run on this computer".
-- **The update path on a computer with Defender only is not measured yet.** The Defender-only PC is
-  one of the owner's hardware legs, still owed.
+- **On a computer with Defender only, the update is measured, the AI engine is not.** Six updates of six
+  were applied there (2026-12-26), one of them in a folder with a very long path, and Defender reported
+  nothing. Not measured there: the AI engine's install and the first starts after it (owed before release 1
+  is tagged), a PC with Smart App Control switched on, and an update cut off by a pull and finished on the
+  same PC: the update pulled there was finished on the other PC.
 
 The AI engine:
 
@@ -5438,7 +5538,18 @@ The AI engine:
 - **On a PC whose engine has no separate CPU copy, four cases were not walked**: an interruption while
   that copy is carried over, a reinstall refused by the running model, the server a killed app leaves
   behind, and a held marker of that copy alone. The engine's own tests cover the states (the review of
-  the phase's engine rows). The walk's rows for them pass with those halves marked as not walked.
+  the phase's engine rows). The walk's rows for them pass with those halves marked as not walked, in the
+  next phase's runs (2026-12-21 and 2026-12-26) too.
+- **A new version folder under holds and kills was walked for the AI engine only.** The test versions
+  carry one version of the dictation and knowledge-pack tools, so no update offered a newer one, and
+  those tools' own version folders were not walked.
+- **When the drive is pulled and plugged back in while HilbertRaum is open, that session does not
+  recover.** The open app can then neither start the model nor open a chat ("disk I/O error"), and its
+  Home screen can read as if no model and no documents were there. Close HilbertRaum and start it again
+  from the drive: in the walk's row (2026-12-23) the fresh start then answered from the same workspace.
+- **The walk's older test version needs an engine build that its publisher may remove.** The rows that
+  start from the older engine use llama.cpp b9849 from its release page. If that file goes away, those
+  rows cannot be built again as they are.
 - **A killed engine download leaves its partial archive in the engine folder.** Already recorded
   ([`app-updates.md`](app-updates.md) §6.7); the walk saw it (7.5 MB left after a kill).
 - **The older engine was only started**, not asked for an answer, after an interrupted update: it
@@ -5447,31 +5558,59 @@ The AI engine:
 - **On a write-protected drive, the unlock screen says only "Could not open the workspace."** It does
   not say that the drive is write-protected. Seen by the walk's write-protection row; a wording point
   for later, not a fault of the update path.
-- **A Kit started on a second PC after its update is not measured** until the owner's second-PC row
-  (Q14) has run.
+- **A Kit started on a second PC in the middle of its update is measured once, and with an empty
+  workspace.** The update that a pull had cut off on one PC was finished on the other (2026-12-26), and
+  the workspace unlocked. It held no document, so that documents survive an update is shown by other rows
+  only, on one computer each.
+- **Someone who pulls the stick seconds after an update finished may never see "HilbertRaum was
+  updated".** The notice is shown once, and the start that shows it can be the one that was cut off. The
+  update itself is complete, and Settings → Updates names the last update attempt.
 
 The walk's reach:
 
 - **On Windows on ARM, macOS and Linux the walk runs a reduced set of rows**: the builds, one import
   with the update's good path, one update killed in the middle and recovered, and the fallback to the
   previous version. The whole walk runs on Windows x64 only (owner 2026-12-15). Every other kill point
-  on those systems rests on the update scripts' own test cases, not on a walk with a real app.
-- **The owner's hardware legs are still owed**: a Windows PC with Defender only, a Mac and a Linux
-  desktop with an exFAT stick. Until they have run, no real Mac and no real Linux computer has taken
-  an update from a real stick.
-- **The walk's rows on a real stick (its part 3) were not run again in this phase.** Their last run is
-  the earlier phase's (2026-12-14). On GitHub's computers the fallback row runs on a stand-in folder,
-  not on a stick.
-- **The Windows rows added in this phase ran on one computer and one Windows build** (Windows 11 Pro,
-  Insider build 26300, x64, Norton active). After the walk's last corrections, the rows that need the
-  owner at the computer and the timing row were not run again.
+  on those systems rests on the update scripts' own test cases, not on a walk with a real app. Since the
+  next phase these jobs also install the newer AI engine after an update, from files and by download.
+- **On Windows on ARM the AI engine is installed, never started.** The update file and the app are the
+  x64 ones, run under emulation, and the engine list has no ARM build. No install is cut short there and
+  no "Go back" is pressed after one.
+- **GitHub's computers start no model.** Every engine row there ends when the app's own check finds the
+  installed engine whole. That a model answers from the new engine's folder is shown on the project's
+  Windows PC only.
+- **Off Windows x64, some rows of the work after an update are not walked**: an earlier release's guide
+  beside the user's own edit, a damaged start file and its repair, the model list read from the app with
+  the drive's beside it, an engine install cut short after an update, and "Go back" after an engine
+  install. On a Mac and on Linux the walk does the plain work after an update and "Go back" once.
+- **On a Mac and on Linux, an engine install that is cut short was walked on disk images, not on a
+  stick.** GitHub's jobs make an exFAT image and mount it; the kill between the two renames of a repair
+  was not reached there in any run, and in one Linux run the kill before the first rename was not reached
+  either. On both, the half of "Install the AI engine again" that needs a model is not walked.
+- **The window "The update couldn't start." was not shown on Linux.** The Mac rehearsal shows the same
+  window; the Linux visit does not have the step.
+- **The walk's rows on a real stick (its part 3) ran again on 2026-12-21.** One of the seven failed at
+  its first try, because the new version's start ended before its window (the Norton entry above), and
+  passed alone. On GitHub's computers the fallback row runs on a stand-in folder, not on a stick.
+- **The Windows rows ran on one computer and one Windows build** (Windows 11 Pro, Insider build 26300,
+  x64, Norton active), apart from the update itself, which also ran on the Defender-only PC. The timing
+  row and the write-protection row ran again on 2026-12-21 and 12-22. Four rows with the owner at the
+  stick did not: the pulls at four moments of an engine swap, the pull right after an install, and the
+  two timed first answers after a re-plug. Their results are of 2026-12-16 and 12-17.
 - **Two moments of an update are read, not walked**: the app between starting the update script and
   its own exit, and the old app's unpacking stub while the update is handed on. Both were read again
   as harmless; the four other moments the earlier walk had left out are now walked.
 - **A row can pass with a part of it not walked.** Where this computer cannot produce a case (no
   separate CPU copy; no knowledge pack or speech model given to the run), the row says so in its notes
   and still counts as passed (the phase's exit review, 2026-12-17). The record's result table names
-  each such part.
+  each such part. In the next phase that is also: a second engine family in the row that holds the new
+  engine's folder, and on GitHub's computers the half of the reinstall that needs a model.
+- **On exFAT, Windows renames a folder to the same name in another case only through a second name.** A
+  rename in one step left the old name on the disk. HilbertRaum does no such rename. An engine folder
+  whose name differs only in case was tested after a rename in two steps.
+- **Release 1's own readers are not saved yet.** The tests feed today's files to the readers of v0.1.66;
+  those of release 1 are made from its tag. The one for a document's delete is never saved: instead, today's
+  delete is tested on a database with every table filled.
 - **A walk build's file list is not compared with a release build's.** The compare was planned for
   this phase and not built. A walk build is packaged from the same source by the same tool, with its
   own package name.
@@ -5481,8 +5620,9 @@ The walk's reach:
   was not run.
 - **Stage A shows that the engine update is offered, not that it installs.** With the drive's policy
   off nothing can be installed. With downloads allowed, the engine stayed the old one over one session
-  of the candidate. The install itself is stage B's. Stage A's candidate is one app-source commit
-  behind the phase's head (the exFAT engine fix #1101).
+  of the candidate. The install itself ran on that drive in stage B (2026-12-26), and on the walk's own
+  drives (2026-12-21). Stage A's candidate is one app-source commit behind the phase's head (the exFAT
+  engine fix #1101).
 
 Cases the phase's design set aside (2026-12-15):
 
@@ -5502,10 +5642,12 @@ Cases the phase's design set aside (2026-12-15):
 - **With Windows' `LockBatchFilesWhenInUse` set to 1, three cases cannot happen.** A start file cannot
   then be replaced while it waits for a key, so the three tests of that case run only at Windows'
   default value 0, where they pass.
-- **A drive updated for two systems at once is tested with prepared files only.** The test versions
-  carry one system each, so no walk updated a drive that holds the Windows app and the Mac app
-  together. That the old app leaves the top folder first, and that three good starts do not count
-  while the other system has not yet confirmed, is proved by the scripts' test cases.
+- **A drive updated for several systems at once is walked on Windows, with Linux on a copy.** One update
+  file brought the Windows, Mac and Linux apps of one drive to the new version, and the note that the
+  update is unconfirmed stayed until Linux had started too. Linux started on a copy of the drive on the
+  PC's own disk (WSL), not on the stick, also in the row in which Linux finishes an update that Windows
+  began. The Mac app on such a drive was not started. That three good starts do not count while another
+  system has not yet confirmed is proved by the scripts' test cases.
 - **A managed Windows PC (joined to an organisation's domain, with its policies) is not measured.**
 
 Hardware and systems the owner did not pick (2026-12-15):

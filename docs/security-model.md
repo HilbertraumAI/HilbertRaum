@@ -2095,7 +2095,8 @@ the vault and its start path (T2.7) led to these rules, as built in `workspace-v
   real-folder test and the open, rename or removal below it (a removal does not test its parents
   again); and a file that changes between the hook's save of the content set and its reconcile to other
   bytes the table lists is replaced without those bytes in the saved set. Each needs another program
-  writing the drive at that moment; exFAT has no links (`post-update.ts`, `reconcile.ts`;
+  writing the drive at that moment. Windows and Linux keep no links on exFAT, the Kit's file system;
+  macOS keeps them there in its own way (`post-update.ts`, `reconcile.ts`;
   `known-limitations.md`, "App updates: the drive's content after an update and Go back").
 - **The AI engine's files after an update** (app-update P8, PR-8b; record §6.5 to §6.7). The engine
   install into a pin folder `runtime/<family>/<os>@<pin>/` and every removal under
@@ -2108,7 +2109,8 @@ the vault and its start path (T2.7) led to these rules, as built in `workspace-v
   Windows: a chosen archive is hashed on the drive by its name and then renamed, and the unpack opens
   it by its name again, with no `O_NOFOLLOW` (as the download way already does); Node's recursive
   removal can follow a sub-folder swapped for a link between its own steps. Each needs another program
-  writing the drive during the job, which could replace the app itself; exFAT has no links
+  writing the drive during the job, which could replace the app itself. Windows and Linux keep no
+  links on exFAT; macOS keeps them there in its own way
   (T8.8 r6 N1; `known-limitations.md`, "App updates: the AI engine after an update").
 
 **Residuals** (`known-limitations.md`, "App updates: …"; the follow-up candidates FU-P2-n are P2's): a

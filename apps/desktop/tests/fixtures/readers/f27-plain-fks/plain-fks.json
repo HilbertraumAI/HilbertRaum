@@ -1,0 +1,33 @@
+{
+  "about": "The foreign keys of a fresh workspace database that declare no ON DELETE action, each with the release-1 statement that clears the child rows before the parent goes (record section 7.7, the first duty of every later writer: a foreign key onto one of release 1's tables never refuses a delete). Every other foreign key declares ON DELETE CASCADE or SET NULL. A later version adds none to this list.",
+  "plain": [
+    {
+      "table": "bank_category_rules",
+      "from": "category_id",
+      "references": "bank_categories",
+      "to": "id",
+      "cleared_by": "nothing needed: release 1 never deletes a bank_categories row (the built-in taxonomy and the user's own categories are only ever inserted, skills/run.ts)"
+    },
+    {
+      "table": "chunks",
+      "from": "document_id",
+      "references": "documents",
+      "to": "id",
+      "cleared_by": "ingestion/index.ts purgeDocumentDerivatives: DELETE FROM chunks WHERE document_id = ?, before deleteDocument's DELETE FROM documents, in one transaction"
+    },
+    {
+      "table": "embeddings",
+      "from": "chunk_id",
+      "references": "chunks",
+      "to": "id",
+      "cleared_by": "ingestion/index.ts purgeDocumentDerivatives (and the re-index teardown): DELETE FROM embeddings WHERE chunk_id IN (SELECT id FROM chunks WHERE document_id = ?), before the chunks go"
+    },
+    {
+      "table": "messages",
+      "from": "conversation_id",
+      "references": "conversations",
+      "to": "id",
+      "cleared_by": "chat.ts deleteConversation: DELETE FROM messages WHERE conversation_id = ?, before DELETE FROM conversations, in one transaction"
+    }
+  ]
+}

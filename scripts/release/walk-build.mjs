@@ -103,6 +103,22 @@
 // processes (at most 60 s, best effort), deletes apps/desktop/release and refuses. Each build's exe and win-unpacked
 // move to `release/walk/<app|stub>-<v>-e2e/`. After a good build it returns only once no process of the copy runs
 // (`processesInside`; at most 60 s, else it refuses and keeps the builds). It never runs a git command that writes.
+//
+// The engine pins an app bundles (app-update P11b T11.6, design §2 "Pin change"): a walk app `{ version, stub, yamlRev }`
+// with a `yamlRev` (the module only; the command line has no flag for it) bundles that revision's
+// `model-manifests/runtime-sources.yaml` in place of the copy's, beside the copy's other model manifests: the walk's vAp
+// bundles b9849's pins while vB bundles HEAD's, so an update from vAp to vB is a pin change. Before anything is written
+// or run it refuses a revision that is no non-empty string (the apps list's refusal), one that names no commit of the
+// source, one whose tree holds that file as no regular file, and a build config that does not carry model-manifests as
+// exactly one extra resource `{ from: ../../model-manifests, to: model-manifests }` (the entry that is pointed elsewhere).
+// For such an app it writes `.walk-build/manifests-<label>/` (the copy's model-manifests, copied file by file, a link in
+// it refused, and the revision's yaml written over its own) and `.walk-build/builder-<label>.json` (builder.json with
+// only that entry's `from` changed to `../../.walk-build/manifests-<label>`), which that app's electron-builder run reads;
+// the copy's tracked files are never changed. After each electron-builder run it checks that the build's resources (the
+// folder of its app.asar) hold `model-manifests/runtime-sources.yaml` with exactly the bytes asked for: the revision's,
+// else the copy's own (none when the copy has none); any other answer deletes the build output and refuses. Each build
+// it returns names `yaml`, that file's sha256 (lower-case hex), or null when it bundles none.
+//
 // Besides the copy's own tools, a build starts host programs: electron-builder asks the host's `npm` for the app's
 // packages (through `powershell.exe` on Windows), and the process list runs `powershell.exe` or `ps`.
 //
@@ -165,7 +181,7 @@
 // Exit codes: 0 done · 1 refused or failed (one line) · 2 usage.
 
 import { spawn, spawnSync } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import {
   closeSync,
   constants,
@@ -232,6 +248,13 @@ export const WALK_PACKAGE_NAME = '@hilbertraum/desktop-walk'
 export const PACKAGE_JSON = 'apps/desktop/package.json'
 /** The build config in a tree, '/'-separated. */
 const BUILDER_YML = 'apps/desktop/electron-builder.yml'
+/** The engine pins' file in a tree and below a build's resources, '/'-separated (P11b T11.6: an app may bundle another
+ *  revision's). */
+export const RUNTIME_YAML = 'model-manifests/runtime-sources.yaml'
+/** The build config's extra resource that bundles the model manifests (electron-builder.yml), the entry an app with a
+ *  yaml revision gets pointed elsewhere. */
+const MANIFESTS_FROM = '../../model-manifests'
+const MANIFESTS_TO = 'model-manifests'
 /** The folder at a copy's top that holds the config electron-builder reads and each build step's output. */
 export const BUILD_FOLDER = '.walk-build'
 /** npm's hidden lockfile, which a build copy's packages leave out (npm reads the copied folders instead). */
@@ -324,6 +347,11 @@ const BAD_TARGET = `the target is not one of ${WALK_TARGETS.join(', ')}`
 const TARGET_HOST = 'the macOS walk build runs on macOS only (codesign, ditto); nothing built'
 const NO_ZIP_MADE = "codesign or ditto made no app zip in the copy's release folder; the build output was deleted"
 const stepTimedOut = (step, ms) => `${step} ran past its time limit (${Math.round(ms / 1000)} s) and was ended with its processes; the build output was deleted`
+const YAML_REV_NO_COMMIT = "an app's yaml revision does not name a commit; nothing built"
+const YAML_REV_NO_FILE = `an app's yaml revision holds no ${RUNTIME_YAML} as a regular file; nothing built`
+const NO_MANIFESTS_ENTRY = `the copy's electron-builder.yml does not carry ${MANIFESTS_TO} once as an extra resource from ${MANIFESTS_FROM}, so no app can bundle another yaml; nothing built`
+const MANIFESTS_LINK = "the copy's model-manifests holds a link; nothing built"
+const YAML_NOT_BUNDLED = `the built app does not bundle the ${RUNTIME_YAML} asked for; the build output was deleted`
 const noProcessList = (code) => `the process list could not be read (${code})`
 
 // ---- git, paths
@@ -964,18 +992,20 @@ async function processesEnded(dir) {
 
 // ---- the builds (T7.7a)
 
-/** The walk apps asked for, checked: `[{ version, stub }]`, each version `<v>-e2e`, apps first, stubs last. */
+/** The walk apps asked for, checked: `[{ version, stub, yamlRev }]`, each version `<v>-e2e`, apps first, stubs last;
+ *  `yamlRev` (P11b T11.6) a non-empty string, or null when not given. */
 function walkApps(apps) {
   if (!Array.isArray(apps) || apps.length < 1 || apps.length > MAX_APPS) refuse(APPS_LIST)
   const seen = new Set()
   const checked = apps.map((app) => {
-    if (app === null || typeof app !== 'object' || Array.isArray(app) || Object.keys(app).some((key) => key !== 'version' && key !== 'stub')) refuse(APPS_LIST)
+    if (app === null || typeof app !== 'object' || Array.isArray(app) || Object.keys(app).some((key) => key !== 'version' && key !== 'stub' && key !== 'yamlRev')) refuse(APPS_LIST)
     if (app.stub !== undefined && typeof app.stub !== 'boolean') refuse(APPS_LIST)
+    if (app.yamlRev !== undefined && (typeof app.yamlRev !== 'string' || app.yamlRev === '')) refuse(APPS_LIST)
     const { version, arg } = versionOverride(app.version)
     const kind = app.stub === true ? 'stub' : 'app'
     if (seen.has(`${kind}-${version}`)) refuse(APPS_LIST)
     seen.add(`${kind}-${version}`)
-    return { kind, version, arg, label: `${kind}-${version}` }
+    return { kind, version, arg, label: `${kind}-${version}`, yamlRev: app.yamlRev ?? null }
   })
   return [...checked.filter((a) => a.kind === 'app'), ...checked.filter((a) => a.kind === 'stub')]
 }
@@ -1039,6 +1069,37 @@ function builderConfig(dir) {
   }
   return config
 }
+
+/** The index of the config's one extra resource that bundles the model manifests (`{ from: ../../model-manifests, to:
+ *  model-manifests }`, nothing else in it); refused when there is none, more than one, or another entry names
+ *  model-manifests as its source or its target (P11b T11.6: the entry an app with a yaml revision points elsewhere). */
+function manifestsEntry(config) {
+  const list = Array.isArray(config.extraResources) ? config.extraResources : []
+  const names = (e) => (typeof e === 'string' ? [e] : e !== null && typeof e === 'object' ? [e.from, e.to] : []).some((v) => typeof v === 'string' && v.replace(/\\/g, '/').replace(/\/+$/, '').split('/').pop() === MANIFESTS_TO)
+  const exact = (e) => e !== null && typeof e === 'object' && !Array.isArray(e) && e.from === MANIFESTS_FROM && e.to === MANIFESTS_TO && Object.keys(e).length === 2
+  const at = list.flatMap((e, i) => (exact(e) ? [i] : []))
+  if (at.length !== 1 || list.some((e, i) => i !== at[0] && names(e))) refuse(NO_MANIFESTS_ENTRY)
+  return at[0]
+}
+
+/** `from`'s files and folders copied into the new folder `to`, file by file (never over a file); a link in it is
+ *  refused. A `from` that is absent leaves `to` empty. */
+function copyManifests(from, to) {
+  mkdirSync(to)
+  const found = lstatOrNull(from)
+  if (found === null) return
+  if (!found.isDirectory()) refuse(MANIFESTS_LINK)
+  for (const entry of readdirSync(from, { withFileTypes: true })) {
+    const path = join(from, entry.name)
+    const st = lstatSync(path)
+    if (st.isSymbolicLink()) refuse(MANIFESTS_LINK)
+    if (st.isDirectory()) copyManifests(path, join(to, entry.name))
+    else if (st.isFile()) copyFileSync(path, join(to, entry.name), constants.COPYFILE_EXCL)
+  }
+}
+
+/** A regular file's bytes, or null when nothing (or no regular file) is there. */
+const fileOrNull = (path) => (lstatOrNull(path)?.isFile() ? readFileSync(path) : null)
 
 /**
  * What one walk target builds from `config` (builderConfig's) at `version` (P11a T11.1b): the Electron zip whose
@@ -1200,11 +1261,11 @@ function stubMain(file) {
 }
 
 /**
- * Builds the walk apps `apps` (`[{ version, stub }]`) of the build copy `dir` of `repo` (see the header), each build
- * step ended with its processes when it runs past `stepLimitMs` (30 min unless given), for `target` (`walkTarget`;
- * `win-x64` unless given): resolves to `{ builds: [{ kind, version, dir, exe, asar }] }` (`exe` the root artifact: the
- * portable exe, the macOS app zip or the AppImage), apps first, stubs last, each in
- * `<copy>/apps/desktop/release/walk/<kind>-<version>/`.
+ * Builds the walk apps `apps` (`[{ version, stub, yamlRev }]`) of the build copy `dir` of `repo` (see the header), each
+ * build step ended with its processes when it runs past `stepLimitMs` (30 min unless given), for `target` (`walkTarget`;
+ * `win-x64` unless given): resolves to `{ builds: [{ kind, version, dir, exe, asar, yaml }] }` (`exe` the root
+ * artifact: the portable exe, the macOS app zip or the AppImage; `yaml` the sha256 of the runtime-sources.yaml it
+ * bundles, or null), apps first, stubs last, each in `<copy>/apps/desktop/release/walk/<kind>-<version>/`.
  */
 export async function buildWalkApps({ repo, dir, apps, stepLimitMs = STEP_LIMIT_MS, target: system = 'win-x64' } = {}) {
   if (!WALK_TARGETS.includes(system)) refuse(BAD_TARGET)
@@ -1252,6 +1313,21 @@ export async function buildWalkApps({ repo, dir, apps, stepLimitMs = STEP_LIMIT_
   const folder = join(copy, BUILD_FOLDER)
   const existing = lstatOrNull(folder)
   if (existing?.isSymbolicLink()) refuse(BUILD_FOLDER_LINK)
+  // P11b T11.6: the engine pins each app bundles, its yaml revision's (read from the source's commit, the copy's own
+  // tracked file untouched) or the copy's own; the config's model-manifests entry, when an app is to bundle another's.
+  const ownYaml = fileOrNull(join(copy, ...RUNTIME_YAML.split('/')))
+  const yamlOf = new Map()
+  const entry = wanted.some((app) => app.yamlRev !== null) ? manifestsEntry(config) : -1
+  for (const app of wanted) {
+    if (app.yamlRev === null) continue
+    let commit = null
+    try {
+      commit = commitOf(source, app.yamlRev)
+    } catch {
+      refuse(YAML_REV_NO_COMMIT)
+    }
+    yamlOf.set(app.label, committedFile(source, commit, RUNTIME_YAML) ?? refuse(YAML_REV_NO_FILE))
+  }
 
   // Everything below writes inside the copy only; the build output only inside its release folder.
   if (existing !== null) removeTree(folder)
@@ -1261,6 +1337,18 @@ export async function buildWalkApps({ repo, dir, apps, stepLimitMs = STEP_LIMIT_
   // is signed, while the exe's resources (version, icon, the asar's integrity) are still written (review M2).
   const written = { ...config, win: { ...config.win, signExecutable: false }, electronDownload: { checksums: { [zip]: sha } } }
   writeFileSync(configFile, `${JSON.stringify(written, null, 2)}\n`, { flag: 'wx' })
+  // P11b T11.6: an app with a yaml revision reads a config of its own, whose model-manifests entry names a copy of the
+  // copy's manifests with the revision's yaml in .walk-build.
+  const configOf = new Map()
+  for (const [label, bytes] of yamlOf) {
+    const manifests = join(folder, `manifests-${label}`)
+    copyManifests(join(copy, MANIFESTS_TO), manifests)
+    writeFileSync(join(manifests, basename(RUNTIME_YAML)), bytes)
+    const own = join(folder, `builder-${label}.json`)
+    const extraResources = written.extraResources.map((e, i) => (i === entry ? { ...e, from: `../../${BUILD_FOLDER}/manifests-${label}` } : e))
+    writeFileSync(own, `${JSON.stringify({ ...written, extraResources }, null, 2)}\n`, { flag: 'wx' })
+    configOf.set(label, own)
+  }
   const dropRelease = () => {
     if (lstatOrNull(release) !== null) removeTree(release)
   }
@@ -1292,7 +1380,7 @@ export async function buildWalkApps({ repo, dir, apps, stepLimitMs = STEP_LIMIT_
         stubbed = true
       }
       const p = plan(app.version)
-      const args = [...p.args, '--publish', 'never', '--config', configFile, app.arg]
+      const args = [...p.args, '--publish', 'never', '--config', configOf.get(app.label) ?? configFile, app.arg]
       const ran = await runChecked('electron-builder', builder, args, `${++step}-electron-builder-${app.label}.txt`)
       const releaseReal = realAsFarAsItExists(release)
       const named = namedOutputs(ran.stdout, desktop)
@@ -1305,6 +1393,11 @@ export async function buildWalkApps({ repo, dir, apps, stepLimitMs = STEP_LIMIT_
       if (!lstatOrNull(asar)?.isFile() || !inside(releaseReal, realpathSync.native(asar))) refuse(NO_ARTIFACT)
       const packed = asarPackageJson(asar)
       if (packed?.name !== WALK_PACKAGE_NAME || packed.version !== app.version || Object.hasOwn(packed, 'productName')) refuse(NOT_WALK_BUILD)
+      // P11b T11.6: the yaml the app bundles beside its asar is the one asked for: its revision's, else the copy's own
+      // (none when the copy has none).
+      const bundled = fileOrNull(join(dirname(asar), ...RUNTIME_YAML.split('/')))
+      const asked = yamlOf.get(app.label) ?? ownYaml
+      if (bundled === null ? asked !== null : asked === null || !bundled.equals(asked)) refuse(YAML_NOT_BUNDLED)
       if (p.app !== null) {
         // macOS: release.yml's build-mac steps on the walk's .app, then its zip is the root artifact.
         const bundle = join(unpacked, ...p.app)
@@ -1317,7 +1410,8 @@ export async function buildWalkApps({ repo, dir, apps, stepLimitMs = STEP_LIMIT_
       mkdirSync(own, { recursive: true })
       renameSync(exe, join(own, basename(exe)))
       renameSync(unpacked, join(own, p.unpacked))
-      builds.push({ kind: app.kind, version: app.version, dir: own, exe: join(own, basename(exe)), asar: join(own, p.unpacked, ...p.asar) })
+      const yaml = bundled === null ? null : createHash('sha256').update(bundled).digest('hex')
+      builds.push({ kind: app.kind, version: app.version, dir: own, exe: join(own, basename(exe)), asar: join(own, p.unpacked, ...p.asar), yaml })
     }
   } catch (err) {
     // A failed build waits for the processes it left in the copy too (best effort, bounded) before its output goes: a

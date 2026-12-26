@@ -23,6 +23,30 @@
 #                   the job (walk run 4: the image's own packages.microsoft.com answered 403), the install does.
 #                   ImageMagick (the walk's pictures of the display at each stage of a native open dialog, walk run 5)
 #                   is installed the same way when its import is missing, and a failed install of it fails nothing.
+# P11b T11.6 (design sections 2 and 6, round 4; rulings F-1, C39/C41, MS-C, RN-APFS): part 0 builds a fourth app, vAp
+# (0.1.65-e2e, VAP_YAML_REV's runtime-sources.yaml with the b9849 engine pins), so every checkout fetches the whole history
+# (fetch-depth 0; GB2 reads an earlier release's bytes too). windows-2025 walks part 1 whole with GB2 ("Go back" with the
+# saved bytes written back) and part 8, the engines after an update, by a filter: G0, EF (the file way, network off), ED
+# (the download way, network on for the job only), EI (the file way cut off at the stage) and EG (Go back after a
+# pin-folder install). windows-11-arm walks part 8's G0, EF and ED (the x64 app emulated, the yaml's x64 archives).
+# macOS and Linux walk part 8's RN (vAp's own b9849 install on the runner's own disk: APFS, ext4 with its library links;
+# round 4b-4: then Install the AI engine again on it from the AI Model screen, T11.3l 6.14 b and T11.3m R5-6, the "files
+# damaged" verdict from a start's own engine check, no model), then EF and ED on roots that copy it (copied before the
+# re-install). Every engine row on a runner ends at its four checks (the pin folder complete, the
+# marker right, the other folders byte-identical, the app's own engine check passed); no runner starts or fetches a
+# model. EP, MS and MS-K (the USB 3 stick, WSL, a model) are the box's. Right after part 0 each bash job also uploads part
+# 0's vB and vAp (walk-artifact.mjs builds) for the box's multi-system build U-F (MS-C): their builds trust the box part
+# 0's public key when the walk branch carries multi-key.pub at its top level; without it the builds say why and the box's
+# MS rows end NOT WALKED.
+# P11b T11.6 round 4b-3 (cut B; rulings 3 K-O1): each bash job's last walk step walks part 8's image rows, the visit steps
+# a runner can walk on exFAT, each row on its own exFAT image the walk makes only on a GitHub-hosted runner, in the run's
+# images folder under RUNNER_TEMP (macOS: a sparse hdiutil image, no admin rights; Linux: mkfs.exfat on a sparse file, a
+# loop device and the kernel's own exfat driver through sudo -n), and its clean-up detaches and removes: XF-PIN (vAp's
+# own install on exFAT, the update with CF-61's folder fsyncs, the download into the pin folder, r1-4), XF-R5 (Install
+# the AI engine again beside two siblings) and XF-RM (the swap killed at its four points). Linux installs exfatprogs
+# before npm ci only when mkfs.exfat is missing, and a failed install fails nothing: a Linux runner that cannot mount
+# the image as exfat (FUSE's fuseblk is refused) walks each image row NOT WALKED, with its reason. The row check prints
+# such a row and fails the job (T11.Rb L4), unless the exFAT step itself found mkfs.exfat or the exfat module missing.
 #
 # MAC-10 (the T11.0 review's disposition): the macOS facts step runs the record's two full-drive states (a first count
 # with launch-count.txt absent, a counter fallback with last-result.txt absent) under /bin/bash 3.2 against the real
@@ -35,14 +59,19 @@
 #
 # What it may touch: the repository, read only. The Windows jobs upload nothing (G-4 (d)); no job uses an Actions cache
 # or an npm cache. The macOS and Linux jobs each upload one run artifact (A3), kept one day: a tar.gz of the Kit-shaped
-# vA drive (the start files, the vA app, config/drive.json, the model manifests; no updates/) and U-B's update file,
-# with SHA256SUMS.txt (also printed in the log); walk-artifact.mjs checks the folder for private-key material, links and
-# anything of the walk's run folder before the upload. The update files are signed by a key made in part 0's process and
-# never written: only public keys and signed files leave the runner. On a failure only, the macOS and Linux jobs also
-# upload the walk's logs folders (walk-diag-<system>-run-<id>-<attempt>, kept one day: the walk log, the timing, each
-# start's output and, on Linux, the pictures of the display), copied out of the temp folder and checked by
-# walk-artifact.mjs first; the upload runs only when that check passed. While a part runs the walk owns the runner's
-# desktop, focus and clipboard.
+# vA drive (the start files, the vA app, config/drive.json, the model manifests; no updates/) and U-B's update file
+# (P11b T11.0b: on macOS also vAp's drive of the same shape, test-drive-vAp-0.1.65-e2e/, for the Mac visit's day on the
+# older engine), with SHA256SUMS.txt (also printed in the log); walk-artifact.mjs checks the folder for private-key
+# material, links and anything of the walk's run folder before the upload. The update files are signed by a key made
+# in part 0's process and never written: only public keys and signed files leave the runner. On a failure only, the
+# macOS and Linux jobs also upload the walk's logs folders (walk-diag-<system>-run-<id>-<attempt>, kept one day: the
+# walk log, the timing, each start's output and, on Linux, the pictures of the display), copied out of the temp folder
+# and checked by walk-artifact.mjs first; the upload runs only when that check passed. While a part runs the walk owns
+# the runner's desktop, focus and clipboard. P11b T11.6: the bash jobs' second upload, right after part 0, is part 0's vB and vAp
+# with a builds.json that names each by its file name only and SHA256SUMS.txt (walk-builds-<system>-vB-<vB>-vAp-<vAp>-
+# run-<id>-<attempt>, kept one day, the same check first). Part 8 downloads only the pinned llama.cpp assets the committed
+# runtime-sources.yaml names, from github.com/ggml-org/llama.cpp (b12110; b9849 for vAp; C39, and C41 for the Windows
+# runners), inside the walk (each logged with its host, size and sha256), never in a step of this file.
 #
 # The pins (issues #1065, #1082, #1063, #1077; one choice): the actions are release.yml's, at its commits; #1082 moves
 # every workflow's pins to the first Node 24 releases at once, this file's with them (the test holds this file's
@@ -54,7 +83,7 @@
 # --publish never through the root's and the app's npm scripts) fills @electron/get's cache (%LOCALAPPDATA%\electron\Cache:
 # the Electron zip and its SHASUMS256.txt) and electron-builder's (%LOCALAPPDATA%\electron-builder\Cache: 7-Zip, NSIS);
 # the next step checks the cached zip against the lockfile's node_modules/electron/checksums.json. Part 0 then builds
-# vA, vB and the stub through walk-build.mjs, which puts that checksum into the build config and points every proxy
+# vA, vB, vAp and the stub through walk-build.mjs, which puts that checksum into the build config and points every proxy
 # variable at a dead address (127.0.0.1:9): a build that needs the network fails there, as on the box.
 #
 # The runner's unknowns (entry decision row 3): focus, UI Automation, the native file window, the clipboard, subst,
@@ -71,10 +100,19 @@
 # emulated); the macOS and Linux steps have no measured time yet (their first run measures it) and take the
 # windows-11-arm bounds, part 1 and 3 with room for the starts through the start file (part 1 grown by H1's and, on
 # macOS, H4-mac's share of W1 and K1's Windows box time). T7.5b's GB1 (two hand-offs; 1.7 min on the box, 2026-12-19,
-# up to 3.7 min with a slow vB start) grows each job's part 1 by 15 min. Each job is bounded at least at
-# the sum of its steps' limits: a job its own limit cuts is cancelled, and then its print step does not run. On a
-# failure the job prints the walk log, the timing table and the build logs (on macOS and Linux also each start's output,
-# and uploads the logs folders as above).
+# up to 3.7 min with a slow vB start) grows each job's part 1 by 15 min. P11b T11.6: part 0 with vAp about 11 min on the
+# box (35 min on windows-2025, 55 elsewhere); GB2 about 6 min (windows-2025's part 1 to 90); part 8 without the box's
+# rows about 45 min on the box (EF 8, ED 10, EI 15, EG 12) and 1 h 15 on windows-2025: 110 min there, 90 for EF and ED
+# on windows-11-arm, 55 for RN, EF and ED on macOS and Linux, under the three and five times above, because a hosted job
+# ends at 360 min. Round 4b-3: the image rows' step (about 25 to 40 min by the plan: XF-PIN 9, XF-R5 7, XF-RM 8 to 25)
+# takes 50 min on macOS and 45 on Linux (with 5 for the exFAT tools); to stay within 360 the bash jobs' part 0 goes to
+# 45, part 1 to 60 (macOS) and 55 (Linux), part 3 to 20 and RN, EF and ED's step to 45, each still several times what
+# the bash jobs' runs have taken (the whole macOS job about 10 min, the Linux one about 8, digest items 38 and 42).
+# Round 4b-4's re-install in RN (one more download of b9849's main archive and two more starts, a few minutes) stays
+# within that step's 45.
+# Each job is bounded at least at the sum of its steps' limits: a job its own limit cuts is cancelled, and then its print
+# step does not run. On a failure the job prints the walk log, the timing table and the build logs (on macOS and Linux
+# also each start's output, and uploads the logs folders as above).
 name: update-walk
 
 on:
@@ -92,7 +130,7 @@ concurrency:
 jobs:
   windows-2025:
     runs-on: windows-2025
-    timeout-minutes: 225
+    timeout-minutes: 360
     defaults:
       run:
         shell: powershell
@@ -100,7 +138,7 @@ jobs:
       npm_config_update_notifier: 'false'
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
-        with: { persist-credentials: false }
+        with: { persist-credentials: false, fetch-depth: 0 }
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: '24.23.0', architecture: x64 }
       - name: The walk's Node is x64 (IS_WALK_HOST)
@@ -238,12 +276,12 @@ jobs:
           }
           Get-ChildItem -LiteralPath (Join-Path $env:LOCALAPPDATA 'electron-builder\Cache') -ErrorAction SilentlyContinue | ForEach-Object { Write-Output "electron-builder's cache holds $($_.Name)" }
       - name: Walk part 0, the builds and the update files
-        timeout-minutes: 25
+        timeout-minutes: 35
         working-directory: apps/desktop
         env: { HILBERTRAUM_UPDATE_WALK: '1', HILBERTRAUM_UPDATE_WALK_PART: '0' }
         run: node ../../node_modules/vitest/vitest.mjs run tests/manual/update-walk.test.ts --maxWorkers=1 --no-file-parallelism
       - name: Walk part 1, the core
-        timeout-minutes: 75
+        timeout-minutes: 90
         working-directory: apps/desktop
         env: { HILBERTRAUM_UPDATE_WALK: '1', HILBERTRAUM_UPDATE_WALK_PART: '1' }
         run: node ../../node_modules/vitest/vitest.mjs run tests/manual/update-walk.test.ts --maxWorkers=1 --no-file-parallelism
@@ -252,10 +290,16 @@ jobs:
         working-directory: apps/desktop
         env: { HILBERTRAUM_UPDATE_WALK: '1', HILBERTRAUM_UPDATE_WALK_PART: '2' }
         run: node ../../node_modules/vitest/vitest.mjs run tests/manual/update-walk.test.ts --maxWorkers=1 --no-file-parallelism
+      # P11b T11.6 (C41): the engine rows without a stick or a model; EP, MS and MS-K stay on the box.
+      - name: Walk part 8's G0, EF (the file way), ED (the download way), EI (the interrupted install) and EG (Go back after a pin-folder install)
+        timeout-minutes: 110
+        working-directory: apps/desktop
+        env: { HILBERTRAUM_UPDATE_WALK: '1', HILBERTRAUM_UPDATE_WALK_PART: '8' }
+        run: node ../../node_modules/vitest/vitest.mjs run tests/manual/update-walk.test.ts --maxWorkers=1 --no-file-parallelism -t '(G0|EF|ED|EI|EG):'
       - name: Every row this job walked passed (the run marker)
         timeout-minutes: 5
         env:
-          WALK_ROWS: '1:G0 1:W1 1:H1 1:H2 1:H3 1:H4 1:GB1 1:K1 1:K1b 1:K2 1:K3 1:K4 1:K5 2:G0 2:R 2:M1 2:M2 2:M3 2:M4 2:X1 2:CE3 2:D1 2:OD-2'
+          WALK_ROWS: '1:G0 1:W1 1:H1 1:H2 1:H3 1:H4 1:GB1 1:GB2 1:K1 1:K1b 1:K2 1:K3 1:K4 1:K5 2:G0 2:R 2:M1 2:M2 2:M3 2:M4 2:X1 2:CE3 2:D1 2:OD-2 8:G0 8:EF 8:ED 8:EI 8:EG'
         run: node scripts/release/walk-row-check.mjs $env:WALK_ROWS
       - name: On a failure, the walk log, the timing and the build logs
         if: failure()
@@ -276,7 +320,7 @@ jobs:
 
   windows-11-arm:
     runs-on: windows-11-arm
-    timeout-minutes: 165
+    timeout-minutes: 270
     defaults:
       run:
         shell: powershell
@@ -284,7 +328,7 @@ jobs:
       npm_config_update_notifier: 'false'
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
-        with: { persist-credentials: false }
+        with: { persist-credentials: false, fetch-depth: 0 }
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: '24.23.0', architecture: x64 }
       - name: The walk's Node is x64 (IS_WALK_HOST)
@@ -422,7 +466,7 @@ jobs:
           }
           Get-ChildItem -LiteralPath (Join-Path $env:LOCALAPPDATA 'electron-builder\Cache') -ErrorAction SilentlyContinue | ForEach-Object { Write-Output "electron-builder's cache holds $($_.Name)" }
       - name: Walk part 0, the builds and the update files
-        timeout-minutes: 40
+        timeout-minutes: 55
         working-directory: apps/desktop
         env: { HILBERTRAUM_UPDATE_WALK: '1', HILBERTRAUM_UPDATE_WALK_PART: '0' }
         run: node ../../node_modules/vitest/vitest.mjs run tests/manual/update-walk.test.ts --maxWorkers=1 --no-file-parallelism
@@ -451,10 +495,17 @@ jobs:
         working-directory: apps/desktop
         env: { HILBERTRAUM_UPDATE_WALK: '1', HILBERTRAUM_UPDATE_WALK_PART: '3', HILBERTRAUM_UPDATE_WALK_STICK: 'W:\HR-P7\T7.7b' }
         run: node ../../node_modules/vitest/vitest.mjs run tests/manual/update-walk.test.ts --maxWorkers=1 --no-file-parallelism -t '(G0|F-E):'
+      # P11b T11.6 (C41): the two ways of the engine install with the x64 app emulated and the yaml's x64 archives (the
+      # yaml has no ARM build); no stick (W: stays until the job's end, unread here) and no model.
+      - name: Walk part 8's G0, EF (the file way) and ED (the download way)
+        timeout-minutes: 90
+        working-directory: apps/desktop
+        env: { HILBERTRAUM_UPDATE_WALK: '1', HILBERTRAUM_UPDATE_WALK_PART: '8' }
+        run: node ../../node_modules/vitest/vitest.mjs run tests/manual/update-walk.test.ts --maxWorkers=1 --no-file-parallelism -t '(G0|EF|ED):'
       - name: Every row this job walked passed (the run marker)
         timeout-minutes: 5
         env:
-          WALK_ROWS: '1:G0 1:W1 1:K1 3:G0 3:F-E'
+          WALK_ROWS: '1:G0 1:W1 1:K1 3:G0 3:F-E 8:G0 8:EF 8:ED'
         run: node scripts/release/walk-row-check.mjs $env:WALK_ROWS
       - name: On a failure, the walk log, the timing and the build logs
         if: failure()
@@ -483,7 +534,7 @@ jobs:
   # T11.1b: A1's rows on the bash side. The facts step is the same on both jobs (each system's branch inside it).
   macos-15:
     runs-on: macos-15
-    timeout-minutes: 270
+    timeout-minutes: 360
     defaults:
       run:
         shell: bash
@@ -491,7 +542,7 @@ jobs:
       npm_config_update_notifier: 'false'
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
-        with: { persist-credentials: false }
+        with: { persist-credentials: false, fetch-depth: 0 }
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: '24.23.0', architecture: arm64 }
       - name: The walk's Node is arm64 (IS_BASH_WALK_HOST)
@@ -592,26 +643,57 @@ jobs:
           if [ "$found" -eq 0 ]; then echo "no $zip under $cache, so the walk's offline build would need the network" >&2; exit 1; fi
           if [ -d "$builder" ]; then ls -A "$builder" | sed "s/^/electron-builder's cache holds /"; fi
       - name: Walk part 0, the builds and the update files
-        timeout-minutes: 40
+        timeout-minutes: 45
         working-directory: apps/desktop
         env: { HILBERTRAUM_UPDATE_WALK: '1', HILBERTRAUM_UPDATE_WALK_PART: '0' }
         run: node ../../node_modules/vitest/vitest.mjs run tests/manual/update-walk.test.ts --maxWorkers=1 --no-file-parallelism
+      # P11b T11.6 (MS-C; rulings 3 T6-O4): part 0's vB and vAp for the box's U-F, published right away (the box's part 0
+      # waits for them, bounded), checked by the artifact's own gate first.
+      - name: Pack part 0's vB and vAp for the box's U-F (MS-C)
+        timeout-minutes: 5
+        run: node scripts/release/walk-artifact.mjs builds --out "$RUNNER_TEMP/walk-builds" --name "walk-builds-macos-arm64-vB-0.1.67-e2e-vAp-0.1.65-e2e-run-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+      - name: No private-key material, link or run-folder file in part 0's vB and vAp (MS-C; C8, C15)
+        timeout-minutes: 3
+        run: node scripts/release/walk-artifact.mjs check "$RUNNER_TEMP/walk-builds"
+      - name: Upload part 0's vB and vAp, kept one day (MS-C)
+        timeout-minutes: 10
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: { name: 'walk-builds-macos-arm64-vB-0.1.67-e2e-vAp-0.1.65-e2e-run-${{ github.run_id }}-${{ github.run_attempt }}', path: '${{ runner.temp }}/walk-builds', if-no-files-found: error, retention-days: 1, compression-level: 0 }
       - name: Walk part 1's W1 (the import, the apply's good path), H1 (the post-update hook), GB1 (Go back), K1 (a kill point, B-2) and H4-mac (the app skills)
-        timeout-minutes: 85
+        timeout-minutes: 60
         working-directory: apps/desktop
         env: { HILBERTRAUM_UPDATE_WALK: '1', HILBERTRAUM_UPDATE_WALK_PART: '1' }
         run: node ../../node_modules/vitest/vitest.mjs run tests/manual/update-walk.test.ts --maxWorkers=1 --no-file-parallelism -t '(W1|H1|GB1|K1|H4-mac):'
       - name: Walk part 3's F-E (the fallback)
-        timeout-minutes: 25
+        timeout-minutes: 20
         working-directory: apps/desktop
         env: { HILBERTRAUM_UPDATE_WALK: '1', HILBERTRAUM_UPDATE_WALK_PART: '3' }
         run: node ../../node_modules/vitest/vitest.mjs run tests/manual/update-walk.test.ts --maxWorkers=1 --no-file-parallelism -t '(F-E):'
+      # P11b T11.6 (C39; RN-APFS): vAp's own b9849 install on the runner's APFS disk (RN) and (round 4b-4, T11.3m R5-6)
+      # Install the AI engine again on it from the AI Model screen, the "files damaged" verdict from a start's own engine
+      # check; then the download way (ED) and the file way (EF) on roots that copy it, each ending at the four checks; no
+      # model.
+      - name: Walk part 8's RN (vAp's own engine install), EF (the file way) and ED (the download way)
+        timeout-minutes: 45
+        working-directory: apps/desktop
+        env: { HILBERTRAUM_UPDATE_WALK: '1', HILBERTRAUM_UPDATE_WALK_PART: '8' }
+        run: node ../../node_modules/vitest/vitest.mjs run tests/manual/update-walk.test.ts --maxWorkers=1 --no-file-parallelism -t '(RN|ED|EF):'
+      # P11b T11.6 round 4b-3 (cut B; rulings 3 K-O1): the Mac visit steps a runner can walk on exFAT, each row on its own
+      # sparse exFAT image (hdiutil, no admin rights) in the run's images folder under RUNNER_TEMP, detached and removed by
+      # the row's clean-up: XF-PIN (vAp's own install, the update with CF-61's folder fsyncs, the download into the pin
+      # folder, r1-4), XF-R5 (Install the AI engine again beside two siblings) and XF-RM (the swap killed at its four
+      # points, the next start's recovery). The "files damaged" verdict comes from a start's own engine check; no model.
+      - name: Walk part 8's XF-PIN, XF-R5 and XF-RM on exFAT images (cut B)
+        timeout-minutes: 50
+        working-directory: apps/desktop
+        env: { HILBERTRAUM_UPDATE_WALK: '1', HILBERTRAUM_UPDATE_WALK_PART: '8' }
+        run: node ../../node_modules/vitest/vitest.mjs run tests/manual/update-walk.test.ts --maxWorkers=1 --no-file-parallelism -t '(XF-PIN|XF-R5|XF-RM):'
       - name: Every row this job walked passed (the run marker)
         timeout-minutes: 5
         env:
-          WALK_ROWS: '1:W1 1:H1 1:GB1 1:K1 1:H4-mac 3:F-E'
+          WALK_ROWS: '1:W1 1:H1 1:GB1 1:K1 1:H4-mac 3:F-E 8:RN 8:EF 8:ED 8:XF-PIN 8:XF-R5 8:XF-RM'
         run: node scripts/release/walk-row-check.mjs "$WALK_ROWS"
-      - name: Pack the Kit-shaped vA drive and the vB file (A3)
+      - name: Pack the Kit-shaped vA drive, the vB file and vAp's drive (A3; P11b T11.0b)
         timeout-minutes: 10
         run: node scripts/release/walk-artifact.mjs pack --out "$RUNNER_TEMP/walk-artifact" --name "walk-macos-arm64-vA-0.1.66-e2e-vB-0.1.67-e2e-run-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
       - name: No private-key material, link or run-folder file in the artifact (A3; C8, C15)
@@ -668,7 +750,7 @@ jobs:
 
   ubuntu-24-04:
     runs-on: ubuntu-24.04
-    timeout-minutes: 270
+    timeout-minutes: 360
     defaults:
       run:
         shell: bash
@@ -676,7 +758,7 @@ jobs:
       npm_config_update_notifier: 'false'
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
-        with: { persist-credentials: false }
+        with: { persist-credentials: false, fetch-depth: 0 }
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: '24.23.0', architecture: x64 }
       - name: The walk's Node is x64 (IS_BASH_WALK_HOST)
@@ -777,6 +859,27 @@ jobs:
           fi
           echo "ImageMagick's import: $(command -v import || echo 'none, so no pictures')"
           echo "Xvfb $(command -v Xvfb), xdotool $(command -v xdotool), $(xdotool version 2>&1)"
+      # P11b T11.6 round 4b-3 (cut B; rulings 3 K-O1): part 8's image rows make an exFAT file system with mkfs.exfat and
+      # mount it with the kernel's own exfat driver, never FUSE. exfatprogs from Ubuntu's own sources only when the image
+      # lacks mkfs.exfat, the display step's way; a failed install fails nothing (the walk then writes each image row NOT
+      # WALKED with its reason, and the job's other rows still decide). The kernel and its exfat module are printed. What is
+      # missing goes to the row check (`missing`, empty when nothing is): only that lets a NOT WALKED image row pass it.
+      - name: The exFAT tools for part 8's image rows, with the network on
+        id: walk-exfat
+        timeout-minutes: 5
+        run: |
+          if command -v mkfs.exfat >/dev/null; then
+            echo 'mkfs.exfat is on the image; nothing installed'
+          else
+            sudo apt-get update || echo "apt-get update failed (exit $?): a source could not be read; the install decides"
+            sudo apt-get install -y --no-install-recommends exfatprogs || echo "exfatprogs was not installed (exit $?): part 8's image rows are NOT WALKED"
+          fi
+          missing=''
+          modinfo -F filename exfat >/dev/null 2>&1 || missing="the kernel's exfat module"
+          command -v mkfs.exfat >/dev/null || missing="mkfs.exfat${missing:+ and $missing}"
+          echo "missing=$missing" >> "$GITHUB_OUTPUT"
+          echo "kernel $(uname -r 2>/dev/null || echo unknown); its exfat module: $(modinfo -F filename exfat 2>/dev/null || echo 'none found by modinfo')"
+          echo "mkfs.exfat: $(command -v mkfs.exfat || echo "none, so part 8's image rows are NOT WALKED")"
       - name: Install from the lockfile
         timeout-minutes: 20
         run: npm ci
@@ -804,24 +907,56 @@ jobs:
           if [ "$found" -eq 0 ]; then echo "no $zip under $cache, so the walk's offline build would need the network" >&2; exit 1; fi
           if [ -d "$builder" ]; then ls -A "$builder" | sed "s/^/electron-builder's cache holds /"; fi
       - name: Walk part 0, the builds and the update files
-        timeout-minutes: 40
+        timeout-minutes: 45
         working-directory: apps/desktop
         env: { HILBERTRAUM_UPDATE_WALK: '1', HILBERTRAUM_UPDATE_WALK_PART: '0' }
         run: node ../../node_modules/vitest/vitest.mjs run tests/manual/update-walk.test.ts --maxWorkers=1 --no-file-parallelism
+      # P11b T11.6 (MS-C; rulings 3 T6-O4): part 0's vB and vAp for the box's U-F, as on macOS.
+      - name: Pack part 0's vB and vAp for the box's U-F (MS-C)
+        timeout-minutes: 5
+        run: node scripts/release/walk-artifact.mjs builds --out "$RUNNER_TEMP/walk-builds" --name "walk-builds-linux-x64-vB-0.1.67-e2e-vAp-0.1.65-e2e-run-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+      - name: No private-key material, link or run-folder file in part 0's vB and vAp (MS-C; C8, C15)
+        timeout-minutes: 3
+        run: node scripts/release/walk-artifact.mjs check "$RUNNER_TEMP/walk-builds"
+      - name: Upload part 0's vB and vAp, kept one day (MS-C)
+        timeout-minutes: 10
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: { name: 'walk-builds-linux-x64-vB-0.1.67-e2e-vAp-0.1.65-e2e-run-${{ github.run_id }}-${{ github.run_attempt }}', path: '${{ runner.temp }}/walk-builds', if-no-files-found: error, retention-days: 1, compression-level: 0 }
       - name: Walk part 1's W1 (the import, the apply's good path), H1 (the post-update hook), GB1 (Go back) and K1 (a kill point, B-2)
-        timeout-minutes: 75
+        timeout-minutes: 55
         working-directory: apps/desktop
         env: { HILBERTRAUM_UPDATE_WALK: '1', HILBERTRAUM_UPDATE_WALK_PART: '1' }
         run: node ../../node_modules/vitest/vitest.mjs run tests/manual/update-walk.test.ts --maxWorkers=1 --no-file-parallelism -t '(W1|H1|GB1|K1):'
       - name: Walk part 3's F-E (the fallback)
-        timeout-minutes: 25
+        timeout-minutes: 20
         working-directory: apps/desktop
         env: { HILBERTRAUM_UPDATE_WALK: '1', HILBERTRAUM_UPDATE_WALK_PART: '3' }
         run: node ../../node_modules/vitest/vitest.mjs run tests/manual/update-walk.test.ts --maxWorkers=1 --no-file-parallelism -t '(F-E):'
+      # P11b T11.6 (C39; RN-APFS, T11.3l 6.13): vAp's own b9849 install on the runner's ext4 disk, its library links kept
+      # (RN), and (round 4b-4, T11.3l 6.14 b) Install the AI engine again on it from the AI Model screen: the "files
+      # damaged" verdict comes from a start's own engine check (a library moved aside), with no model; the links kept
+      # again. Then ED and EF on roots that copy it, each ending at the four checks. 6.14 c ("could not read one of its
+      # files just now") is said only after a model start and stays on the Linux visit.
+      - name: Walk part 8's RN (vAp's own engine install), EF (the file way) and ED (the download way)
+        timeout-minutes: 45
+        working-directory: apps/desktop
+        env: { HILBERTRAUM_UPDATE_WALK: '1', HILBERTRAUM_UPDATE_WALK_PART: '8' }
+        run: node ../../node_modules/vitest/vitest.mjs run tests/manual/update-walk.test.ts --maxWorkers=1 --no-file-parallelism -t '(RN|ED|EF):'
+      # P11b T11.6 round 4b-3 (cut B; rulings 3 K-O1): the Linux visit steps a runner can walk on exFAT, each row on its
+      # own sparse image file in the run's images folder under RUNNER_TEMP, made by mkfs.exfat, attached by losetup and
+      # mounted by the kernel's own exfat driver (mount -i -t exfat through sudo -n, udisks2's options), unmounted, freed
+      # and removed by the row's clean-up: XF-PIN, XF-R5 (6.9 and [V]) and XF-RM (6.10), as on macOS. A kernel that does
+      # not mount the image as exfat (FUSE's fuseblk is refused) makes each row NOT WALKED, with its reason; no model.
+      - name: Walk part 8's XF-PIN, XF-R5 and XF-RM on exFAT images (cut B)
+        timeout-minutes: 45
+        working-directory: apps/desktop
+        env: { HILBERTRAUM_UPDATE_WALK: '1', HILBERTRAUM_UPDATE_WALK_PART: '8' }
+        run: node ../../node_modules/vitest/vitest.mjs run tests/manual/update-walk.test.ts --maxWorkers=1 --no-file-parallelism -t '(XF-PIN|XF-R5|XF-RM):'
       - name: Every row this job walked passed (the run marker)
         timeout-minutes: 5
         env:
-          WALK_ROWS: '1:W1 1:H1 1:GB1 1:K1 3:F-E'
+          WALK_ROWS: '1:W1 1:H1 1:GB1 1:K1 3:F-E 8:RN 8:EF 8:ED 8:XF-PIN 8:XF-R5 8:XF-RM'
+          WALK_EXFAT_MISSING: '${{ steps.walk-exfat.outputs.missing }}'
         run: node scripts/release/walk-row-check.mjs "$WALK_ROWS"
       - name: Pack the Kit-shaped vA drive and the vB file (A3)
         timeout-minutes: 10

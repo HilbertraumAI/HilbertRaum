@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { spawnSync } from 'node:child_process'
 import * as nodeCrypto from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { tempRoot } from '../helpers/db-fixtures'
@@ -18,7 +19,7 @@ interface Pin {
   integrity: string
 }
 interface Recipe {
-  bundleEntry(o: { tag: string; commit: string; tree: string; entry: string; fileName: string }): Promise<{ code: string }>
+  bundleEntry(o: { tag: string; commit: string; tree: string; entry: string; fileName: string; pins?: Record<string, Pin> }): Promise<{ code: string }>
   bundleCjs(o: { tree: string; entry: string; fileName: string; resolveBare?: (source: string) => string | null }): Promise<{ code: string }>
   writeSnapshot(o: { outDir: string; fileName: string; code: string; provenance: object; force: boolean; check: boolean }): string
 }
@@ -119,6 +120,44 @@ describe("the reader recipe's gate: node:* built-ins only, the tag's own files o
     const second = join(tree, 'link', 'state.ts')
     const build = (await recipe()).bundleCjs({ tree, entry: 'src/entry.ts', fileName: 'x.cjs', resolveBare: (s) => (s === 'second-spelling' ? second : null) })
     await expect(build).rejects.toThrow(/bundled one file twice \(#646\): .*state\.ts/)
+  })
+})
+
+// Δ-146 (P11b, T11.7; rulings OQ-1): `--checkout-packages` lets a bundle take `yaml` and `@noble/hashes`, a list fixed in
+// the script, from this checkout's install, by golden-descriptors.mjs's T2.8 rule. `pins` is what the tag's lockfile
+// pins (the CLI reads it with `git show`); a pin for any other package opens nothing.
+describe("the recipe's package option: yaml and @noble/hashes from this checkout's install, nothing else (snapshot-readers.mjs, Δ-146)", () => {
+  const installed = (name: string): Pin => ({
+    version: (JSON.parse(readFileSync(join(REPO_ROOT, 'node_modules', ...name.split('/'), 'package.json'), 'utf8')) as { version: string }).version,
+    integrity: 'sha512-test'
+  })
+  const bundleWith = async (label: string, source: string, pins: Record<string, Pin>): Promise<{ code: string }> =>
+    (await recipe()).bundleEntry({ tag: 'v0.0.0', commit: '0'.repeat(40), tree: sourceTree(label, { [VAULT]: source }), entry: VAULT, fileName: 'x.cjs', pins })
+
+  it('bundles yaml and @noble/hashes from the checkout when the tag pins the same major version, and the bundle runs', async () => {
+    const source = `import { parse } from 'yaml'
+import { sha256 } from '@noble/hashes/sha2.js'
+export function probe(): unknown { return [parse('a: 1'), Buffer.from(sha256(new Uint8Array(0))).toString('hex')] }
+`
+    const { code } = await bundleWith('pkg-ok', source, { yaml: installed('yaml'), '@noble/hashes': installed('@noble/hashes') })
+    const file = join(realpathSync.native(tempRoot('release-pkg-load')), 'x.cjs')
+    writeFileSync(file, code)
+    const { probe } = createRequire(__filename)(file) as { probe(): unknown }
+    expect(probe()).toEqual([{ a: 1 }, 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'])
+  })
+
+  it('refuses a package outside the list, even when the tag pins it', async () => {
+    const source = `import Papa from 'papaparse'\nexport function probe(): unknown { return Papa.parse('a,b').data }\n`
+    await expect(bundleWith('pkg-outside', source, { papaparse: installed('papaparse'), yaml: installed('yaml') })).rejects.toThrow(
+      /needs more than node:\* built-ins and the checkout's yaml, @noble\/hashes: papaparse \(imported by apps\/desktop\/src\/main\/services\/workspace-vault\.ts\)/
+    )
+  })
+
+  it("refuses a tag whose pin of a listed package is another major version than the installed one", async () => {
+    const source = `import { parse } from 'yaml'\nexport function probe(): unknown { return parse('a: 1') }\n`
+    await expect(bundleWith('pkg-major', source, { yaml: { version: '1.10.2', integrity: 'sha512-test' } })).rejects.toThrow(
+      /v0\.0\.0 pins yaml 1\.10\.2, another major version than the installed 2\.\d+\.\d+: no stand-in/
+    )
   })
 })
 

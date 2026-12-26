@@ -4,7 +4,7 @@
 // today's code under another name.
 //
 //   node scripts/release/snapshot-readers.mjs --tag <tag> --out <dir> --entry <path in the tag>=<name>.cjs [--entry …]
-//                                             [--force | --check] [--work <scratch dir>] [--keep]
+//                                             [--force | --check] [--checkout-packages] [--work <scratch dir>] [--keep]
 //
 //   e.g. --tag v0.1.60 --out apps/desktop/tests/fixtures/readers/v0.1.60
 //        --entry apps/desktop/src/main/services/db.ts=open-database.cjs
@@ -17,13 +17,26 @@
 //    are `node:*` built-ins: a package, a bare built-in name such as `fs`, or `electron` fails the run, named with its
 //    importer, and so does a `require`, `import()`, `process.getBuiltinModule` or `createRequire` handle that loads
 //    anything but a `node:` literal, or a handle handed on. Every module must be a file of the tag's own tree, and no
-//    file may be bundled twice under two spellings (#646). A reader that needs a package is the tag-tree `npm ci`
-//    fallback, the orchestrator's call (app-update plan C4).
-// 3. The bundle starts with a banner (tag, commit, vite version, entry); `<name>.provenance.json` beside it records the
-//    same plus the vite path, the date, the Node version and the command. An existing bundle is never overwritten
-//    unless `--force`, and then only when its bytes change (its provenance is rewritten with it, never alone).
-//    `--check` rebuilds and compares with the committed bytes, writing nothing: the bundle's bytes depend only on the
-//    tag and the vite version, so a rerun reproduces them.
+//    file may be bundled twice under two spellings (#646). A reader that needs another package is the tag-tree
+//    `npm ci` fallback, the orchestrator's call (app-update plan C4).
+//    `--checkout-packages` (Δ-146, P11b T11.7) is the one exception: a bundle may then take the packages of
+//    CHECKOUT_PACKAGES (`yaml`, `@noble/hashes`; a list fixed here, never an argument) from THIS checkout's install,
+//    by golden-descriptors.mjs's T2.8 rule (`packageFile` below, which both scripts use): the file the package's own
+//    `exports` map names for the subpath (`import`, else `default`), by its absolute path under <repo>/node_modules,
+//    nothing outside the package's folder; the installed copy must be the one this checkout's lockfile pins; a tag
+//    whose lockfile pins one of them at another major version than the installed one is refused; each run prints the
+//    tag's pin of each. Any other package still fails the run. The bundled code is the checkout's copy, not the tag's:
+//    the banner and the provenance name both versions. For `yaml` the rule picks its `default` export (the ESM build
+//    under `browser/`): the `node` build the app itself loads imports `process` and `buffer` by bare name, which the
+//    gate refuses. The two builds are the same version's code and differ in where a warning goes (console.warn, not
+//    process.emitWarning), in the type of a `!!binary` value (a YAML 1.1 tag: `parse` without options reads YAML 1.2's
+//    core schema, which has none) and in the LOG_TOKENS/LOG_STREAM debug output.
+// 3. The bundle starts with a banner (tag, commit, vite version, entry; with `--checkout-packages`, one more line for
+//    each package bundled); `<name>.provenance.json` beside it records the same plus the vite path, the date, the Node
+//    version and the command. An existing bundle is never overwritten unless `--force`, and then only when its bytes
+//    change (its provenance is rewritten with it, never alone). `--check` rebuilds and compares with the committed
+//    bytes, writing nothing: the bundle's bytes depend only on the tag, the vite version and (with
+//    `--checkout-packages`) the installed packages, so a rerun reproduces them.
 //
 // Not read from the tag: its `electron.vite.config.ts`. An alias there fails loudly (an unresolved import); a
 // build-time `define` would not (it would stay a free name in the bundle). No tag defines one for src/main (checked at
@@ -155,6 +168,81 @@ const inside = (root, file) => {
   return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel)
 }
 
+/** The packages `--checkout-packages` lets a bundle take from this checkout's install (Δ-146). Fixed here, never an
+ *  argument: a reader that needs another one is still the tag-tree `npm ci` fallback. */
+export const CHECKOUT_PACKAGES = Object.freeze(['yaml', '@noble/hashes'])
+
+/** A package's folder in this checkout's install: <repo>/node_modules/<name>. */
+export function packageDir(name) {
+  return join(REPO_ROOT, 'node_modules', ...name.split('/'))
+}
+
+/** `name` as a `package-lock.json` text pins it (`where` names the lockfile in the message). */
+export function lockedPin(lockText, name, where) {
+  const entry = JSON.parse(lockText).packages?.[`node_modules/${name}`]
+  if (!entry?.version || !entry?.integrity) throw new SnapshotError(`${where}'s lockfile pins no ${name}`)
+  return { version: entry.version, integrity: entry.integrity }
+}
+
+/** This checkout's installed copy of `name`, which must be the one its own lockfile pins (else node_modules is stale:
+ *  npm ci). */
+export function installedPackage(name) {
+  const installed = JSON.parse(readFileSync(join(packageDir(name), 'package.json'), 'utf8')).version
+  const pin = lockedPin(readFileSync(join(REPO_ROOT, 'package-lock.json'), 'utf8'), name, 'this checkout')
+  if (installed !== pin.version) throw new SnapshotError(`${name} ${installed} is installed, the lockfile pins ${pin.version}`)
+  return pin
+}
+
+/** The T2.8 rule's version check: a tag's pin of `name` stands only for the installed copy of the same major version. */
+export function checkSameMajor(name, tag, pin, installed) {
+  if (pin.version.split('.')[0] !== installed.version.split('.')[0]) {
+    throw new SnapshotError(`${tag} pins ${name} ${pin.version}, another major version than the installed ${installed.version}: no stand-in`)
+  }
+}
+
+/** `<name>/<subpath>` by the package's own `exports` map (`import`, else `default`), under its folder in this checkout;
+ *  any file outside that folder is refused (T2.8's rule, golden-descriptors.mjs's one package first). */
+export function packageFile(name, specifier) {
+  const dir = packageDir(name)
+  const subpath = specifier === name ? '.' : `./${specifier.slice(name.length + 1)}`
+  const exported = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).exports?.[subpath]
+  const target = typeof exported === 'string' ? exported : (exported?.import ?? exported?.default)
+  if (typeof target !== 'string') throw new SnapshotError(`${specifier}: ${name} exports no ${subpath}`)
+  const file = realpathSync.native(join(dir, target))
+  const rel = relative(realpathSync.native(dir), file)
+  if (rel.startsWith('..') || isAbsolute(rel)) throw new SnapshotError(`${specifier} resolved outside ${dir}: ${file}`)
+  return file
+}
+
+/**
+ * `--checkout-packages` for one tag (Δ-146): `pins` is what the tag's lockfile pins, by package name. Only the names of
+ * CHECKOUT_PACKAGES the tag pins are offered, each the installed copy of the same major version (else the tag is
+ * refused); a pin of any other name opens nothing. Returns the build's `resolveBare` and `roots`, and `used`, the
+ * packages a build took (filled while it runs).
+ */
+export function checkoutPackages(tag, pins) {
+  const offered = new Map()
+  for (const name of CHECKOUT_PACKAGES) {
+    const pin = pins[name]
+    if (!pin) continue
+    const installed = installedPackage(name)
+    checkSameMajor(name, tag, pin, installed)
+    offered.set(name, { pin, installed })
+  }
+  const used = new Map()
+  const nameOf = (source) => [...offered.keys()].find((name) => source === name || source.startsWith(`${name}/`))
+  return {
+    roots: [...offered.keys()].map(packageDir),
+    used,
+    resolveBare(source) {
+      const name = nameOf(source)
+      if (name === undefined) return null
+      used.set(name, offered.get(name))
+      return packageFile(name, source)
+    }
+  }
+}
+
 /**
  * The one build both release scripts use: `entry` (a path inside `tree`, forward slashes) bundled by apps/desktop's vite
  * in library mode into one CommonJS file. `node:*` stays external; any other bare import goes to `resolveBare(source)`,
@@ -225,14 +313,18 @@ export async function bundleCjs({ tree, entry, fileName, resolveBare = () => nul
 }
 
 /**
- * Bundles `entry` (a path inside the tag's tree, forward slashes) under the reader rule: `node:*` built-ins only.
- * Returns the code with the banner, or throws a SnapshotError naming every import that is not node:*.
+ * Bundles `entry` (a path inside the tag's tree, forward slashes) under the reader rule: `node:*` built-ins only, and
+ * with `pins` (`--checkout-packages`: the tag's lockfile pins by package name) CHECKOUT_PACKAGES from this checkout.
+ * Returns the code with the banner and the packages it took, or throws a SnapshotError naming every other import.
  */
-export async function bundleEntry({ tag, commit, tree, entry, fileName }) {
-  const { chunk, foreign, viteVersion, vitePath } = await bundleCjs({ tree, entry, fileName })
+export async function bundleEntry({ tag, commit, tree, entry, fileName, pins = null }) {
+  const packages = pins === null ? null : checkoutPackages(tag, pins)
+  const { chunk, foreign, viteVersion, vitePath } = await bundleCjs({ tree, entry, fileName, resolveBare: packages?.resolveBare, roots: packages?.roots })
+  const used = [...(packages?.used ?? [])].sort(([a], [b]) => (a < b ? -1 : 1))
   const banner =
     `// Reader snapshot ${fileName}: ${entry} at ${tag} (${commit}),\n` +
     `// bundled by ${RECIPE} with vite ${viteVersion} in library mode (CommonJS, node:* imports only).\n` +
+    used.map(([name, { pin, installed }]) => `// With --checkout-packages: ${name} ${installed.version} from this checkout's install (${tag} pins ${pin.version}).\n`).join('') +
     `// Generated from the tag: never edit; rerun the recipe. Provenance: ${basename(fileName, '.cjs')}.provenance.json.`
   // The banner goes on after the build: lib mode's final esbuild pass reprints the chunk and drops every comment.
   const code = `${banner}\n${chunk.code}${chunk.code.endsWith('\n') ? '' : '\n'}`
@@ -240,8 +332,9 @@ export async function bundleEntry({ tag, commit, tree, entry, fileName }) {
   // that reached the bundle another way (a `require` or a createRequire handle the tag's code calls itself).
   const bad = [...foreign, ...foreignImportsIn(code, chunk)]
   if (bad.length > 0) {
+    const allowed = packages === null ? '' : ` and the checkout's ${CHECKOUT_PACKAGES.join(', ')}`
     throw new SnapshotError(
-      `${entry} at ${tag} needs more than node:* built-ins: ${[...new Set(bad)].join('; ')}. ` +
+      `${entry} at ${tag} needs more than node:* built-ins${allowed}: ${[...new Set(bad)].join('; ')}. ` +
         'A package is the tag-tree npm ci fallback (the orchestrator decides); it is never bundled from elsewhere.'
     )
   }
@@ -253,7 +346,7 @@ export async function bundleEntry({ tag, commit, tree, entry, fileName }) {
   const lower = code.toLowerCase()
   const leak = local.find((p) => lower.includes(p))
   if (leak) throw new SnapshotError(`${entry}: the bundle names a local path (${leak})`)
-  return { code, viteVersion, vitePath }
+  return { code, viteVersion, vitePath, packages: used.map(([name, { pin, installed }]) => ({ name, bundled: installed.version, tag_pin: pin.version })) }
 }
 
 /**
@@ -282,7 +375,7 @@ function repoRelative(p) {
 }
 
 function parseArgs(argv) {
-  const args = { tag: '', out: '', outRel: '', entries: [], work: '', keep: false, force: false, check: false }
+  const args = { tag: '', out: '', outRel: '', entries: [], work: '', keep: false, force: false, check: false, checkoutPackages: false }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     const value = () => {
@@ -296,6 +389,7 @@ function parseArgs(argv) {
     else if (a === '--keep') args.keep = true
     else if (a === '--force') args.force = true
     else if (a === '--check') args.check = true
+    else if (a === '--checkout-packages') args.checkoutPackages = true
     else if (a === '--entry') {
       const [entry, fileName, ...rest] = value().split('=')
       if (!entry || !fileName || rest.length > 0 || !/^[a-z0-9][a-z0-9.-]*\.cjs$/.test(fileName) || entry.includes('\\')) {
@@ -317,7 +411,7 @@ async function main(argv) {
   } catch (err) {
     if (!(err instanceof SnapshotError)) throw err
     console.error(
-      `${err.message}\nusage: node ${RECIPE} --tag <tag> --out <dir> --entry <path>=<name>.cjs [--entry …] [--force | --check] [--work <dir>] [--keep]`
+      `${err.message}\nusage: node ${RECIPE} --tag <tag> --out <dir> --entry <path>=<name>.cjs [--entry …] [--force | --check] [--checkout-packages] [--work <dir>] [--keep]`
     )
     return 2
   }
@@ -332,9 +426,29 @@ async function main(argv) {
     const { tree, commit } = exportTag(args.tag, work)
     const outDir = join(REPO_ROOT, ...outRel.split('/'))
     if (!args.check) mkdirSync(outDir, { recursive: true })
-    const command = [`node ${RECIPE} --tag ${args.tag} --out ${outRel}`, ...args.entries.map((e) => `--entry ${e.entry}=${e.fileName}`)]
+    const command = [
+      `node ${RECIPE} --tag ${args.tag} --out ${outRel}`,
+      ...args.entries.map((e) => `--entry ${e.entry}=${e.fileName}`),
+      ...(args.checkoutPackages ? ['--checkout-packages'] : [])
+    ]
+    // Δ-146: the tag's own pins of CHECKOUT_PACKAGES, from its lockfile, each printed (and refused at another major).
+    let pins = null
+    if (args.checkoutPackages) {
+      const lock = git(['show', `${commit}:package-lock.json`], { encoding: 'utf8' })
+      pins = {}
+      for (const name of CHECKOUT_PACKAGES) {
+        try {
+          pins[name] = lockedPin(lock, name, args.tag)
+        } catch (err) {
+          if (!(err instanceof SnapshotError)) throw err
+          console.log(`--checkout-packages: ${err.message}: not offered`)
+          continue
+        }
+        console.log(`--checkout-packages: ${args.tag} pins ${name} ${pins[name].version}; this checkout has ${installedPackage(name).version}`)
+      }
+    }
     for (const { entry, fileName } of args.entries) {
-      const { code, viteVersion, vitePath } = await bundleEntry({ tag: args.tag, commit, tree, entry, fileName })
+      const { code, viteVersion, vitePath, packages } = await bundleEntry({ tag: args.tag, commit, tree, entry, fileName, pins })
       const provenance = {
         bundle: fileName,
         entry,
@@ -342,6 +456,7 @@ async function main(argv) {
         commit,
         bundler: `vite ${viteVersion} (library mode, CommonJS, node:* imports only)`,
         vite_path: vitePath,
+        ...(packages.length > 0 ? { checkout_packages: packages } : {}),
         recipe: RECIPE,
         command: command.join(' '),
         node: process.version,

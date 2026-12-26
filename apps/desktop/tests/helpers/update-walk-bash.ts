@@ -2,13 +2,18 @@
 // T11.1b design.md): the means tests/manual/update-walk.test.ts walks A1's rows with on macOS (arm64) and Linux (x64).
 // Only W1, K1 and F-E (and part 0's builds) run there, and since app-update T8.3 H1 (the post-update hook on each
 // system's own start) and, on macOS, H4-mac (the app skills from the bundle), and since T7.5b GB1 ("Go back" through
-// each system's own apply.sh and start); every other row of the walk is Windows-only and refuses on a bash host by name
+// each system's own apply.sh and start), and since P11b T11.6 part 8's ED and EF (the engine update into the pin folder,
+// by the download and by the file way) and RN (vAp's own engine install on the runner's own disk: RN-APFS on macOS,
+// T11.3l 6.13 on Linux); every other row of the walk is Windows-only and refuses on a bash host by name
 // (`bashRowRefusal`).
 //
 // What it holds:
 // - part 0's bash builds (`makeBashBuilds`): walk-build.mjs's `mac-arm64` or `linux-x64` target of vA 0.1.66-e2e, vB
-//   0.1.67-e2e and the stub, and two update files (U-B, U-S) of the walk's shape for this system, signed by a key made
-//   in this process and never written (the same rule as update-walk.ts's `makeBuilds`), each read back by the trust core;
+//   0.1.67-e2e, vAp 0.1.65-e2e (P11b T11.6: VAP_YAML_REV's engine pins) and the stub, and two update files (U-B, U-S) of
+//   the walk's shape for this system, signed by a key made in this process and never written (the same rule as
+//   update-walk.ts's `makeBuilds`), each read back by the trust core; MS-C (round 4): the builds also trust the box part
+//   0's public key when the checkout carries it (`multi-key.pub`, `readMultiKey`), and builds.json names it (`multiKey`)
+//   or why not (`multi`), so the box's part 0 can sign U-F for this system's vB and vAp (the job uploads them);
 // - the starts: SF, the root's start file as a user starts it (Linux: the file itself, by its `#!` line and execute bit,
 //   as a double-click or `./start-hilbertraum.sh` does; macOS: `/bin/bash <file>`, while the apply's `open` takes the
 //   `.command` as a user's double-click does; T11.1b review S3-8); BX, a bare start with the walk profile and a DevTools
@@ -57,12 +62,22 @@
 // AppImage FUSE mounts and the mains each root's AppImage ties. W1's CE-5 reads the runtime's environment when the
 // main's reads as nothing (`startEnvironment`).
 //
+// P11b T11.6 round 4b-3 (cut B; rulings 3 K-O1): part 8's image rows (IMAGE_ROWS: XF-PIN, XF-R5, XF-RM, bash-only) walk
+// on a row's own exFAT image (`BashRow.image`, `root({ image })`): made only on a GitHub-hosted runner, in the run's
+// images folder under RUNNER_TEMP (`imagePlace`; refused by name on a person's Mac or Linux computer and on a
+// self-hosted runner); macOS a sparse `hdiutil` image, Linux `mkfs.exfat` on a sparse file, `losetup` and the kernel's
+// own exfat driver through `sudo -n` (`imageArgv`); its mount's type read back (`mountTypeAt`), and anything but
+// `exfat` (FUSE's `fuseblk` among them) makes the row NOT WALKED (`driverRefusal`). CLEAN detaches and removes each
+// image after the row's apps, checks nothing of it is still attached, and only then removes its file and empty mount
+// point. XF-RM's kill (`killGroup`) is the lists' `pkill -9 -x HilbertRaum; pkill -9 -x tar`: SIGKILL to the process
+// group of a start this walk spawned, at the picture `momentTrigger` names; `momentHit` reads the picture after it.
+//
 // Importing this file starts nothing and reads no file.
 
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import * as fs from 'node:fs'
 import { homedir, release } from 'node:os'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, isAbsolute, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { hangBudgetMs, testBudgetMs } from './hang-budget'
 import { REPO_ROOT } from './repo-files'
@@ -73,9 +88,16 @@ import {
   type Root,
   type Run,
   type UpdateFacts,
+  type WalkBuilt,
+  GuardRefusal,
+  MULTI_KEY_FILE,
+  RUNTIME_YAML,
   START_FILES,
   UPDATE_FILE,
   VA,
+  VAP,
+  VAP_YAML_REV,
+  VAP_YAML_SHA256,
   VB,
   WALK_PACKAGE,
   appWriter,
@@ -83,6 +105,7 @@ import {
   asarPackageName,
   at,
   buildsDrift,
+  committedBytes,
   fileSha,
   findRun,
   freePort,
@@ -93,24 +116,33 @@ import {
   newRun,
   Page,
   payloadText,
+  readMultiKey,
   redact,
   scrubbedEnv,
   sha256,
-  updateFileBytes
+  updateFileBytes,
+  yamlProblems
 } from './update-walk'
 
 export type BashOs = 'darwin' | 'linux'
 /** The bash walk's host: macOS on arm64 or Linux on x64 (A1), else null. */
 export const BASH_OS: BashOs | null = process.platform === 'darwin' && process.arch === 'arm64' ? 'darwin' : process.platform === 'linux' && process.arch === 'x64' ? 'linux' : null
 export const IS_BASH_WALK_HOST = BASH_OS !== null
-/** The rows on macOS and Linux: A1's, T8.3's H1 (the post-update hook on each system's own start) and H4-mac, and
- *  T7.5b's GB1 ("Go back" on each system's own apply.sh and start); every other row is Windows-only. */
-export const BASH_WALK_ROWS = ['W1', 'K1', 'F-E', 'H1', 'H4-mac', 'GB1'] as const
+/** The rows on macOS and Linux: A1's, T8.3's H1 (the post-update hook on each system's own start) and H4-mac, T7.5b's
+ *  GB1 ("Go back" on each system's own apply.sh and start), and P11b T11.6 part 8's RN, ED and EF and (round 4b-3) its
+ *  image rows; every other row is Windows-only. */
+export const BASH_WALK_ROWS = ['W1', 'K1', 'F-E', 'H1', 'H4-mac', 'GB1', 'RN', 'ED', 'EF', 'XF-PIN', 'XF-R5', 'XF-RM'] as const
+/** P11b T11.6 round 4b-3 (cut B; rulings 3 K-O1): part 8's rows on an exFAT image of their own, made and removed by the
+ *  row on a GitHub-hosted runner only (`imagePlace`): XF-PIN (r2-3, r1-4, CF61-a/b), XF-R5 (T11.3m 7B R5, T11.3l 6.9's
+ *  "Install again"), XF-RM (T11.3m 7B's and T11.3l 6.10's kills RM-1a to RM-1d). */
+export const IMAGE_ROWS = ['XF-PIN', 'XF-R5', 'XF-RM'] as const
 /** Rows of a part that only a bash job walks, outside the test file's PART_ROWS (so the Windows final teardown never waits
- *  for them): T8.3's H4-mac (T8.1's check 4, the app skills on macOS), which the Linux job skips. */
-export const BASH_ONLY_ROWS: Readonly<Record<string, readonly string[]>> = { '1': ['H4-mac'] }
+ *  for them): T8.3's H4-mac (T8.1's check 4, the app skills on macOS), which the Linux job skips; T11.6's RN (vAp's own
+ *  engine install on the runner's own disk: RN-APFS on macOS, T11.3l 6.13 on Linux), whose install the part's ED and EF
+ *  then copy (one download a run); round 4b-3's image rows. */
+export const BASH_ONLY_ROWS: Readonly<Record<string, readonly string[]>> = { '1': ['H4-mac'], '8': ['RN', ...IMAGE_ROWS] }
 export const bashRowRefusal = (name: string): string =>
-  `${name} is a Windows-only row of the walk: on macOS and Linux it walks the rows ${BASH_WALK_ROWS.join(', ')} only (P11a A1, app-update T8.3, T7.5b)`
+  `${name} is a Windows-only row of the walk: on macOS and Linux it walks the rows ${BASH_WALK_ROWS.join(', ')} only (P11a A1, app-update T8.3, T7.5b, P11b T11.6)`
 export const BASH_UPDATES = ['U-B', 'U-S'] as const
 export type BashUpdateId = (typeof BASH_UPDATES)[number]
 
@@ -166,6 +198,204 @@ export function parkStub(park: string): string {
     'exec /bin/mv "$@"',
     ''
   ].join('\n')
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The exFAT image (P11b T11.6 round 4b-3, cut B; rulings 3 K-O1; T11.0b draft §4 "Runners")
+
+/** Where a row's image lies: the run's images folder `<real RUNNER_TEMP>/hr-walk-<run>-images`, the image file and its
+ *  mount point in it. */
+export interface ImagePlace {
+  folder: string
+  file: string
+  mount: string
+}
+/** The image's size: vAp, vB, U-B's file, previous/, two engines and their archives fit (sparse on both systems: only what
+ *  is written takes room on the runner's disk). */
+const IMAGE_SIZE_GIB = 4
+const IMAGE_LABEL = 'HRWALK'
+const IMAGES_FOLDER = /^hr-walk-[0-9a-f]{12}-images$/
+const LOOP_DEVICE = /^\/dev\/loop\d+$/
+const imageFileName = (os: BashOs, row: string): string => `${row}${os === 'darwin' ? '.sparseimage' : '.img'}`
+function imageRefuse(what: string): never {
+  throw new GuardRefusal(`guard: ${what}`)
+}
+
+/**
+ * A row's image place (round 4b-3, the brief's "Runners only"): only on a GitHub-hosted runner (GITHUB_ACTIONS `true`,
+ * RUNNER_ENVIRONMENT `github-hosted`, RUNNER_TEMP an absolute folder that is there) that is the bash walk host, and only in
+ * the run's own images folder under RUNNER_TEMP. The walk's run folder lies in the OS's temp folder (`realTemp`), which
+ * on the runners is not RUNNER_TEMP, so the images get a folder of their own, named for the run. Anything else is refused
+ * by name: on a person's Mac or Linux computer (the visits), or a self-hosted runner, no image is made, mounted or
+ * removed. Makes nothing; reads only RUNNER_TEMP's real path.
+ */
+export function imagePlace(o: { os: BashOs | null; env: NodeJS.ProcessEnv; run: string; row: string; realpath?: (path: string) => string }): ImagePlace {
+  const os = o.os
+  if (os === null) imageRefuse('an exFAT image is made only on the bash walk host (macOS arm64 or Linux x64)')
+  const actions = o.env.GITHUB_ACTIONS
+  if (actions !== 'true') imageRefuse(`an exFAT image is made only on a GitHub-hosted runner, never on a person\u{2019}s Mac or Linux computer: GITHUB_ACTIONS is ${actions === undefined ? 'unset' : `"${actions}"`}, not true`)
+  const hosted = o.env.RUNNER_ENVIRONMENT
+  if (hosted !== 'github-hosted') imageRefuse(`an exFAT image is made only on a GitHub-hosted runner: RUNNER_ENVIRONMENT is ${hosted ?? 'unset'}, not github-hosted (a self-hosted runner is someone\u{2019}s computer)`)
+  const temp = o.env.RUNNER_TEMP ?? ''
+  if (temp === '' || !isAbsolute(temp)) imageRefuse(`RUNNER_TEMP is ${temp === '' ? 'unset' : 'not an absolute path'}`)
+  let real = ''
+  try {
+    real = (o.realpath ?? fs.realpathSync.native)(temp)
+  } catch (err) {
+    imageRefuse(`RUNNER_TEMP is no folder here (${errorCode(err)})`)
+  }
+  if (!/^[0-9a-f]{12}$/.test(o.run)) imageRefuse(`no run id: ${o.run}`)
+  if (!(IMAGE_ROWS as readonly string[]).includes(o.row)) imageRefuse(`${o.row} is no image row (${IMAGE_ROWS.join(', ')})`)
+  const folder = join(real, `hr-walk-${o.run}-images`)
+  return { folder, file: join(folder, imageFileName(os, o.row)), mount: join(folder, `${o.row}-mnt`) }
+}
+
+/** Why `place` is no image place of `os` (`imagePlace`'s shape: the images folder of a run, an image row's file and its
+ *  own mount point in it), or null. */
+function placeProblem(os: BashOs, place: ImagePlace): string | null {
+  if (!isAbsolute(place.folder) || !IMAGES_FOLDER.test(basename(place.folder))) return `${basename(place.folder)} is no run\u{2019}s images folder`
+  const row = IMAGE_ROWS.find((r) => place.file === join(place.folder, imageFileName(os, r)))
+  if (row === undefined) return `${basename(place.file)} is no ${os} image of an image row in ${basename(place.folder)}`
+  if (place.mount !== join(place.folder, `${row}-mnt`)) return `${basename(place.mount)} is not ${row}\u{2019}s mount point`
+  return null
+}
+
+/** One step on a row's image. */
+export type ImageStep = 'make' | 'attach' | 'mount' | 'detach' | 'force' | 'loop-off' | 'list'
+/**
+ * The program and arguments of one step on the image at `place` (round 4b-3), refused for a place `imagePlace` would not
+ * answer, a device that is no loop device, or a step of the other system. macOS: `hdiutil` (a sparse exFAT image, attached
+ * at the mount point as a stick is, no Finder window; detached, then forced). Linux: `mkfs.exfat` on the image file, then
+ * through `sudo -n` (never a prompt) `losetup` and `mount -i -t exfat` (`-i`: never a mount.exfat helper, so never FUSE)
+ * with a desktop automount's options (udisks2's for exFAT, its 0022 masks written out: the Linux exfat driver refuses a
+ * chmod its masks do not allow, so the runner's umask must not decide them); `umount` (then lazy), `losetup -d`; `losetup -j` lists what
+ * still holds the file. Pure.
+ */
+export function imageArgv(os: BashOs, step: ImageStep, place: ImagePlace, o: { device?: string; uid?: number; gid?: number } = {}): string[] {
+  const problem = placeProblem(os, place)
+  if (problem !== null) imageRefuse(problem)
+  const device = (): string => {
+    const d = o.device ?? ''
+    if (!LOOP_DEVICE.test(d)) imageRefuse(`${d === '' ? 'no device' : d} is no loop device`)
+    return d
+  }
+  const id = (n: number | undefined, what: string): number => {
+    if (n === undefined || !Number.isInteger(n) || n < 0) imageRefuse(`no ${what} for the mount`)
+    return n
+  }
+  if (os === 'darwin') {
+    switch (step) {
+      case 'make':
+        return ['hdiutil', 'create', '-size', `${IMAGE_SIZE_GIB}g`, '-fs', 'ExFAT', '-volname', IMAGE_LABEL, '-type', 'SPARSE', place.file]
+      case 'attach':
+        return ['hdiutil', 'attach', '-noverify', '-noautoopen', '-mountpoint', place.mount, place.file]
+      case 'detach':
+        return ['hdiutil', 'detach', place.mount]
+      case 'force':
+        return ['hdiutil', 'detach', '-force', place.mount]
+      case 'list':
+        return ['hdiutil', 'info']
+      default:
+        return imageRefuse(`${step} is no macOS step`)
+    }
+  }
+  switch (step) {
+    case 'make':
+      return ['mkfs.exfat', '-L', IMAGE_LABEL, place.file]
+    case 'attach':
+      return ['sudo', '-n', 'losetup', '--find', '--show', place.file]
+    case 'mount':
+      return ['sudo', '-n', 'mount', '-i', '-t', 'exfat', '-o', `uid=${id(o.uid, 'uid')},gid=${id(o.gid, 'gid')},fmask=0022,dmask=0022,iocharset=utf8,errors=remount-ro`, device(), place.mount]
+    case 'detach':
+      return ['sudo', '-n', 'umount', place.mount]
+    case 'force':
+      return ['sudo', '-n', 'umount', '-l', place.mount]
+    case 'loop-off':
+      return ['sudo', '-n', 'losetup', '-d', device()]
+    case 'list':
+      return ['sudo', '-n', 'losetup', '-j', place.file]
+  }
+}
+
+/** The file system type of the mount at `point` (the last listed: the one on top), from Linux's /proc/self/mounts
+ *  (`<source> <point> <type> <options> 0 0`, a space as `\040`) or macOS's `mount` (`<source> on <point> (<type>, …)`,
+ *  the point maybe under /System/Volumes/Data); null when no mount is listed there. Pure. */
+export function mountTypeAt(os: BashOs, text: string, point: string): string | null {
+  let type: string | null = null
+  for (const line of text.split('\n')) {
+    if (os === 'linux') {
+      const f = line.split(' ')
+      if (f.length >= 3 && unescapeMount(f[1]!) === point) type = f[2]!
+      continue
+    }
+    const m = /^\S+ on (.+) \(([^,)]+)[,)]/.exec(line)
+    if (m !== null && (m[1] === point || m[1] === `/System/Volumes/Data${point}`)) type = m[2]!
+  }
+  return type
+}
+/** Rulings 3 K-O1: why the image rows go back to the visit, or null when the image is mounted as exfat (on Linux the
+ *  kernel's own driver; FUSE's exFAT lists as fuseblk). */
+export function driverRefusal(os: BashOs, type: string | null): string | null {
+  if (type === 'exfat') return null
+  if (type === null) return `the image\u{2019}s mount point is not listed as a mount (${os === 'linux' ? '/proc/self/mounts' : 'mount'})`
+  if (os === 'darwin') return `the image is mounted as ${type}, not as exfat`
+  return `the image is mounted as ${type}, not by the kernel\u{2019}s own exfat driver${type === 'fuseblk' ? ' (fuseblk is FUSE\u{2019}s exFAT)' : ''}`
+}
+
+/** A row's image as `BashRow.image` made it: its place, its loop device (Linux), whether it is attached now, its type. */
+export interface ExfatImage {
+  place: ImagePlace
+  device: string | null
+  attached: boolean
+  type: string
+}
+
+/** XF-RM's kill points (T11.3m RM-1a to RM-1d, T11.3l W-a to W-d). */
+export type KillPoint = '1a' | '1b' | '1c' | '1d'
+/** `<os>`, `<os>.new` and `<os>.old` under `runtime/llama.cpp`: which are there and which hold the install marker. */
+export interface EnginePicture {
+  os: boolean
+  osMarked: boolean
+  next: boolean
+  nextMarked: boolean
+  old: boolean
+  oldMarked: boolean
+}
+const ENGINE_MARKER = '.hilbertraum-runtime.json'
+/** The picture under `llamaDir` for `os` (`mac`, `linux`), by existence alone: the watchers' read, a few `stat`s. */
+export function enginePicture(llamaDir: string, os: string): EnginePicture {
+  const at = (suffix: string, marker = false): boolean => fs.existsSync(marker ? join(llamaDir, `${os}${suffix}`, ENGINE_MARKER) : join(llamaDir, `${os}${suffix}`))
+  return { os: at(''), osMarked: at('', true), next: at('.new'), nextMarked: at('.new', true), old: at('.old'), oldMarked: at('.old', true) }
+}
+/** The lists' watchers: RM-1a a `.new` folder (the unpack writes it; the kill a moment later); RM-1b its marker (before the
+ *  first rename); RM-1c a `.old` folder (between the renames); RM-1d a `.old` folder without its marker (its delete,
+ *  marker first). Pure. */
+export function momentTrigger(point: KillPoint, p: EnginePicture): boolean {
+  switch (point) {
+    case '1a':
+      return p.next
+    case '1b':
+      return p.nextMarked
+    case '1c':
+      return p.old
+    case '1d':
+      return p.old && !p.oldMarked
+  }
+}
+/** T11.3l 6.10 (5) and T11.3m RM-e: the picture a kill at `point` must leave to count as a hit. a: `<os>` and `<os>.new`,
+ *  no mark in `.new`; b: `<os>` and `.new`, the mark in both, no `.old`; c: `.new` and `.old`, no `<os>`; d: `<os>` and
+ *  `.old`, no mark in `.old`. Any other picture is a miss. Pure. */
+export function momentHit(point: KillPoint, p: EnginePicture): boolean {
+  switch (point) {
+    case '1a':
+      return p.os && p.next && !p.nextMarked && !p.old
+    case '1b':
+      return p.os && p.osMarked && p.next && p.nextMarked && !p.old
+    case '1c':
+      return !p.os && p.next && p.old
+    case '1d':
+      return p.os && p.old && !p.oldMarked && !p.next
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -366,10 +596,19 @@ export interface BashManifest {
   launchers: string
   apply: string
   manifests: string
+  /** P11b T11.6: vAp (VAP_YAML_REV's engine pins) and the model manifests its roots get (this checkout's, with that
+   *  revision's runtime-sources.yaml). */
+  vAp: BashBuild
+  manifestsAp: string
+  /** MS-C (round 4): the box part 0's public key these builds trust beside their own (`readMultiKey`), or null; the box's
+   *  `readMultiInput` takes this system's builds for U-F only when it is the box's key. */
+  multiKey: string | null
+  /** MS-C: `the box part 0's key trusted`, or MS NOT WALKED's reason. */
+  multi: string
 }
 interface WalkBuildModule {
   makeBuildCopy(o: { repo: string; rev: string; root: string; publicKeys: string[]; name?: string }): Promise<{ dir: string; commit: string; remove(): void }>
-  buildWalkApps(o: { repo: string; dir: string; apps: Array<{ version: string; stub?: boolean }>; target: string }): Promise<{ builds: Array<{ kind: string; version: string; exe: string; asar: string }> }>
+  buildWalkApps(o: { repo: string; dir: string; apps: Array<{ version: string; stub?: boolean; yamlRev?: string }>; target: string }): Promise<{ builds: WalkBuilt[] }>
   processesInside(dir: string): Array<{ pid: number; command: string }>
 }
 type Members = Parameters<typeof payloadText>[2]
@@ -394,15 +633,28 @@ export async function makeBashBuilds(run: Run, os: BashOs): Promise<BashManifest
   const walkBuild = (await import(pathToFileURL(join(REPO_ROOT, 'scripts', 'release', 'walk-build.mjs')).href)) as WalkBuildModule
   const signers = makeBundleSigners()
   const publicKey = signers.test.spki.toString('base64')
+  // MS-C (round 4): the box part 0's public key from the walk branch's top level, trusted beside this part 0's own; the
+  // builds' own key signs U-B and U-S here, the box's signs U-F there. Its private half is never anywhere but the box's
+  // part 0's memory.
+  const boxKey = readMultiKey(join(REPO_ROOT, MULTI_KEY_FILE))
+  const multiKey = 'key' in boxKey ? boxKey.key : null
+  const multi = 'key' in boxKey ? `the box part 0\u{2019}s key trusted (${MULTI_KEY_FILE})` : boxKey.absent
+  run.log(`part 0 (MS-C): ${multi}`)
   fs.mkdirSync(run.builds)
   const t0 = Date.now()
-  const copy = await walkBuild.makeBuildCopy({ repo: REPO_ROOT, rev: 'HEAD', root: run.dir, publicKeys: [publicKey], name: 'copy' })
+  const copy = await walkBuild.makeBuildCopy({ repo: REPO_ROOT, rev: 'HEAD', root: run.dir, publicKeys: multiKey === null ? [publicKey] : [publicKey, multiKey], name: 'copy' })
   run.time('make-build', Date.now() - t0)
   const t1 = Date.now()
   const target = os === 'darwin' ? 'mac-arm64' : 'linux-x64'
-  const built = (await walkBuild.buildWalkApps({ repo: REPO_ROOT, dir: copy.dir, apps: [{ version: '0.1.66' }, { version: '0.1.67' }, { version: '0.1.67', stub: true }], target })).builds
-  run.time(`build vA, vB and the stub (${target})`, Date.now() - t1)
-  const keep = (label: 'vA' | 'vB' | 'stub', kind: string, version: string): BashBuild => {
+  // P11b T11.6: vAp bundles VAP_YAML_REV's engine pins (the checkout must hold that commit: fetch-depth 0, ruling F-1).
+  const apps = [{ version: '0.1.66' }, { version: '0.1.67' }, { version: '0.1.65', yamlRev: VAP_YAML_REV }, { version: '0.1.67', stub: true }]
+  const built = (await walkBuild.buildWalkApps({ repo: REPO_ROOT, dir: copy.dir, apps, target })).builds
+  run.time(`build vA, vB, vAp and the stub (${target})`, Date.now() - t1)
+  const head = sha256(committedBytes(copy.commit, RUNTIME_YAML))
+  const wrongYaml = yamlProblems(built, head)
+  if (wrongYaml.length > 0) throw new Error(`part 0: ${wrongYaml.join('; ')}`)
+  run.log(`part 0: the bundled runtime-sources.yaml: vAp ${VAP_YAML_SHA256} (${VAP_YAML_REV}), every other build ${head} (${copy.commit})`)
+  const keep = (label: 'vA' | 'vB' | 'vAp' | 'stub', kind: string, version: string): BashBuild => {
     const b = built.find((x) => x.kind === kind && x.version === version)
     if (!b) throw new Error(`walk-build made no ${kind} ${version}`)
     if (basename(b.exe) !== appName(os, version)) throw new Error(`walk-build named ${basename(b.exe)}, not ${appName(os, version)}`)
@@ -416,15 +668,21 @@ export async function makeBashBuilds(run: Run, os: BashOs): Promise<BashManifest
   }
   const vA = keep('vA', 'app', VA)
   const vB = keep('vB', 'app', VB)
+  const vAp = keep('vAp', 'app', VAP)
   const stub = keep('stub', 'stub', VB)
   const launchers = join(run.builds, 'launchers')
   const apply = join(run.builds, 'apply')
   const manifests = join(run.builds, 'model-manifests')
+  const manifestsAp = join(run.builds, 'model-manifests-vAp')
   fs.mkdirSync(launchers)
   fs.mkdirSync(apply)
   for (const name of START_FILES) fs.copyFileSync(join(REPO_ROOT, 'launchers', name), join(launchers, name), fs.constants.COPYFILE_EXCL)
   for (const name of ['apply.cmd', 'apply.sh']) fs.copyFileSync(join(REPO_ROOT, 'launchers', 'apply', name), join(apply, name), fs.constants.COPYFILE_EXCL)
   fs.cpSync(join(REPO_ROOT, 'model-manifests'), manifests, { recursive: true, errorOnExist: true })
+  fs.cpSync(manifests, manifestsAp, { recursive: true, errorOnExist: true })
+  const apYaml = committedBytes(VAP_YAML_REV, RUNTIME_YAML)
+  if (sha256(apYaml) !== VAP_YAML_SHA256) throw new Error(`part 0: ${VAP_YAML_REV}'s runtime-sources.yaml reads ${sha256(apYaml)}, not ${VAP_YAML_SHA256}`)
+  fs.writeFileSync(join(manifestsAp, 'runtime-sources.yaml'), apYaml)
   const updatesDir = join(REPO_ROOT, 'apps', 'desktop', 'src', 'main', 'services', 'updates')
   const envelope = (await import(pathToFileURL(join(updatesDir, 'envelope.ts')).href)) as {
     parseKeySet(text: string): { valid: boolean; keys: unknown[] }
@@ -446,6 +704,11 @@ export async function makeBashBuilds(run: Run, os: BashOs): Promise<BashManifest
     if (verified.verified !== true) throw new Error(`${id}: the trust core does not verify its envelope`)
     const accepted = payload.checkPayload(verified, { runningVersion: version.parseSemver(VA), driveAppVersion: null, rootApps: [], maxVersion: null, now: Date.now(), uiLanguage: 'en', os, osVersion: release(), glibc })
     if (accepted.accepted !== true) throw new Error(`${id}: the trust core refuses its payload for ${os}: ${JSON.stringify(accepted.refusal)}`)
+    // P11b T11.6: vAp imports U-B (part 8's ED and EF), so U-B must read as an update for it too.
+    if (id === 'U-B') {
+      const forAp = payload.checkPayload(envelope.verifyEnvelope(member0, keySet.keys, VAP), { runningVersion: version.parseSemver(VAP), driveAppVersion: null, rootApps: [], maxVersion: null, now: Date.now(), uiLanguage: 'en', os, osVersion: release(), glibc })
+      if (forAp.accepted !== true) throw new Error(`U-B: the trust core refuses its payload on ${os} for vAp ${VAP}: ${JSON.stringify(forAp.refusal)}`)
+    }
     fs.mkdirSync(join(run.builds, id))
     const file = join(run.builds, id, UPDATE_FILE)
     fs.writeFileSync(file, bytes, { flag: 'wx' })
@@ -459,9 +722,9 @@ export async function makeBashBuilds(run: Run, os: BashOs): Promise<BashManifest
     await nap(500)
   }
   copy.remove()
-  const manifest: BashManifest = { run: run.id, commit: copy.commit, publicKey, os, arch: os === 'darwin' ? 'arm64' : 'x64', vA, vB, stub, updates, launchers, apply, manifests }
+  const manifest: BashManifest = { run: run.id, commit: copy.commit, publicKey, os, arch: os === 'darwin' ? 'arm64' : 'x64', vA, vB, stub, updates, launchers, apply, manifests, vAp, manifestsAp, multiKey, multi }
   fs.writeFileSync(join(run.builds, 'builds.json'), `${JSON.stringify(manifest, null, 2)}\n`, { flag: 'wx' })
-  for (const b of [vA, vB, stub]) if (asarPackageName(b.asar) !== WALK_PACKAGE) throw new Error(`${b.exe}: its app.asar is not ${WALK_PACKAGE}`)
+  for (const b of [vA, vB, vAp, stub]) if (asarPackageName(b.asar) !== WALK_PACKAGE) throw new Error(`${b.exe}: its app.asar is not ${WALK_PACKAGE}`)
   return manifest
 }
 
@@ -473,6 +736,9 @@ export async function makeBashBuilds(run: Run, os: BashOs): Promise<BashManifest
 // its title or its dialog subrole. Every read of the sheet or the windows in a loop is inside `try` (T11.1b fix round 3:
 // walk run 6's update pick died on "AppleEvent handler failed (-10000)" from the last loop's `exists sheet` while the
 // sheet closed); a loop names System Events' last error when a read failed, and one whose every read failed says so.
+// A sheet or panel still there 10 s and 20 s after the last Return gets the app to the front and that key once more each
+// (hosted run 50949293137: one Return of the file way's update pick was lost, and the app got no file); the answer says
+// so, and which program was in front.
 const OSASCRIPT_PICK = `on run argv
 \tset thePid to (item 1 of argv) as integer
 \tset thePath to item 2 of argv
@@ -527,12 +793,18 @@ const OSASCRIPT_PICK = `on run argv
 \t\tkeystroke return
 \t\tset misses to 0
 \t\tset lastError to ""
-\t\trepeat 120 times
+\t\tset retryNote to ""
+\t\trepeat with turn from 1 to 120
 \t\t\ttry
 \t\t\t\tif found is "sheet" then
-\t\t\t\t\tif not (exists sheet 1 of window 1 of p) then return "closed: the sheet is gone"
+\t\t\t\t\tif not (exists sheet 1 of window 1 of p) then return "closed: the sheet is gone" & retryNote
 \t\t\t\telse
-\t\t\t\t\tif (count of (windows of p whose name is theTitle)) = 0 and (count of (windows of p whose subrole is "AXDialog")) = 0 then return "closed: the dialog is gone"
+\t\t\t\t\tif (count of (windows of p whose name is theTitle)) = 0 and (count of (windows of p whose subrole is "AXDialog")) = 0 then return "closed: the dialog is gone" & retryNote
+\t\t\t\tend if
+\t\t\t\tif turn is 40 or turn is 80 then
+\t\t\t\t\tset retryNote to retryNote & " (Return pressed again; in front: " & (name of first process whose frontmost is true) & ")"
+\t\t\t\t\tset frontmost of p to true
+\t\t\t\t\tkeystroke return
 \t\t\t\tend if
 \t\t\ton error errText number errNum
 \t\t\t\tset misses to misses + 1
@@ -541,8 +813,8 @@ const OSASCRIPT_PICK = `on run argv
 \t\t\tdelay 0.25
 \t\tend repeat
 \t\tif misses is 120 then return "stayed: the " & found & " was never read in 30 s (System Events: " & lastError & ")"
-\t\tif misses > 0 then return "stayed: the " & found & " is still there after 30 s (" & misses & " of 120 reads failed; System Events: " & lastError & ")"
-\t\treturn "stayed: the " & found & " is still there after 30 s"
+\t\tif misses > 0 then return "stayed: the " & found & " is still there after 30 s (" & misses & " of 120 reads failed; System Events: " & lastError & ")" & retryNote
+\t\treturn "stayed: the " & found & " is still there after 30 s" & retryNote
 \tend tell
 end run
 `
@@ -593,6 +865,53 @@ export const LINUX_WAYS: ReadonlyArray<{ name: string; keys: readonly PickKey[] 
   { name: 'ctrl+L, the path, Return', keys: [pressed('ctrl-l', 'ctrl+l'), typedPath, pressed('return', 'Return')] },
   { name: 'alt+Home, ctrl+A, the path, Return', keys: [pressed('alt-home', 'alt+Home'), pressed('ctrl-a', 'ctrl+a'), typedPath, pressed('return', 'Return')] }
 ]
+/** A pause inside a way (xdotool's own `sleep`): the chooser reads the folder it moved to before the next key. */
+const settle: PickKey = { stage: 'settle', args: () => ['sleep', '1.5'] }
+/** A click on the file list's first row, which selects it and gives the list the focus. The dialog sits at +0+0 under the
+ *  walk's Xvfb, which has no window manager (runs 50772301208 to 50813757774: 1124x822+0+0, the rows at 83 and 106 px
+ *  down). */
+const firstRow: PickKey = { stage: 'first-row', args: () => ['mousemove', '300', '83', 'click', '1'] }
+/** P11b T11.6 (EF on Linux): several files of one folder through GTK 3's chooser (the engine files dialog has
+ *  `multiSelections`). Typing the folder into the location entry never got the chooser into it (the runs' pictures):
+ *  - 50782042545: the inline completion stays selected after the `/`;
+ *  - 50791975487: the completion's list of the folder's names takes the next key (alt+O, Return or a click only close it);
+ *  - 50801594004: Return activates nothing on this runner (as `LINUX_WAYS`' run 6 found);
+ *  - 50813757774: alt+O on the folder's path closed the dialog with the folder chosen, which the app reads as
+ *    `cancelled` (it takes files only).
+ *  So the chooser is moved by GTK's own `quick-bookmark` key, alt+1 (the first of GTK's bookmarks, which
+ *  `BashRow.gtkBookmark` makes the pick folder before the dialog opens), then the first row clicked (the list's focus),
+ *  every row selected (the walk's pick folder holds the plan's archives only) and alt+O. Way 1 selects by ctrl+A, way 2
+ *  by shift+End. */
+export const LINUX_MANY_WAYS: ReadonlyArray<{ name: string; keys: readonly PickKey[] }> = [
+  {
+    name: 'alt+1 (GTK bookmark 1, the pick folder), the first row clicked, ctrl+A, alt+O',
+    keys: [pressed('alt-1', 'alt+1'), settle, firstRow, pressed('ctrl-a', 'ctrl+a'), pressed('alt-o-files', 'alt+o')]
+  },
+  {
+    name: 'alt+1, the first row clicked, shift+End, alt+O',
+    keys: [pressed('alt-1', 'alt+1'), settle, firstRow, pressed('shift-end', 'shift+End'), pressed('alt-o-files', 'alt+o')]
+  }
+]
+/**
+ * P11b T11.6 (EF on Linux, walk/p11b-6's finding): where the many-file pick may write GTK 3's bookmarks file, which GTK
+ * reads as a file chooser is made: only on a GitHub-hosted Linux runner (GITHUB_ACTIONS `true`, RUNNER_ENVIRONMENT
+ * `github-hosted`, the runner's throw-away account), `$XDG_CONFIG_HOME/gtk-3.0/bookmarks` when that is an absolute path,
+ * else `<home>/.config/gtk-3.0/bookmarks`. On a person's Linux computer (a visit) or a self-hosted runner the bookmarks are
+ * the person's own, so anything else is refused by name. Pure.
+ */
+export function gtkBookmarksFile(o: { os: BashOs | null; env: NodeJS.ProcessEnv; home: string }): string {
+  const refuse = (what: string): never => {
+    throw new GuardRefusal(`guard: ${what}`)
+  }
+  if (o.os !== 'linux') refuse('GTK\u{2019}s bookmarks are written only on the Linux walk host')
+  const actions = o.env.GITHUB_ACTIONS
+  if (actions !== 'true') refuse(`GTK\u{2019}s bookmarks are written only on a GitHub-hosted runner, never on a person\u{2019}s Linux computer: GITHUB_ACTIONS is ${actions === undefined ? 'unset' : `"${actions}"`}, not true`)
+  const hosted = o.env.RUNNER_ENVIRONMENT
+  if (hosted !== 'github-hosted') refuse(`GTK\u{2019}s bookmarks are written only on a GitHub-hosted runner: RUNNER_ENVIRONMENT is ${hosted ?? 'unset'}, not github-hosted (a self-hosted runner is someone\u{2019}s computer)`)
+  if (!isAbsolute(o.home)) refuse('the home folder is not an absolute path')
+  const config = o.env.XDG_CONFIG_HOME
+  return join(config !== undefined && isAbsolute(config) ? config : join(o.home, '.config'), 'gtk-3.0', 'bookmarks')
+}
 /** The visible windows a stage's log line names, at most. */
 const MAX_WINDOWS = 16
 
@@ -763,12 +1082,13 @@ export class BashWalk {
     this.run.log(`the walk profile was removed (${when})`)
   }
 
-  /** macOS: the walk's two unpack folders (and their partial siblings) removed by name when nothing runs from them. */
+  /** macOS: the walk's unpack folders (vA's, vB's and, P11b T11.6, vAp's; and their partial siblings) removed by name
+   *  when nothing runs from them. */
   removeCaches(when: string): string[] {
     if (this.os !== 'darwin') return []
     const problems: string[] = []
     const all = psList()
-    for (const version of [VA, VB]) {
+    for (const version of [VA, VB, VAP]) {
       const cache = macCache(version)
       if (all.some((p) => p.args.startsWith(`${cache}/`))) {
         problems.push(`a process still runs from the ${version} unpack folder (${when})`)
@@ -819,10 +1139,14 @@ export class BashRow {
   readonly roots: Root[] = []
   readonly apps: AppRun[] = []
   readonly notes: string[] = []
+  /** Why an image row walked nothing here (`image`'s answer), for its record in the run marker (`RowResult.notWalked`). */
+  notWalked: string | undefined
   /** Linux: the row's open dialogs so far (each pick's pictures carry its number). */
   private picks = 0
   /** The ways `mainOf` has tied a main by in this row (each logged the first time). */
   private readonly ways = new Set<MainWay>()
+  /** Round 4b-3: the row's exFAT images (`image`), each removed by CLEAN. */
+  private readonly images: ExfatImage[] = []
   constructor(
     readonly walk: BashWalk,
     readonly name: string
@@ -844,16 +1168,22 @@ export class BashRow {
     this.note(`step ${n} done (${Math.round((Date.now() - this.started) / 1000)} s into the row)`)
   }
 
-  /** A new root (B5): `<run>/<row>`, the vA artifact, the start files (the bash ones executable), config, manifests. */
-  root(): Root {
+  /** A new root (B5): `<run>/<row>`, the vA artifact (P11b T11.6, `exe: 'vAp'`: vAp's, with the model manifests its
+   *  roots get), the start files (the bash ones executable), config, manifests. Round 4b-3: on the row's own exFAT image
+   *  (`image`), `<mount point>/<row>`, which CLEAN removes with the image. */
+  root(opts: { exe?: 'vA' | 'vAp'; image?: ExfatImage } = {}): Root {
     const m = this.walk.manifest()
-    const dir = join(this.run.dir, this.name)
+    const ap = opts.exe === 'vAp'
+    const build = ap ? m.vAp : m.vA
+    if (opts.image !== undefined && (!this.images.includes(opts.image) || !opts.image.attached)) throw new Error(`${this.name}: a root on an image this row did not attach`)
+    const dir = join(opts.image?.place.mount ?? this.run.dir, this.name)
     if (!fs.existsSync(join(this.run.dir, RUN_MARKER))) throw new Error('the run folder lacks its marker')
     fs.mkdirSync(dir)
     const root: Root = { row: this.name, leg: 'A', dir, letter: null, path: dir, runDir: this.run.dir }
     this.roots.push(root)
-    fs.copyFileSync(m.vA.exe, at(root, appName(this.os, VA)), fs.constants.COPYFILE_EXCL)
-    if (this.os === 'linux') fs.chmodSync(at(root, appName(this.os, VA)), 0o755)
+    const app = at(root, appName(this.os, build.version))
+    fs.copyFileSync(build.exe, app, fs.constants.COPYFILE_EXCL)
+    if (this.os === 'linux') fs.chmodSync(app, 0o755)
     for (const name of START_FILES) {
       fs.copyFileSync(join(m.launchers, name), at(root, name), fs.constants.COPYFILE_EXCL)
       if (EXECUTABLE_START.includes(name)) fs.chmodSync(at(root, name), 0o755)
@@ -861,10 +1191,127 @@ export class BashRow {
     fs.mkdirSync(at(root, 'config'))
     fs.writeFileSync(at(root, 'config', 'drive.json'), '{}')
     fs.writeFileSync(at(root, 'config', 'policy.json'), '{"workspace":{"encryption_required":true}}')
-    fs.cpSync(m.manifests, at(root, 'model-manifests'), { recursive: true, errorOnExist: true })
+    fs.cpSync(ap ? m.manifestsAp : m.manifests, at(root, 'model-manifests'), { recursive: true, errorOnExist: true })
     fs.mkdirSync(at(root, 'models'))
-    this.note(`root made (${this.os})`)
+    this.note(`root made (${this.os}${ap ? `; vAp ${VAP}` : ''}${opts.image === undefined ? '' : '; on the row\u{2019}s exFAT image'})`)
     return root
+  }
+
+  // ---- the exFAT image (round 4b-3, cut B; rulings 3 K-O1)
+
+  /** One step on `image` (`imageArgv`), bounded (`testBudgetMs(2 min)`), its command and answer noted. */
+  private imageStep(place: ImagePlace, step: ImageStep, o: { device?: string; uid?: number; gid?: number } = {}): ReturnType<typeof runBounded> {
+    const [command, ...args] = imageArgv(this.os, step, place, o)
+    const res = runBounded(command!, args, process.env, testBudgetMs(2 * MIN))
+    this.note(`image ${step}: ${[command, ...args].join(' ')}: exit ${String(res.code)}${res.out === '' ? '' : `: ${res.out.replace(/\s+/g, ' ').slice(0, 300)}`}`)
+    return res
+  }
+  /** The mount type listed at `point` now (Linux: /proc/self/mounts; macOS: `mount`), or null. */
+  private mountedAt(point: string): string | null {
+    const text = this.os === 'linux' ? fs.readFileSync('/proc/self/mounts', 'utf8') : runBounded('mount', [], process.env, callMs()).stdout
+    return mountTypeAt(this.os, text, point)
+  }
+  /**
+   * The row's own exFAT image (round 4b-3): its place (`imagePlace`, refused by name off a GitHub-hosted runner), made
+   * (macOS: a sparse `hdiutil` image; Linux: a sparse file and `mkfs.exfat`), attached at its mount point (Linux: a loop
+   * device and the kernel's `exfat`, through `sudo -n`), and its mount's type read: answers the image, or why every image
+   * row is NOT WALKED here (Linux: no `mkfs.exfat`; a kernel that does not mount exfat; a mount that is not `exfat`, such
+   * as FUSE's `fuseblk`). The image is the row's from its first step on, so CLEAN removes whatever was made.
+   */
+  async image(): Promise<ExfatImage | { notWalked: string }> {
+    const place = imagePlace({ os: this.os, env: process.env, run: this.run.id, row: this.name })
+    if (this.os === 'linux') {
+      const tool = runBounded('sh', ['-c', 'command -v mkfs.exfat'], process.env, callMs())
+      this.note(`mkfs.exfat: ${tool.out || 'none'}`)
+      if (tool.code !== 0) return { notWalked: 'no mkfs.exfat on this runner (the workflow installs exfatprogs from Ubuntu\u{2019}s own sources only when it is missing, and that install gave none)' }
+    }
+    fs.mkdirSync(place.folder, { recursive: true })
+    if (fs.existsSync(place.file) || fs.existsSync(place.mount)) imageRefuse(`${this.name}\u{2019}s image or mount point is there already`)
+    fs.mkdirSync(place.mount)
+    const image: ExfatImage = { place, device: null, attached: false, type: '' }
+    this.images.push(image)
+    if (this.os === 'linux') {
+      const fd = fs.openSync(place.file, 'wx')
+      try {
+        fs.ftruncateSync(fd, IMAGE_SIZE_GIB * 1024 ** 3)
+      } finally {
+        fs.closeSync(fd)
+      }
+    }
+    const made = this.imageStep(place, 'make')
+    if (made.code !== 0) throw new Error(`${this.name}: the exFAT image was not made (${made.out.slice(0, 300) || `exit ${String(made.code)}`})`)
+    if (this.os === 'darwin') {
+      const attached = this.imageStep(place, 'attach')
+      if (attached.code !== 0) throw new Error(`${this.name}: hdiutil did not attach the exFAT image (${attached.out.slice(0, 300) || `exit ${String(attached.code)}`})`)
+      image.attached = true
+    } else {
+      const loop = this.imageStep(place, 'attach')
+      const device = loop.stdout.trim()
+      if (loop.code !== 0 || !LOOP_DEVICE.test(device)) throw new Error(`${this.name}: losetup gave no loop device (${loop.out.slice(0, 300) || `exit ${String(loop.code)}`})`)
+      image.device = device
+      const mounted = this.imageStep(place, 'mount', { device, uid: process.getuid?.(), gid: process.getgid?.() })
+      if (mounted.code !== 0) return { notWalked: `the kernel did not mount the image as exfat (mount -i -t exfat: ${mounted.out.slice(0, 200) || `exit ${String(mounted.code)}`})` }
+      image.attached = true
+    }
+    const type = this.mountedAt(place.mount)
+    const refused = driverRefusal(this.os, type)
+    this.run.fact(`part 8 ${this.name} (${this.os}): the exFAT image ${image.device ?? basename(place.file)} is mounted as ${type ?? 'nothing listed'}${refused === null ? (this.os === 'linux' ? ' (the kernel\u{2019}s own exfat driver, not fuseblk)' : '') : `: NOT WALKED, ${refused}`}`)
+    if (refused !== null) return { notWalked: refused }
+    image.type = type!
+    return image
+  }
+  /** CLEAN's image half (after the row's apps and children are gone): each image unmounted (macOS: detached, then
+   *  forced; Linux: `umount`, then lazy) and its loop device freed, then read back: no mount at its point, and `hdiutil
+   *  info` or `losetup -j` names its file no more; only then its file and its empty mount point are removed (never a
+   *  recursive removal of a mount point). Answers the problems. */
+  private dropImages(): string[] {
+    const problems: string[] = []
+    for (const image of this.images) {
+      const { place } = image
+      const before = problems.length
+      if (image.attached || this.mountedAt(place.mount) !== null) {
+        if (this.imageStep(place, 'detach').code !== 0 && this.imageStep(place, 'force').code !== 0) problems.push(`${this.name}\u{2019}s image would not ${this.os === 'darwin' ? 'detach' : 'unmount'}`)
+      }
+      if (image.device !== null && this.imageStep(place, 'loop-off', { device: image.device }).code !== 0) problems.push(`${this.name}\u{2019}s loop device ${image.device} was not freed`)
+      if (this.mountedAt(place.mount) !== null) problems.push(`a mount is still at ${this.name}\u{2019}s mount point`)
+      const listed = this.imageStep(place, 'list')
+      if (listed.stdout.includes(place.file)) problems.push(`${this.os === 'darwin' ? 'hdiutil info' : 'losetup -j'} still names ${basename(place.file)}`)
+      if (problems.length > before) continue
+      image.attached = false
+      fs.rmSync(place.file, { force: true })
+      try {
+        fs.rmdirSync(place.mount)
+      } catch (err) {
+        if (errorCode(err) !== 'ENOENT') problems.push(`${this.name}\u{2019}s mount point was not removed (${errorCode(err)})`)
+      }
+    }
+    if (this.images.length > 0) {
+      try {
+        fs.rmdirSync(this.images[0]!.place.folder)
+      } catch {
+        // another row's image is still there (never: one row at a time), or the folder is gone
+      }
+      this.run.log(`row ${this.name}: its exFAT image${this.images.length > 1 ? 's' : ''} ${problems.length === 0 ? 'detached and removed; nothing left attached' : `NOT removed: ${problems.join(' | ')}`}`)
+    }
+    return problems
+  }
+
+  /** XF-RM's strike (round 4b-3; T11.3m RM-b and T11.3l W-a to W-d: `pkill -9 -x HilbertRaum; pkill -9 -x tar`): SIGKILL
+   *  to the process group of a BX start this process spawned (`detached`, so the group is the start's own: its main and
+   *  every child, tar among them), at once, with no `ps` first. Refused for any other app. Answers whether its main was
+   *  alive to kill. */
+  killGroup(app: AppRun): boolean {
+    const child = this.walk.spawned.get(app.stubPid)
+    if (app.kind !== 'BX' || child === undefined || child.pid !== app.stubPid || !(child.spawnargs[0] ?? '').endsWith(basename(app.exe))) {
+      throw new Error(`${this.name}: a group kill of an app this walk did not start bare`)
+    }
+    const alive = alivePid(app.mainPid)
+    try {
+      process.kill(-app.stubPid, 'SIGKILL')
+    } catch {
+      // the group is gone already
+    }
+    return alive
   }
 
   logCount(root: Root): number {
@@ -1070,9 +1517,10 @@ export class BashRow {
   /** The native open dialog of `app` answered with `path` (design.md "Import"): "closed: …" when it went, else what
    *  failed and within which bound (review S2-1). macOS: the picker script within `ms` (raw, above its own 120 s).
    *  Linux: the ways of `LINUX_WAYS` in turn, with the evidence of each stage (T11.1b fix round 2). */
-  async pick(app: AppRun, path: string, title: string, ms = PICK_SCRIPT_MS): Promise<string> {
+  async pick(app: AppRun, path: string, title: string, ms = PICK_SCRIPT_MS, ways: typeof LINUX_WAYS = LINUX_WAYS): Promise<string> {
     if (this.os === 'darwin') {
       const r = runBounded('osascript', [join(this.walk.park, 'pick.applescript'), String(app.mainPid), path, title], process.env, ms)
+      if (r.out.includes('pressed again')) this.note(`the open dialog: ${r.out}`)
       return r.out === '' ? `the picker script said nothing (exit ${String(r.code)})` : r.out
     }
     const n = ++this.picks
@@ -1094,7 +1542,7 @@ export class BashRow {
     this.displayEvidence(n, 'found')
     const goneMs = testBudgetMs(15_000)
     const problems: string[] = []
-    for (const [i, way] of LINUX_WAYS.entries()) {
+    for (const [i, way] of ways.entries()) {
       const tag = `way${i + 1}`
       this.run.log(`${this.name} pick ${n}: way ${i + 1} (${way.name}) on the dialog ${wid} named "${title}"`)
       const unfocused = await this.focusDialog(wid, env)
@@ -1135,7 +1583,37 @@ export class BashRow {
       problems.push(`way ${i + 1}: the dialog stayed ${secs(goneMs)} s after its last key`)
     }
     this.displayEvidence(n, 'gave-up')
-    return `stayed: the dialog ${wid} is still there after ways 1 to ${LINUX_WAYS.length} (${problems.join('; ')}); pick ${n}'s pictures ${this.name}-pick-${n}-*.png in the walk's logs folder`
+    return `stayed: the dialog ${wid} is still there after ways 1 to ${ways.length} (${problems.join('; ')}); pick ${n}'s pictures ${this.name}-pick-${n}-*.png in the walk's logs folder`
+  }
+
+  /** P11b T11.6 (EF): the files of `files` (every one in one folder, which holds them only) through an open dialog with
+   *  several selections: one file as `pick`; more on Linux by LINUX_MANY_WAYS on their folder; macOS has one llama.cpp
+   *  archive a pin, so more is refused there. */
+  async pickMany(app: AppRun, files: readonly string[], title: string): Promise<string> {
+    if (files.length === 0) throw new Error(`${this.name}: no file to pick`)
+    if (files.length === 1) return this.pick(app, files[0]!, title)
+    const folder = dirname(files[0]!)
+    if (files.some((f) => dirname(f) !== folder)) throw new Error(`${this.name}: the files of one pick lie in one folder`)
+    const listed = fs.readdirSync(folder).sort()
+    if (listed.join('/') !== files.map((f) => basename(f)).sort().join('/')) throw new Error(`${this.name}: the pick folder holds ${listed.join(', ')}, not the files only`)
+    if (this.os === 'darwin') throw new Error(`${this.name}: macOS picks one engine archive (its pin has one)`)
+    return this.pick(app, `${folder}/`, title, PICK_SCRIPT_MS, LINUX_MANY_WAYS)
+  }
+
+  /** Linux on a GitHub-hosted runner only (`gtkBookmarksFile` refuses anything else): GTK's bookmarks file holds `folder`
+   *  alone, so it is bookmark 1 (alt+1 in the file chooser, `LINUX_MANY_WAYS`), for a dialog made after this call (GTK
+   *  reads the file as a chooser is made). Answers the undo, which puts the file back as it was, or removes it. */
+  gtkBookmark(folder: string): () => void {
+    const file = gtkBookmarksFile({ os: this.os, env: process.env, home: homedir() })
+    const before = fs.existsSync(file) ? fs.readFileSync(file) : null
+    fs.mkdirSync(dirname(file), { recursive: true })
+    fs.writeFileSync(file, `${pathToFileURL(folder).href} ${basename(folder)}\n`)
+    this.run.log(`${this.name}: GTK\u{2019}s bookmarks file ${file} holds ${basename(folder)} alone (bookmark 1)${before === null ? ', made new' : `; its ${before.length} bytes kept to put back`}`)
+    return () => {
+      if (before === null) fs.rmSync(file, { force: true })
+      else fs.writeFileSync(file, before)
+      this.run.log(`${this.name}: GTK\u{2019}s bookmarks file ${before === null ? 'removed' : 'put back'}`)
+    }
   }
 
   /** Linux: the walk's display for xdotool and import. */
@@ -1271,7 +1749,7 @@ export class BashRow {
       if (mi.error === null && fuse.length === 0) out.push('none')
       out.push('', 'The mains the walk takes for each root and version (walkMains), with their tie:')
       for (const root of this.roots) {
-        for (const version of [VA, VB]) {
+        for (const version of [VA, VB, VAP]) {
           const ties = linuxMainTies(at(root, appName(this.os, version)), all, mi.mounts, readEnviron)
           out.push(`${root.row} ${version}: ${ties.length === 0 ? 'none' : ties.map((t) => `${t.pid} by ${t.way}, ${t.how}`).join('; ')}`)
         }
@@ -1421,7 +1899,8 @@ export class BashRow {
     }
   }
 
-  /** CLEAN: the row's apps and applies ended, the stub disarmed, the caches (macOS) and the roots removed. */
+  /** CLEAN: the row's apps and applies ended, the stub disarmed, the caches (macOS) and the roots removed, then (round
+   *  4b-3) the row's exFAT images detached and removed, nothing of theirs left attached. */
   async clean(): Promise<string[]> {
     const problems: string[] = []
     for (const root of this.roots) {
@@ -1430,7 +1909,7 @@ export class BashRow {
         problems.push(`an apply still ran: ${apply.pid}`)
         killTree(apply.pid)
       }
-      for (const version of [VA, VB]) {
+      for (const version of [VA, VB, VAP]) {
         for (const pid of walkMains(this.os, root, version)) {
           this.note(`CLEAN quits ${version}'s main ${pid}`)
           await this.quit({ kind: 'RS', exe: '', stubPid: pid, mainPid: pid, tree: [pid], unpack: '', port: null, page: null, windowMs: 0, windowAt: 0, title: '' })
@@ -1452,12 +1931,15 @@ export class BashRow {
     }
     problems.push(...this.walk.removeCaches(`CLEAN of ${this.name}`))
     for (const root of this.roots) {
-      if (dirname(root.dir) !== this.run.dir) {
-        problems.push(`a root outside the run folder: ${root.dir}`)
+      const onImage = this.images.some((i) => i.attached && dirname(root.dir) === i.place.mount)
+      if (dirname(root.dir) !== this.run.dir && !onImage) {
+        problems.push(`a root outside the run folder and the row\u{2019}s images: ${root.dir}`)
         continue
       }
       fs.rmSync(root.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
     }
+    // Round 4b-3: the row's exFAT images go last, once nothing of the row runs on them.
+    problems.push(...this.dropImages())
     this.run.log(`row ${this.name}: CLEAN ${problems.length === 0 ? 'done' : problems.join(' | ')}`)
     return problems
   }
@@ -1482,6 +1964,8 @@ export interface BashFacts {
   /** The root's start files' inode numbers before the press. */
   startInodes: Map<string, bigint | null>
   launchers: string
+  /** The version the update goes from: VA unless given (P11b T11.6: VAP, part 8's roots). */
+  from?: string
 }
 export const inodeOf = (path: string): bigint | null => {
   try {
@@ -1513,10 +1997,10 @@ export function checkH(f: BashFacts, lines: string[]): string[] {
 export function checkB2(f: BashFacts, lines: string[]): string[] {
   const p: string[] = []
   const w = applyWriter(VB)
-  if (count(f, lines, w, 'moved', `os=${f.os} dir=out version=${VA}`) !== 1) p.push('B-2: no moved dir=out line')
+  if (count(f, lines, w, 'moved', `os=${f.os} dir=out version=${f.from ?? VA}`) !== 1) p.push('B-2: no moved dir=out line')
   if (lines.some((l) => osLine(f.os, l, w, 'moved') && l.includes(' dir=in '))) p.push('B-2: a moved dir=in line')
   if (rootApps(f).length > 0) p.push(`B-2: the root holds ${rootApps(f).join(', ')}`)
-  if (fileSha(at(f.root, 'updates', 'previous', appName(f.os, VA))) !== f.fromSha) p.push('B-2: previous/ holds no vA')
+  if (fileSha(at(f.root, 'updates', 'previous', appName(f.os, f.from ?? VA))) !== f.fromSha) p.push(`B-2: previous/ holds no ${f.from ?? VA}`)
   if (!fs.existsSync(at(f.root, 'updates', 'staging', VB, 'files', appName(f.os, VB)))) p.push('B-2: the staged member is gone')
   if (!fs.existsSync(at(f.root, 'updates', 'applying', 'journal.txt'))) p.push('B-2: no applying/journal.txt')
   let unconfirmed = ''
@@ -1543,14 +2027,14 @@ export function checkT(f: BashFacts, lines: string[]): string[] {
   if (last === null || !/^applied \S+ [0-9A-Za-z]+( |$)/.test(last) || last.split(/\s+/)[1] !== VB) p.push(`T: the last result is ${String(last)}`)
   try {
     const applied = JSON.parse(fs.readFileSync(at(f.root, 'updates', 'applied', `${VB}.json`), 'utf8')) as { from?: Record<string, string> }
-    if (applied.from?.[f.os] !== VA) p.push(`T: applied/${VB}.json from.${f.os} is ${String(applied.from?.[f.os])}`)
+    if (applied.from?.[f.os] !== (f.from ?? VA)) p.push(`T: applied/${VB}.json from.${f.os} is ${String(applied.from?.[f.os])}`)
   } catch {
     p.push(`T: no updates/applied/${VB}.json`)
   }
   const apps = rootApps(f)
   if (apps.length !== 1 || apps[0] !== appName(f.os, VB)) p.push(`T: the root apps are ${apps.join(', ') || 'none'}`)
   else if (fileSha(at(f.root, appName(f.os, VB))) !== f.toSha) p.push('T: the root vB is not the payload\u{2019}s')
-  if (fileSha(at(f.root, 'updates', 'previous', appName(f.os, VA))) !== f.fromSha) p.push('T: previous/ holds no vA')
+  if (fileSha(at(f.root, 'updates', 'previous', appName(f.os, f.from ?? VA))) !== f.fromSha) p.push(`T: previous/ holds no ${f.from ?? VA}`)
   // The start files the vB carries replaced the root's (spike 3: the macOS apply opens the new .command): new inodes,
   // the launchers' bytes, the bash ones executable.
   for (const n of START_FILES) {

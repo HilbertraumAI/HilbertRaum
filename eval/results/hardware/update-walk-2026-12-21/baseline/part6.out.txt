@@ -1,0 +1,339 @@
+# P11b baseline walk part 6, 2026-12-21T16:32:28.4530278+01:00, 64-bit True
+# env: HILBERTRAUM_UPDATE_WALK=1 HILBERTRAUM_UPDATE_WALK_LAST=7 HILBERTRAUM_UPDATE_WALK_MODEL=<test-drive>\models\chat\qwen3-4b-instruct-q4.gguf HILBERTRAUM_UPDATE_WALK_OLD_ENGINE=<test-drive>\runtime\llama.cpp\win HILBERTRAUM_UPDATE_WALK_PART=6 HILBERTRAUM_UPDATE_WALK_RUN=cac8b2b7dad2 HILBERTRAUM_UPDATE_WALK_SPEECH=E:\HR-P11a\T11.8\sources HILBERTRAUM_UPDATE_WALK_TIMING_E=E:\HR-P11a\T11.8 HILBERTRAUM_UPDATE_WALK_ZIM=E:\HR-P11a\T11.8\sources\wikipedia_en_physics_mini_2026-07.zim
+# cwd <repo>\apps\desktop; HEAD b3b23152; status:
+# before: 55613194240 bytes free on E: (51,79 GB)
+# vitest output: <papers>\part6.txt.vitest.txt
+# after: 55613194240 bytes free on E: (51,79 GB)
+# exit 0 after 4744 s, 2026-12-21T17:51:33.3599517+01:00
+# part 6 G0: passed at 2026-12-21T15:32:40.165Z
+# part 6 RM-1a: passed at 2026-12-21T15:35:18.667Z
+# part 6 RM-1b: passed at 2026-12-21T15:38:57.728Z
+# part 6 RM-1c: passed at 2026-12-21T15:42:41.259Z
+# part 6 RM-1d: passed at 2026-12-21T15:46:24.456Z
+# part 6 R1: passed at 2026-12-21T15:49:46.871Z
+# part 6 D-1: passed at 2026-12-21T15:53:18.493Z
+# part 6 R6: passed at 2026-12-21T16:08:14.664Z
+# part 6 RM-2a: passed at 2026-12-21T16:11:01.278Z
+# part 6 RM-2b: passed at 2026-12-21T16:14:06.390Z
+# part 6 RM-2c: passed at 2026-12-21T16:17:57.345Z
+# part 6 RM-2d: passed at 2026-12-21T16:21:02.239Z
+# part 6 RM-2e: passed at 2026-12-21T16:23:43.468Z
+# part 6 RM-3a: passed at 2026-12-21T16:27:09.833Z
+# part 6 RM-3b: passed at 2026-12-21T16:30:25.615Z
+# part 6 R4: passed at 2026-12-21T16:32:46.148Z
+# part 6 D61-1: passed at 2026-12-21T16:34:50.051Z
+# part 6 D61-2: passed at 2026-12-21T16:39:04.097Z
+# part 6 D61-3: passed at 2026-12-21T16:41:31.905Z
+# part 6 D61-4: passed at 2026-12-21T16:44:25.238Z
+# part 6 D61-16: passed at 2026-12-21T16:47:50.623Z
+# part 6 D61-9: passed at 2026-12-21T16:51:30.953Z
+# part 6 R3: passed at 2026-12-21T16:51:32.690Z
+
+ RUN  v4.1.12 <repo>/apps/desktop
+2026-12-21 15:32:34.503Z F8: the builds' commit b3b23152ee3beaf7a4c546fc88d542bdec52077b, HEAD b3b23152ee3beaf7a4c546fc88d542bdec52077b; changed since in the shipped code, the start files and the build inputs: nothing
+2026-12-21 15:32:34.778Z row G0 begins
+2026-12-21 15:32:38.447Z HF: part 6: HKLM:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2026-12-21 15:32:38.464Z HF: part 6: HKLM:\Software\WOW6432Node\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2026-12-21 15:32:38.489Z HF: part 6: HKCU:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: absent (no key)
+2026-12-21 15:32:38.512Z HF: part 6: cmd.exe file version: 10.0.26100.9818 (product 10.0.26100.9818)
+2026-12-21 15:32:38.522Z HF: part 6: OS: Windows 10 Pro, 26H2, build 26300.10253, AMD64
+2026-12-21 15:32:38.665Z HF: part 6: the walk process 31672 in a job: yes
+2026-12-21 15:32:40.162Z row G0 CLEAN: clean
+2026-12-21 15:32:40.163Z time - row G0: 5387 ms
+2026-12-21 15:32:40.169Z row RM-1a begins
+2026-12-21 15:33:55.606Z RM-1a: runtime\llama.cpp after the setup: win\ (53 files, marker b9849)
+2026-12-21 15:34:08.043Z RM-1a: the network window closes (1a try 1) after 6661 ms; the drive’s policy closed; the app’s switch not read as off (null; the app ended)
+2026-12-21 15:34:08.056Z RM-1a: runtime\llama.cpp after the moment 1a (1a-try1): win\ (53 files, marker b9849); win.new\ (11 files, no marker); win@b99999\ (53 files, marker b9849); win@b99999.new\ (18 files, no marker)
+2026-12-21 15:34:08.057Z RM-1a: 1a (1a-try1): the layout win whole b9849, win.new unmarked, win.old absent: the moment is reached
+2026-12-21 15:34:27.591Z RM-1a: 1a (1a-try1): after the next start win whole b9849, win.new absent, win.old absent (expected b9849)
+2026-12-21 15:34:27.983Z RM-1a: runtime\llama.cpp at the row’s end: win\ (53 files, marker b9849); win@b99999\ (53 files, marker b9849); win@b99999.new\ (18 files, no marker)
+2026-12-21 15:35:13.508Z RM-1a: a model start (the older engine at the row’s end (to health only)): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":58113,"healthy":true,"message":"llama-server ready on 127.0.0.1:58113","startRequested":true,"backend":"; running, healthy on gpu after 45522 ms (llama-server ready on 127.0. […]
+2026-12-21 15:35:16.770Z HF: part 6 row RM-1a root TE: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2026-12-21 15:35:18.664Z row RM-1a CLEAN: clean
+2026-12-21 15:35:18.665Z time - row RM-1a: 158496 ms
+2026-12-21 15:35:18.670Z row RM-1b begins
+2026-12-21 15:36:29.192Z RM-1b: the engine job 8ae68703-313d-4da1-86d7-f091a3a7ca3d: done
+2026-12-21 15:36:29.208Z RM-1b: the network window closes (the engine install) after 9188 ms; the drive’s policy closed; the app’s switch off
+2026-12-21 15:36:29.229Z RM-1b: runtime\llama.cpp after the setup: win\ (53 files, marker b12110)
+2026-12-21 15:37:36.642Z RM-1b: a model start (the stand-in’s verdict): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":null,"healthy":true,"message":"Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096)","startRequested":; running, healthy on mock after 41261 ms (Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096))
+2026-12-21 15:37:49.186Z RM-1b: the network window closes (1b try 1) after 11860 ms; the drive’s policy closed; the app’s switch not read as off (null; the app ended)
+2026-12-21 15:37:49.225Z RM-1b: runtime\llama.cpp after the moment 1b (1b-try1): win\ (53 files, marker b12110); win.new\ (53 files, marker b12110); win@b99999\ (53 files, marker b12110); win@b99999.new\ (18 files, no marker)
+2026-12-21 15:37:49.226Z RM-1b: 1b (1b-try1): the layout win whole b12110, win.new whole b12110, win.old absent: the moment is reached
+2026-12-21 15:38:07.476Z RM-1b: 1b (1b-try1): after the next start win whole b12110, win.new absent, win.old absent (expected b12110)
+2026-12-21 15:38:07.882Z RM-1b: runtime\llama.cpp at the row’s end: win\ (53 files, marker b12110); win@b99999\ (53 files, marker b12110); win@b99999.new\ (18 files, no marker)
+2026-12-21 15:38:51.570Z RM-1b: a model start (the row’s end): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":52335,"healthy":true,"message":"llama-server ready on 127.0.0.1:52335","startRequested":true,"backend":"; running, healthy on gpu after 43685 ms (llama-server ready on 127.0.0.1:52335)
+2026-12-21 15:38:56.218Z HF: part 6 row RM-1b root TE: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2026-12-21 15:38:57.724Z row RM-1b CLEAN: clean
+2026-12-21 15:38:57.726Z time - row RM-1b: 219056 ms
+2026-12-21 15:38:57.731Z row RM-1c begins
+2026-12-21 15:40:10.056Z RM-1c: the engine job 02b703fb-57a0-4fec-a0b7-2830b687e602: done
+2026-12-21 15:40:10.070Z RM-1c: the network window closes (the engine install) after 11305 ms; the drive’s policy closed; the app’s switch off
+2026-12-21 15:40:10.093Z RM-1c: runtime\llama.cpp after the setup: win\ (53 files, marker b12110)
+2026-12-21 15:41:22.059Z RM-1c: a model start (the stand-in’s verdict): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":null,"healthy":true,"message":"Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096)","startRequested":; running, healthy on mock after 47374 ms (Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096))
+2026-12-21 15:41:34.191Z RM-1c: the network window closes (1c try 1) after 11398 ms; the drive’s policy closed; the app’s switch not read as off (null; the app ended)
+2026-12-21 15:41:34.245Z RM-1c: runtime\llama.cpp after the moment 1c (1c-try1): win.new\ (53 files, marker b12110); win.old\ (53 files, marker b12110); win@b99999\ (53 files, marker b12110); win@b99999.new\ (18 files, no marker)
+2026-12-21 15:41:34.246Z RM-1c: 1c (1c-try1): the layout win absent, win.new whole b12110, win.old whole b12110: the moment is reached
+2026-12-21 15:41:53.488Z RM-1c: 1c (1c-try1): after the next start win whole b12110, win.new absent, win.old absent (expected b12110)
+2026-12-21 15:41:53.904Z RM-1c: runtime\llama.cpp at the row’s end: win\ (53 files, marker b12110); win@b99999\ (53 files, marker b12110); win@b99999.new\ (18 files, no marker)
+2026-12-21 15:42:35.152Z RM-1c: a model start (the row’s end): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":54593,"healthy":true,"message":"llama-server ready on 127.0.0.1:54593","startRequested":true,"backend":"; running, healthy on gpu after 41245 ms (llama-server ready on 127.0.0.1:54593)
+2026-12-21 15:42:39.847Z HF: part 6 row RM-1c root TE: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2026-12-21 15:42:41.256Z row RM-1c CLEAN: clean
+2026-12-21 15:42:41.257Z time - row RM-1c: 223526 ms
+2026-12-21 15:42:41.262Z row RM-1d begins
+2026-12-21 15:43:51.992Z RM-1d: the engine job 8a4c1079-7197-4fb5-8795-c39e0e8a87fa: done
+2026-12-21 15:43:52.006Z RM-1d: the network window closes (the engine install) after 10565 ms; the drive’s policy closed; the app’s switch off
+2026-12-21 15:43:52.033Z RM-1d: runtime\llama.cpp after the setup: win\ (53 files, marker b12110)
+2026-12-21 15:44:18.789Z RM-1d: 1d-carry: not on this computer’s engine plan (no cpu\ net): no carry to strike at, not walked
+2026-12-21 15:45:00.263Z RM-1d: a model start (the stand-in’s verdict): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":null,"healthy":true,"message":"Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096)","startRequested":; running, healthy on mock after 41441 ms (Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096))
+2026-12-21 15:45:13.242Z RM-1d: the network window closes (1d-old try 1) after 12283 ms; the drive’s policy closed; the app’s switch not read as off (null; the app ended)
+2026-12-21 15:45:13.291Z RM-1d: runtime\llama.cpp after the moment 1d-old (1d-old-try1): win\ (53 files, marker b12110); win.old\ (1 files, no marker); win@b99999\ (53 files, marker b12110); win@b99999.new\ (18 files, no marker)
+2026-12-21 15:45:13.292Z RM-1d: 1d-old (1d-old-try1): the layout win whole b12110, win.new absent, win.old unmarked: the moment is reached
+2026-12-21 15:45:32.789Z RM-1d: 1d-old (1d-old-try1): after the next start win whole b12110, win.new absent, win.old absent (expected b12110)
+2026-12-21 15:45:33.203Z RM-1d: runtime\llama.cpp at the row’s end: win\ (53 files, marker b12110); win@b99999\ (53 files, marker b12110); win@b99999.new\ (18 files, no marker)
+2026-12-21 15:46:18.353Z RM-1d: a model start (the row’s end): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":64075,"healthy":true,"message":"llama-server ready on 127.0.0.1:64075","startRequested":true,"backend":"; running, healthy on gpu after 45146 ms (llama-server ready on 127.0.0.1:64075)
+2026-12-21 15:46:22.965Z HF: part 6 row RM-1d root TE: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2026-12-21 15:46:24.452Z row RM-1d CLEAN: clean
+2026-12-21 15:46:24.454Z time - row RM-1d: 223192 ms
+2026-12-21 15:46:24.459Z row R1 begins
+2026-12-21 15:47:36.984Z R1: the engine job 8bc3e5c9-d2c9-4d4b-8ef6-75dc0a5a4468: done
+2026-12-21 15:47:36.998Z R1: the network window closes (the engine install) after 11295 ms; the drive’s policy closed; the app’s switch off
+2026-12-21 15:47:37.027Z R1: runtime\llama.cpp after the setup: win\ (53 files, marker b12110)
+2026-12-21 15:48:08.648Z R1: runtime\llama.cpp RM-1c’s layout by hand (try 1): win.new\ (53 files, marker b12110); win.old\ (53 files, marker b12110); win@b99999\ (53 files, marker b12110); win@b99999.new\ (18 files, no marker)
+2026-12-21 15:48:26.152Z R1:   walk process: HilbertRaum-0.1.66-e2e-portable.exe 33816 parent 31672 type=stub created +249, seen +924 to +15713, gone (by +16456): Q:\HilbertRaum-0.1.66-e2e-portable.exe
+2026-12-21 15:48:27.168Z R1: recovery try 1: win whole b12110, win.new absent, win.old unmarked: killed during the recovery
+2026-12-21 15:48:27.197Z R1: runtime\llama.cpp after the moment 1c (recovery-try1): win\ (53 files, marker b12110); win.old\ (1 files, no marker); win@b99999\ (53 files, marker b12110); win@b99999.new\ (18 files, no marker)
+2026-12-21 15:48:27.198Z R1: 1c (recovery-try1): the layout win whole b12110, win.new absent, win.old unmarked: the moment is reached
+2026-12-21 15:48:46.542Z R1: 1c (recovery-try1): after the next start win whole b12110, win.new absent, win.old absent (expected b12110)
+2026-12-21 15:48:46.958Z R1: runtime\llama.cpp at the row’s end: win\ (53 files, marker b12110); win@b99999\ (53 files, marker b12110); win@b99999.new\ (18 files, no marker)
+2026-12-21 15:49:40.016Z R1: a model start (the row’s end): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":53290,"healthy":true,"message":"llama-server ready on 127.0.0.1:53290","startRequested":true,"backend":"; running, healthy on gpu after 53053 ms (llama-server ready on 127.0.0.1:53290)
+2026-12-21 15:49:44.687Z HF: part 6 row R1 root TE: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2026-12-21 15:49:46.867Z row R1 CLEAN: clean
+2026-12-21 15:49:46.868Z time - row R1: 202410 ms
+2026-12-21 15:49:46.874Z row D-1 begins
+2026-12-21 15:51:00.037Z D-1: the engine job 4523bbe0-e166-43b8-8704-acc27fba2635: done
+2026-12-21 15:51:00.085Z D-1: the network window closes (the engine install) after 12932 ms; the drive’s policy closed; the app’s switch off
+2026-12-21 15:51:00.114Z D-1: runtime\llama.cpp after the setup: win\ (53 files, marker b12110)
+2026-12-21 15:52:07.036Z D-1: a model start (the stand-in’s verdict): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":null,"healthy":true,"message":"Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096)","startRequested":; running, healthy on mock after 44562 ms (Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096))
+2026-12-21 15:52:11.272Z D-1: the network window closes (download try 1) after 3565 ms; the drive’s policy closed; the app’s switch not read as off (null; the app ended)
+2026-12-21 15:52:11.310Z D-1: runtime\llama.cpp after the moment download (download-try1): win\ (54 files, marker b12110); win@b99999\ (53 files, marker b12110); win@b99999.new\ (18 files, no marker)
+2026-12-21 15:52:11.310Z D-1: download (download-try1): the layout win whole b12110, win.new absent, win.old absent; in win\: llama-b12110-bin-win-vulkan-x64.zip: the moment is reached
+2026-12-21 15:52:29.144Z D-1: download (download-try1): after the next start win whole b12110, win.new absent, win.old absent (expected b12110)
+2026-12-21 15:52:29.562Z D-1: runtime\llama.cpp at the row’s end: win\ (54 files, marker b12110); win@b99999\ (53 files, marker b12110); win@b99999.new\ (18 files, no marker)
+2026-12-21 15:53:12.515Z D-1: a model start (the row’s end): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":58286,"healthy":true,"message":"llama-server ready on 127.0.0.1:58286","startRequested":true,"backend":"; running, healthy on gpu after 42949 ms (llama-server ready on 127.0.0.1:58286)
+2026-12-21 15:53:17.133Z HF: part 6 row D-1 root TE: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2026-12-21 15:53:18.489Z row D-1 CLEAN: clean
+2026-12-21 15:53:18.491Z time - row D-1: 211618 ms
+2026-12-21 15:53:18.496Z row R6 begins
+2026-12-21 15:54:33.786Z R6: the engine job aaaf04c1-2267-4784-9411-9803f5f2ba93: done
+2026-12-21 15:54:33.820Z R6: the network window closes (the engine install) after 10759 ms; the drive’s policy closed; the app’s switch off
+2026-12-21 15:54:33.845Z R6: runtime\llama.cpp after the setup: win\ (53 files, marker b12110)
+2026-12-21 15:55:43.936Z R6: a model start (the stand-in’s verdict): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":null,"healthy":true,"message":"Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096)","startRequested":; running, healthy on mock after 50482 ms (Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096))
+2026-12-21 16:07:52.797Z R6: the engine job 961e0236-e120-4c51-9818-cd4c0f7b6b4d: failed (There is not enough free space on this drive: the engine needs 110.8 MB once unpacked, and 16.6 MB is free. Free up space on the drive, then try again.)
+2026-12-21 16:07:52.808Z R6: the network window closes (R6: room for the downloads only) after 4259 ms; the drive’s policy closed; the app’s switch off
+2026-12-21 16:07:55.645Z R6: the engine job 4ba42b82-c5a4-4ca5-8540-a8c70d003dee: failed (There is not enough free space on this drive: the engine needs 110.8 MB once unpacked, and 106.5 MB is free. Free up space on the drive, then try again.)
+2026-12-21 16:07:55.655Z R6: the network window closes (R6: just below) after 2575 ms; the drive’s policy closed; the app’s switch off
+2026-12-21 16:08:04.269Z R6: the engine job e994a65a-1ff3-4967-9861-e3ccc324e762: done
+2026-12-21 16:08:04.284Z R6: the network window closes (R6: just above) after 8343 ms; the drive’s policy closed; the app’s switch off
+2026-12-21 16:08:04.520Z R6: runtime\llama.cpp at the row’s end: win\ (53 files, marker b12110); win.old (? bytes)
+2026-12-21 16:08:09.220Z R6: a model start (the row’s end): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":61725,"healthy":true,"message":"llama-server ready on 127.0.0.1:61725","startRequested":true,"backend":"; running, healthy on gpu after 4697 ms (llama-server ready on 127.0.0.1:61725)
+2026-12-21 16:08:13.688Z HF: part 6 row R6 root TE: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2026-12-21 16:08:14.660Z row R6 CLEAN: clean
+2026-12-21 16:08:14.661Z time - row R6: 896166 ms
+2026-12-21 16:08:14.667Z row RM-2a begins
+2026-12-21 16:09:24.138Z RM-2a: the engine job 888f341a-d180-462c-a61f-b501c50eb2f0: done
+2026-12-21 16:09:24.192Z RM-2a: the network window closes (the engine install) after 11452 ms; the drive’s policy closed; the app’s switch off
+2026-12-21 16:09:24.214Z RM-2a: runtime\llama.cpp after the setup: win\ (53 files, marker b12110)
+2026-12-21 16:10:21.838Z RM-2a: a model start (the stand-in’s verdict): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":null,"healthy":true,"message":"Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096)","startRequested":; running, healthy on mock after 38497 ms (Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096))
+2026-12-21 16:10:31.475Z RM-2a: the engine job 37a1fdee-ad40-48ea-9b73-0499788740ba: failed (The AI engine downloaded but could not be unpacked. Please try again.)
+2026-12-21 16:10:31.494Z RM-2a: the network window closes (RM-2a’s job) after 8893 ms; the drive’s policy closed; the app’s switch off
+2026-12-21 16:10:51.396Z RM-2a: runtime\llama.cpp at the row’s end: win\ (53 files, marker b12110)
+2026-12-21 16:10:55.541Z RM-2a: a model start (the row’s end): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":50845,"healthy":true,"message":"llama-server ready on 127.0.0.1:50845","startRequested":true,"backend":"; running, healthy on gpu after 4064 ms (llama-server ready on 127.0.0.1:50845)
+2026-12-21 16:11:00.223Z HF: part 6 row RM-2a root TE: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2026-12-21 16:11:01.273Z row RM-2a CLEAN: clean
+2026-12-21 16:11:01.275Z time - row RM-2a: 166609 ms
+2026-12-21 16:11:01.281Z row RM-2b begins
+2026-12-21 16:12:12.259Z RM-2b: the engine job 07387604-e4c8-4693-b636-c978c8ed6990: done
+2026-12-21 16:12:12.306Z RM-2b: the network window closes (the engine install) after 12011 ms; the drive’s policy closed; the app’s switch off
+2026-12-21 16:12:12.334Z RM-2b: runtime\llama.cpp after the setup: win\ (53 files, marker b12110)
+2026-12-21 16:13:15.805Z RM-2b: a model start (the stand-in’s verdict): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":null,"healthy":true,"message":"Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096)","startRequested":; running, healthy on mock after 43642 ms (Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096))
+2026-12-21 16:13:36.928Z RM-2b: the engine job 56e8a8c6-5200-44b6-8319-a36bfcf8f8bc: failed (The engine could not be replaced because another program is using one of its files (an antivirus scan, for example). Please try again in a minute.)
+2026-12-21 16:13:36.945Z RM-2b: the network window closes (RM-2b’s job) after 19629 ms; the drive’s policy closed; the app’s switch off
+2026-12-21 16:13:36.947Z RM-2b: RM-2b: the swap refused a held file: failed: The engine could not be replaced because another program is using one of its files (an antivirus scan, for example). Please try again in a minute.
+2026-12-21 16:13:56.754Z RM-2b: runtime\llama.cpp after the start rm2b-next: win\ (53 files, marker b12110)
+2026-12-21 16:13:56.773Z RM-2b: runtime\llama.cpp at the row’s end: win\ (53 files, marker b12110)
+2026-12-21 16:14:00.357Z RM-2b: a model start (the row’s end): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":65278,"healthy":true,"message":"llama-server ready on 127.0.0.1:65278","startRequested":true,"backend":"; running, healthy on gpu after 3534 ms (llama-server ready on 127.0.0.1:65278)
+2026-12-21 16:14:05.062Z HF: part 6 row RM-2b root TE: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2026-12-21 16:14:06.387Z row RM-2b CLEAN: clean
+2026-12-21 16:14:06.388Z time - row RM-2b: 185108 ms
+2026-12-21 16:14:06.393Z row RM-2c begins
+2026-12-21 16:15:19.923Z RM-2c: the engine job 788c7bba-ddd9-461d-a2a9-0f30bc37854e: done
+2026-12-21 16:15:19.938Z RM-2c: the network window closes (the engine install) after 11192 ms; the drive’s policy closed; the app’s switch off
+2026-12-21 16:15:19.964Z RM-2c: runtime\llama.cpp after the setup: win\ (53 files, marker b12110)
+2026-12-21 16:15:42.191Z RM-2c: runtime\llama.cpp RM-1c’s layout by hand (win.new): win.new\ (53 files, marker b12110); win.old\ (53 files, marker b12110)
+2026-12-21 16:16:00.986Z RM-2c: runtime\llama.cpp after the held start (win.new): win\ (53 files, marker b12110); win.new\ (53 files, marker b12110)
+2026-12-21 16:16:01.000Z RM-2c: RM-2c (win.new): win whole b12110, win.new whole b12110, win.old absent; the engine this session: [] missing
+2026-12-21 16:16:20.788Z RM-2c: runtime\llama.cpp after the start rm2c-win.new-heal: win\ (53 files, marker b12110)
+2026-12-21 16:16:24.375Z RM-2c: runtime\llama.cpp RM-1c’s layout by hand (both): win.new\ (53 files, marker b12110); win.old\ (53 files, marker b12110)
+2026-12-21 16:16:41.912Z RM-2c: runtime\llama.cpp after the held start (both): win.new\ (53 files, marker b12110); win.old\ (53 files, marker b12110)
+2026-12-21 16:16:41.923Z RM-2c: RM-2c (both): win absent, win.new whole b12110, win.old whole b12110; the engine this session: ["llama_cpp"] missing
+2026-12-21 16:17:00.724Z RM-2c: runtime\llama.cpp after the start rm2c-both-heal: win\ (53 files, marker b12110)
+2026-12-21 16:17:00.744Z RM-2c: runtime\llama.cpp at the row’s end: win\ (53 files, marker b12110)
+2026-12-21 16:17:51.270Z RM-2c: a model start (the row’s end): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":63536,"healthy":true,"message":"llama-server ready on 127.0.0.1:63536","startRequested":true,"backend":"; running, healthy on gpu after 50523 ms (llama-server ready on 127.0.0.1:63536)
+2026-12-21 16:17:55.940Z HF: part 6 row RM-2c root TE: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2026-12-21 16:17:57.341Z row RM-2c CLEAN: clean
+2026-12-21 16:17:57.342Z time - row RM-2c: 230950 ms
+2026-12-21 16:17:57.347Z row RM-2d begins
+2026-12-21 16:19:09.656Z RM-2d: the engine job bd69000a-e477-4200-ab0e-a45fa38c238d: done
+2026-12-21 16:19:09.671Z RM-2d: the network window closes (the engine install) after 10345 ms; the drive’s policy closed; the app’s switch off
+2026-12-21 16:19:09.700Z RM-2d: runtime\llama.cpp after the setup: win\ (53 files, marker b12110)
+2026-12-21 16:20:09.313Z RM-2d: runtime\llama.cpp after the start rm2d-next: win\ (53 files, marker b12110)
+2026-12-21 16:20:09.344Z RM-2d: runtime\llama.cpp at the row’s end: win\ (53 files, marker b12110)
+2026-12-21 16:20:56.528Z RM-2d: a model start (the row’s end): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":59233,"healthy":true,"message":"llama-server ready on 127.0.0.1:59233","startRequested":true,"backend":"; running, healthy on gpu after 47180 ms (llama-server ready on 127.0.0.1:59233)
+2026-12-21 16:21:01.060Z HF: part 6 row RM-2d root TE: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2026-12-21 16:21:02.235Z row RM-2d CLEAN: clean
+2026-12-21 16:21:02.236Z time - row RM-2d: 184891 ms
+2026-12-21 16:21:02.241Z row RM-2e begins
+2026-12-21 16:22:14.725Z RM-2e: the engine job 3bc537f1-2c1f-4a59-9824-fe85a845c8c0: done
+2026-12-21 16:22:14.741Z RM-2e: the network window closes (the engine install) after 9456 ms; the drive’s policy closed; the app’s switch off
+2026-12-21 16:22:14.766Z RM-2e: runtime\llama.cpp after the setup: win\ (53 files, marker b12110)
+2026-12-21 16:23:19.281Z RM-2e: a model start (RM-2e): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":null,"healthy":true,"message":"Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096)","startRequested":; running, healthy on mock after 44682 ms (Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096))
+2026-12-21 16:23:32.072Z RM-2e: the network window closes (RM-2e’s reinstall from the screen) after 11519 ms; the drive’s policy closed; the app’s switch off
+2026-12-21 16:23:32.094Z RM-2e: runtime\llama.cpp at the row’s end: win\ (53 files, marker b12110)
+2026-12-21 16:23:37.146Z RM-2e: a model start (the row’s end): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":56060,"healthy":true,"message":"llama-server ready on 127.0.0.1:56060","startRequested":true,"backend":"; running, healthy on gpu after 5049 ms (llama-server ready on 127.0.0.1:56060)
+2026-12-21 16:23:42.251Z HF: part 6 row RM-2e root TE: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2026-12-21 16:23:43.464Z row RM-2e CLEAN: clean
+2026-12-21 16:23:43.465Z time - row RM-2e: 161225 ms
+2026-12-21 16:23:43.470Z row RM-3a begins
+2026-12-21 16:24:52.504Z RM-3a: the engine job 26659620-1243-4d9c-b4b6-d4fa55076dda: done
+2026-12-21 16:24:52.518Z RM-3a: the network window closes (the engine install) after 9008 ms; the drive’s policy closed; the app’s switch off
+2026-12-21 16:24:52.547Z RM-3a: runtime\llama.cpp after the setup: win\ (53 files, marker b12110)
+2026-12-21 16:26:03.065Z RM-3a: a model start (the stand-in’s verdict): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":null,"healthy":true,"message":"Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096)","startRequested":; running, healthy on mock after 50300 ms (Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096))
+2026-12-21 16:26:39.834Z RM-3a: the engine job 4500c4ff-4098-40ed-bdbf-6fb6edb9797e: failed (The engine could not be replaced because another program is using one of its files (an antivirus scan, for example). Please try again in a minute.)
+2026-12-21 16:26:39.848Z RM-3a: the network window closes (RM-3a’s job) after 30859 ms; the drive’s policy closed; the app’s switch off
+2026-12-21 16:26:39.850Z RM-3a: RM-3a: the stale win.old is held: failed: The engine could not be replaced because another program is using one of its files (an antivirus scan, for example). Please try again in a minute.
+2026-12-21 16:27:00.522Z RM-3a: runtime\llama.cpp after the start rm3a-next: win\ (53 files, marker b12110)
+2026-12-21 16:27:00.542Z RM-3a: runtime\llama.cpp at the row’s end: win\ (53 files, marker b12110)
+2026-12-21 16:27:04.161Z RM-3a: a model start (the row’s end): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":51075,"healthy":true,"message":"llama-server ready on 127.0.0.1:51075","startRequested":true,"backend":"; running, healthy on gpu after 3561 ms (llama-server ready on 127.0.0.1:51075)
+2026-12-21 16:27:08.781Z HF: part 6 row RM-3a root TE: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2026-12-21 16:27:09.829Z row RM-3a CLEAN: clean
+2026-12-21 16:27:09.830Z time - row RM-3a: 206361 ms
+2026-12-21 16:27:09.836Z row RM-3b begins
+2026-12-21 16:28:22.061Z RM-3b: the engine job 8a7a4347-545e-4df8-a75a-ffc821caf3f9: done
+2026-12-21 16:28:22.075Z RM-3b: the network window closes (the engine install) after 10909 ms; the drive’s policy closed; the app’s switch off
+2026-12-21 16:28:22.104Z RM-3b: runtime\llama.cpp after the setup: win\ (53 files, marker b12110)
+2026-12-21 16:29:08.746Z RM-3b: runtime\llama.cpp with the server running from win.old: win\ (53 files, marker b12110); win.old\ (52 files, no marker)
+2026-12-21 16:29:28.499Z RM-3b: runtime\llama.cpp after the start rm3b-next: win\ (53 files, marker b12110)
+2026-12-21 16:29:28.517Z RM-3b: runtime\llama.cpp at the row’s end: win\ (53 files, marker b12110)
+2026-12-21 16:30:19.844Z RM-3b: a model start (the row’s end): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":50855,"healthy":true,"message":"llama-server ready on 127.0.0.1:50855","startRequested":true,"backend":"; running, healthy on gpu after 51323 ms (llama-server ready on 127.0.0.1:50855)
+2026-12-21 16:30:24.497Z HF: part 6 row RM-3b root TE: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2026-12-21 16:30:25.611Z row RM-3b CLEAN: clean
+2026-12-21 16:30:25.612Z time - row RM-3b: 195777 ms
+2026-12-21 16:30:25.617Z row R4 begins
+2026-12-21 16:31:36.433Z R4: the engine job 5f4aadfc-4f92-486f-b948-6d8acd512cdd: done
+2026-12-21 16:31:36.447Z R4: the network window closes (the engine install) after 11364 ms; the drive’s policy closed; the app’s switch off
+2026-12-21 16:31:36.477Z R4: runtime\llama.cpp after the setup: win\ (53 files, marker b12110)
+2026-12-21 16:31:55.734Z R4: R4 (a) and (b): not on this computer’s engine plan (no cpu\ net): the model never runs on the engine while the verdict stands
+2026-12-21 16:31:55.745Z R4: runtime\llama.cpp at the row’s end: win\ (53 files, marker b12110)
+2026-12-21 16:32:39.913Z R4: a model start (the row’s end): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":63457,"healthy":true,"message":"llama-server ready on 127.0.0.1:63457","startRequested":true,"backend":"; running, healthy on gpu after 44164 ms (llama-server ready on 127.0.0.1:63457)
+2026-12-21 16:32:44.749Z HF: part 6 row R4 root TE: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2026-12-21 16:32:46.144Z row R4 CLEAN: clean
+2026-12-21 16:32:46.145Z time - row R4: 140529 ms
+2026-12-21 16:32:46.150Z row D61-1 begins
+2026-12-21 16:33:49.613Z D61-1: runtime\llama.cpp after the setup: empty
+2026-12-21 16:33:58.907Z D61-1: the engine job 7b0cd9e7-67e1-4043-83d4-51e9efbfff95: done
+2026-12-21 16:33:58.922Z D61-1: the network window closes (the engine install) after 8834 ms; the drive’s policy closed; the app’s switch off
+2026-12-21 16:33:58.938Z D61-1: Δ61-1 try 1: the hold taken at 2026-12-21T16:33:58.015Z; the engine installed at 2026-12-21T16:33:58.011Z; the probe refresh at 2026-12-21T16:33:58.800Z
+2026-12-21 16:33:59.161Z D61-1: runtime\llama.cpp after the install (try 1): win\ (53 files, marker b12110)
+2026-12-21 16:34:38.707Z D61-1: a model start (Δ61-1 held (try 1)): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":null,"healthy":true,"message":"Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096)","startRequested":; running, healthy on mock after 39544 ms (Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096))
+2026-12-21 16:34:38.795Z D61-1: runtime\llama.cpp at the row’s end: win\ (53 files, marker b12110)
+2026-12-21 16:34:43.445Z D61-1: a model start (the row’s end): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":52261,"healthy":true,"message":"llama-server ready on 127.0.0.1:52261","startRequested":true,"backend":"; running, healthy on gpu after 4647 ms (llama-server ready on 127.0.0.1:52261)
+2026-12-21 16:34:48.547Z HF: part 6 row D61-1 root TE: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2026-12-21 16:34:50.047Z row D61-1 CLEAN: clean
+2026-12-21 16:34:50.048Z time - row D61-1: 123899 ms
+2026-12-21 16:34:50.053Z row D61-2 begins
+2026-12-21 16:36:01.552Z D61-2: the engine job 25d4c634-2435-46c4-bc6c-12915033d592: done
+2026-12-21 16:36:01.567Z D61-2: the network window closes (the engine install) after 9755 ms; the drive’s policy closed; the app’s switch off
+2026-12-21 16:36:01.633Z D61-2: runtime\llama.cpp after the setup: win\ (53 files, marker b12110)
+2026-12-21 16:37:30.761Z D61-2: a model start (Δ61-2 start 1): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":null,"healthy":true,"message":"Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096)","startRequested":; running, healthy on mock after 50034 ms (Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096))
+2026-12-21 16:38:00.635Z D61-2: a model start (Δ61-2 start 2): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":null,"healthy":true,"message":"Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096)","startRequested":; running, healthy on mock after 262 ms (Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096))
+2026-12-21 16:38:34.185Z D61-2: a model start (late hold (after the session’s cached hash): the first start, no hold): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":61514,"healthy":true,"message":"llama-server ready on 127.0.0.1:61514","startRequested":true,"backend":"; running, healthy on gpu after 3518 ms (llama-serv […]
+2026-12-21 16:38:35.480Z D61-2: a model start (late hold (after the session’s cached hash): start 1 with the hold): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":null,"healthy":true,"message":"Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096)","startRequested":; running, healthy on mock after 344 ms (Mock runtime  […]
+2026-12-21 16:38:35.678Z D61-2: a model start (late hold (after the session’s cached hash): start 2 with the hold): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":null,"healthy":true,"message":"Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096)","startRequested":; running, healthy on mock after 184 ms (Mock runtime  […]
+2026-12-21 16:38:54.273Z D61-2: runtime\llama.cpp at the row’s end: win\ (53 files, marker b12110)
+2026-12-21 16:38:57.884Z D61-2: a model start (the row’s end): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":62203,"healthy":true,"message":"llama-server ready on 127.0.0.1:62203","startRequested":true,"backend":"; running, healthy on gpu after 3516 ms (llama-server ready on 127.0.0.1:62203)
+2026-12-21 16:39:02.842Z HF: part 6 row D61-2 root TE: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2026-12-21 16:39:04.093Z row D61-2 CLEAN: clean
+2026-12-21 16:39:04.094Z time - row D61-2: 254042 ms
+2026-12-21 16:39:04.099Z row D61-3 begins
+2026-12-21 16:40:14.806Z D61-3: the engine job ecd27fb2-12b3-495b-9177-22a7dbf13344: done
+2026-12-21 16:40:14.820Z D61-3: the network window closes (the engine install) after 9183 ms; the drive’s policy closed; the app’s switch off
+2026-12-21 16:40:14.848Z D61-3: runtime\llama.cpp after the setup: win\ (53 files, marker b12110)
+2026-12-21 16:41:21.065Z D61-3: a model start (Δ61-3): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":null,"healthy":true,"message":"Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096)","startRequested":; running, healthy on mock after 47915 ms (Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096))
+2026-12-21 16:41:22.808Z D61-3: runtime\llama.cpp at the row’s end: win\ (53 files, marker b12110)
+2026-12-21 16:41:26.032Z D61-3: a model start (the row’s end): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":63598,"healthy":true,"message":"llama-server ready on 127.0.0.1:63598","startRequested":true,"backend":"; running, healthy on gpu after 3221 ms (llama-server ready on 127.0.0.1:63598)
+2026-12-21 16:41:30.909Z HF: part 6 row D61-3 root TE: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2026-12-21 16:41:31.901Z row D61-3 CLEAN: clean
+2026-12-21 16:41:31.902Z time - row D61-3: 147804 ms
+2026-12-21 16:41:31.907Z row D61-4 begins
+2026-12-21 16:42:42.831Z D61-4: the engine job e434af0a-2178-48ae-abe6-601ca1ebf302: done
+2026-12-21 16:42:42.852Z D61-4: the network window closes (the engine install) after 11450 ms; the drive’s policy closed; the app’s switch off
+2026-12-21 16:42:42.880Z D61-4: runtime\llama.cpp after the setup: win\ (53 files, marker b12110)
+2026-12-21 16:44:14.853Z D61-4: a model start (Δ61-4 (i)): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":null,"healthy":true,"message":"Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096)","startRequested":; running, healthy on mock after 52579 ms (Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096))
+2026-12-21 16:44:14.923Z D61-4: Δ61-4 (ii): not on this computer’s engine plan (no cpu\ net)
+2026-12-21 16:44:14.931Z D61-4: runtime\llama.cpp at the row’s end: win\ (53 files, marker b12110)
+2026-12-21 16:44:19.259Z D61-4: a model start (the row’s end): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":63131,"healthy":true,"message":"llama-server ready on 127.0.0.1:63131","startRequested":true,"backend":"; running, healthy on gpu after 4324 ms (llama-server ready on 127.0.0.1:63131)
+2026-12-21 16:44:24.152Z HF: part 6 row D61-4 root TE: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2026-12-21 16:44:25.234Z row D61-4 CLEAN: clean
+2026-12-21 16:44:25.236Z time - row D61-4: 173329 ms
+2026-12-21 16:44:25.241Z row D61-16 begins
+2026-12-21 16:45:38.244Z D61-16: the engine job 12be92f8-cae2-42b5-a497-5694e3c4c46a: done
+2026-12-21 16:45:38.258Z D61-16: the network window closes (the engine install) after 13264 ms; the drive’s policy closed; the app’s switch off
+2026-12-21 16:45:38.284Z D61-16: runtime\llama.cpp after the setup: win\ (53 files, marker b12110)
+2026-12-21 16:46:02.769Z D61-16: the engine job 52c9a811-8b64-47d6-b317-f61bee82c63c: done
+2026-12-21 16:46:02.787Z D61-16: the network window closes (Δ61-16: kiwix_tools) after 4985 ms; the drive’s policy closed; the app’s switch off
+2026-12-21 16:46:55.315Z D61-16: runtime\llama.cpp at the row’s end: win\ (53 files, marker b12110)
+2026-12-21 16:47:44.473Z D61-16: a model start (the row’s end): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":59892,"healthy":true,"message":"llama-server ready on 127.0.0.1:59892","startRequested":true,"backend":"; running, healthy on gpu after 49155 ms (llama-server ready on 127.0.0.1:59892)
+2026-12-21 16:47:49.079Z HF: part 6 row D61-16 root TE: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2026-12-21 16:47:50.619Z row D61-16 CLEAN: clean
+2026-12-21 16:47:50.620Z time - row D61-16: 205381 ms
+2026-12-21 16:47:50.625Z row D61-9 begins
+2026-12-21 16:49:00.873Z D61-9: the engine job 51c1b55b-5e6f-455f-91e3-36472d5888b5: done
+2026-12-21 16:49:00.929Z D61-9: the network window closes (the engine install) after 11112 ms; the drive’s policy closed; the app’s switch off
+2026-12-21 16:49:00.958Z D61-9: runtime\llama.cpp after the setup: win\ (53 files, marker b12110)
+2026-12-21 16:50:07.223Z D61-9: a model start (Δ61-9 on E:): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":65447,"healthy":true,"message":"llama-server ready on 127.0.0.1:65447","startRequested":true,"backend":"; running, healthy on gpu after 46868 ms (llama-server ready on 127.0.0.1:65447)
+2026-12-21 16:51:25.039Z D61-9: a model start (Δ61-9 from the loopback root): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":58276,"healthy":true,"message":"llama-server ready on 127.0.0.1:58276","startRequested":true,"backend":"; running, healthy on gpu after 50048 ms (llama-server ready on 127.0.0.1:58276)
+2026-12-21 16:51:29.188Z HF: part 6 row D61-9 root TE: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2026-12-21 16:51:29.192Z HF: part 6 row D61-9 root U: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2026-12-21 16:51:30.948Z row D61-9 CLEAN: clean
+2026-12-21 16:51:30.950Z time - row D61-9: 220327 ms
+2026-12-21 16:51:30.955Z row R3 begins
+2026-12-21 16:51:32.686Z row R3 CLEAN: clean
+2026-12-21 16:51:32.687Z time - row R3: 1734 ms
+ ✓ tests/manual/update-walk.test.ts (79 tests | 56 skipped) 4739088ms
+     ✓ G0: the guards and the host facts  5391ms
+     ✓ RM-1a: a kill while tar writes win.new (the true update first, with the older engine)  158499ms
+     ✓ RM-1b: a kill after the staged marker, before the first rename  219064ms
+     ✓ RM-1c: a kill between the renames  223531ms
+     ✓ RM-1d: a kill during the cpu\ carry and during win.old’s delete  223199ms
+     ✓ R1: a kill during the next start’s recovery  202416ms
+     ✓ D-1: a kill while the archive downloads  211624ms
+     ✓ R6: the stick nearly full, below and just above the job’s figure  896180ms
+     ✓ RM-2a: a fresh file held in win.new during the stage  166614ms
+     ✓ RM-2b: a hold in win\ past the renames’ retries  185113ms
+     ✓ RM-2c: a hold at the start’s rename after RM-1c’s layout  230956ms
+     ✓ RM-2d: the marker held at a start beside a whole win.old  184895ms
+     ✓ RM-2e: a quarantined library, Install the AI engine again  161231ms
+     ✓ RM-3a: a server of an earlier session in win.old, a job  206367ms
+     ✓ RM-3b: a server of an earlier session in win.old, a start  195782ms
+     ✓ R4: the running model refuses the job; a server its killed app left  140534ms
+     ✓ D61-1: a DLL held at the first hash, then Check again  123904ms
+     ✓ D61-2: a lasting hold across two starts  254048ms
+     ✓ D61-3: a library quarantined and restored, Check again  147816ms
+     ✓ D61-4: the markers held at a model start  173327ms
+     ✓ D61-16: the kiwix-tools and whisper.cpp copies on the USB 3 stick  205386ms
+     ✓ D61-9: no name-refused fault, and an engine start from the loopback root  220331ms
+     ✓ R3: what the security program showed during the engine rows (observation)  1737ms
+ Test Files  1 passed (1)
+      Tests  23 passed | 56 skipped (79)
+   Start at  16:32:32
+   Duration  4741.29s (transform 1.29s, setup 168ms, import 1.63s, tests 4739.09s, environment 0ms)

@@ -1,0 +1,48 @@
+# P11b baseline walk part 5, 2026-12-21T16:16:17.4569300+01:00, 64-bit True
+# env: HILBERTRAUM_UPDATE_WALK=1 HILBERTRAUM_UPDATE_WALK_LAST=7 HILBERTRAUM_UPDATE_WALK_MODEL=<test-drive>\models\chat\qwen3-4b-instruct-q4.gguf HILBERTRAUM_UPDATE_WALK_PART=5 HILBERTRAUM_UPDATE_WALK_RUN=cac8b2b7dad2 HILBERTRAUM_UPDATE_WALK_TIMING_E=E:\HR-P11a\T11.8
+# cwd <repo>\apps\desktop; HEAD b3b23152; status:
+# filter: -t "(G0|TM-E):"
+# before: 55613194240 bytes free on E: (51,79 GB)
+# vitest output: <papers>\part5b.txt.vitest.txt
+# after: 55613194240 bytes free on E: (51,79 GB)
+# exit 0 after 969 s, 2026-12-21T16:32:27.9660232+01:00
+# part 5 G0: passed at 2026-12-21T15:16:28.517Z
+# part 5 TM-E: passed at 2026-12-21T15:32:27.301Z
+
+ RUN  v4.1.12 <repo>/apps/desktop
+2026-12-21 15:16:23.198Z F8: the builds' commit b3b23152ee3beaf7a4c546fc88d542bdec52077b, HEAD b3b23152ee3beaf7a4c546fc88d542bdec52077b; changed since in the shipped code, the start files and the build inputs: nothing
+2026-12-21 15:16:23.492Z row G0 begins
+2026-12-21 15:16:26.782Z HF: part 5: HKLM:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2026-12-21 15:16:26.790Z HF: part 5: HKLM:\Software\WOW6432Node\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2026-12-21 15:16:26.814Z HF: part 5: HKCU:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: absent (no key)
+2026-12-21 15:16:26.838Z HF: part 5: cmd.exe file version: 10.0.26100.9818 (product 10.0.26100.9818)
+2026-12-21 15:16:26.848Z HF: part 5: OS: Windows 10 Pro, 26H2, build 26300.10253, AMD64
+2026-12-21 15:16:26.991Z HF: part 5: the walk process 39872 in a job: yes
+2026-12-21 15:16:28.513Z row G0 CLEAN: clean
+2026-12-21 15:16:28.514Z time - row G0: 5024 ms
+2026-12-21 15:16:28.520Z row TM-E begins
+2026-12-21 15:19:27.565Z TM-E: the large workspace: 160 documents (160 indexed); the working copy 1011986400 bytes
+2026-12-21 15:23:52.706Z HF: part 5 row TM-E: the apply cmd.exe 37804 in a job: no
+2026-12-21 15:24:58.979Z time TE the press to working copy gone: 31445 ms
+2026-12-21 15:24:58.983Z time TE the press to Unlock your workspace: 49527 ms
+2026-12-21 15:24:58.986Z TM-E: run 1: stated 49527 ms (to "Unlock your workspace"); {"vA window gone":33,"working copy gone":31445,"vA main exit":31698,"vA stub exit":32348,"applying\\started":31604,"vB stub":34137,"vB window":48610,"Unlock your workspace":49527}; C8 read
+2026-12-21 15:27:28.377Z HF: part 5 row TM-E: the apply cmd.exe 19124 in a job: no
+2026-12-21 15:28:36.232Z time TE the press to working copy gone: 30331 ms
+2026-12-21 15:28:36.236Z time TE the press to Unlock your workspace: 48888 ms
+2026-12-21 15:28:36.239Z TM-E: run 2: stated 48888 ms (to "Unlock your workspace"); {"vA window gone":15,"working copy gone":30331,"vA main exit":30568,"vA stub exit":31203,"applying\\started":30473,"vB stub":32788,"vB window":48488,"Unlock your workspace":48888}; C8 read
+2026-12-21 15:31:11.725Z HF: part 5 row TM-E: the apply cmd.exe 20616 in a job: no
+2026-12-21 15:32:22.546Z time TE the press to working copy gone: 30731 ms
+2026-12-21 15:32:22.550Z time TE the press to Unlock your workspace: 48647 ms
+2026-12-21 15:32:22.553Z TM-E: run 3: stated 48647 ms (to "Unlock your workspace"); {"vA window gone":11,"working copy gone":30731,"vA main exit":31036,"vA stub exit":31685,"applying\\started":30907,"vB stub":33541,"vB window":48238,"Unlock your workspace":48647}; C8 read
+2026-12-21 15:32:24.059Z HF: part 5 row TM-E root A: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2026-12-21 15:32:24.062Z HF: part 5 row TM-E root A: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2026-12-21 15:32:24.063Z HF: part 5 row TM-E root TE: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-21 15:32:27.298Z row TM-E CLEAN: clean
+2026-12-21 15:32:27.299Z time - row TM-E: 958780 ms
+ ✓ tests/manual/update-walk.test.ts (79 tests | 77 skipped) 965015ms
+     ✓ G0: the guards and the host facts  5029ms
+     ✓ TM-E: the restart’s timing on the USB 3 stick, three runs  958790ms
+ Test Files  1 passed (1)
+      Tests  2 passed | 77 skipped (79)
+   Start at  16:16:20
+   Duration  967.18s (transform 1.29s, setup 141ms, import 1.62s, tests 965.02s, environment 0ms)

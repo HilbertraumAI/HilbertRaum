@@ -1,0 +1,91 @@
+# P11b baseline walk part 4, 2026-12-21T16:01:51.4609888+01:00, 64-bit True
+# env: HILBERTRAUM_UPDATE_WALK=1 HILBERTRAUM_UPDATE_WALK_LAST=7 HILBERTRAUM_UPDATE_WALK_PART=4 HILBERTRAUM_UPDATE_WALK_RUN=cac8b2b7dad2 HILBERTRAUM_UPDATE_WALK_TIMING_E=E:\HR-P11a\T11.8
+# cwd <repo>\apps\desktop; HEAD b3b23152; status:
+# before: 55613456384 bytes free on E: (51,79 GB)
+# vitest output: <papers>\part4.txt.vitest.txt
+# after: 55613194240 bytes free on E: (51,79 GB)
+# exit 0 after 864 s, 2026-12-21T16:16:16.9729322+01:00
+# part 4 G0: passed at 2026-12-21T15:02:02.632Z
+# part 4 PO: passed at 2026-12-21T15:03:20.351Z
+# part 4 TK-S: passed at 2026-12-21T15:05:35.373Z
+# part 4 TK-O: passed at 2026-12-21T15:07:51.957Z
+# part 4 KA: passed at 2026-12-21T15:09:38.995Z
+# part 4 KD: passed at 2026-12-21T15:10:28.905Z
+# part 4 KJ5: passed at 2026-12-21T15:11:16.006Z
+# part 4 KJ6: passed at 2026-12-21T15:12:02.241Z
+# part 4 KFL: passed at 2026-12-21T15:12:47.140Z
+# part 4 KF: passed at 2026-12-21T15:14:16.700Z
+# part 4 UNC: passed at 2026-12-21T15:16:16.300Z
+
+ RUN  v4.1.12 <repo>/apps/desktop
+2026-12-21 15:01:57.263Z F8: the builds' commit b3b23152ee3beaf7a4c546fc88d542bdec52077b, HEAD b3b23152ee3beaf7a4c546fc88d542bdec52077b; changed since in the shipped code, the start files and the build inputs: nothing
+2026-12-21 15:01:57.539Z row G0 begins
+2026-12-21 15:02:00.850Z HF: part 4: HKLM:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2026-12-21 15:02:00.859Z HF: part 4: HKLM:\Software\WOW6432Node\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2026-12-21 15:02:00.883Z HF: part 4: HKCU:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: absent (no key)
+2026-12-21 15:02:00.908Z HF: part 4: cmd.exe file version: 10.0.26100.9818 (product 10.0.26100.9818)
+2026-12-21 15:02:00.918Z HF: part 4: OS: Windows 10 Pro, 26H2, build 26300.10253, AMD64
+2026-12-21 15:02:01.066Z HF: part 4: the walk process 29888 in a job: yes
+2026-12-21 15:02:02.628Z row G0 CLEAN: clean
+2026-12-21 15:02:02.629Z time - row G0: 5092 ms
+2026-12-21 15:02:02.635Z row PO begins
+2026-12-21 15:03:19.977Z HF: part 4 row PO root A: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2026-12-21 15:03:19.980Z HF: part 4 row PO root A: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2026-12-21 15:03:20.347Z row PO CLEAN: clean
+2026-12-21 15:03:20.348Z time - row PO: 77714 ms
+2026-12-21 15:03:20.353Z row TK-S begins
+2026-12-21 15:05:31.272Z TK-S: K2 after the fallback: the root apps HilbertRaum-0.1.66-e2e-portable.exe; last result fallback 0.1.67-e2e 29757152924780
+2026-12-21 15:05:34.568Z HF: part 4 row TK-S root TE: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-21 15:05:34.571Z HF: part 4 row TK-S root A: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2026-12-21 15:05:35.369Z row TK-S CLEAN: clean
+2026-12-21 15:05:35.370Z time - row TK-S: 135018 ms
+2026-12-21 15:05:35.376Z row TK-O begins
+2026-12-21 15:07:47.477Z TK-O: K2 after the fallback: the root apps HilbertRaum-0.1.66-e2e-portable.exe; last result fallback 0.1.67-e2e 302012152029475
+2026-12-21 15:07:50.863Z HF: part 4 row TK-O root TE: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-21 15:07:50.866Z HF: part 4 row TK-O root A: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2026-12-21 15:07:51.953Z row TK-O CLEAN: clean
+2026-12-21 15:07:51.954Z time - row TK-O: 136580 ms
+2026-12-21 15:07:51.960Z row KA begins
+2026-12-21 15:09:38.700Z HF: part 4 row KA root A: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-21 15:09:38.992Z row KA CLEAN: clean
+2026-12-21 15:09:38.993Z time - row KA: 107034 ms
+2026-12-21 15:09:38.997Z row KD begins
+2026-12-21 15:10:28.606Z HF: part 4 row KD root A: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-21 15:10:28.901Z row KD CLEAN: clean
+2026-12-21 15:10:28.902Z time - row KD: 49906 ms
+2026-12-21 15:10:28.907Z row KJ5 begins
+2026-12-21 15:11:15.708Z HF: part 4 row KJ5 root A: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-21 15:11:16.003Z row KJ5 CLEAN: clean
+2026-12-21 15:11:16.004Z time - row KJ5: 47099 ms
+2026-12-21 15:11:16.009Z row KJ6 begins
+2026-12-21 15:12:01.953Z HF: part 4 row KJ6 root A: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-21 15:12:02.238Z row KJ6 CLEAN: clean
+2026-12-21 15:12:02.239Z time - row KJ6: 46231 ms
+2026-12-21 15:12:02.243Z row KFL begins
+2026-12-21 15:12:46.847Z HF: part 4 row KFL root A: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-21 15:12:47.137Z row KFL CLEAN: clean
+2026-12-21 15:12:47.138Z time - row KFL: 44895 ms
+2026-12-21 15:12:47.142Z row KF begins
+2026-12-21 15:14:16.406Z HF: part 4 row KF root A: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-21 15:14:16.696Z row KF CLEAN: clean
+2026-12-21 15:14:16.697Z time - row KF: 89556 ms
+2026-12-21 15:14:16.702Z row UNC begins
+2026-12-21 15:16:16.090Z HF: part 4 row UNC root U: 3 handoff-spawned, 0 handoff-started; handoff-no-ack: r1-app win32 handoff-no-ack version=0.1.67-e2e code=UPD-HELPER-BLOCKED t=2026-12-21T15:14:53Z / r1-app win32 handoff-no-ack version=0.1.67-e2e code=UPD-HELPER-BLOCKED t=2026-12-21T15:15:23Z / r1-app win32 handoff-no-ack vers […]
+2026-12-21 15:16:16.297Z row UNC CLEAN: clean
+2026-12-21 15:16:16.298Z time - row UNC: 119598 ms
+ ✓ tests/manual/update-walk.test.ts (79 tests | 68 skipped) 859917ms
+     ✓ G0: the guards and the host facts  5097ms
+     ✓ PO: an older version on the browser profile a newer one wrote  77715ms
+     ✓ TK-S: a second Kit on this computer, the same version  135024ms
+     ✓ TK-O: a second Kit on this computer, another version  136586ms
+     ✓ KA: the app killed while step 7 writes applying\ (§10.4 (a))  107039ms
+     ✓ KD: a start file between apply.cmd’s rename and the spawn, one joint run (§10.4 (d))  49910ms
+     ✓ KJ5: a live kill in J5, resumed by the start file (§10.4 (e))  47107ms
+     ✓ KJ6: a live kill in J6, resumed by the start file (§10.4 (e))  46229ms
+     ✓ KFL: a live kill in the final line, the finished applying\ removed at the next start (§10.4 (e))  44899ms
+     ✓ KF: a kill between the confirmation’s marker and the delete of unconfirmed.txt (§10.4 (f))  89562ms
+     ✓ UNC: the hand-off from a loopback network path  119600ms
+ Test Files  1 passed (1)
+      Tests  11 passed | 68 skipped (79)
+   Start at  16:01:54
+   Duration  862.11s (transform 1.30s, setup 147ms, import 1.63s, tests 859.92s, environment 0ms)

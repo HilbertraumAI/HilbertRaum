@@ -13,7 +13,8 @@
 // package is resolved from THIS checkout's installed copy, by its absolute path under <repo>/node_modules, never from
 // anywhere else (the orchestrator's decision in T2.8: the tags pin 2.2.0 up to v0.1.62 and 2.4.0 from v0.1.63). A tag
 // whose pin is another major version than the installed one is refused. Any other import that is not `node:*` fails
-// the run. Each printed line records the tag's own pin.
+// the run. Each printed line records the tag's own pin. The resolver is snapshot-readers.mjs's (`packageFile`,
+// `installedPackage`, `lockedPin`, `checkSameMajor`), which its `--checkout-packages` uses for its fixed list (Δ-146).
 //
 // Before a descriptor is kept, its verifier and its data key must open under node:crypto's own Argon2id
 // (`argon2Sync`, Node 24.7 or later; no @noble/hashes involved), with the parameters the descriptor records: a stand-in
@@ -29,19 +30,33 @@
 
 import { spawnSync } from 'node:child_process'
 import * as nodeCrypto from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { isAbsolute, join, relative, resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { REPO_ROOT, SnapshotError, bundleCjs, checkTagName, exportTag, foreignImportsIn } from './snapshot-readers.mjs'
+import {
+  REPO_ROOT,
+  SnapshotError,
+  bundleCjs,
+  checkSameMajor,
+  checkTagName,
+  exportTag,
+  foreignImportsIn,
+  installedPackage,
+  lockedPin,
+  packageDir,
+  packageFile
+} from './snapshot-readers.mjs'
 
 const GENERATOR = 'scripts/release/golden-descriptors.mjs'
 const DEFAULT_OUT = 'apps/desktop/tests/fixtures/vault-golden'
 /** Tags that exist without a release: there is no descriptor of theirs to keep. */
 const NEVER_PUBLISHED = new Set(['v0.1.51'])
+/** The one package this script resolves from the checkout, by the T2.8 rule (snapshot-readers.mjs holds the resolver;
+ *  its `--checkout-packages` applies the same rule to a fixed list, Δ-146). */
 const PACKAGE = '@noble/hashes'
-const PACKAGE_DIR = join(REPO_ROOT, 'node_modules', '@noble', 'hashes')
+const PACKAGE_DIR = packageDir(PACKAGE)
 
 /** The capture, bundled with the tag's own vault code. Written into the scratch copy of the tag, never the repo. */
 const DRIVER = `import { mkdirSync, readFileSync } from 'node:fs'
@@ -75,37 +90,10 @@ function git(args) {
   return r.stdout
 }
 
-/** `@noble/hashes` as a `package-lock.json` text pins it. */
-function lockedPin(lockText, where) {
-  const entry = JSON.parse(lockText).packages?.[`node_modules/${PACKAGE}`]
-  if (!entry?.version || !entry?.integrity) throw new SnapshotError(`${where}'s lockfile pins no ${PACKAGE}`)
-  return { version: entry.version, integrity: entry.integrity }
-}
-
-/** This checkout's installed copy, which must be the one its own lockfile pins (else node_modules is stale: npm ci). */
-function installedPackage() {
-  const installed = JSON.parse(readFileSync(join(PACKAGE_DIR, 'package.json'), 'utf8')).version
-  const pin = lockedPin(readFileSync(join(REPO_ROOT, 'package-lock.json'), 'utf8'), 'this checkout')
-  if (installed !== pin.version) throw new SnapshotError(`${PACKAGE} ${installed} is installed, the lockfile pins ${pin.version}`)
-  return pin
-}
-
-/** `@noble/hashes/<subpath>` by the package's own `exports` map, under PACKAGE_DIR; any file outside it is refused. */
-function packageFile(specifier) {
-  const subpath = specifier === PACKAGE ? '.' : `./${specifier.slice(PACKAGE.length + 1)}`
-  const exported = JSON.parse(readFileSync(join(PACKAGE_DIR, 'package.json'), 'utf8')).exports?.[subpath]
-  const target = typeof exported === 'string' ? exported : (exported?.import ?? exported?.default)
-  if (typeof target !== 'string') throw new SnapshotError(`${specifier}: ${PACKAGE} exports no ${subpath}`)
-  const file = realpathSync.native(join(PACKAGE_DIR, target))
-  const rel = relative(realpathSync.native(PACKAGE_DIR), file)
-  if (rel.startsWith('..') || isAbsolute(rel)) throw new SnapshotError(`${specifier} resolved outside ${PACKAGE_DIR}: ${file}`)
-  return file
-}
-
 /** The driver and the tag's vault code in one CommonJS file: the recipe's build, with that one package allowed. */
 export async function bundleCapture(tag, tree) {
   writeFileSync(join(tree, 'apps', 'desktop', 'src', 'golden-capture.ts'), DRIVER)
-  const resolveBare = (source) => (source === PACKAGE || source.startsWith(`${PACKAGE}/`) ? packageFile(source) : null)
+  const resolveBare = (source) => (source === PACKAGE || source.startsWith(`${PACKAGE}/`) ? packageFile(PACKAGE, source) : null)
   const { chunk, foreign } = await bundleCjs({ tree, entry: 'apps/desktop/src/golden-capture.ts', fileName: 'golden-capture.cjs', resolveBare, roots: [PACKAGE_DIR] })
   const bad = [...foreign, ...foreignImportsIn(chunk.code, chunk)]
   if (bad.length > 0) throw new SnapshotError(`${tag}'s vault code needs more than node:* and ${PACKAGE}: ${[...new Set(bad)].join('; ')}`)
@@ -144,10 +132,8 @@ function openWithNodeArgon2(tag, d, password) {
 
 /** One descriptor from the tag's own code in `tree`, checked for the published shape and its key derivation. */
 export async function captureFromTree({ tag, commit, tree, work, pin }) {
-  const head = installedPackage()
-  if (pin.version.split('.')[0] !== head.version.split('.')[0]) {
-    throw new SnapshotError(`${tag} pins ${PACKAGE} ${pin.version}, another major version than the installed ${head.version}: no stand-in`)
-  }
+  const head = installedPackage(PACKAGE)
+  checkSameMajor(PACKAGE, tag, pin, head)
   const bundle = await bundleCapture(tag, tree)
   const password = `golden-throwaway-${tag}`
   const root = join(work, 'root')
@@ -168,7 +154,7 @@ export async function captureFromTree({ tag, commit, tree, work, pin }) {
 async function captureDescriptor(tag, work) {
   if (NEVER_PUBLISHED.has(tag)) throw new SnapshotError(`${tag} was never published: no descriptor of its own to keep`)
   const { tree, commit } = exportTag(tag, work)
-  const pin = lockedPin(git(['show', `${commit}:package-lock.json`]), tag)
+  const pin = lockedPin(git(['show', `${commit}:package-lock.json`]), PACKAGE, tag)
   return { commit, ...(await captureFromTree({ tag, commit, tree, work, pin })) }
 }
 
