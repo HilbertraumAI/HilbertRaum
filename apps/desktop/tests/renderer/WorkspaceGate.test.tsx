@@ -751,9 +751,14 @@ describe('WorkspaceGate — a back-end start that failed (#1024)', () => {
     const copy = screen.getByRole('button', { name: t('en', 'gate.startFailed.copyDetails') })
     await user.click(copy)
     await waitFor(() => expect(cardStatus()).toHaveTextContent(t('en', 'diag.copied')))
+    // Empty for two animation frames only, and a slow machine's press outlasts them: what the status holds is recorded.
+    const status = cardStatus()
+    const held: string[] = []
+    const observer = new MutationObserver(() => held.push(status.textContent ?? ''))
+    observer.observe(status, { childList: true, characterData: true, subtree: true })
     await user.click(copy)
-    expect(cardStatus()).toBeEmptyDOMElement()
-    await waitFor(() => expect(cardStatus()).toHaveTextContent(t('en', 'diag.copied')))
+    await waitFor(() => expect(held).toEqual(['', t('en', 'diag.copied')]))
+    observer.disconnect()
   })
 })
 
