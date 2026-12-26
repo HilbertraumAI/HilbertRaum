@@ -1,12 +1,14 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
-import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join, sep } from 'node:path'
 import { t } from '../../src/shared/i18n'
 import { ensureDomMatrixPolyfill } from '../../src/main/services/ingestion/parsers/dommatrix-polyfill'
 import { tempRoot } from '../helpers/db-fixtures'
 import { runSmokeChild } from '../helpers/electron-smoke-child'
-import { testBudgetMs } from '../helpers/hang-budget'
+import { hangBudgetMs, testBudgetMs } from '../helpers/hang-budget'
+import { scanRunDir } from '../helpers/run-dir-scan'
+import { removeTempRoot } from '../helpers/temp-roots'
 
 // EP-1 plan §11 — the REAL-Electron PDF smoke: the actual `printEvidencePackHtmlToPdf`
 // (bundled FROM SOURCE, not reimplemented) runs inside the locally installed Electron
@@ -339,9 +341,14 @@ describe.skipIf(!enabled)(
       }
     }, PDF_ROW_BUDGET_MS)
 
-    afterAll(() => {
-      if (root) rmSync(root, { recursive: true, force: true })
-    })
+    // #1020: a Chromium helper of the ended child can still hold a file of the profile for a moment (the child is ended
+    // a grace after its result, #934), and a bare `rmSync` then failed the suite with EPERM. The removal is tried again
+    // within a bound and never throws; what stays goes to the suite's own temp-root sweep, which removes it once the
+    // workers have exited (tests/setup-temp-roots.ts: the root is one of its recorded roots).
+    const REMOVE_EVERY_MS = 250
+    afterAll(async () => {
+      if (root) await removeTempRoot(root, { attempts: Math.ceil(hangBudgetMs(5_000) / REMOVE_EVERY_MS), delayMs: REMOVE_EVERY_MS })
+    }, testBudgetMs(30_000))
 
     it('EN pack: real multi-section PDF — %PDF magic, pages, question/answer/pack-id sentinels, footer page numbers', () => {
       const enResult = result!.results.find((r) => r.name === 'en')!
@@ -506,34 +513,34 @@ describe.skipIf(!enabled)(
       expect(tokens.size).toBe(result!.results.length)
     })
 
-    it('#563: no file under the run directory holds the pack text except the inputs this test wrote — the Electron profile included', () => {
+    it('#563: no file under the run directory holds the pack text except the inputs this test wrote — the Electron profile included', async () => {
       // Sentinels from the EN and DE packs, as UTF-8 bytes. The PDFs carry their text in
       // compressed streams; they are the outputs and are listed as such.
       const sentinels = ['Termination requires 30 days notice.', 'Die Kündigungsfrist beträgt 30 Tage.'].map(
         (t) => Buffer.from(t, 'utf8')
       )
-      const outputs = new Set([enPdf, dePdf, arEnPdf, arDePdf, largePdf])
-      const holders: string[] = []
-      const visited: string[] = []
-      const walk = (dir: string): void => {
-        for (const name of readdirSync(dir)) {
-          const full = join(dir, name)
-          const st = statSync(full)
-          if (st.isFile()) visited.push(full)
-          if (st.isDirectory()) walk(full)
-          else if (st.isFile() && !outputs.has(full) && !inputHtml.includes(full)) {
-            const bytes = readFileSync(full)
-            if (sentinels.some((sv) => bytes.includes(sv))) holders.push(full.slice(root.length))
-          }
-        }
+      const outputs = [enPdf, dePdf, arEnPdf, arDePdf, largePdf]
+      // #1020: a Chromium helper of the ended child can still hold or replace a file of the profile; the walk waits
+      // for it within a bound and reads the directory again (tests/helpers/run-dir-scan.ts, with its own unit rows).
+      const scan = await scanRunDir(root, {
+        needles: sentinels,
+        skip: new Set([...outputs, ...inputHtml]),
+        mayBeHeld: join(root, 'electron-profile'),
+        waitMs: hangBudgetMs(10_000)
+      })
+      // Never passed over in silence: a file still held when the wait was over was not read.
+      if (scan.held.length > 0) {
+        console.warn(`[pdf-smoke] #1020: ${scan.held.length} file(s) of the Electron profile were still held by another process after ${scan.passes} passes and were NOT read: ${scan.held.map((p) => p.slice(root.length)).join(', ')}`)
       }
-      walk(root)
-      expect(holders).toEqual([])
-      // Positive controls: the walk reached the Electron profile, and the sentinels do match what they guard (all
-      // five inputs carry the EN or the DE one).
-      expect(visited.some((p) => p.includes(`${sep}electron-profile${sep}`))).toBe(true)
+      expect(scan.holders).toEqual([])
+      // Positive controls: the walk reached the Electron profile and read files there (listing alone is not reading,
+      // now that a held file is left unread), and the sentinels do match what they guard (all five inputs carry the EN
+      // or the DE one).
+      const inProfile = (p: string): boolean => p.includes(`${sep}electron-profile${sep}`)
+      expect(scan.visited.some(inProfile)).toBe(true)
+      expect(scan.read.some(inProfile)).toBe(true)
       expect(inputHtml.filter((p) => sentinels.some((sv) => readFileSync(p).includes(sv)))).toHaveLength(inputHtml.length)
-    })
+    }, testBudgetMs(60_000))
 
     it('no network across the entire run: every Chromium request is a print page, the offline guard stayed silent', () => {
       expect(result!.requestedUrls.length).toBeGreaterThan(0) // the loads themselves
