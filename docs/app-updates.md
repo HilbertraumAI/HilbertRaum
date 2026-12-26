@@ -8286,9 +8286,10 @@ computer were unchanged.
 
 The rows with the owner at the stick are not in it; R7-W's last run is the one of group 9. The whole test suite
 runs on every pull request; its last full runs before this record, each green on all nine jobs, were 51900467565
-at `e2054ecf` (PR-11b) and 51900278746 at `b92dc8c8` (the Mac start file's checks, #1126). `06e6e2fe`, which
-joins the two, has had no full run of its own on GitHub; on the box the whole suite ran there on 2026-12-26 in
-eight parts, all green (the summary stays in the working papers).
+at `e2054ecf` (PR-11b), 51900278746 at `b92dc8c8` (the Mac start file's checks, #1126) and, for `06e6e2fe`,
+which joins the two, 51920768371 at `2f0683f8` (the same code with this record's documents; the Mac job at its
+second start, the first had found no free machine). On the box the whole suite ran at `06e6e2fe` on 2026-12-26
+in eight parts, all green (the summary stays in the working papers).
 
 **The owner's signature.** One signature for P11a's table and this one, given once their open lines are filled:
 
