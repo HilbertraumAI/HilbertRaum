@@ -4864,9 +4864,10 @@ workspace rows too, are in §6.11, except W-65's line in the group "Knowledge pa
 - **Stored document and image copies stay `HRAUMEN1` while the descriptor version is 2.** Release 1
   does not read the frame of a stored copy (`documents/<id><ext>.enc`, `images/<id><ext>.enc`) at the
   start or the unlock: it opens the workspace. A copy in another frame then fails wherever release 1
-  decrypts it. A re-index, an OCR run or "Re-index all" marks that document failed, with an English
-  reason (its old sections are still quoted in answers; whole-document reads and the skills no longer
-  take it); its preview and export fail, and that image session does not open. A new frame for stored copies needs a descriptor version above 2.
+  decrypts it. A re-index or "Re-index all" marks that document failed, with an English reason (its old
+  sections are still quoted in answers; whole-document reads and the skills no longer take it); an OCR
+  run, its preview and its export fail, and that image session does not open. A new frame for stored
+  copies needs a descriptor version above 2.
   One exception, benign: beside a stage in doubt the unlock reads the stored copy under the data key
   (`judgeSidecarStage`, `finishOutOfStoreStages`); a stored copy in a newer frame there throws, and the
   stage is left (T2.11 re-check n-4).
@@ -5127,10 +5128,11 @@ workspace rows too, are in §6.11, except W-65's line in the group "Knowledge pa
 
 - **`documents.status` holds only release 1's seven values.** They are `queued`, `extracting`,
   `chunking`, `embedding`, `indexed`, `failed` and `deleted`. Release 1 reads any other value as
-  `failed`, takes only `indexed` documents for a whole-document read, a listing or a skill, and offers
+  `failed`, takes only `indexed` documents for a whole-document read or a skill, and offers
   "Try again" on a failed row whose reason it cannot name; that re-index removes the document's
   statements and invoices (see "Extractions"). Its search does not look at the status: the chunks of such
-  a document are still found and quoted in a chat, as those of a failed re-index are. Release 1 never
+  a document are still found and quoted in a chat, as those of a failed re-index are, and a "list every …"
+  answer still lists the values once extracted from it. Release 1 never
   stores `deleted` (it builds that status in memory for a row that is gone), but it hides a stored
   `deleted` row from its lists: such a document is still quoted too, keeps its stored copy and chunks, and
   the user can delete it there only with the project it alone is filed in. A later version keeps a state
@@ -5291,15 +5293,15 @@ workspace rows too, are in §6.11, except W-65's line in the group "Knowledge pa
   kept out of search, so a document a later version marks as binned, hidden or expired is searched and
   quoted); `evidence_reviews.status` (anything but `ready` is `draft`: editable, and "Mark ready" stores
   `ready` over it); `evidence_review_items.decision` (`not_reviewed`, which keeps a review from being
-  ready unless the block is a heading), `kind` (`block`), `block_kind` and
+  ready unless the item is a heading or a selection), `kind` (`block`), `block_kind` and
   `evidence_review_links.reviewer_relation` (none),
   `link_origin` (`reviewer`); `conversations.mode` (`chat`); `messages.role` (`system`, above);
   `messages.truncated_cause` (`context`, on a turn marked `truncated`: "raise the context size");
   `documents.tree_status` and
   `extract_status` (a value release 1 does not know reads as no tree, or no extraction, in its
   documents list, and its re-index sets any value that is set to `stale`, a `NULL` staying `NULL`);
-  `collections.type` (a type release 1 does not know is passed on as it is; its screens list only
-  `project` collections, so one of another type shows as a mark on its documents and nowhere offers a
+  `collections.type` (a type release 1 does not know is passed on as it is, and only `library` and
+  `temporary` behave specially; its screens list only `project` collections, so one of another type shows as a mark on its documents and nowhere offers a
   rename or a delete; the service lets every collection without the `builtin` flag be deleted, whatever
   its type); and every
   `image_sessions` row is an image session ("Clear history" deletes every row and shreds each bare
@@ -9115,9 +9117,10 @@ support window, §9.6; counsel's CRA question stays open, O3).
 - After `started`, nobody watches the script: a run that ends then (a lock that reads busy with no holder, a
   script ended from outside) shows nothing until the next start, which finds a named state (§5.4 "Start
   acknowledgement"; T7.8 review 1 N1).
-- Two parts of §7.7's duties of later writers have no test, so only the review of the later release holds
-  the writer to them. No row feeds release 1 a time in another form than `toISOString()` text (the rows
-  hold this app's own writers to it). And no row turns red when a later version gets a new value for
+- Where a line of §7.7 says "no row …" of a part of its duty, only the review of the later release holds the
+  writer to that part. Two such parts stand out, because release 1 would go wrong without a word. No row feeds
+  release 1 a time in another form than `toISOString()` text (the rows hold this app's own writers to it, those
+  that they run). And no row turns red when a later version gets a new value for
   `conversations.mode`, `messages.role`, `collections.type`, a review item's `kind` or a link's
   `link_origin` and `reviewer_relation` (what release 1 reads there is pinned). Either would be met after a
   "Go back": release 1 sorts or resets such a row wrongly, or reads its value as another (the wave review's

@@ -36,11 +36,13 @@ import {
 } from '../../src/main/services/collections'
 import type { AppContext } from '../../src/main/services/context'
 import { openDatabase, type Db } from '../../src/main/services/db'
+import { VectorIndex } from '../../src/main/services/embeddings'
 import { createMockEmbedder } from '../../src/main/services/embeddings/mock'
 import { getEvidenceReview, markEvidenceReviewReady } from '../../src/main/services/evidence-reviews'
 import { getDocument, listDocuments, listDocumentsByIds, reindexDocument } from '../../src/main/services/ingestion'
 import { getOrCreateToken } from '../../src/main/services/local-api/token'
 import { ragSettingsFrom, retrieve } from '../../src/main/services/rag'
+import { keywordSearchChunks } from '../../src/main/services/rag/hybrid'
 import { seedSettings } from '../../src/main/services/settings'
 import { runInvoiceExtraction } from '../../src/main/services/skills/invoice-run'
 import { markSkillUnavailable, reconcileSkills } from '../../src/main/services/skills/registry'
@@ -75,6 +77,15 @@ function rowOf(db: Db, table: string, id: string): unknown {
 async function quoted(db: Db, collectionId: string): Promise<string[]> {
   const found = await retrieve(db, embedder, QUESTION, ragSettingsFrom(DEFAULT_SETTINGS), { collectionIds: [collectionId] })
   return found.chunks.map((c) => c.documentId)
+}
+
+/** How many sections each of the two arms finds over the whole library: `quoted` fuses them, so one would hide a filter in the other. */
+async function foundPerArm(db: Db): Promise<{ vector: number; keyword: number }> {
+  const only = { embeddingModelId: embedder.id }
+  return {
+    vector: (await new VectorIndex(db, embedder, only).searchText(QUESTION, 5)).length,
+    keyword: keywordSearchChunks(db, QUESTION, 5, only).length
+  }
 }
 
 /** A document imported through the real pipeline and filed in one project: its status and lifecycle are the caller's. */
@@ -127,6 +138,7 @@ describe('documents.status: a value release 1 does not know, and a stored `delet
     expect(scopeSectionTotals(db, scope).sections).toBe(0)
     // Search has no filter on the status (a failed re-index keeps its old sections, #736): only `archived` keeps out.
     expect(await quoted(db, projectId)).toEqual([id])
+    expect(await foundPerArm(db)).toEqual({ vector: 1, keyword: 1 })
 
     expect(rowOf(db, 'documents', id)).toEqual(stored)
     expect(rowOf(reopened(w), 'documents', id)).toEqual(stored)
@@ -144,7 +156,8 @@ describe('documents.status: a value release 1 does not know, and a stored `delet
     expect(listDocumentsByIds(db, embedder.id, [id])).toEqual([])
     expect(documentsInScope(db, { collectionIds: [projectId] }, { requireChunks: false })).toEqual([])
     expect(await quoted(db, projectId)).toEqual([id])
-    // No list offers the document, so its own delete is out of reach; "delete the project with its documents" still takes it.
+    expect(await foundPerArm(db)).toEqual({ vector: 1, keyword: 1 })
+    // No list offers the document, so its own delete is out of reach; "Delete project with its documents" deletes what this names.
     expect(projectOnlyDocumentIds(db, projectId)).toEqual([id])
 
     const again = reopened(w)
@@ -279,7 +292,7 @@ describe('the values this app itself can write', () => {
 describe("times in release 1's columns", () => {
   /** SQLite's own clock in SQL text: its answers (`2026-11-25 10:00:00`) sort before every `toISOString()` of that day. */
   const SQLITE_CLOCK =
-    /\bCURRENT_(?:TIMESTAMP|DATE|TIME)\b|\b(?:datetime|strftime|julianday|unixepoch)\s*\(|\b(?:date|time)\s*\(\s*\)|'now'/i
+    /\bCURRENT_(?:TIMESTAMP|DATE|TIME)\b|\b(?:date|time|datetime|strftime|julianday|unixepoch)\s*\((?:\s*\)|[^)]*'now')/i
 
   /** `file:line` of every string or template literal in `text` that asks SQLite for the time. Comments do not count. */
   function sqliteClockUses(name: string, text: string): string[] {
@@ -297,11 +310,12 @@ describe("times in release 1's columns", () => {
   }
 
   it("no SQL of the app takes the time from SQLite's own clock", () => {
-    // The scan sees what it looks for, in a default, in a statement with a value put in, and not in a comment.
+    // The scan sees what it looks for, in a default and in a statement with a value put in; a comment and a stored time are not it.
     const planted = [
       '// CURRENT_TIMESTAMP',
       'const a = `CREATE TABLE t (created_at TEXT DEFAULT CURRENT_TIMESTAMP)`',
-      "const b = `UPDATE ${a} SET updated_at = datetime('now')`"
+      "const b = `UPDATE ${a} SET updated_at = datetime('now')`",
+      "const c = 'SELECT strftime(\\'%Y\\', created_at) FROM t'"
     ]
     expect(sqliteClockUses('planted.ts', planted.join('\n'))).toEqual(['planted.ts:2', 'planted.ts:3'])
 
@@ -389,7 +403,10 @@ describe("times in release 1's columns", () => {
       values.flatMap(({ key, at }) => at.filter((v) => !isoText(v)).map((v) => `${key} = ${String(v)}`)),
       `Release 1 orders and compares stored times as text. See ${DUTY}.`
     ).toEqual([])
-    // The two columns no code of the app writes. Another name here: this row fills that column no more (or not yet).
-    expect(values.filter((v) => v.at.length === 0).map((v) => v.key)).toEqual(['documents.expires_at', 'bank_corrections.created_at'])
+    // The two columns no code of the app writes.
+    expect(
+      values.flatMap((v) => (v.at.length === 0 ? [v.key] : [])).sort(),
+      'A time column this row does not fill, so it checks nothing there: fill it above (a new column too), or name it here if no code writes it.'
+    ).toEqual(['bank_corrections.created_at', 'documents.expires_at'])
   })
 })

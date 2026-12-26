@@ -1607,8 +1607,9 @@ _The **`audit §N.M`** citations in the skills/extraction residuals below refer 
   Consequence: a **legacy** document indexed before this change (which may have been silently
   truncated) carries no `fully_chunked` marker — it is re-indexed before any deep-index /
   100 %-coverage claim, and if it is genuinely over-cap that re-index fails **closed** (the
-  doc becomes `failed`/unsearchable and must be split into parts — the cap check runs before
-  the destructive chunk replacement, so it never half-deletes a previously searchable doc).
+  doc becomes `failed` and must be split into parts — the cap check runs before the destructive
+  chunk replacement, so a doc that was searchable keeps its old sections, and answers still quote
+  them; whole-document reads and the skills leave it out).
 - **A deep index ("ready" summary tree) gives a whole-document summary; without one the
   capped map-reduce still applies.** When a document has a built tree (`tree_status='ready'`),
   "Summarize" serves the tree root verbatim (full coverage, `truncated:false`) at no extra
