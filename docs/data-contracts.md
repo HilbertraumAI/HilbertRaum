@@ -403,9 +403,9 @@ the database's `PRAGMA user_version`; "the data key" is the key a version-2 desc
 - A column release 1 reads as a closed set holds only release 1's values (`documents.lifecycle`, the
   review status, decisions and link kinds, `conversations.mode`, `messages.role` and
   `truncated_cause`, `documents.tree_status` and `extract_status`, `collections.type`,
-  `image_sessions`): any other reads as release 1's default and is overwritten when the user acts; a
-  document kept out of release 1's answers is `archived`, and only `builtin` keeps a collection from
-  being deleted.
+  `image_sessions`): any other reads as release 1's default, and where release 1 writes the column again
+  its own value replaces it; a document kept out of release 1's answers is `archived`, and only `builtin`
+  keeps a collection from being deleted.
 - `runtime_events` is a short log: release 1 keeps its newest 5,000 rows by `created_at`, exports
   `message` and `metadata_json` as stored to a plaintext file, and shows an unknown type by its raw
   name; nothing a later version needs, and no content, name, path or secret, goes there.

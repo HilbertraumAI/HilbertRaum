@@ -4698,8 +4698,8 @@ How to read a line: **Code** names the file and function release 1's behavior li
 `apps/desktop/src/`. **Proof** names the test that pins it, below `apps/desktop/tests/`, by file and
 row title. The bracket at the end names the source of the duty: "F-27 review" is the first review of
 the list as T2.11 wrote it, "F-27 R1" and "F-27 R2" its two later reviews (each duty against the code;
-what the list missed), all P2 working papers outside the repo; "the wave review" is P12's. A line that
-says **Accepted residual** in place of a proof has no test, and §11.3 lists it. "The stamp" is the
+what the list missed), all P2 working papers outside the repo; "the wave review" is P12's. A part of a
+duty no test covers is named beside its proof ("no row …"). "The stamp" is the
 database's `PRAGMA user_version`; "the data key" is the key a version-2 descriptor wraps. File names are
 those of the workspace database, `hilbertraum.sqlite`.
 
@@ -4754,9 +4754,11 @@ workspace rows too, are in §6.11, except W-65's line in the group "Knowledge pa
   in release 1, so a row is reset, served or pruned when it should not be.
   Code: `main/services/chat.ts` (the turn queries, `ORDER BY created_at, rowid`);
   `main/services/skills/run.ts` `latestBankStatementId`; `main/services/audit.ts` `pruneAuditEvents`;
-  `main/services/ingestion/index.ts` `reconcileStuckDocuments`. Accepted residual: no row feeds release 1
-  a time in another form. Review holds a later writer to `toISOString()`. [F-27 R1 m-8; the wave review's
-  M-5]
+  `main/services/ingestion/index.ts` `reconcileStuckDocuments`. Proof:
+  `integration/later-writer-duties.test.ts`, "no SQL of the app takes the time from SQLite's own clock"
+  and "every `…_at` column of a workspace the app itself filled holds toISOString() text" (all but the two
+  columns no code writes, `documents.expires_at` and `bank_corrections.created_at`); no row feeds release
+  1 a time in another form (§11.3). [F-27 R1 m-8; the wave review's M-5]
 - **Nothing in a schema object release 1 meets that its SQLite lacks.** Release 1 runs every statement
   on the SQLite built into its own runtime (the version is recorded at the Kit tag, §7.6). A trigger,
   generated column, `CHECK` or index expression on a table release 1 reads or writes runs inside
@@ -5076,9 +5078,11 @@ workspace rows too, are in §6.11, except W-65's line in the group "Knowledge pa
   stored copy when the document is deleted, an image session's when the session is. A file a later
   version keeps for a row in a form release 1 does not know stays behind when release 1 deletes the row.
   Code: `main/services/ingestion/index.ts` `deleteDocument`; `main/services/ingestion/stored-copy.ts`
-  `locateStoredCopy`. Proof: none yet (`integration/document-delete-derivatives.test.ts` shows release 1
-  shredding its own copy, not that it leaves every other file). [W-64: "stored copies are swept by the
-  newer version"]
+  `locateStoredCopy`; `main/services/vision/history.ts` `deleteImageSession`, `clearImageSessions`.
+  Proof: `integration/document-delete-derivatives.test.ts`, "files of a later version beside the stored
+  copy stay byte for byte: the delete removes the row and its own copy only (§7.7)";
+  `integration/image-history.test.ts`, "files of a later version beside the stored image stay byte for
+  byte" (two rows: a delete, a clear). [W-64: "stored copies are swept by the newer version"]
 - **Nothing of a later version's own under a name release 1 deletes or replaces.** Beside the names
   above, in `workspace/`: `hilbertraum.sqlite.enc.tmp` and `hilbertraum.sqlite.tmp` (removed and written
   anew by every lock and every unlock: since P2's security round every write temp is removed by its
@@ -5123,17 +5127,24 @@ workspace rows too, are in §6.11, except W-65's line in the group "Knowledge pa
 
 - **`documents.status` holds only release 1's seven values.** They are `queued`, `extracting`,
   `chunking`, `embedding`, `indexed`, `failed` and `deleted`. Release 1 reads any other value as
-  `failed`, searches and scopes only `indexed` documents, and offers "Try again" on a failed row
-  whose reason it cannot name; that re-index removes the document's statements and invoices (see
-  "Extractions"). Release 1 never stores `deleted` (it builds that status in memory for a row that is
-  gone), but it hides a stored `deleted` row from its lists: such a document is out of search, cannot
-  be deleted by the user there, and keeps its stored copy and chunks. A later version keeps a state of
-  its own in a column of its own.
+  `failed`, takes only `indexed` documents for a whole-document read, a listing or a skill, and offers
+  "Try again" on a failed row whose reason it cannot name; that re-index removes the document's
+  statements and invoices (see "Extractions"). Its search does not look at the status: the chunks of such
+  a document are still found and quoted in a chat, as those of a failed re-index are. Release 1 never
+  stores `deleted` (it builds that status in memory for a row that is gone), but it hides a stored
+  `deleted` row from its lists: such a document is still quoted too, keeps its stored copy and chunks, and
+  the user can delete it there only with the project it alone is filed in. A later version keeps a state
+  of its own in a column of its own; what keeps a document out of release 1's answers is `archived` in
+  `documents.lifecycle` (the line on closed sets, below).
   Code: `main/services/ingestion/index.ts` `toStatus`, `listDocuments` (`status != 'deleted'`);
-  `main/services/rag/index.ts` and `main/services/skills/scope-documents.ts` (`d.status = 'indexed'`);
-  `renderer/screens/documents/format.tsx` `isRetryableFailure`. Accepted residual: no row feeds release 1
-  an unknown `documents.status`. Review holds a later writer to the seven values. [F-27 review M-5 (a);
-  F-27 R2 m-7; the wave review's M-5]
+  `main/services/skills/scope-documents.ts` (`d.status = 'indexed'`); `main/services/rag/index.ts`
+  `retrieve` (no filter on the status); `main/services/collections.ts` `projectOnlyDocumentIds`;
+  `renderer/screens/documents/format.tsx` `isRetryableFailure`. Proof:
+  `integration/later-writer-duties.test.ts`, "an unknown stored status reads as failed with "Try again",
+  is out of the scopes, is still quoted, and stays in the row", "a stored `deleted` row is in no list and
+  no scope, is still quoted, and keeps its row, sections and stored copy", and "documents.status: the type
+  IngestionStatus holds release 1's values and no other" (red when this app gets an eighth). [F-27 review
+  M-5 (a); F-27 R2 m-7; the wave review's M-5]
 - **Work left in progress is reset by release 1.** Whenever its documents list is read while nothing
   of its own runs, release 1 resets what it finds in progress. A document that is `queued`,
   `extracting`, `chunking` or `embedding` becomes `failed` with the reason "interrupted". A
@@ -5272,19 +5283,25 @@ workspace rows too, are in §6.11, except W-65's line in the group "Knowledge pa
   re-OCR)"; no row yet feeds another shape or a field of a later version's. [F-27 review m-11; F-27 R2
   m-1]
 - **A column release 1 reads as a closed set holds only release 1's values.** Release 1 reads any other
-  value as its default, acts on it so, and stores its own value over it when the user acts:
+  value as its default and acts on it so. In the columns it writes again (`lifecycle`, a review's status,
+  the decisions, the link columns, `tree_status`, `extract_status`) its own value replaces the other when
+  the user acts; it never writes `kind`, `block_kind`, `conversations.mode`, `messages.role`,
+  `truncated_cause` or `collections.type` again, so an unknown value there stays:
   `documents.lifecycle` (anything but `temporary` and `archived` is `permanent`, and only `archived` is
   kept out of search, so a document a later version marks as binned, hidden or expired is searched and
   quoted); `evidence_reviews.status` (anything but `ready` is `draft`: editable, and "Mark ready" stores
   `ready` over it); `evidence_review_items.decision` (`not_reviewed`, which keeps a review from being
-  ready), `kind` (`block`), `block_kind` and `evidence_review_links.reviewer_relation` (none),
+  ready unless the block is a heading), `kind` (`block`), `block_kind` and
+  `evidence_review_links.reviewer_relation` (none),
   `link_origin` (`reviewer`); `conversations.mode` (`chat`); `messages.role` (`system`, above);
-  `messages.truncated_cause` (`context`: "raise the context size"); `documents.tree_status` and
+  `messages.truncated_cause` (`context`, on a turn marked `truncated`: "raise the context size");
+  `documents.tree_status` and
   `extract_status` (a value release 1 does not know reads as no tree, or no extraction, in its
   documents list, and its re-index sets any value that is set to `stale`, a `NULL` staying `NULL`);
-  `collections.type` (a type release 1 does not know is passed on as it is, and only `library` and
-  `temporary` behave specially; whether a collection can be deleted, with its documents, is its
-  `builtin` flag, not its type); and every
+  `collections.type` (a type release 1 does not know is passed on as it is; its screens list only
+  `project` collections, so one of another type shows as a mark on its documents and nowhere offers a
+  rename or a delete; the service lets every collection without the `builtin` flag be deleted, whatever
+  its type); and every
   `image_sessions` row is an image session ("Clear history" deletes every row and shreds each bare
   `stored_name` in `images/`). A later version puts a new state, kind or cause into a column or table
   of its own; a document that must stay out of release 1's answers is `archived` in
@@ -5295,9 +5312,18 @@ workspace rows too, are in §6.11, except W-65's line in the group "Knowledge pa
   `normalizeItemKind`, `normalizeBlockKind`, `normalizeLinkOrigin`, `normalizeRelation`;
   `main/services/chat.ts` `rowToConversation`, `rowToMessage`, `parseTruncationCause`;
   `main/services/ingestion/index.ts` `treeStatusOf`, `extractStatusOf`, `prepareDocument` (the reset to
-  `stale`); `main/services/vision/history.ts` `clearImageSessions`. Accepted residual: no row feeds
-  release 1 an unknown value in these columns. Review holds a later writer to the closed sets. [F-27 R2
-  M-7, R1 m-7; R2 re-check 1 n-1; R1 re-check 1 r-1, r-2; the wave review's M-5]
+  `stale`); `main/services/vision/history.ts` `clearImageSessions`; the `project` filter of
+  `renderer/screens/DocumentsScreen.tsx`, `renderer/chat/ScopePopover.tsx` and
+  `renderer/chat/ConversationList.tsx`. Proof: `integration/later-writer-duties.test.ts`, the group
+  "columns release 1 reads as a closed set" (`documents.lifecycle`, `tree_status`, `extract_status`,
+  `conversations.mode`, `messages.role`, `truncated_cause`, `collections.type`, "Mark ready" over an
+  unknown review status, the re-index); `integration/evidence-reviews.test.ts`, "malformed snapshot JSON
+  columns degrade to []/null and unknown enum values to honest defaults" (the review columns);
+  `integration/image-history.test.ts`, "removes every session + turn in one sweep, shreds every stored
+  image, returns the count". The rows "… holds release 1's values and no other" turn red when this app
+  gets a new value for `lifecycle`, `tree_status`, `extract_status`, `truncated_cause`, a review's status,
+  a decision or `block_kind`; no row does for the other columns (§11.3), and none covers what the screens
+  list. [F-27 R2 M-7, R1 m-7; R2 re-check 1 n-1; R1 re-check 1 r-1, r-2; the wave review's M-5]
 - **`runtime_events` is a short log, not a store.** Whenever release 1 records an event and the table
   would hold more than 5,250 rows, it deletes all but the newest 5,000, ordered by `created_at` as text
   and then rowid, whatever the event type. Its Settings → Diagnostics "Export" writes every kept row's
@@ -9089,13 +9115,13 @@ support window, §9.6; counsel's CRA question stays open, O3).
 - After `started`, nobody watches the script: a run that ends then (a lock that reads busy with no holder, a
   script ended from outside) shows nothing until the next start, which finds a named state (§5.4 "Start
   acknowledgement"; T7.8 review 1 N1).
-- Three of §7.7's duties of later writers have no test: no row feeds release 1 the value the duty
-  forbids, and only the review of the later release holds the writer to it. They are "Times in release 1's
-  columns are `toISOString()` text", "`documents.status` holds only release 1's seven values" and "A
-  column release 1 reads as a closed set holds only release 1's values". A later version that broke one
-  would be met after a "Go back": release 1 then sorts or resets such a row wrongly, or reads its value as
-  another (the wave review's M-5 and L-6; accepted by the orchestrator in the wave review (P12), to be
-  confirmed by the owner at P12's report <<P12>>).
+- Two parts of §7.7's duties of later writers have no test, so only the review of the later release holds
+  the writer to them. No row feeds release 1 a time in another form than `toISOString()` text (the rows
+  hold this app's own writers to it). And no row turns red when a later version gets a new value for
+  `conversations.mode`, `messages.role`, `collections.type`, a review item's `kind` or a link's
+  `link_origin` and `reviewer_relation` (what release 1 reads there is pinned). Either would be met after a
+  "Go back": release 1 sorts or resets such a row wrongly, or reads its value as another (the wave review's
+  M-5 and L-6).
 
 ### 11.4 Non-goals
 

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { mkdtempSync, readdirSync, readFileSync, existsSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, existsSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
 
@@ -153,6 +153,30 @@ describe('image history — delete', () => {
 
     expect(listImageSessions(db)).toHaveLength(0)
     expect(readFileSync(victim, 'utf8')).toBe('USER FILE: a photo')
+  })
+
+  // docs/app-updates.md §7.7, "A later version removes its own orphans": as for a document's stored copy, release 1 shreds
+  // the one image file a row names. Files a later version keeps beside it, and a folder with the session's id, stay.
+  it.each([
+    ['delete', (db: Db, dir: string, id: string) => deleteImageSession(db, dir, id)],
+    ['clear', (db: Db, dir: string) => clearImageSessions(db, dir)]
+  ])("files of a later version beside the stored image stay byte for byte: %s removes the row and its own image only (§7.7)", async (_label, remove) => {
+    const { db, workspacePath } = freshWorkspace()
+    const dir = imagesDir(workspacePath)
+    const id = await createImageSession(db, dir, { imageBytes: SENTINEL, mimeType: 'image/png', name: 'a.png' }, testCipher())
+    const [image] = readdirSync(dir)
+    const later = [`${image}.thumb`, `${id}.v2.png.enc`, `${id}.png`, `${id}.json`, join(id, 'crop-1.png')]
+    mkdirSync(join(dir, id))
+    for (const name of later) writeFileSync(join(dir, name), `LATER VERSION: ${name}`)
+
+    await remove(db, dir, id)
+
+    expect(listImageSessions(db)).toHaveLength(0)
+    expect(existsSync(join(dir, image))).toBe(false)
+    const kept = later.filter((name) => existsSync(join(dir, name)))
+    expect(kept.map((name) => [name, readFileSync(join(dir, name), 'utf8')])).toEqual(
+      later.map((name) => [name, `LATER VERSION: ${name}`])
+    )
   })
 
   // T2.7 security re-check 1 (N-2): with `images/` itself a link to a folder elsewhere, every bare name there passed the
