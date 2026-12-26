@@ -1,0 +1,43 @@
+# P11b T11.6 round 5 walk part 1, 2026-12-21T18:17:14.3935201+01:00, 64-bit True
+# env: HILBERTRAUM_UPDATE_WALK=1 HILBERTRAUM_UPDATE_WALK_AV_EXCEPTION=in HILBERTRAUM_UPDATE_WALK_LAST=8 HILBERTRAUM_UPDATE_WALK_PART=1 HILBERTRAUM_UPDATE_WALK_RUN=9c5cef60ba91
+# cwd <repo>\apps\desktop; HEAD 653e9ec9; status:
+# filter: -t "(G0|H2|GB2):"
+# before: 55612932096 bytes free on E: (51,79 GB)
+# vitest output: <papers>\r5-part1.txt.vitest.txt
+# after: 55612932096 bytes free on E: (51,79 GB)
+# exit 0 after 281 s, 2026-12-21T18:21:56.8290689+01:00
+# part 1 G0: passed at 2026-12-21T17:17:26.217Z
+# part 1 H2: passed at 2026-12-21T17:20:16.381Z
+# part 1 GB2: passed at 2026-12-21T17:21:56.158Z
+
+ RUN  v4.1.12 <repo>/apps/desktop
+2026-12-21 17:17:20.365Z F8: the builds' commit 653e9ec9cabf79d53b12d2c185a8b216e1d1c815, HEAD 653e9ec9cabf79d53b12d2c185a8b216e1d1c815; changed since in the shipped code, the start files and the build inputs: nothing
+2026-12-21 17:17:20.648Z row G0 begins
+2026-12-21 17:17:24.449Z HF: part 1: HKLM:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2026-12-21 17:17:24.456Z HF: part 1: HKLM:\Software\WOW6432Node\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2026-12-21 17:17:24.480Z HF: part 1: HKCU:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: absent (no key)
+2026-12-21 17:17:24.511Z HF: part 1: cmd.exe file version: 10.0.26100.9818 (product 10.0.26100.9818)
+2026-12-21 17:17:24.521Z HF: part 1: OS: Windows 10 Pro, 26H2, build 26300.10253, AMD64
+2026-12-21 17:17:24.665Z HF: part 1: the walk process 32296 in a job: yes
+2026-12-21 17:17:26.212Z row G0 CLEAN: clean
+2026-12-21 17:17:26.213Z time - row G0: 5567 ms
+2026-12-21 17:17:26.223Z row H2 begins
+2026-12-21 17:20:16.101Z HF: part 1 row H2 root A: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-21 17:20:16.378Z row H2 CLEAN: clean
+2026-12-21 17:20:16.379Z time - row H2: 170157 ms
+2026-12-21 17:20:16.384Z row GB2 begins
+2026-12-21 17:21:19.475Z GB2: the card: Previous versionVersion 0.1.66-e2e of HilbertRaum is still on this drive. If version 0.1.67-e2e doesn’t work as it should, you can go back to version 0.1.66-e2e.Go back to version 0.1.66-e2e
+2026-12-21 17:21:19.774Z GB2: "Go back to version 0.1.66-e2e" button found 1819 ms after the window (the press waited 0 ms)
+2026-12-21 17:21:19.774Z GB2: pressed "Go back to version 0.1.66-e2e"; the restart dialog's buttons: Not now | Go back to version 0.1.66-e2e
+2026-12-21 17:21:53.086Z GB2: vA’s start after Go back: the hook’s lines []
+2026-12-21 17:21:55.875Z HF: part 1 row GB2 root A: 2 handoff-spawned, 2 handoff-started; handoff-no-ack: none
+2026-12-21 17:21:56.155Z row GB2 CLEAN: clean
+2026-12-21 17:21:56.156Z time - row GB2: 99773 ms
+ ✓ tests/manual/update-walk.test.ts (117 tests | 114 skipped) 276752ms
+     ✓ G0: the guards  5573ms
+     ✓ H2: the reconcile with an earlier release’s file, the user’s own bytes and a shadowed manifest (T8.3)  170163ms
+     ✓ GB2: “Go back” writes the saved bytes back: an earlier release’s guide restored, the user’s file kept (P11b T11.6; needs the tag v0.1.65)  99779ms
+ Test Files  1 passed (1)
+      Tests  3 passed | 114 skipped (117)
+   Start at  18:17:17
+   Duration  279.07s (transform 1.41s, setup 142ms, import 1.77s, tests 276.75s, environment 0ms)

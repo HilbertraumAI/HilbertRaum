@@ -1,0 +1,60 @@
+2026-12-26T00:29:53.6407633Z  [check ] Smart App Control 0 (0 = off); antivirus: Windows Defender; fast startup 1
+2026-12-26T00:29:57.2434381Z  [check ] STOP: there must be exactly one USB drive plugged in (the test stick), but Windows shows 0 removable ones. Unplug every other one and run the same line again. If only the test stick is plugged in: tell me, and do not format it.
+2026-12-26T00:30:12.2526032Z  [check ] Smart App Control 0 (0 = off); antivirus: Windows Defender; fast startup 1
+2026-12-26T00:30:14.6731411Z  [check ] STOP: there must be exactly one USB drive plugged in (the test stick), but Windows shows 0 removable ones. Unplug every other one and run the same line again. If only the test stick is plugged in: tell me, and do not format it.
+2026-12-26T00:30:34.1217482Z  [check ] Smart App Control 0 (0 = off); antivirus: Windows Defender; fast startup 1
+2026-12-26T00:30:36.7292886Z  [check ] STOP: there must be exactly one USB drive plugged in (the test stick), but Windows shows 0 removable ones. Unplug every other one and run the same line again. If only the test stick is plugged in: tell me, and do not format it.
+2026-12-26T00:34:49.4411626Z  [check ] Smart App Control 0 (0 = off); antivirus: Windows Defender; fast startup 1
+2026-12-26T00:35:55.6459621Z  [check ] boot: 2026-12-25 19:03:55  boot=1798221835
+2026-12-26T00:35:55.6772348Z  [check ] leftover folders: 0, new since the last look: 0
+2026-12-26T00:35:56.4212797Z  [check ] USB drive D: named 'HILBERTRAUM', 58,2 GB, exFAT; volume list False, USB disk True, .NET Fixed
+2026-12-26T00:35:56.4212797Z  [check ] CHECK OK
+2026-12-26T00:37:04.9055151Z  [copy HRFAST] STOP: the USB drive D: is named 'HILBERTRAUM', not HRFAST. Nothing was changed.
+2026-12-26T00:37:57.5205361Z  [copy HRFAST] copying the test drive to D:\ ...
+2026-12-26T00:37:58.9427254Z  [copy HRFAST] COPY OK (D:\ is HRFAST)
+2026-12-26T00:41:49.7538062Z  [list signout] boot: 2026-12-25 19:03:55  boot=1798221835
+2026-12-26T00:41:49.8176871Z  [list signout] HilbertRaum programs running: 0
+2026-12-26T00:41:50.1154980Z  [list signout] leftover folders: 1, new since the last look: 1
+2026-12-26T00:41:50.1235038Z  [list signout]   new: nsi4105.tmp  2026-12-26 01:38:41  252 files  582068235 bytes
+2026-12-26T00:41:50.1266494Z  [list signout] LIST OK (signout)
+2026-12-26T00:49:35.6295014Z  [list shutdown] boot: 2026-12-26 01:44:59  boot=1798245899
+2026-12-26T00:49:35.6694961Z  [list shutdown] HilbertRaum programs running: 0
+2026-12-26T00:49:35.9538185Z  [list shutdown] leftover folders: 2, new since the last look: 1
+2026-12-26T00:49:35.9597317Z  [list shutdown]   new: nsx91D6.tmp  2026-12-26 01:42:18  164 files  460236018 bytes
+2026-12-26T00:49:35.9597317Z  [list shutdown] LIST OK (shutdown)
+2026-12-26T00:52:15.1340683Z  [list pull] boot: 2026-12-26 01:44:59  boot=1798245899
+2026-12-26T00:52:15.1503719Z  [list pull] HilbertRaum programs running: 0
+2026-12-26T00:52:15.2776690Z  [list pull] leftover folders: 3, new since the last look: 1
+2026-12-26T00:52:15.2776690Z  [list pull]   new: nsy7F5F.tmp  2026-12-26 01:51:23  0 files  0 bytes
+2026-12-26T00:52:15.2776690Z  [list pull] LIST OK (pull)
+2026-12-26T00:54:35.4870553Z  [parkoff ] STOP: no update is prepared on the stick yet. First: Update aus Datei installieren, until the button Neu starten und aktualisieren shows. Then run this line again.
+2026-12-26T00:55:17.7393450Z  [parkoff ] STOP: no update is prepared on the stick yet. First: Update aus Datei installieren, until the button Neu starten und aktualisieren shows. Then run this line again.
+2026-12-26T00:59:16.9480443Z  [parkoff ] The old app file is held.
+2026-12-26T00:59:16.9541422Z  [parkoff ] NOW, in HilbertRaum: click "Neu starten und aktualisieren", and in the question click it again (with the mouse).
+2026-12-26T00:59:16.9541422Z  [parkoff ]      Then look at this window and wait for the green line.
+2026-12-26T00:59:44.7113393Z  [parkoff ] parked: handoff.txt, apply.cmd, apply.sh, started, apply.lock
+2026-12-26T00:59:44.8329447Z  [parkoff ] boot before the shut-down: 2026-12-26 01:44:59  boot=1798245899
+2026-12-26T00:59:45.2839710Z  [parkoff ] PARKED. SHUT DOWN THE PC NOW: Start > Ein/Aus > Herunterfahren. Leave this window open.
+2026-12-26T00:59:45.3799816Z  [parkoff ]   +0 s: helper 1, HilbertRaum 0, journal False
+2026-12-26T01:04:31.0030435Z  [after ] boot after the shut-down: 2026-12-26 01:44:59  boot=1798245899
+2026-12-26T01:04:31.0370379Z  [after ] not there: D:\updates\applying\handoff.txt
+2026-12-26T01:04:31.0430899Z  [after ] updates\applying: gone (the update went on during the shut-down)
+2026-12-26T01:04:31.2890200Z  [after ] leftover folders: 3, new since the last look: 0
+2026-12-26T01:04:31.2890200Z  [after ] AFTER OK. Now start HilbertRaum from the stick.
+2026-12-26T01:07:03.8045027Z  [evidence ] app on the stick: HilbertRaum-0.1.67-e2e-portable.exe
+2026-12-26T01:07:03.8065222Z  [evidence ] EVIDENCE OK
+2026-12-26T01:09:43.1224171Z  [boot restart] boot restart: 2026-12-26 02:07:59  boot=1798247279
+2026-12-26T01:12:47.0259063Z  [hold ] HOLD OK (code 0)
+2026-12-26T01:30:19.2379908Z  [copy HRTEST] copying the test drive to D:\ ...
+2026-12-26T01:30:20.3872840Z  [copy HRTEST] COPY OK (D:\ is HRTEST)
+2026-12-26T01:32:08.3876366Z  [parkpull ] The old app file is held.
+2026-12-26T01:32:08.3876366Z  [parkpull ] NOW, in HilbertRaum: click "Neu starten und aktualisieren", and in the question click it again (with the mouse).
+2026-12-26T01:32:08.3974307Z  [parkpull ]      Then look at this window and wait for the green line.
+2026-12-26T01:32:44.1556866Z  [parkpull ] parked: handoff.txt, apply.cmd, apply.sh, started, apply.lock
+2026-12-26T01:32:44.5837536Z  [parkpull ] PARKED. PULL THE STICK OUT NOW (no "Auswerfen").
+2026-12-26T01:32:46.8173094Z  [parkpull ] pulled 2.1 seconds after the green line at 02:32:46; the helper waited until the pull (helper programs just after it: 0); files before the pull: handoff.txt, apply.cmd, apply.sh, started, apply.lock
+2026-12-26T01:32:50.1755253Z  [parkpull ] still running: HilbertRaum 0, helper 0
+2026-12-26T01:32:50.4469820Z  [parkpull ] leftover folders: 3, new since the last look: 0
+2026-12-26T01:32:50.4500399Z  [parkpull ] Q14 STICK OK. Do not plug it in here again. Do not start it.
+2026-12-26T01:33:22.9320040Z  [finish ] leftover folders: 3, new since the last look: 0
+2026-12-26T01:33:23.9637587Z  [finish ] Defender detections: 0 before, 0 after

@@ -1,0 +1,69 @@
+# P11b baseline walk part 3, 2026-12-21T15:53:20.7721009+01:00, 64-bit True
+# env: HILBERTRAUM_UPDATE_WALK=1 HILBERTRAUM_UPDATE_WALK_LAST=7 HILBERTRAUM_UPDATE_WALK_PART=3 HILBERTRAUM_UPDATE_WALK_RUN=cac8b2b7dad2 HILBERTRAUM_UPDATE_WALK_STICK=E:\HR-P8\T8.3
+# cwd <repo>\apps\desktop; HEAD b3b23152; status:
+# before: 55613718528 bytes free on E: (51,79 GB)
+# vitest output: <papers>\part3.txt.vitest.txt
+# after: 55613456384 bytes free on E: (51,79 GB)
+# exit 1 after 509 s, 2026-12-21T16:01:50.9448675+01:00
+# part 3 G0: passed at 2026-12-21T14:53:32.081Z
+# part 3 W2-NA: failed at 2026-12-21T14:55:13.338Z
+# part 3 K-NA: passed at 2026-12-21T14:56:05.828Z
+# part 3 W-E: passed at 2026-12-21T14:57:22.417Z
+# part 3 H5-E: passed at 2026-12-21T14:58:19.374Z
+# part 3 K-E: passed at 2026-12-21T14:59:42.775Z
+# part 3 F-E: passed at 2026-12-21T15:01:50.190Z
+
+ RUN  v4.1.12 <repo>/apps/desktop
+2026-12-21 14:53:26.567Z F8: the builds' commit b3b23152ee3beaf7a4c546fc88d542bdec52077b, HEAD b3b23152ee3beaf7a4c546fc88d542bdec52077b; changed since in the shipped code, the start files and the build inputs: nothing
+2026-12-21 14:53:26.884Z row G0 begins
+2026-12-21 14:53:30.159Z HF: part 3: HKLM:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2026-12-21 14:53:30.167Z HF: part 3: HKLM:\Software\WOW6432Node\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2026-12-21 14:53:30.192Z HF: part 3: HKCU:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: absent (no key)
+2026-12-21 14:53:30.217Z HF: part 3: cmd.exe file version: 10.0.26100.9818 (product 10.0.26100.9818)
+2026-12-21 14:53:30.227Z HF: part 3: OS: Windows 10 Pro, 26H2, build 26300.10253, AMD64
+2026-12-21 14:53:30.375Z HF: part 3: the walk process 14468 in a job: yes
+2026-12-21 14:53:32.077Z row G0 CLEAN: clean
+2026-12-21 14:53:32.078Z time - row G0: 5196 ms
+2026-12-21 14:53:32.085Z row W2-NA begins
+2026-12-21 14:54:49.602Z W2-NA:   walk process: HilbertRaum-0.1.67-e2e-portable.exe 36148 parent 34276 type=stub created -656, seen +22173 to +22353, alive: %TEMP%\hr-walk-cac8b2b7dad2\HR Ä Ж 日本 & (1)\HilbertRaum-0.1.67-e2e-portable.exe
+2026-12-21 14:54:49.603Z W2-NA:   walk process: HilbertRaum-0.1.67-e2e-portable.exe 17652 parent 34276 type=stub created +0, seen +1545 to +21595, gone (by +22355): %TEMP%\hr-walk-cac8b2b7dad2\HR Ä Ж 日本 & (1)\HilbertRaum-0.1.67-e2e-portable.exe
+2026-12-21 14:54:49.867Z W2-NA:   walk TEMP folder nsv7220.tmp: 11 files (392698375 bytes); app\ 0 files, HilbertRaum.exe false, app.asar false; 7z-out\ 8 files
+2026-12-21 14:54:49.868Z W2-NA:   walk TEMP folder nsv7220.tmp\app holds: nothing
+2026-12-21 14:55:12.810Z HF: part 3 row W2-NA root N: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-21 14:55:13.334Z row W2-NA CLEAN: clean
+2026-12-21 14:55:13.335Z time - row W2-NA: 101252 ms
+2026-12-21 14:55:13.355Z row W2-NA FAILED: Error: W2-NA: the AP start of HilbertRaum-0.1.67-e2e-portable.exe ended before its window (22623 ms)
+2026-12-21 14:55:13.359Z row K-NA begins
+2026-12-21 14:56:05.608Z HF: part 3 row K-NA root N: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-21 14:56:05.822Z row K-NA CLEAN: clean
+2026-12-21 14:56:05.823Z time - row K-NA: 52466 ms
+2026-12-21 14:56:05.831Z row W-E begins
+2026-12-21 14:57:21.496Z HF: part 3 row W-E root E: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-21 14:57:22.414Z row W-E CLEAN: clean
+2026-12-21 14:57:22.415Z time - row W-E: 76585 ms
+2026-12-21 14:57:22.420Z row H5-E begins
+2026-12-21 14:58:15.304Z H5-E: the hook's times: confirmed: t=+0 s after confirmed; seen 19407 ms after the press | reverified: t=+0 s after confirmed; seen 19733 ms after the press | content-saved: t=+1 s after confirmed; seen 20182 ms after the press | reconciled: t=+1 s after confirmed; seen 20386 ms after the press | release […]
+2026-12-21 14:58:18.391Z HF: part 3 row H5-E root E: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-21 14:58:19.371Z row H5-E CLEAN: clean
+2026-12-21 14:58:19.372Z time - row H5-E: 56954 ms
+2026-12-21 14:58:19.376Z row K-E begins
+2026-12-21 14:59:42.011Z HF: part 3 row K-E root E: 2 handoff-spawned, 2 handoff-started; handoff-no-ack: none
+2026-12-21 14:59:42.771Z row K-E CLEAN: clean
+2026-12-21 14:59:42.772Z time - row K-E: 83397 ms
+2026-12-21 14:59:42.778Z row F-E begins
+2026-12-21 15:01:49.321Z HF: part 3 row F-E root E: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-21 15:01:50.186Z row F-E CLEAN: clean
+2026-12-21 15:01:50.187Z time - row F-E: 127410 ms
+     ✓ G0: the guards (with the stick’s walk folder)  5202ms
+     × W2-NA: the gate path on the non-ASCII root; support read 4 101270ms
+     ✓ K-NA: J1 park and a start-file resume on the non-ASCII root  52478ms
+     ✓ W-E: the main path on the stick (exFAT): read 8  76584ms
+     ✓ H5-E: the post-update hook’s times on the stick, the unlock pressed while it runs (T8.3)  56959ms
+     ✓ K-E: J1 park on the stick; Continue from the gate’s sheet  83405ms
+     ✓ F-E: the stub fallback on the stick; read 3 (macOS and Linux: in the run folder, through the start file’s counter)  127412ms
+ FAIL  part 3: other roots > W2-NA: the gate path on the non-ASCII root; support read 4
+Error: W2-NA: the AP start of HilbertRaum-0.1.67-e2e-portable.exe ended before its window (22623 ms)
+ Test Files  1 failed (1)
+      Tests  1 failed | 6 passed | 72 skipped (79)
+   Start at  15:53:24
+   Duration  506.77s (transform 1.31s, setup 142ms, import 1.64s, tests 504.58s, environment 0ms)

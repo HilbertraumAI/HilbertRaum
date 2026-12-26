@@ -1,0 +1,91 @@
+# P11b T11.6 round 5 walk part 8, 2026-12-21T18:21:57.4474017+01:00, 64-bit True
+# env: HILBERTRAUM_UPDATE_WALK=1 HILBERTRAUM_UPDATE_WALK_AV_EXCEPTION=in HILBERTRAUM_UPDATE_WALK_LAST=8 HILBERTRAUM_UPDATE_WALK_MODEL=<test-drive>\models\chat\qwen3-4b-instruct-q4.gguf HILBERTRAUM_UPDATE_WALK_OLD_ENGINE=<test-drive>\runtime\llama.cpp\win HILBERTRAUM_UPDATE_WALK_PART=8 HILBERTRAUM_UPDATE_WALK_RUN=9c5cef60ba91 HILBERTRAUM_UPDATE_WALK_STICK=E:\HR-P11b\T11.6
+# cwd <repo>\apps\desktop; HEAD 653e9ec9; status:
+# filter: -t "(G0|EF|ED|EI|EG|EP):"
+# before: 55612932096 bytes free on E: (51,79 GB)
+# vitest output: <papers>\r5-part8a.txt.vitest.txt
+# after: 55612669952 bytes free on E: (51,79 GB)
+# exit 0 after 954 s, 2026-12-21T18:37:52.5314604+01:00
+# part 8 G0: passed at 2026-12-21T17:22:08.894Z
+# part 8 EF: passed at 2026-12-21T17:24:58.835Z
+# part 8 ED: passed at 2026-12-21T17:26:33.973Z
+# part 8 EI: passed at 2026-12-21T17:30:20.168Z
+# part 8 EG: passed at 2026-12-21T17:34:26.106Z
+# part 8 EP: passed at 2026-12-21T17:37:51.844Z
+
+ RUN  v4.1.12 <repo>/apps/desktop
+2026-12-21 17:22:03.310Z F8: the builds' commit 653e9ec9cabf79d53b12d2c185a8b216e1d1c815, HEAD 653e9ec9cabf79d53b12d2c185a8b216e1d1c815; changed since in the shipped code, the start files and the build inputs: nothing
+2026-12-21 17:22:03.588Z row G0 begins
+2026-12-21 17:22:04.255Z G0: refused a WSL start from E:: guard: W3: only a folder on C: is started in WSL (E: is never mounted): E:\HR-P11b\T11.6\x
+2026-12-21 17:22:04.255Z G0: refused a WSL kill of process group 1: guard: W3: no process group of a WSL start: 1
+2026-12-21 17:22:07.127Z HF: part 8: HKLM:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2026-12-21 17:22:07.135Z HF: part 8: HKLM:\Software\WOW6432Node\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2026-12-21 17:22:07.159Z HF: part 8: HKCU:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: absent (no key)
+2026-12-21 17:22:07.182Z HF: part 8: cmd.exe file version: 10.0.26100.9818 (product 10.0.26100.9818)
+2026-12-21 17:22:07.193Z HF: part 8: OS: Windows 10 Pro, 26H2, build 26300.10253, AMD64
+2026-12-21 17:22:07.338Z HF: part 8: the walk process 37728 in a job: yes
+2026-12-21 17:22:08.890Z row G0 CLEAN: clean
+2026-12-21 17:22:08.891Z time - row G0: 5305 ms
+2026-12-21 17:22:08.897Z row EF begins
+2026-12-21 17:23:57.318Z EF: the hook on the vAp root: ["r1-app win32 reverified version=0.1.67-e2e apps=1 starts=1 damaged=0 envelope=verified","r1-app win32 content-saved version=0.1.67-e2e saved=0 added=5 facts=written result=saved","r1-app win32 reconciled version=0.1.67-e2e written=5 removed=0 kept=0 failed=0 chat=unchanged […]
+2026-12-21 17:24:16.905Z EF: engine archive fetched: https://github.com/ggml-org/llama.cpp/releases/download/b12110/llama-b12110-bin-win-vulkan-x64.zip from github.com > release-assets.githubusercontent.com, 37661146 bytes, sha256 9732a5e48887ca54d0bfe4af4324dc85fd56cd8cda19b52df3542fa6ebe6874f, 2848 ms
+2026-12-21 17:24:18.918Z EF: engine archive fetched: https://github.com/ggml-org/llama.cpp/releases/download/b12110/llama-b12110-bin-win-cpu-x64.zip from github.com > release-assets.githubusercontent.com, 24708445 bytes, sha256 98901e327c252875accaf2d1bf364e10e868843b0b63468baad1aa945cdc5da2, 2013 ms
+2026-12-21 17:24:36.358Z EF: the engine job 35c90a86-40f8-49bb-be17-fdde1a143996: done
+2026-12-21 17:24:36.381Z EF: runtime\llama.cpp EF: win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole)
+2026-12-21 17:24:58.485Z HF: part 8 row EF root A: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-21 17:24:58.831Z row EF CLEAN: clean
+2026-12-21 17:24:58.832Z time - row EF: 169936 ms
+2026-12-21 17:24:58.837Z row ED begins
+2026-12-21 17:25:43.876Z ED: the hook on the vAp root: ["r1-app win32 reverified version=0.1.67-e2e apps=1 starts=1 damaged=0 envelope=verified","r1-app win32 content-saved version=0.1.67-e2e saved=0 added=5 facts=written result=saved","r1-app win32 reconciled version=0.1.67-e2e written=5 removed=0 kept=0 failed=0 chat=unchanged […]
+2026-12-21 17:26:10.230Z ED: the engine job de2e58d7-f98d-4c52-b12e-79b401fa9a0d: done
+2026-12-21 17:26:10.234Z ED: the network window closes (ED: the engine update by download) after 8993 ms; the drive’s policy closed; the app’s switch off
+2026-12-21 17:26:10.238Z HF: part 8 ED: 62369591 bytes of llama.cpp b12110 by the plan (vulkan, cpu)
+2026-12-21 17:26:10.259Z ED: runtime\llama.cpp ED: win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole)
+2026-12-21 17:26:33.629Z HF: part 8 row ED root A: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-21 17:26:33.969Z row ED CLEAN: clean
+2026-12-21 17:26:33.970Z time - row ED: 95134 ms
+2026-12-21 17:26:33.975Z row EI begins
+2026-12-21 17:27:18.306Z EI: the hook on the vAp root: ["r1-app win32 reverified version=0.1.67-e2e apps=1 starts=1 damaged=0 envelope=verified","r1-app win32 content-saved version=0.1.67-e2e saved=0 added=5 facts=written result=saved","r1-app win32 reconciled version=0.1.67-e2e written=5 removed=0 kept=0 failed=0 chat=unchanged […]
+2026-12-21 17:27:51.807Z EI: runtime\llama.cpp EI kill try 1 after the kill: win\ (53 files, marker b9849); win@b12110.download\ (1 files, no marker); win@b12110.new\ (52 files, no marker)
+2026-12-21 17:28:08.720Z EI: EI kill: the next start’s engine status {"interrupted":true,"llama":{"family":"llama_cpp","optional":false,"installed":"b9849","installedBackend":"vulkan","pinned":"b12110","pinnedBackend":"vulkan","relation":"older","writesPinFolder":true}}
+2026-12-21 17:28:26.560Z EI: the engine job 6dae1624-6b3d-43a7-9533-f771d5bbffe0: done
+2026-12-21 17:28:26.581Z EI: runtime\llama.cpp EI kill: the re-install: win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole)
+2026-12-21 17:29:22.864Z EI: runtime\llama.cpp EI quit try 1 after the quit: win\ (53 files, marker b9849); win@b12110.download\ (1 files, no marker); win@b12110.new\ (54 files, no marker)
+2026-12-21 17:29:40.023Z EI: EI quit: the next start’s engine status {"interrupted":true,"llama":{"family":"llama_cpp","optional":false,"installed":"b9849","installedBackend":"vulkan","pinned":"b12110","pinnedBackend":"vulkan","relation":"older","writesPinFolder":true}}
+2026-12-21 17:29:57.458Z EI: the engine job d76c8328-20f6-4236-a8d3-0e0961ac7013: done
+2026-12-21 17:29:57.478Z EI: runtime\llama.cpp EI quit: the re-install: win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole)
+2026-12-21 17:30:19.557Z HF: part 8 row EI root A: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-21 17:30:20.165Z row EI CLEAN: clean
+2026-12-21 17:30:20.165Z time - row EI: 226191 ms
+2026-12-21 17:30:20.171Z row EG begins
+2026-12-21 17:31:13.176Z EG: the hook on the vAp root: ["r1-app win32 reverified version=0.1.67-e2e apps=1 starts=1 damaged=0 envelope=verified","r1-app win32 content-saved version=0.1.67-e2e saved=0 added=5 facts=written result=saved","r1-app win32 reconciled version=0.1.67-e2e written=5 removed=0 kept=0 failed=0 chat=unchanged […]
+2026-12-21 17:31:47.383Z EG: the engine job 92334751-8b45-41e8-9c38-e5cd0145e19c: done
+2026-12-21 17:31:47.402Z EG: runtime\llama.cpp EG: the install: win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole)
+2026-12-21 17:32:08.418Z EG: the card: Previous versionVersion 0.1.65-e2e of HilbertRaum is still on this drive. If version 0.1.67-e2e doesn’t work as it should, you can go back to version 0.1.65-e2e.Go back to version 0.1.65-e2e
+2026-12-21 17:32:08.705Z EG: "Go back to version 0.1.65-e2e" button found 3758 ms after the window (the press waited 0 ms)
+2026-12-21 17:32:08.706Z EG: pressed "Go back to version 0.1.65-e2e"; the restart dialog's buttons: Not now | Go back to version 0.1.65-e2e
+2026-12-21 17:32:44.086Z EG: vAp after Go back: {"afterUpdate":true,"llama":{"family":"llama_cpp","optional":false,"installed":"b9849","installedBackend":"vulkan","pinned":"b9849","pinnedBackend":"vulkan","relation":"current","writesPinFolder":true}}
+2026-12-21 17:33:26.875Z EG: a model start (the older engine at the row’s end (to health only)): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":50394,"healthy":true,"message":"llama-server ready on 127.0.0.1:50394","startRequested":true,"backend":"; running, healthy on gpu after 42782 ms (llama-server ready on 127.0.0.1 […]
+2026-12-21 17:33:54.410Z EG: the hook on the vAp root: ["r1-app win32 reverified version=0.1.67-e2e apps=1 starts=1 damaged=0 envelope=verified","r1-app win32 content-saved version=0.1.67-e2e saved=0 added=5 facts=written result=saved","r1-app win32 reconciled version=0.1.67-e2e written=5 removed=0 kept=0 failed=0 chat=unchanged […]
+2026-12-21 17:34:25.464Z HF: part 8 row EG root A: 3 handoff-spawned, 3 handoff-started; handoff-no-ack: none
+2026-12-21 17:34:26.103Z row EG CLEAN: clean
+2026-12-21 17:34:26.104Z time - row EG: 245935 ms
+2026-12-21 17:34:26.109Z row EP begins
+2026-12-21 17:35:57.508Z EP: the hook on the vAp root: ["r1-app win32 reverified version=0.1.67-e2e apps=1 starts=1 damaged=0 envelope=verified","r1-app win32 content-saved version=0.1.67-e2e saved=0 added=5 facts=written result=saved","r1-app win32 reconciled version=0.1.67-e2e written=5 removed=0 kept=0 failed=0 chat=unchanged […]
+2026-12-21 17:36:39.807Z EP: the engine job 3287ff79-4830-41ca-8672-827838e312b4: done
+2026-12-21 17:36:39.847Z EP: runtime\llama.cpp EP: win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole)
+2026-12-21 17:37:45.246Z EP: a model start (EP: vB on b12110): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":51608,"healthy":true,"message":"llama-server ready on 127.0.0.1:51608","startRequested":true,"backend":"; running, healthy on gpu after 41419 ms (llama-server ready on 127.0.0.1:51608)
+2026-12-21 17:37:49.994Z HF: part 8 row EP root E: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-21 17:37:51.840Z row EP CLEAN: clean
+2026-12-21 17:37:51.841Z time - row EP: 205733 ms
+ ✓ tests/manual/update-walk.test.ts (117 tests | 111 skipped) 949502ms
+     ✓ G0: the guards, vAp and the host facts  5311ms
+     ✓ EF: the file way with the network off, the four checks  169939ms
+     ✓ ED: the download way, the network on for the job only, the four checks  95136ms
+     ✓ EI: the file way cut off at the stage, by a kill and by a quit; the next start and a re-install  226203ms
+     ✓ EG: Go back after a pin-folder install, then the forward re-import  245934ms
+     ✓ EP: the pin change on the USB 3 stick, the file way offline, a model answers (the box)  205740ms
+ Test Files  1 passed (1)
+      Tests  6 passed | 111 skipped (117)
+   Start at  18:22:00
+   Duration  951.79s (transform 1.39s, setup 139ms, import 1.75s, tests 949.50s, environment 0ms)

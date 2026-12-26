@@ -1,0 +1,22 @@
+# run-hold exfat runs=3 interval=25 settle=5000 maxProbeFree=1500 start 2026-12-26T01:11:40.3886774Z
+exe=C:\HR-PCD\test-drive\HilbertRaum-0.1.66-e2e-portable.exe sha256=91702fefa9e99d797a8cf45cf59b95e15149c46aac366d1481c4a6531f7a002d
+root exe=D:\stub\drive\HilbertRaum-0.1.66-e2e-portable.exe sha256=91702fefa9e99d797a8cf45cf59b95e15149c46aac366d1481c4a6531f7a002d
+root=D:\stub\drive (exFAT) ud=D:\stub\ud harness pid=7260 in job=True
+run 1: PASS | start 12298,4 win 13918,5 | close: app 418.9 tree 353.5 unpack 546.4 plugins 733.9 handle 546.5 probe-free 733.9..768.6 (unpack then: absent) rename 581.8 (unpack then: absent; took 1.2+1.4 ms) stub 768.7 | k_app 346,2 k_stub 724,5 | while running: probe held, rename err 32 | unpack app (266 files) | stub exe handles: 0x2E4|0x120089|\\?\D:\stub\drive\HilbertRaum-0.1.66-e2e-portable.exe
+run 2: PASS | start 11157,1 win 12587,4 | close: app 382.8 tree 318.3 unpack 576.8 plugins 697.3 handle 576.9 probe-free 697.3..733.1 (unpack then: absent) rename 548.7 (unpack then: absent; took 1.2+0.6 ms) stub 733.2 | k_app 314,6 k_stub 688 | while running: probe held, rename err 32 | unpack app (266 files) | stub exe handles: 0x2DC|0x120089|\\?\D:\stub\drive\HilbertRaum-0.1.66-e2e-portable.exe
+run 3: PASS | start 11107,2 win 12325,9 | close: app 394.9 tree 325.6 unpack 522.1 plugins 705.0 handle 522.2 probe-free 705.1..737.1 (unpack then: absent) rename 558.0 (unpack then: absent; took 1.0+0.5 ms) stub 737.2 | k_app 311,8 k_stub 689,7 | while running: probe held, rename err 32 | unpack app (266 files) | stub exe handles: 0x2E4|0x120089|\\?\D:\stub\drive\HilbertRaum-0.1.66-e2e-portable.exe
+start_ms       11107,2 / 11157,1 / 12298,4 (n=3)
+window_ms      12325,9 / 12587,4 / 13918,5 (n=3)
+app_exit       382,8 / 394,9 / 418,9 (n=3)
+tree_exit      318,3 / 325,6 / 353,5 (n=3)
+unpack_gone    522,1 / 546,4 / 576,8 (n=3)
+plugins_gone   697,3 / 705 / 733,9 (n=3)
+handle_closed  522,2 / 546,5 / 576,9 (n=3)
+probe_free     697,3 / 705,1 / 733,9 (n=3)
+probe_free_end 733,1 / 737,1 / 768,6 (n=3)
+rename_ok      548,7 / 558 / 581,8 (n=3)
+stub_exit      733,2 / 737,2 / 768,7 (n=3)
+k_app_exit     311,8 / 314,6 / 346,2 (n=3)
+k_stub_exit    688 / 689,7 / 724,5 (n=3)
+PASS: 3 of 3 runs on exFAT; probe held while the app ran, probe free <= 1500 ms after WM_CLOSE with the unpack dir absent
+# end 2026-12-26T01:12:46.9684515Z

@@ -1,0 +1,79 @@
+# P11b T11.6 round 5 walk part 8, 2026-12-21T18:37:53.1440014+01:00, 64-bit True
+# env: HILBERTRAUM_UPDATE_WALK=1 HILBERTRAUM_UPDATE_WALK_AV_EXCEPTION=in HILBERTRAUM_UPDATE_WALK_LAST=8 HILBERTRAUM_UPDATE_WALK_MODEL=<test-drive>\models\chat\qwen3-4b-instruct-q4.gguf HILBERTRAUM_UPDATE_WALK_OLD_ENGINE=<test-drive>\runtime\llama.cpp\win HILBERTRAUM_UPDATE_WALK_PART=8 HILBERTRAUM_UPDATE_WALK_RUN=9c5cef60ba91 HILBERTRAUM_UPDATE_WALK_STICK=E:\HR-P11b\T11.6
+# cwd <repo>\apps\desktop; HEAD 653e9ec9; status:
+# filter: -t "(G0|TC-E|TB-E):"
+# before: 55612669952 bytes free on E: (51,79 GB)
+# vitest output: <papers>\r5-part8b.txt.vitest.txt
+# after: 55612669952 bytes free on E: (51,79 GB)
+# exit 1 after 397 s, 2026-12-21T18:44:31.1082844+01:00
+# part 8 G0: passed at 2026-12-21T17:38:04.790Z
+# part 8 EF: passed at 2026-12-21T17:24:58.835Z
+# part 8 ED: passed at 2026-12-21T17:26:33.973Z
+# part 8 EI: passed at 2026-12-21T17:30:20.168Z
+# part 8 EG: passed at 2026-12-21T17:34:26.106Z
+# part 8 EP: passed at 2026-12-21T17:37:51.844Z
+# part 8 TC-E: failed at 2026-12-21T17:40:01.558Z
+# part 8 TB-E: passed at 2026-12-21T17:44:30.435Z
+
+ RUN  v4.1.12 <repo>/apps/desktop
+2026-12-21 17:37:59.112Z F8: the builds' commit 653e9ec9cabf79d53b12d2c185a8b216e1d1c815, HEAD 653e9ec9cabf79d53b12d2c185a8b216e1d1c815; changed since in the shipped code, the start files and the build inputs: nothing
+2026-12-21 17:37:59.397Z row G0 begins
+2026-12-21 17:38:00.079Z G0: refused a WSL start from E:: guard: W3: only a folder on C: is started in WSL (E: is never mounted): E:\HR-P11b\T11.6\x
+2026-12-21 17:38:00.080Z G0: refused a WSL kill of process group 1: guard: W3: no process group of a WSL start: 1
+2026-12-21 17:38:03.029Z HF: part 8: HKLM:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2026-12-21 17:38:03.037Z HF: part 8: HKLM:\Software\WOW6432Node\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2026-12-21 17:38:03.061Z HF: part 8: HKCU:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: absent (no key)
+2026-12-21 17:38:03.084Z HF: part 8: cmd.exe file version: 10.0.26100.9818 (product 10.0.26100.9818)
+2026-12-21 17:38:03.094Z HF: part 8: OS: Windows 10 Pro, 26H2, build 26300.10253, AMD64
+2026-12-21 17:38:03.245Z HF: part 8: the walk process 35148 in a job: yes
+2026-12-21 17:38:04.789Z row G0 CLEAN: clean
+2026-12-21 17:38:04.790Z time - row G0: 5395 ms
+2026-12-21 17:38:04.794Z row TC-E begins
+2026-12-21 17:39:24.594Z TC-E: disk: 2026-12-21T17:39:24Z A before import drive_free=52566425600 updates_bytes=152 c_free=30554365952
+2026-12-21 17:39:35.838Z TC-E: disk: 2026-12-21T17:39:35Z A after import drive_free=52128382976 updates_bytes=436399706 c_free=30554673152
+2026-12-21 17:40:00.548Z HF: part 8 row TC-E root E: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-21 17:40:01.554Z row TC-E CLEAN: clean
+2026-12-21 17:40:01.555Z time - row TC-E: 116762 ms
+2026-12-21 17:40:01.576Z row TC-E FAILED: AssertionError: CONF-AP: expected [ Array(1) ] to deeply equal []
+2026-12-21 17:40:01.583Z row TB-E begins
+2026-12-21 17:41:32.692Z TB-E: the hook on the vAp root: ["r1-app win32 reverified version=0.1.67-e2e apps=1 starts=1 damaged=0 envelope=verified","r1-app win32 content-saved version=0.1.67-e2e saved=0 added=5 facts=written result=saved","r1-app win32 reconciled version=0.1.67-e2e written=5 removed=0 kept=0 failed=0 chat=unchang […]
+2026-12-21 17:42:05.028Z TB-E: the engine job d1906e26-50c9-410d-a893-925121b66124: done; its statuses queued at 30 ms, downloading at 149 ms, verifying at 3723 ms, downloading at 3835 ms, verifying at 5779 ms, extracting at 5897 ms, done at 14937 ms
+2026-12-21 17:42:05.039Z TB-E: the network window closes (TB-E download 1) after 14941 ms; the drive’s policy closed; the app’s switch off
+2026-12-21 17:42:05.041Z time E TB-E: queued first seen: 30 ms
+2026-12-21 17:42:05.042Z time E TB-E: downloading first seen: 149 ms
+2026-12-21 17:42:05.043Z time E TB-E: verifying first seen: 3723 ms
+2026-12-21 17:42:05.044Z time E TB-E: downloading first seen: 3835 ms
+2026-12-21 17:42:05.044Z time E TB-E: verifying first seen: 5779 ms
+2026-12-21 17:42:05.045Z time E TB-E: extracting first seen: 5897 ms
+2026-12-21 17:42:05.046Z time E TB-E: done first seen: 14937 ms
+2026-12-21 17:42:05.047Z HF: part 8 TB-E download 1: 62369591 bytes by the plan; queued 30 ms, downloading 149 ms, verifying 3723 ms, downloading 3835 ms, verifying 5779 ms, extracting 5897 ms, done 14937 ms
+2026-12-21 17:42:07.027Z TB-E: runtime\llama.cpp TB-E download 1: win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole)
+2026-12-21 17:43:19.742Z TB-E: a model start (TB-E download 1): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":55806,"healthy":true,"message":"llama-server ready on 127.0.0.1:55806","startRequested":true,"backend":"; running, healthy on gpu after 52835 ms (llama-server ready on 127.0.0.1:55806)
+2026-12-21 17:43:20.967Z TB-E: disk: 2026-12-21T17:43:20Z B after engine install drive_free=52610203648 updates_bytes=116442783 c_free=30540558336
+2026-12-21 17:43:22.928Z TB-E: disk: 2026-12-21T17:43:22Z B engine moved away drive_free=52615315456 updates_bytes=116442783 c_free=31678599168
+2026-12-21 17:43:55.373Z TB-E: the engine job 055f407a-89ec-42ce-8aa5-30816a303d11: done; its statuses queued at 31 ms, downloading at 145 ms, verifying at 3485 ms, downloading at 3841 ms, verifying at 5334 ms, extracting at 5582 ms, done at 15274 ms
+2026-12-21 17:43:55.386Z TB-E: the network window closes (TB-E download 2) after 15279 ms; the drive’s policy closed; the app’s switch off
+2026-12-21 17:43:55.388Z time E TB-E: queued first seen: 31 ms
+2026-12-21 17:43:55.389Z time E TB-E: downloading first seen: 145 ms
+2026-12-21 17:43:55.390Z time E TB-E: verifying first seen: 3485 ms
+2026-12-21 17:43:55.391Z time E TB-E: downloading first seen: 3841 ms
+2026-12-21 17:43:55.392Z time E TB-E: verifying first seen: 5334 ms
+2026-12-21 17:43:55.393Z time E TB-E: extracting first seen: 5582 ms
+2026-12-21 17:43:55.394Z time E TB-E: done first seen: 15274 ms
+2026-12-21 17:43:55.395Z HF: part 8 TB-E download 2: 62369591 bytes by the plan; queued 31 ms, downloading 145 ms, verifying 3485 ms, downloading 3841 ms, verifying 5334 ms, extracting 5582 ms, done 15274 ms
+2026-12-21 17:43:57.319Z TB-E: runtime\llama.cpp TB-E download 2: win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole)
+2026-12-21 17:44:22.093Z TB-E: a model start (TB-E download 2): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":51073,"healthy":true,"message":"llama-server ready on 127.0.0.1:51073","startRequested":true,"backend":"; running, healthy on gpu after 3296 ms (llama-server ready on 127.0.0.1:51073)
+2026-12-21 17:44:23.436Z TB-E: disk: 2026-12-21T17:44:23Z B after engine install drive_free=52453834752 updates_bytes=116443418 c_free=30550159360
+2026-12-21 17:44:24.367Z TB-E: disk: 2026-12-21T17:44:24Z B old engine deleted drive_free=52610203648 updates_bytes=116443418 c_free=30550159360
+2026-12-21 17:44:28.161Z HF: part 8 row TB-E root E: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-21 17:44:30.432Z row TB-E CLEAN: clean
+2026-12-21 17:44:30.433Z time - row TB-E: 268850 ms
+     ✓ G0: the guards, vAp and the host facts  5398ms
+     × TC-E: three whole updates by U-F on MS’s root, timed, seven disk points each (spike 6 A, the box) 116793ms
+     ✓ TB-E: two timed downloads of b12110 into its pin folder on the USB 3 stick (spike 6 B, the box)  268852ms
+ FAIL  part 8: the engines after an update (P11b T11.6; the box and windows-2025, three rows on macOS and Linux, three more on their exFAT images) > TC-E: three whole updates by U-F on MS’s root, timed, seven disk points each (spike 6 A, the box)
+AssertionError: CONF-AP: expected [ Array(1) ] to deeply equal []
+ Test Files  1 failed (1)
+      Tests  1 failed | 2 passed | 114 skipped (117)
+   Start at  18:37:56
+   Duration  394.59s (transform 1.40s, setup 145ms, import 1.76s, tests 392.26s, environment 0ms)

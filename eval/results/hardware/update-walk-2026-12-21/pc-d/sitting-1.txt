@@ -1,0 +1,370 @@
+== apply/run1-20261225T234511Z
+# PC D kit, apply run 1, start 2026-12-25T23:45:12.0755100Z
+path lengths (characters): root=22 root_exe=58 handoff_cwd=39 apply_cmd=49 staged_exe_est=91 incoming_exe_est=95 previous_exe=75
+kind                               apply
+label                              run 1
+outcome                            updated
+long_paths_enabled                 0
+lock_batch_files_hklm              0
+lock_batch_files_hkcu              <absent>
+va_sha256                          91702fefa9e99d797a8cf45cf59b95e15149c46aac366d1481c4a6531f7a002d
+update_sha256                      922f3a11807e6cce6c164dd7ff0dc4df8bed71c023eb7eb2e62497aa6d370ed3
+update_bytes                       116576256
+t0_utc                             2026-12-25T23:45:12.742Z
+start_files_seen                   1
+va_stubs_seen                      1
+va_mains_seen                      1
+vb_stubs_seen                      1
+vb_mains_seen                      1
+click_to_va_stub_ms                361.7
+click_to_va_window_ms              13508.8
+import_refused_code
+import_ms                          467.1
+staging_peak_bytes                 124116992
+spawn_to_started_ms                66.5
+spawn_to_started_seen_ms           64.6
+app_ack_ms                         120
+handoff_no_ack                     False
+vb_stub_to_window_ms               12728.8
+spawn_to_vb_window_ms              14618.1
+spawn_to_va_main_exit_ms           287.2
+confirmed_name                     0.1.67-e2e_win32
+apply_result                       applied
+apply_waited_attempts              25
+smartscreen_windows                0
+watch_errors                       0
+host_profile_unchanged             True
+update.log: r1-app win32 startup version=0.1.66-e2e llama=b12110 whisper=v1.8.6 kiwix=3.8.1 release=absent drive_format=absent sqlite=3.54.1 t=2026-12-25T23:46:25Z
+update.log: r1-app win32 import-staged version=0.1.67-e2e stale_drive_version=no files=7 old_file=no issued_in_future=no other_floors=no t=2026-12-25T23:46:54Z
+update.log: r1-app win32 handoff-spawned version=0.1.67-e2e t=2026-12-25T23:47:05Z
+update.log: r1-app win32 handoff-started version=0.1.67-e2e ms=120 t=2026-12-25T23:47:05Z
+update.log: apply-0.1.67-e2e win32 started by=app d="26.12.2026  0:47:05,99"
+update.log: apply-0.1.67-e2e win32 waited attempts=25 d="26.12.2026  0:47:06,55"
+update.log: apply-0.1.67-e2e win32 journal mode=forward to=0.1.67-e2e d="26.12.2026  0:47:06,78"
+update.log: apply-0.1.67-e2e win32 moved os=win32 dir=out version=0.1.66-e2e d="26.12.2026  0:47:06,93"
+update.log: apply-0.1.67-e2e win32 moved os=win32 dir=in version=0.1.67-e2e d="26.12.2026  0:47:06,99"
+update.log: apply-0.1.67-e2e win32 launchers replaced=4 deferred=0 unsaved=0 d="26.12.2026  0:47:07,38"
+update.log: apply-0.1.67-e2e win32 result code=applied d="26.12.2026  0:47:07,51"
+update.log: apply-0.1.67-e2e win32 start os=win32 version=0.1.67-e2e d="26.12.2026  0:47:07,59"
+update.log: r1-app win32 startup version=0.1.67-e2e llama=b12110 whisper=v1.8.6 kiwix=3.8.1 release=absent drive_format=absent sqlite=3.54.1 t=2026-12-25T23:47:19Z
+update.log: r1-app win32 confirmed version=0.1.67-e2e t=2026-12-25T23:47:20Z
+update.log: r1-app win32 reverified version=0.1.67-e2e apps=1 starts=1 damaged=0 envelope=verified t=2026-12-25T23:47:20Z
+update.log: r1-app win32 content-saved version=0.1.67-e2e saved=0 added=5 facts=written result=saved t=2026-12-25T23:47:21Z
+update.log: r1-app win32 reconciled version=0.1.67-e2e written=5 removed=0 kept=0 failed=0 chat=unchanged t=2026-12-25T23:47:21Z
+update.log: r1-app win32 release-written version=0.1.67-e2e seen=0.1.67-e2e by=hook result=written t=2026-12-25T23:47:21Z
+av: Defender detections (Get-MpThreatDetection): 0 before, 0 after
+# end 2026-12-25T23:48:32.0402140Z
+RUN 1 DONE: updated | result applied | click->vA window 13508.8 ms | import 467.1 ms | spawn->started 66.5 ms (app: 120 ms) | vA stub exit->vB stub 1206.3 ms | vB stub->window 12728.8 ms | console windows after the spawn 0 | apply in job False
+
+== apply/run2-20261225T234839Z
+# PC D kit, apply run 2, start 2026-12-25T23:48:39.9279441Z
+path lengths (characters): root=22 root_exe=58 handoff_cwd=39 apply_cmd=49 staged_exe_est=91 incoming_exe_est=95 previous_exe=75
+kind                               apply
+label                              run 2
+outcome                            updated
+long_paths_enabled                 0
+lock_batch_files_hklm              0
+lock_batch_files_hkcu              <absent>
+va_sha256                          91702fefa9e99d797a8cf45cf59b95e15149c46aac366d1481c4a6531f7a002d
+update_sha256                      922f3a11807e6cce6c164dd7ff0dc4df8bed71c023eb7eb2e62497aa6d370ed3
+update_bytes                       116576256
+t0_utc                             2026-12-25T23:48:40.437Z
+start_files_seen                   1
+va_stubs_seen                      1
+va_mains_seen                      1
+vb_stubs_seen                      1
+vb_mains_seen                      1
+click_to_va_stub_ms                337.2
+click_to_va_window_ms              13315.7
+import_refused_code
+import_ms                          600.6
+staging_peak_bytes                 117248000
+spawn_to_started_ms                58.8
+spawn_to_started_seen_ms           60.8
+app_ack_ms                         120
+handoff_no_ack                     False
+vb_stub_to_window_ms               16412.6
+spawn_to_vb_window_ms              18158.6
+spawn_to_va_main_exit_ms           247
+confirmed_name                     0.1.67-e2e_win32
+apply_result                       applied
+apply_waited_attempts              22
+smartscreen_windows                0
+watch_errors                       0
+host_profile_unchanged             True
+update.log: r1-app win32 handoff-spawned version=0.1.67-e2e t=2026-12-25T23:49:41Z
+update.log: r1-app win32 handoff-started version=0.1.67-e2e ms=120 t=2026-12-25T23:49:41Z
+update.log: apply-0.1.67-e2e win32 started by=app d="26.12.2026  0:49:41,23"
+update.log: apply-0.1.67-e2e win32 waited attempts=22 d="26.12.2026  0:49:41,70"
+update.log: apply-0.1.67-e2e win32 result code=applied d="26.12.2026  0:49:42,60"
+update.log: r1-app win32 confirmed version=0.1.67-e2e t=2026-12-25T23:49:59Z
+av: Defender detections (Get-MpThreatDetection): 0 before, 0 after
+# end 2026-12-25T23:50:27.9835042Z
+RUN 2 DONE: updated | result applied | click->vA window 13315.7 ms | import 600.6 ms | spawn->started 58.8 ms (app: 120 ms) | vA stub exit->vB stub 1134.9 ms | vB stub->window 16412.6 ms | console windows after the spawn 0 | apply in job False
+
+== apply/run3-20261225T235034Z
+# PC D kit, apply run 3, start 2026-12-25T23:50:34.0411098Z
+path lengths (characters): root=22 root_exe=58 handoff_cwd=39 apply_cmd=49 staged_exe_est=91 incoming_exe_est=95 previous_exe=75
+kind                               apply
+label                              run 3
+outcome                            updated
+long_paths_enabled                 0
+lock_batch_files_hklm              0
+lock_batch_files_hkcu              <absent>
+va_sha256                          91702fefa9e99d797a8cf45cf59b95e15149c46aac366d1481c4a6531f7a002d
+update_sha256                      922f3a11807e6cce6c164dd7ff0dc4df8bed71c023eb7eb2e62497aa6d370ed3
+update_bytes                       116576256
+t0_utc                             2026-12-25T23:50:34.536Z
+start_files_seen                   1
+va_stubs_seen                      1
+va_mains_seen                      1
+vb_stubs_seen                      1
+vb_mains_seen                      1
+click_to_va_stub_ms                347.2
+click_to_va_window_ms              13485.4
+import_refused_code
+import_ms                          538.4
+staging_peak_bytes                 116977664
+spawn_to_started_ms                62.6
+spawn_to_started_seen_ms           55.7
+app_ack_ms                         128
+handoff_no_ack                     False
+vb_stub_to_window_ms               13480.9
+spawn_to_vb_window_ms              15322.7
+spawn_to_va_main_exit_ms           258.1
+confirmed_name                     0.1.67-e2e_win32
+apply_result                       applied
+apply_waited_attempts              22
+smartscreen_windows                0
+watch_errors                       0
+host_profile_unchanged             True
+update.log: r1-app win32 handoff-spawned version=0.1.67-e2e t=2026-12-25T23:51:26Z
+update.log: r1-app win32 handoff-started version=0.1.67-e2e ms=128 t=2026-12-25T23:51:26Z
+update.log: apply-0.1.67-e2e win32 started by=app d="26.12.2026  0:51:26,98"
+update.log: apply-0.1.67-e2e win32 waited attempts=22 d="26.12.2026  0:51:27,49"
+update.log: apply-0.1.67-e2e win32 result code=applied d="26.12.2026  0:51:28,46"
+update.log: r1-app win32 confirmed version=0.1.67-e2e t=2026-12-25T23:51:42Z
+av: Defender detections (Get-MpThreatDetection): 0 before, 0 after
+# end 2026-12-25T23:52:31.0824232Z
+RUN 3 DONE: updated | result applied | click->vA window 13485.4 ms | import 538.4 ms | spawn->started 62.6 ms (app: 128 ms) | vA stub exit->vB stub 1190.6 ms | vB stub->window 13480.9 ms | console windows after the spawn 0 | apply in job True
+
+== apply/run4-20261225T235236Z
+# PC D kit, apply run 4, start 2026-12-25T23:52:36.8895089Z
+path lengths (characters): root=22 root_exe=58 handoff_cwd=39 apply_cmd=49 staged_exe_est=91 incoming_exe_est=95 previous_exe=75
+kind                               apply
+label                              run 4
+outcome                            updated
+long_paths_enabled                 0
+lock_batch_files_hklm              0
+lock_batch_files_hkcu              <absent>
+va_sha256                          91702fefa9e99d797a8cf45cf59b95e15149c46aac366d1481c4a6531f7a002d
+update_sha256                      922f3a11807e6cce6c164dd7ff0dc4df8bed71c023eb7eb2e62497aa6d370ed3
+update_bytes                       116576256
+t0_utc                             2026-12-25T23:52:37.396Z
+start_files_seen                   1
+va_stubs_seen                      1
+va_mains_seen                      1
+vb_stubs_seen                      1
+vb_mains_seen                      1
+click_to_va_stub_ms                340.2
+click_to_va_window_ms              13339.7
+import_refused_code
+import_ms                          485.3
+staging_peak_bytes                 123142144
+spawn_to_started_ms                62.2
+spawn_to_started_seen_ms           58.2
+app_ack_ms                         121
+handoff_no_ack                     False
+vb_stub_to_window_ms               13010.1
+spawn_to_vb_window_ms              14786.3
+spawn_to_va_main_exit_ms           251.8
+confirmed_name                     0.1.67-e2e_win32
+apply_result                       applied
+apply_waited_attempts              22
+smartscreen_windows                0
+watch_errors                       0
+host_profile_unchanged             True
+update.log: r1-app win32 handoff-spawned version=0.1.67-e2e t=2026-12-25T23:53:24Z
+update.log: r1-app win32 handoff-started version=0.1.67-e2e ms=121 t=2026-12-25T23:53:24Z
+update.log: apply-0.1.67-e2e win32 started by=app d="26.12.2026  0:53:24,19"
+update.log: apply-0.1.67-e2e win32 waited attempts=22 d="26.12.2026  0:53:24,69"
+update.log: apply-0.1.67-e2e win32 result code=applied d="26.12.2026  0:53:25,61"
+update.log: r1-app win32 confirmed version=0.1.67-e2e t=2026-12-25T23:53:38Z
+av: Defender detections (Get-MpThreatDetection): 0 before, 0 after
+# end 2026-12-25T23:54:06.9357046Z
+RUN 4 DONE: updated | result applied | click->vA window 13339.7 ms | import 485.3 ms | spawn->started 62.2 ms (app: 121 ms) | vA stub exit->vB stub 1133.7 ms | vB stub->window 13010.1 ms | console windows after the spawn 0 | apply in job False
+
+== apply/run5-20261225T235412Z
+# PC D kit, apply run 5, start 2026-12-25T23:54:12.2157003Z
+path lengths (characters): root=22 root_exe=58 handoff_cwd=39 apply_cmd=49 staged_exe_est=91 incoming_exe_est=95 previous_exe=75
+kind                               apply
+label                              run 5
+outcome                            updated
+long_paths_enabled                 0
+lock_batch_files_hklm              0
+lock_batch_files_hkcu              <absent>
+va_sha256                          91702fefa9e99d797a8cf45cf59b95e15149c46aac366d1481c4a6531f7a002d
+update_sha256                      922f3a11807e6cce6c164dd7ff0dc4df8bed71c023eb7eb2e62497aa6d370ed3
+update_bytes                       116576256
+t0_utc                             2026-12-25T23:54:12.730Z
+start_files_seen                   1
+va_stubs_seen                      1
+va_mains_seen                      1
+vb_stubs_seen                      1
+vb_mains_seen                      1
+click_to_va_stub_ms                340.9
+click_to_va_window_ms              13147.4
+import_refused_code
+import_ms                          439.2
+staging_peak_bytes                 117895168
+spawn_to_started_ms                67.4
+spawn_to_started_seen_ms           60.5
+app_ack_ms                         126
+handoff_no_ack                     False
+vb_stub_to_window_ms               12794.9
+spawn_to_vb_window_ms              14531.9
+spawn_to_va_main_exit_ms           268.4
+confirmed_name                     0.1.67-e2e_win32
+apply_result                       applied
+apply_waited_attempts              22
+smartscreen_windows                0
+watch_errors                       0
+host_profile_unchanged             True
+update.log: r1-app win32 handoff-spawned version=0.1.67-e2e t=2026-12-25T23:55:08Z
+update.log: r1-app win32 handoff-started version=0.1.67-e2e ms=126 t=2026-12-25T23:55:08Z
+update.log: apply-0.1.67-e2e win32 started by=app d="26.12.2026  0:55:08,41"
+update.log: apply-0.1.67-e2e win32 waited attempts=22 d="26.12.2026  0:55:08,92"
+update.log: apply-0.1.67-e2e win32 result code=applied d="26.12.2026  0:55:09,78"
+update.log: r1-app win32 confirmed version=0.1.67-e2e t=2026-12-25T23:55:22Z
+av: Defender detections (Get-MpThreatDetection): 0 before, 0 after
+# end 2026-12-25T23:55:55.2535171Z
+RUN 5 DONE: updated | result applied | click->vA window 13147.4 ms | import 439.2 ms | spawn->started 67.4 ms (app: 126 ms) | vA stub exit->vB stub 1076.7 ms | vB stub->window 12794.9 ms | console windows after the spawn 0 | apply in job False
+
+== inflight/run1-20261225T235608Z
+# PC D kit, run-inflight 1, start 2026-12-25T23:56:08.9026264Z
+kind                               inflight
+run                                1
+outcome                            window
+exe_sha256                         6a781e1d46da58c7ba891aefac54148d12bed2550c24e55c386aeb35c7164f71
+t0_utc                             2026-12-25T23:56:09.100Z
+stubs_seen                         1
+apps_seen                          1
+ended_before_window                0
+click_to_stub_ms                   346.5
+click_to_window_ms                 13864.5
+click_to_first_held_sample_ms      384.7
+p1_n                               93
+p1_nif                             0
+p1_maxgap                          262.9
+p1_codes                           heldx93
+p1s_n                              93
+p1s_nif                            0
+p1s_nif_phases
+p1s_nif_runs
+pass_rule                          no p1 free sample with start >= the kernel creation of the stub whose app opened the window, up to the window + 5000 ms
+pass                               True
+host_profile_unchanged             True
+av: Defender detections (Get-MpThreatDetection): 0 before, 0 after
+INFLIGHT 1 DONE: window | PASS True | p1 from the stub: 93 samples, 0 free | click->stub 346.5 ms | click->first held sample 384.7 ms | click->window 13864.5 ms | starts: stubs 1, apps 1, ended before the window 0
+# end 2026-12-25T23:56:53.4708635Z
+
+== deep/run1-20261225T235704Z
+deep root: staged path rule 259; update version 0.1.67-e2e; 8 members; the longest name: HilbertRaum-0.1.67-e2e-portable.exe (35 characters); lengths root=190 root_exe=226 handoff_cwd=207 apply_cmd=217 staged_exe_est=259 incoming_exe_est=263 previous_exe=243 staged_path_rule=259
+# PC D kit, deep deep 1 staged path 259, start 2026-12-25T23:57:04.0089999Z
+path lengths (characters): root=190 root_exe=226 handoff_cwd=207 apply_cmd=217 staged_exe_est=259 incoming_exe_est=263 previous_exe=243
+kind                               deep
+label                              deep 1 staged path 259
+outcome                            updated
+long_paths_enabled                 0
+lock_batch_files_hklm              0
+lock_batch_files_hkcu              <absent>
+va_sha256                          91702fefa9e99d797a8cf45cf59b95e15149c46aac366d1481c4a6531f7a002d
+update_sha256                      922f3a11807e6cce6c164dd7ff0dc4df8bed71c023eb7eb2e62497aa6d370ed3
+update_bytes                       116576256
+t0_utc                             2026-12-25T23:57:04.501Z
+start_files_seen                   1
+va_stubs_seen                      1
+va_mains_seen                      1
+vb_stubs_seen                      1
+vb_mains_seen                      1
+click_to_va_stub_ms                422.9
+click_to_va_window_ms              14499.3
+import_refused_code
+import_ms                          510.4
+staging_peak_bytes                 118571008
+spawn_to_started_ms                66.9
+spawn_to_started_seen_ms           69.8
+app_ack_ms                         124
+handoff_no_ack                     False
+vb_stub_to_window_ms               12844
+spawn_to_vb_window_ms              14793.9
+spawn_to_va_main_exit_ms           274.4
+confirmed_name                     0.1.67-e2e_win32
+apply_result                       applied
+apply_waited_attempts              24
+smartscreen_windows                0
+watch_errors                       0
+host_profile_unchanged             True
+update.log: r1-app win32 startup version=0.1.66-e2e llama=b12110 whisper=v1.8.6 kiwix=3.8.1 release=absent drive_format=absent sqlite=3.54.1 t=2026-12-25T23:57:48Z
+update.log: r1-app win32 import-staged version=0.1.67-e2e stale_drive_version=no files=7 old_file=no issued_in_future=no other_floors=no t=2026-12-25T23:58:15Z
+update.log: r1-app win32 handoff-spawned version=0.1.67-e2e t=2026-12-25T23:58:18Z
+update.log: r1-app win32 handoff-started version=0.1.67-e2e ms=124 t=2026-12-25T23:58:19Z
+update.log: apply-0.1.67-e2e win32 started by=app d="26.12.2026  0:58:19,07"
+update.log: apply-0.1.67-e2e win32 waited attempts=24 d="26.12.2026  0:58:19,64"
+update.log: apply-0.1.67-e2e win32 journal mode=forward to=0.1.67-e2e d="26.12.2026  0:58:19,87"
+update.log: apply-0.1.67-e2e win32 moved os=win32 dir=out version=0.1.66-e2e d="26.12.2026  0:58:20,02"
+update.log: apply-0.1.67-e2e win32 moved os=win32 dir=in version=0.1.67-e2e d="26.12.2026  0:58:20,08"
+update.log: apply-0.1.67-e2e win32 launchers replaced=4 deferred=0 unsaved=0 d="26.12.2026  0:58:20,50"
+update.log: apply-0.1.67-e2e win32 result code=applied d="26.12.2026  0:58:20,63"
+update.log: apply-0.1.67-e2e win32 start os=win32 version=0.1.67-e2e d="26.12.2026  0:58:20,71"
+update.log: r1-app win32 startup version=0.1.67-e2e llama=b12110 whisper=v1.8.6 kiwix=3.8.1 release=absent drive_format=absent sqlite=3.54.1 t=2026-12-25T23:58:32Z
+update.log: r1-app win32 confirmed version=0.1.67-e2e t=2026-12-25T23:58:33Z
+update.log: r1-app win32 reverified version=0.1.67-e2e apps=1 starts=1 damaged=0 envelope=verified t=2026-12-25T23:58:33Z
+update.log: r1-app win32 content-saved version=0.1.67-e2e saved=0 added=5 facts=written result=saved t=2026-12-25T23:58:34Z
+update.log: r1-app win32 reconciled version=0.1.67-e2e written=5 removed=0 kept=0 failed=0 chat=unchanged t=2026-12-25T23:58:34Z
+update.log: r1-app win32 release-written version=0.1.67-e2e seen=0.1.67-e2e by=hook result=written t=2026-12-25T23:58:34Z
+av: Defender detections (Get-MpThreatDetection): 0 before, 0 after
+# end 2026-12-25T23:59:17.8483177Z
+DEEP 1 DONE: updated | LongPathsEnabled 0 | root 190 chars, staged path 259 | result applied | spawn->started 66.9 ms (app: 124 ms) | vB stub->window 12844 ms | update.log lines 18
+
+== import/run1-20261225T235924Z
+# PC D kit, import import 1, start 2026-12-25T23:59:24.5462715Z
+path lengths (characters): root=23 root_exe=59 handoff_cwd=40 apply_cmd=50 staged_exe_est=92 incoming_exe_est=96 previous_exe=76
+kind                               import
+label                              import 1
+outcome                            staged
+long_paths_enabled                 0
+lock_batch_files_hklm              0
+lock_batch_files_hkcu              <absent>
+va_sha256                          91702fefa9e99d797a8cf45cf59b95e15149c46aac366d1481c4a6531f7a002d
+update_sha256                      922f3a11807e6cce6c164dd7ff0dc4df8bed71c023eb7eb2e62497aa6d370ed3
+update_bytes                       116576256
+t0_utc                             2026-12-25T23:59:25.124Z
+start_files_seen                   1
+va_stubs_seen                      1
+va_mains_seen                      1
+vb_stubs_seen                      0
+vb_mains_seen                      0
+click_to_va_stub_ms                334.1
+click_to_va_window_ms              13511.2
+import_refused_code
+import_ms                          382.8
+staging_peak_bytes                 118448128
+spawn_to_started_ms
+spawn_to_started_seen_ms
+app_ack_ms
+handoff_no_ack                     False
+vb_stub_to_window_ms
+spawn_to_vb_window_ms
+spawn_to_va_main_exit_ms
+confirmed_name
+apply_result
+apply_waited_attempts
+smartscreen_windows                0
+watch_errors                       0
+host_profile_unchanged             True
+update.log: r1-app win32 startup version=0.1.66-e2e llama=b12110 whisper=v1.8.6 kiwix=3.8.1 release=absent drive_format=absent sqlite=3.54.1 t=2026-12-25T23:59:43Z
+update.log: r1-app win32 import-staged version=0.1.67-e2e stale_drive_version=no files=7 old_file=no issued_in_future=no other_floors=no t=2026-12-26T00:00:21Z
+av: Defender detections (Get-MpThreatDetection): 0 before, 0 after
+# end 2026-12-26T00:00:43.6536052Z
+IMPORT 1 DONE: staged | import 382.8 ms | exe last size change -> in files\ 325.7 ms | staging peak 118448128 bytes (from the start 1257885696 bytes) | replicas moved 6 of 6

@@ -1,0 +1,182 @@
+# GitHub Actions run 51900736426, workflow update-walk; cut to result lines (00-protocol.md). Times: each log's first and last line
+
+== ubuntu-24-04: success; at 06e6e2fe; 2026-12-26T05:16:12Z to 2026-12-26T05:24:28Z
+runner fact: image: ubuntu24 20261129.29.1; Linux 7.0.0-1018-aws x86_64
+runner fact: node: v24.23.0/x64
+kernel 7.0.0-1018-aws; its exfat module: /lib/modules/7.0.0-1018-aws/kernel/fs/exfat/exfat.ko.zst
+mkfs.exfat: /usr/sbin/mkfs.exfat
+05:17:46 part 0 (MS-C): MS NOT WALKED: no multi-key.pub in this checkout (the box part 0’s public key; MS-C)
+  ✓ builds vA, vB and the stub, signs the seven update files (macOS and Linux: two, U-B and U-S) and keeps them  115321ms
+  Tests  1 passed | 116 skipped (117)
+05:20:13 time A press to the vB window: 4358 ms
+05:20:25 time A press to the vB window: 2630 ms
+05:20:40 time A press to the vB window: 2616 ms
+05:21:04 time A press to the vB window: 8602 ms
+  ✓ W1 26781ms
+  ✓ H1 14899ms
+  ✓ GB1 17722ms
+  ✓ K1 18271ms
+  Tests  4 passed | 113 skipped (117)
+  ✓ F-E 15959ms
+  Tests  1 passed | 116 skipped (117)
+05:21:37 RN: RN: linux/ holds 65 entries, 10 of them links; 0 "links copied" line(s) in the log tail
+05:21:37 HF: part 8 RN (linux): 10 links kept in linux/ on the runner’s own disk
+05:21:45 RN: RN 6.14: no linux.new or linux.old after 0 ms (the app’s background delete of the replaced copy)
+05:21:46 RN: RN 6.14: linux/ holds 65 entries, 10 of them links; 0 "links copied" line(s) in the log tail
+05:21:46 HF: part 8 RN (linux) 6.14 b: Install the AI engine again from the AI Model screen with no model, 0 bytes by the plan; 10 links kept in linux/
+05:21:48 RN: RN: 6.14 c (Δ-61 row 2, chmod 000 on a library) NOT WALKED: "could not read one of its files just now" comes only from a model start (index.ts onEngineFilesUnreadable); the startup check and Check again leave an unreadable file […]
+05:21:58 time A press to the vB window: 2373 ms
+05:22:21 time A press to the vB window: 2625 ms
+  ✓ RN 20353ms
+  ✓ EF 22779ms
+  ✓ ED 20792ms
+  Tests  3 passed | 114 skipped (117)
+05:22:35 HF: part 8 XF-PIN (linux): the exFAT image /dev/loop2 is mounted as exfat (the kernel’s own exfat driver, not fuseblk)
+05:22:45 HF: part 8 XF-PIN (linux): XF-PIN: vAp’s own install: 0 link(s) in linux/ on exFAT, 1 "links copied" line(s)
+05:22:51 time A press to the vB window: 2645 ms
+05:23:03 HF: part 8 XF-R5 (linux): the exFAT image /dev/loop2 is mounted as exfat (the kernel’s own exfat driver, not fuseblk)
+05:23:11 HF: part 8 XF-R5 (linux): XF-R5: vAp’s own install: 0 link(s) in linux/ on exFAT, 1 "links copied" line(s)
+05:23:17 XF-R5: XF-R5: no linux.new or linux.old after 0 ms (the app’s background delete of the replaced copy)
+05:23:17 HF: part 8 XF-R5 (linux): XF-R5: the reinstall: 0 link(s) in linux/ on exFAT, 2 "links copied" line(s)
+05:23:20 HF: part 8 XF-RM (linux): the exFAT image /dev/loop2 is mounted as exfat (the kernel’s own exfat driver, not fuseblk)
+05:23:28 HF: part 8 XF-RM (linux): XF-RM: vAp’s own install: 0 link(s) in linux/ on exFAT, 1 "links copied" line(s)
+05:23:39 XF-RM: XF-RM 1b try 1: MOMENT MISSED, the watcher never fired (the job done); no kill
+05:24:09 HF: part 8 XF-RM (linux): RM-1c NOT REACHED on exFAT
+05:24:09 XF-RM: NOT REACHED (design.md §5.2): XF-RM 1c was not reached in three tries on the measured PC; the states it leaves are tested by the scripts' cases (engine-download.test.ts: the interrupted swap is finished at the start, the cpu […]
+  ✓ XF-PIN 28413ms
+  ✓ XF-R5 17204ms
+  ✓ XF-RM 56773ms
+  Tests  3 passed | 114 skipped (117)
+walk-row-check: every row of 11 passed in /tmp/hr-walk-1c5c1c605416/hr-walk-run.json
+walk-row-check, rows passed (11): 1:W1 1:H1 1:GB1 1:K1 3:F-E 8:RN 8:EF 8:ED 8:XF-PIN 8:XF-R5 8:XF-RM
+
+== windows-11-arm: success; at 06e6e2fe; 2026-12-26T05:14:04Z to 2026-12-26T05:51:08Z
+runner fact: image: win11-vs2026-arm64 20261213.244.1; Microsoft Windows 11 Enterprise 10.0.26200.0; processor ARM64
+runner fact: node: v24.23.0/x64
+  ✓ builds vA, vB and the stub, signs the seven update files (macOS and Linux: two, U-B and U-S) and keeps them  1013640ms
+  Tests  1 passed | 116 skipped (117)
+05:40:18 time A press to the vB window: 21561 ms
+05:43:53 time A press to the vB window: 22330 ms
+  ✓ G0 8259ms
+  ✓ W1 185062ms
+  ✓ K1 117344ms
+  Tests  3 passed | 114 skipped (117)
+  ✓ G0 6647ms
+  ✓ F-E 132288ms
+  Tests  2 passed | 115 skipped (117)
+05:47:41 time A press to the vB window: 21267 ms
+05:49:54 time A press to the vB window: 21821 ms
+  ✓ G0 6626ms
+  ✓ EF 142317ms
+  ✓ ED 118794ms
+  Tests  3 passed | 114 skipped (117)
+walk-row-check: every row of 8 passed in %TEMP%\hr-walk-5c10f5362e65\hr-walk-run.json
+walk-row-check, rows passed (8): 1:G0 1:W1 1:K1 3:G0 3:F-E 8:G0 8:EF 8:ED
+
+== windows-2025: success; at 06e6e2fe; 2026-12-26T05:13:25Z to 2026-12-26T06:04:18Z
+runner fact: image: win25-vs2026 20261213.340.1; Microsoft Windows Server 2025 Datacenter 10.0.26100.0; processor AMD64
+runner fact: node: v24.23.0/x64
+  ✓ builds vA, vB and the stub, signs the seven update files (macOS and Linux: two, U-B and U-S) and keeps them  675056ms
+  Tests  1 passed | 116 skipped (117)
+05:29:24 time A press to the vB window: 11501 ms
+05:30:49 time A press to the vB window: 10498 ms
+05:31:31 time A press to the vB window: 10575 ms
+05:32:01 time A press to the vB window: 12080 ms
+05:33:20 time A press to the vB window: 10576 ms
+05:34:19 time A press to the vB window: 10154 ms
+05:35:57 time A press to the vB window: 10302 ms
+05:38:08 time A press to the vB window: 10615 ms
+05:42:19 time A press to the vB window: 9875 ms
+  ✓ G0 1793ms
+  ✓ W1 109116ms
+  ✓ H1 41241ms
+  ✓ H2 28999ms
+  ✓ H3 55568ms
+  ✓ H4 23611ms
+  ✓ GB1 60984ms
+  ✓ GB2 59728ms
+  ✓ K1 66026ms
+  ✓ K1b 131481ms
+  ✓ K2 139835ms
+  ✓ K3 65156ms
+  ✓ K4 45796ms
+  ✓ K5 84621ms
+  Tests  14 passed | 103 skipped (117)
+  ✓ G0 1799ms
+  ✓ R: the refusals and the control row R5  57990ms
+  ✓ M1 16830ms
+  ✓ M2 73470ms
+  ✓ M3 40332ms
+  ✓ M4 38974ms
+  ✓ X1 76275ms
+  ✓ CE3 138216ms
+  ✓ D1 143614ms
+05:56:32 OD-2: m5: not reached in three tries (Q17): the slot’s Quit never stood while the import copied (the states seen above)
+  ✓ OD-2 188414ms
+  Tests  10 passed | 107 skipped (117)
+05:57:23 time A press to the vB window: 10704 ms
+05:58:39 time A press to the vB window: 12082 ms
+05:59:45 time A press to the vB window: 10901 ms
+06:02:31 time A press to the vB window: 10514 ms
+06:03:52 time A press to the vB window: 11189 ms
+  ✓ G0 1745ms
+  ✓ EF 79280ms
+  ✓ ED 67017ms
+  ✓ EI 165368ms
+  ✓ EG 134048ms
+  Tests  5 passed | 112 skipped (117)
+walk-row-check: every row of 29 passed in %TEMP%\hr-walk-0feea7d9e859\hr-walk-run.json
+walk-row-check, rows passed (29): 1:G0 1:W1 1:H1 1:H2 1:H3 1:H4 1:GB1 1:GB2 1:K1 1:K1b 1:K2 1:K3 1:K4 1:K5 2:G0 2:R 2:M1 2:M2 2:M3 2:M4 2:X1 2:CE3 2:D1 2:OD-2 8:G0 8:EF 8:ED 8:EI 8:EG
+
+== macos-15: success; at 06e6e2fe; 2026-12-26T05:22:55Z to 2026-12-26T05:38:27Z
+runner fact: image: macos15 20261215.0602.1; Darwin 24.6.0 arm64
+runner fact: node: v24.23.0/arm64
+runner fact: macOS: 15.8.3 (24H241)
+05:24:30 part 0 (MS-C): MS NOT WALKED: no multi-key.pub in this checkout (the box part 0’s public key; MS-C)
+  ✓ builds vA, vB and the stub, signs the seven update files (macOS and Linux: two, U-B and U-S) and keeps them  170887ms
+  Tests  1 passed | 116 skipped (117)
+05:28:07 time A press to the vB window: 8340 ms
+05:28:32 time A press to the vB window: 8006 ms
+05:29:08 time A press to the vB window: 8171 ms
+05:29:51 time A press to the vB window: 14676 ms
+  ✓ W1 38618ms
+  ✓ H1 29290ms
+  ✓ GB1 39308ms
+  ✓ K1 36563ms
+  ✓ H4-mac 9140ms
+  Tests  5 passed | 112 skipped (117)
+  ✓ F-E 42229ms
+  Tests  1 passed | 116 skipped (117)
+05:31:09 RN: RN: mac/ holds 63 entries, 18 of them links; 0 "links copied" line(s) in the log tail
+05:31:09 HF: part 8 RN (mac): 18 links kept in mac/ on the runner’s own disk
+05:31:31 RN: RN 6.14: no mac.new or mac.old after 0 ms (the app’s background delete of the replaced copy)
+05:31:31 RN: RN 6.14: mac/ holds 63 entries, 18 of them links; 0 "links copied" line(s) in the log tail
+05:31:31 HF: part 8 RN (mac) 6.14 b: Install the AI engine again from the AI Model screen with no model, 0 bytes by the plan; 18 links kept in mac/
+05:31:34 RN: RN: 6.14 c (Δ-61 row 2, chmod 000 on a library) NOT WALKED: "could not read one of its files just now" comes only from a model start (index.ts onEngineFilesUnreadable); the startup check and Check again leave an unreadable file […]
+05:32:12 time A press to the vB window: 12203 ms
+05:34:07 time A press to the vB window: 11668 ms
+  ✓ RN 40401ms
+  ✓ EF 107389ms
+  ✓ ED 55028ms
+  Tests  3 passed | 114 skipped (117)
+05:34:26 HF: part 8 XF-PIN (darwin): the exFAT image XF-PIN.sparseimage is mounted as exfat
+05:34:46 XF-PIN: XF-PIN: vAp’s own install: mac/ on exFAT holds 18 link(s); 0 "links copied" line(s) in the log tail
+05:34:46 HF: part 8 XF-PIN (mac): XF-PIN: vAp’s own install: 18 link(s) in mac/ on exFAT, 0 "links copied" line(s)
+05:35:15 time A press to the vB window: 12095 ms
+05:36:12 HF: part 8 XF-R5 (darwin): the exFAT image XF-R5.sparseimage is mounted as exfat
+05:36:26 XF-R5: XF-R5: vAp’s own install: mac/ on exFAT holds 18 link(s); 0 "links copied" line(s) in the log tail
+05:36:26 HF: part 8 XF-R5 (mac): XF-R5: vAp’s own install: 18 link(s) in mac/ on exFAT, 0 "links copied" line(s)
+05:36:47 XF-R5: XF-R5: no mac.new or mac.old after 1046 ms (the app’s background delete of the replaced copy)
+05:36:47 XF-R5: XF-R5: the reinstall: mac/ on exFAT holds 18 link(s); 0 "links copied" line(s) in the log tail
+05:36:47 HF: part 8 XF-R5 (mac): XF-R5: the reinstall: 18 link(s) in mac/ on exFAT, 0 "links copied" line(s)
+05:36:57 HF: part 8 XF-RM (darwin): the exFAT image XF-RM.sparseimage is mounted as exfat
+05:37:09 XF-RM: XF-RM: vAp’s own install: mac/ on exFAT holds 18 link(s); 0 "links copied" line(s) in the log tail
+05:37:09 HF: part 8 XF-RM (mac): XF-RM: vAp’s own install: 18 link(s) in mac/ on exFAT, 0 "links copied" line(s)
+05:37:45 HF: part 8 XF-RM (mac): RM-1c NOT REACHED on exFAT
+05:37:45 XF-RM: NOT REACHED (design.md §5.2): XF-RM 1c was not reached in three tries on the measured PC; the states it leaves are tested by the scripts' cases (engine-download.test.ts: the interrupted swap is finished at the start, the cpu […]
+  ✓ XF-PIN 106392ms
+  ✓ XF-R5 44669ms
+  ✓ XF-RM 62846ms
+  Tests  3 passed | 114 skipped (117)
+walk-row-check: every row of 12 passed in /private/var/folders/q5/xlpmsm3s0x30clpb_kxky0lr0000gn/T/hr-walk-68777327f16e/hr-walk-run.json
+walk-row-check, rows passed (12): 1:W1 1:H1 1:GB1 1:K1 1:H4-mac 3:F-E 8:RN 8:EF 8:ED 8:XF-PIN 8:XF-R5 8:XF-RM

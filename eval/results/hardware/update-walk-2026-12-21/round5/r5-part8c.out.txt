@@ -1,0 +1,55 @@
+# P11b T11.6 round 5 walk part 8, 2026-12-21T19:21:41.5182463+01:00, 64-bit True
+# env: HILBERTRAUM_UPDATE_WALK=1 HILBERTRAUM_UPDATE_WALK_AV_EXCEPTION=in HILBERTRAUM_UPDATE_WALK_LAST=8 HILBERTRAUM_UPDATE_WALK_MODEL=<test-drive>\models\chat\qwen3-4b-instruct-q4.gguf HILBERTRAUM_UPDATE_WALK_OLD_ENGINE=<test-drive>\runtime\llama.cpp\win HILBERTRAUM_UPDATE_WALK_PART=8 HILBERTRAUM_UPDATE_WALK_RUN=9c5cef60ba91 HILBERTRAUM_UPDATE_WALK_STICK=E:\HR-P11b\T11.6
+# cwd <repo>\apps\desktop; HEAD 653e9ec9; status:
+# filter: -t "(G0|MS|MS-K):"
+# before: 55612407808 bytes free on E: (51,79 GB)
+# vitest output: <papers>\r5-part8c.txt.vitest.txt
+# after: 55612407808 bytes free on E: (51,79 GB)
+# exit 1 after 165 s, 2026-12-21T19:24:27.5932854+01:00
+# part 8 G0: passed at 2026-12-21T18:21:54.093Z
+# part 8 EF: passed at 2026-12-21T17:24:58.835Z
+# part 8 ED: passed at 2026-12-21T17:26:33.973Z
+# part 8 EI: passed at 2026-12-21T17:30:20.168Z
+# part 8 EG: passed at 2026-12-21T17:34:26.106Z
+# part 8 EP: passed at 2026-12-21T17:37:51.844Z
+# part 8 TC-E: failed at 2026-12-21T17:40:01.558Z
+# part 8 TB-E: passed at 2026-12-21T17:44:30.435Z
+# part 8 MS: failed at 2026-12-21T18:23:08.782Z
+# part 8 MS-K: passed at 2026-12-21T18:24:26.837Z
+
+ RUN  v4.1.12 <repo>/apps/desktop
+2026-12-21 18:21:48.045Z F8: the builds' commit 653e9ec9cabf79d53b12d2c185a8b216e1d1c815, HEAD 653e9ec9cabf79d53b12d2c185a8b216e1d1c815; changed since in the shipped code, the start files and the build inputs: nothing
+2026-12-21 18:21:48.336Z row G0 begins
+2026-12-21 18:21:49.051Z G0: refused a WSL start from E:: guard: W3: only a folder on C: is started in WSL (E: is never mounted): E:\HR-P11b\T11.6\x
+2026-12-21 18:21:49.051Z G0: refused a WSL kill of process group 1: guard: W3: no process group of a WSL start: 1
+2026-12-21 18:21:52.310Z HF: part 8: HKLM:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2026-12-21 18:21:52.318Z HF: part 8: HKLM:\Software\WOW6432Node\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2026-12-21 18:21:52.350Z HF: part 8: HKCU:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: absent (no key)
+2026-12-21 18:21:52.374Z HF: part 8: cmd.exe file version: 10.0.26100.9818 (product 10.0.26100.9818)
+2026-12-21 18:21:52.384Z HF: part 8: OS: Windows 10 Pro, 26H2, build 26300.10253, AMD64
+2026-12-21 18:21:52.552Z HF: part 8: the walk process 39316 in a job: yes
+2026-12-21 18:21:54.089Z row G0 CLEAN: clean
+2026-12-21 18:21:54.090Z time - row G0: 5757 ms
+2026-12-21 18:21:54.097Z row MS begins
+2026-12-21 18:23:07.227Z HF: part 8 row MS root E: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-21 18:23:08.778Z row MS CLEAN: clean
+2026-12-21 18:23:08.780Z time - row MS: 74684 ms
+2026-12-21 18:23:08.799Z row MS FAILED: AssertionError: CONF-AP: expected [ Array(1) ] to deeply equal []
+2026-12-21 18:23:08.807Z row MS-K begins
+2026-12-21 18:24:11.402Z MS-K: W3: 88 entries copied to %TEMP%\hr-walk-9c5cef60ba91\ms-k-linux, byte-identical
+2026-12-21 18:24:20.284Z MS-K: W3: the Linux start of %TEMP%\hr-walk-9c5cef60ba91\ms-k-linux in WSL (Ubuntu-24.04): process group 642, home /tmp/hr-walk-9c5cef60ba91
+2026-12-21 18:24:20.968Z MS-K: MS-K: Linux’s resume: apply-0.1.67-e2e linux result code=applied t=2026-12-21T18:24:20Z
+2026-12-21 18:24:23.499Z MS-K: W3: kill -TERM of the WSL process group 642 (MS-K: Linux vB confirmed): exit 0
+2026-12-21 18:24:24.130Z MS-K: MS-K: a named limit: Linux resumed on the C: copy through /mnt/c, not on the stick’s exFAT (W3)
+2026-12-21 18:24:25.859Z HF: part 8 row MS-K root E: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-21 18:24:26.833Z row MS-K CLEAN: clean
+2026-12-21 18:24:26.834Z time - row MS-K: 78030 ms
+     ✓ G0: the guards, vAp and the host facts  5762ms
+     × MS: one root of three systems, U-F, then Linux in WSL on its copy (the box) 74709ms
+     ✓ MS-K: the Windows-to-Linux resume, a kill in place of the pull (the box)  78037ms
+ FAIL  part 8: the engines after an update (P11b T11.6; the box and windows-2025, three rows on macOS and Linux, three more on their exFAT images) > MS: one root of three systems, U-F, then Linux in WSL on its copy (the box)
+AssertionError: CONF-AP: expected [ Array(1) ] to deeply equal []
+ Test Files  1 failed (1)
+      Tests  1 failed | 2 passed | 114 skipped (117)
+   Start at  19:21:45
+   Duration  162.28s (transform 1.43s, setup 173ms, import 1.83s, tests 159.86s, environment 0ms)

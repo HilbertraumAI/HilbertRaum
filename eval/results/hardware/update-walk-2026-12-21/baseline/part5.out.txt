@@ -1,0 +1,35 @@
+# P11b baseline walk part 5, 2026-12-21T15:05:46.7294486+01:00, 64-bit True
+# env: HILBERTRAUM_UPDATE_WALK=1 HILBERTRAUM_UPDATE_WALK_LAST=7 HILBERTRAUM_UPDATE_WALK_MODEL=<test-drive>\models\chat\qwen3-4b-instruct-q4.gguf HILBERTRAUM_UPDATE_WALK_PART=5 HILBERTRAUM_UPDATE_WALK_RUN=cac8b2b7dad2 HILBERTRAUM_UPDATE_WALK_TIMING_E=E:\HR-P11a\T11.8
+# cwd <repo>\apps\desktop; HEAD b3b23152; status:
+# filter: -t "(G0|TM-E):"
+# before: 55613718528 bytes free on E: (51,79 GB)
+# vitest output: <papers>\part5.txt.vitest.txt
+# after: 55613718528 bytes free on E: (51,79 GB)
+# exit 1 after 176 s, 2026-12-21T15:08:43.9216782+01:00
+# part 5 G0: passed at 2026-12-21T14:05:57.917Z
+# part 5 TM-E: failed at 2026-12-21T14:08:43.150Z
+
+ RUN  v4.1.12 <repo>/apps/desktop
+2026-12-21 14:05:52.534Z F8: the builds' commit b3b23152ee3beaf7a4c546fc88d542bdec52077b, HEAD b3b23152ee3beaf7a4c546fc88d542bdec52077b; changed since in the shipped code, the start files and the build inputs: nothing
+2026-12-21 14:05:52.817Z row G0 begins
+2026-12-21 14:05:56.130Z HF: part 5: HKLM:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2026-12-21 14:05:56.139Z HF: part 5: HKLM:\Software\WOW6432Node\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2026-12-21 14:05:56.163Z HF: part 5: HKCU:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: absent (no key)
+2026-12-21 14:05:56.189Z HF: part 5: cmd.exe file version: 10.0.26100.9818 (product 10.0.26100.9818)
+2026-12-21 14:05:56.199Z HF: part 5: OS: Windows 10 Pro, 26H2, build 26300.10253, AMD64
+2026-12-21 14:05:56.347Z HF: part 5: the walk process 9360 in a job: yes
+2026-12-21 14:05:57.914Z row G0 CLEAN: clean
+2026-12-21 14:05:57.915Z time - row G0: 5099 ms
+2026-12-21 14:05:57.921Z row TM-E begins
+2026-12-21 14:08:42.532Z HF: part 5 row TM-E root A: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2026-12-21 14:08:43.145Z row TM-E CLEAN: clean
+2026-12-21 14:08:43.146Z time - row TM-E: 165227 ms
+2026-12-21 14:08:43.175Z row TM-E FAILED: Error: no DevTools page on port 9875
+     ✓ G0: the guards and the host facts  5104ms
+     × TM-E: the restart’s timing on the USB 3 stick, three runs 165259ms
+ FAIL  part 5: the restart’s timing (Windows only) > TM-E: the restart’s timing on the USB 3 stick, three runs
+Error: no DevTools page on port 9875
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed | 77 skipped (79)
+   Start at  15:05:50
+   Duration  173.83s (transform 1.30s, setup 144ms, import 1.62s, tests 171.63s, environment 0ms)

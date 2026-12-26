@@ -1,0 +1,65 @@
+ RUN  v4.1.12 <repo>/apps/desktop
+ ✓ F-33 golden: the tar children’s environment (tar-env/env.json vectors; record §6.7 "What each child is given") > t01-windows 2ms
+ ✓ F-33 golden: the tar children’s environment (tar-env/env.json vectors; record §6.7 "What each child is given") > t02-windows-other-spellings 0ms
+ ✓ F-33 golden: the tar children’s environment (tar-env/env.json vectors; record §6.7 "What each child is given") > t03-windows-lacking-ones-left-out 0ms
+ ✓ F-33 golden: the tar children’s environment (tar-env/env.json vectors; record §6.7 "What each child is given") > t04-windows-empty 0ms
+ ✓ F-33 golden: the tar children’s environment (tar-env/env.json vectors; record §6.7 "What each child is given") > t05-macos 0ms
+ ✓ F-33 golden: the tar children’s environment (tar-env/env.json vectors; record §6.7 "What each child is given") > t06-linux 0ms
+ ✓ F-33 golden: the tar children’s environment (tar-env/env.json vectors; record §6.7 "What each child is given") > t07-linux-names-byte-for-byte 0ms
+ ✓ F-33 golden: the tar children’s environment (tar-env/env.json vectors; record §6.7 "What each child is given") > t08-macos-no-path 0ms
+ ✓ F-33 golden: the tar children’s environment (tar-env/env.json vectors; record §6.7 "What each child is given") > t09-linux-empty 0ms
+ ✓ F-33 golden: the tar children’s environment (tar-env/env.json vectors; record §6.7 "What each child is given") > t01-windows, every value empty: a kept variable whose value is empty is copied as it is 0ms
+ ✓ F-33 golden: the tar children’s environment (tar-env/env.json vectors; record §6.7 "What each child is given") > t02-windows-other-spellings, every value empty: a kept variable whose value is empty is copied as it is 0ms
+ ✓ F-33 golden: the tar children’s environment (tar-env/env.json vectors; record §6.7 "What each child is given") > t03-windows-lacking-ones-left-out, every value empty: a kept variable whose value is empty is copied as it is 0ms
+ ✓ F-33 golden: the tar children’s environment (tar-env/env.json vectors; record §6.7 "What each child is given") > t04-windows-empty, every value empty: a kept variable whose value is empty is copied as it is 0ms
+ ✓ F-33 golden: the tar children’s environment (tar-env/env.json vectors; record §6.7 "What each child is given") > t05-macos, every value empty: a kept variable whose value is empty is copied as it is 0ms
+ ✓ F-33 golden: the tar children’s environment (tar-env/env.json vectors; record §6.7 "What each child is given") > t06-linux, every value empty: a kept variable whose value is empty is copied as it is 0ms
+ ✓ F-33 golden: the tar children’s environment (tar-env/env.json vectors; record §6.7 "What each child is given") > t07-linux-names-byte-for-byte, every value empty: a kept variable whose value is empty is copied as it is 0ms
+ ✓ F-33 golden: the tar children’s environment (tar-env/env.json vectors; record §6.7 "What each child is given") > t08-macos-no-path, every value empty: a kept variable whose value is empty is copied as it is 0ms
+ ✓ F-33 golden: the tar children’s environment (tar-env/env.json vectors; record §6.7 "What each child is given") > t09-linux-empty, every value empty: a kept variable whose value is empty is copied as it is 0ms
+ ✓ F-33 golden: the tar children’s environment (tar-env/env.json vectors; record §6.7 "What each child is given") > the test process’s own environment, read as on win32: only names of that system’s `out`s 1ms
+ ✓ F-33 golden: the tar children’s environment (tar-env/env.json vectors; record §6.7 "What each child is given") > the test process’s own environment, read as on darwin: only names of that system’s `out`s 0ms
+ ✓ F-33 golden: the tar children’s environment (tar-env/env.json vectors; record §6.7 "What each child is given") > the test process’s own environment, read as on linux: only names of that system’s `out`s 0ms
+ ✓ F-33 golden: the tar children’s environment (tar-env/env.json vectors; record §6.7 "What each child is given") > the deadline variable is read by the app and never passed to a child (children.json `deadline`) 0ms
+ ✓ F-33 golden: the program both children run (tar-env/children.json `program`; record §6.7 (d)) > p01 0ms
+ ✓ F-33 golden: the program both children run (tar-env/children.json `program`; record §6.7 (d)) > p02 0ms
+ ✓ F-33 golden: the program both children run (tar-env/children.json `program`; record §6.7 (d)) > p03 0ms
+ ✓ F-33 golden: the program both children run (tar-env/children.json `program`; record §6.7 (d)) > p04 0ms
+ ✓ F-33 golden: the program both children run (tar-env/children.json `program`; record §6.7 (d)) > p05 0ms
+ ✓ F-33 golden: the program both children run (tar-env/children.json `program`; record §6.7 (d)) > p06 0ms
+ ✓ F-33 golden: the program both children run (tar-env/children.json `program`; record §6.7 (d)) > p07 0ms
+ ✓ F-33 golden: the program both children run (tar-env/children.json `program`; record §6.7 (d)) > p08 0ms
+ ✓ F-33 golden: the program both children run (tar-env/children.json `program`; record §6.7 (d)) > p09 0ms
+ ✓ F-33 golden: the program both children run (tar-env/children.json `program`; record §6.7 (d)) > p10 0ms
+ ✓ F-33 golden: the program both children run (tar-env/children.json `program`; record §6.7 (d)) > p11 0ms
+ ✓ F-33 golden: the program both children run (tar-env/children.json `program`; record §6.7 (d)) > p12 0ms
+ ✓ F-33 golden: one row per spawn and system (tar-env/children.json `spawnRows`; record §6.7 "The two tar children") > s-extract-win32, release 1's own install into `<os>/` (6.7) 16ms
+ ✓ F-33 golden: one row per spawn and system (tar-env/children.json `spawnRows`; record §6.7 "The two tar children") > s-extract-win32, the install into the pin folder (6.6) 8ms
+ ✓ F-33 golden: one row per spawn and system (tar-env/children.json `spawnRows`; record §6.7 "The two tar children") > s-listing-win32, release 1's own install into `<os>/` (6.7) 11ms
+ ✓ F-33 golden: one row per spawn and system (tar-env/children.json `spawnRows`; record §6.7 "The two tar children") > s-listing-win32, the install into the pin folder (6.6) 10ms
+ ✓ F-33 golden: one row per spawn and system (tar-env/children.json `spawnRows`; record §6.7 "The two tar children") > s-extract-darwin, release 1's own install into `<os>/` (6.7) 8ms
+ ✓ F-33 golden: one row per spawn and system (tar-env/children.json `spawnRows`; record §6.7 "The two tar children") > s-extract-darwin, the install into the pin folder (6.6) 9ms
+ ✓ F-33 golden: one row per spawn and system (tar-env/children.json `spawnRows`; record §6.7 "The two tar children") > s-listing-darwin, release 1's own install into `<os>/` (6.7) 10ms
+ ✓ F-33 golden: one row per spawn and system (tar-env/children.json `spawnRows`; record §6.7 "The two tar children") > s-listing-darwin, the install into the pin folder (6.6) 9ms
+ ✓ F-33 golden: one row per spawn and system (tar-env/children.json `spawnRows`; record §6.7 "The two tar children") > s-extract-linux, release 1's own install into `<os>/` (6.7) 8ms
+ ✓ F-33 golden: one row per spawn and system (tar-env/children.json `spawnRows`; record §6.7 "The two tar children") > s-extract-linux, the install into the pin folder (6.6) 8ms
+ ✓ F-33 golden: one row per spawn and system (tar-env/children.json `spawnRows`; record §6.7 "The two tar children") > s-listing-linux, release 1's own install into `<os>/` (6.7) 10ms
+ ✓ F-33 golden: one row per spawn and system (tar-env/children.json `spawnRows`; record §6.7 "The two tar children") > s-listing-linux, the install into the pin folder (6.6) 9ms
+ ✓ F-33 golden: when the listing runs (tar-env/children.json `children` `when`; record §6.7 "The two tar children" (b)) > win32, release 1's own install into `<os>/` (6.7): a `.tar.gz` whose extract succeeded spawns no listing 8ms
+ ✓ F-33 golden: when the listing runs (tar-env/children.json `children` `when`; record §6.7 "The two tar children" (b)) > win32, release 1's own install into `<os>/` (6.7): a `.zip` whose extract failed spawns no listing 8ms
+ ✓ F-33 golden: when the listing runs (tar-env/children.json `children` `when`; record §6.7 "The two tar children" (b)) > win32, the install into the pin folder (6.6): a `.tar.gz` whose extract succeeded spawns no listing 8ms
+ ✓ F-33 golden: when the listing runs (tar-env/children.json `children` `when`; record §6.7 "The two tar children" (b)) > win32, the install into the pin folder (6.6): a `.zip` whose extract failed spawns no listing 7ms
+ ✓ F-33 golden: when the listing runs (tar-env/children.json `children` `when`; record §6.7 "The two tar children" (b)) > darwin, release 1's own install into `<os>/` (6.7): a `.tar.gz` whose extract succeeded spawns no listing 8ms
+ ✓ F-33 golden: when the listing runs (tar-env/children.json `children` `when`; record §6.7 "The two tar children" (b)) > darwin, release 1's own install into `<os>/` (6.7): a `.zip` whose extract failed spawns no listing 7ms
+ ✓ F-33 golden: when the listing runs (tar-env/children.json `children` `when`; record §6.7 "The two tar children" (b)) > darwin, the install into the pin folder (6.6): a `.tar.gz` whose extract succeeded spawns no listing 9ms
+ ✓ F-33 golden: when the listing runs (tar-env/children.json `children` `when`; record §6.7 "The two tar children" (b)) > darwin, the install into the pin folder (6.6): a `.zip` whose extract failed spawns no listing 7ms
+ ✓ F-33 golden: when the listing runs (tar-env/children.json `children` `when`; record §6.7 "The two tar children" (b)) > linux, release 1's own install into `<os>/` (6.7): a `.tar.gz` whose extract succeeded spawns no listing 9ms
+ ✓ F-33 golden: when the listing runs (tar-env/children.json `children` `when`; record §6.7 "The two tar children" (b)) > linux, release 1's own install into `<os>/` (6.7): a `.zip` whose extract failed spawns no listing 7ms
+ ✓ F-33 golden: when the listing runs (tar-env/children.json `children` `when`; record §6.7 "The two tar children" (b)) > linux, the install into the pin folder (6.6): a `.tar.gz` whose extract succeeded spawns no listing 8ms
+ ✓ F-33 golden: when the listing runs (tar-env/children.json `children` `when`; record §6.7 "The two tar children" (b)) > linux, the install into the pin folder (6.6): a `.zip` whose extract failed spawns no listing 7ms
+ ✓ F-33 golden: what a child on Windows sees beyond its object (tar-env/env.json `libuv`; record §6.7 (a)) > u01-given-empty 311ms
+ ✓ F-33 golden: what a child on Windows sees beyond its object (tar-env/env.json `libuv`; record §6.7 (a)) > u02-given-t01s-out 286ms
+ Test Files  1 passed (1)
+      Tests  60 passed (60)
+   Start at  06:59:02
+   Duration  3.02s (transform 1.25s, setup 141ms, import 1.66s, tests 818ms, environment 0ms)

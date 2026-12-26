@@ -1,0 +1,104 @@
+# P11b baseline walk part 1, 2026-12-21T15:15:05.6657417+01:00, 64-bit True
+# env: HILBERTRAUM_UPDATE_WALK=1 HILBERTRAUM_UPDATE_WALK_LAST=7 HILBERTRAUM_UPDATE_WALK_PART=1 HILBERTRAUM_UPDATE_WALK_RUN=cac8b2b7dad2
+# cwd <repo>\apps\desktop; HEAD b3b23152; status:
+# before: 55613718528 bytes free on E: (51,79 GB)
+# vitest output: <papers>\part1.txt.vitest.txt
+# after: 55613718528 bytes free on E: (51,79 GB)
+# exit 0 after 1292 s, 2026-12-21T15:36:38.9248269+01:00
+# part 1 G0: passed at 2026-12-21T14:15:16.994Z
+# part 1 W1: passed at 2026-12-21T14:18:46.539Z
+# part 1 H1: passed at 2026-12-21T14:19:56.433Z
+# part 1 H2: passed at 2026-12-21T14:20:45.322Z
+# part 1 H3: passed at 2026-12-21T14:22:10.995Z
+# part 1 H4: passed at 2026-12-21T14:22:52.591Z
+# part 1 GB1: passed at 2026-12-21T14:24:35.834Z
+# part 1 K1: passed at 2026-12-21T14:26:17.731Z
+# part 1 K1b: passed at 2026-12-21T14:29:33.610Z
+# part 1 K2: passed at 2026-12-21T14:32:25.594Z
+# part 1 K3: passed at 2026-12-21T14:33:24.639Z
+# part 1 K4: passed at 2026-12-21T14:34:33.121Z
+# part 1 K5: passed at 2026-12-21T14:36:38.191Z
+
+ RUN  v4.1.12 <repo>/apps/desktop
+2026-12-21 14:15:11.436Z F8: the builds' commit b3b23152ee3beaf7a4c546fc88d542bdec52077b, HEAD b3b23152ee3beaf7a4c546fc88d542bdec52077b; changed since in the shipped code, the start files and the build inputs: nothing
+2026-12-21 14:15:11.703Z row G0 begins
+2026-12-21 14:15:15.033Z HF: part 1: HKLM:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2026-12-21 14:15:15.042Z HF: part 1: HKLM:\Software\WOW6432Node\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2026-12-21 14:15:15.067Z HF: part 1: HKCU:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: absent (no key)
+2026-12-21 14:15:15.094Z HF: part 1: cmd.exe file version: 10.0.26100.9818 (product 10.0.26100.9818)
+2026-12-21 14:15:15.106Z HF: part 1: OS: Windows 10 Pro, 26H2, build 26300.10253, AMD64
+2026-12-21 14:15:15.258Z HF: part 1: the walk process 40704 in a job: yes
+2026-12-21 14:15:16.992Z row G0 CLEAN: clean
+2026-12-21 14:15:16.993Z time - row G0: 5291 ms
+2026-12-21 14:15:16.998Z row W1 begins
+2026-12-21 14:18:46.215Z HF: part 1 row W1 root A: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-21 14:18:46.535Z row W1 CLEAN: clean
+2026-12-21 14:18:46.537Z time - row W1: 209540 ms
+2026-12-21 14:18:46.542Z row H1 begins
+2026-12-21 14:19:56.138Z HF: part 1 row H1 root A: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-21 14:19:56.429Z row H1 CLEAN: clean
+2026-12-21 14:19:56.431Z time - row H1: 69889 ms
+2026-12-21 14:19:56.435Z row H2 begins
+2026-12-21 14:20:45.003Z HF: part 1 row H2 root A: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-21 14:20:45.319Z row H2 CLEAN: clean
+2026-12-21 14:20:45.320Z time - row H2: 48885 ms
+2026-12-21 14:20:45.325Z row H3 begins
+2026-12-21 14:22:10.703Z HF: part 1 row H3 root A: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-21 14:22:10.991Z row H3 CLEAN: clean
+2026-12-21 14:22:10.992Z time - row H3: 85669 ms
+2026-12-21 14:22:10.997Z row H4 begins
+2026-12-21 14:22:52.318Z HF: part 1 row H4 root A: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2026-12-21 14:22:52.588Z row H4 CLEAN: clean
+2026-12-21 14:22:52.589Z time - row H4: 41593 ms
+2026-12-21 14:22:52.593Z row GB1 begins
+2026-12-21 14:23:15.889Z GB1: the kept files before the update: {"config/policy.json":"33f927f79fb1363f9ef0c306768e5b8699cc39dd9ac995febe6f51e8871bd281","config/drive.json":"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a","config/workspace.json":"ba8326811a4f39fde5d688b1bfb7de91f6dcaf7efdd49fd5a6e2631f4c4bee41" […]
+2026-12-21 14:23:56.665Z GB1: the card: Previous versionVersion 0.1.66-e2e of HilbertRaum is still on this drive. If version 0.1.67-e2e doesn’t work as it should, you can go back to version 0.1.66-e2e.Go back to version 0.1.66-e2e
+2026-12-21 14:23:56.976Z GB1: "Go back to version 0.1.66-e2e" button found 2614 ms after the window (the press waited 0 ms)
+2026-12-21 14:23:56.976Z GB1: pressed "Go back to version 0.1.66-e2e"; the restart dialog's buttons: Not now | Go back to version 0.1.66-e2e
+2026-12-21 14:23:58.658Z time A Go back: press to the apply’s start line: 1688 ms
+2026-12-21 14:24:32.657Z GB1: vA after Go back: lastAttempt {"code":"went-back","version":"0.1.67-e2e","mode":"forward","to":null}
+2026-12-21 14:24:35.550Z HF: part 1 row GB1 root A: 2 handoff-spawned, 2 handoff-started; handoff-no-ack: none
+2026-12-21 14:24:35.831Z row GB1 CLEAN: clean
+2026-12-21 14:24:35.832Z time - row GB1: 103240 ms
+2026-12-21 14:24:35.837Z row K1 begins
+2026-12-21 14:26:17.445Z HF: part 1 row K1 root A: 2 handoff-spawned, 2 handoff-started; handoff-no-ack: none
+2026-12-21 14:26:17.728Z row K1 CLEAN: clean
+2026-12-21 14:26:17.729Z time - row K1: 101893 ms
+2026-12-21 14:26:17.734Z row K1b begins
+2026-12-21 14:29:33.304Z HF: part 1 row K1b root A: 2 handoff-spawned, 2 handoff-started; handoff-no-ack: none
+2026-12-21 14:29:33.606Z row K1b CLEAN: clean
+2026-12-21 14:29:33.607Z time - row K1b: 195874 ms
+2026-12-21 14:29:33.613Z row K2 begins
+2026-12-21 14:32:25.293Z HF: part 1 row K2 root A: 2 handoff-spawned, 2 handoff-started; handoff-no-ack: none
+2026-12-21 14:32:25.590Z row K2 CLEAN: clean
+2026-12-21 14:32:25.591Z time - row K2: 171979 ms
+2026-12-21 14:32:25.597Z row K3 begins
+2026-12-21 14:33:24.348Z HF: part 1 row K3 root A: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-21 14:33:24.636Z row K3 CLEAN: clean
+2026-12-21 14:33:24.637Z time - row K3: 59042 ms
+2026-12-21 14:33:24.641Z row K4 begins
+2026-12-21 14:34:32.824Z HF: part 1 row K4 root A: 2 handoff-spawned, 2 handoff-started; handoff-no-ack: none
+2026-12-21 14:34:33.117Z row K4 CLEAN: clean
+2026-12-21 14:34:33.118Z time - row K4: 68478 ms
+2026-12-21 14:34:33.124Z row K5 begins
+2026-12-21 14:36:37.765Z HF: part 1 row K5 root A: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-21 14:36:38.188Z row K5 CLEAN: clean
+2026-12-21 14:36:38.189Z time - row K5: 125067 ms
+ ✓ tests/manual/update-walk.test.ts (79 tests | 66 skipped) 1287710ms
+     ✓ G0: the guards  5294ms
+     ✓ W1: the main path (CE-1, CE-4, CE-D2; macOS and Linux: the first start, the import, the good path)  209547ms
+     ✓ H1: the post-update hook after vB’s first start, then none at the second (T8.3; macOS and Linux too, on each system’s own start)  69896ms
+     ✓ H2: the reconcile with an earlier release’s file, the user’s own bytes and a shadowed manifest (T8.3)  48895ms
+     ✓ H3: a damaged start file, UPD-APP-DAMAGED on Home and in Settings, then the repair (T8.3)  85668ms
+     ✓ H4: the model manifests from the bundle, the drive’s as an overlay (T8.3; T8.1’s checks 1 to 3 and 5)  41599ms
+     ✓ GB1: “Go back to version vA” after an update, the drive’s files, a user skill and vB’s conversation kept (T7.5b; macOS and Linux too, on each system’s own apply and start)  103248ms
+     ✓ K1: parked in the wait (J1), read 1, recovered by Continue from the unlock card’s place (macOS and Linux: parked at the in-move, B-2, recovered by the start file)  101895ms
+     ✓ K1b: the wait runs out (timeout), then Continue from the create form’s sheet  195882ms
+     ✓ K2: parked at the first out-move (J2) from the start-failure card; a concurrent start file; Continue under a managed policy  171987ms
+     ✓ K3: parked after the out-move (J3), resumed by a start file; CE-D1’s held starts  59046ms
+     ✓ K4: parked after the in-move (J4 saved) with an inherited ComSpec and COPYCMD; resumed by vB’s bare start  68481ms
+     ✓ K5: vB ended before its window; the nine confirmation reads; OD-1 (the older beside the newer)  125071ms
+ Test Files  1 passed (1)
+      Tests  13 passed | 66 skipped (79)
+   Start at  15:15:08
+   Duration  1289.93s (transform 1.32s, setup 143ms, import 1.65s, tests 1287.71s, environment 0ms)
