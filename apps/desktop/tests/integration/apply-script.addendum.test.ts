@@ -1183,15 +1183,16 @@ describe.skipIf(process.platform !== 'win32')('the Windows process watch knows a
   // #1111 (runs 50634446868 and 50650662895, three joint rows): the start file ended and the row was judged at once, as
   // if the apply it had started milliseconds earlier were no process of the run. The script's end is read from Node's
   // clock and a process's creation time from the system's; where Node's reads behind, such a child is stamped after
-  // the end as read. A run that only its tree keeps waiting (`lateStarts`) therefore counts such a child at its first
-  // look after the script's end. Modelled by an end read at the script's start: every child is stamped after it. The
+  // the end as read. A run that only its tree keeps waiting (`lateStarts`), and every case row's run (`lateChildren`; run
+  // 51942616523, a row whose apply is a stand-in), therefore counts such a child at its first look after the script's
+  // end. Modelled by an end read at the script's start: every child is stamped after it. The
   // leftover lives far longer than the row and the row ends it itself, so no lifetime here races the box's load.
-  it('with lateStarts counts a child stamped after the end as read, waits for it and never kills it, and still neither counts nor kills a later process that has the number (#1111)', async () => {
+  it.each(['lateStarts', 'lateChildren'] as const)('with %s counts a child stamped after the end as read, waits for it and never kills it, and still neither counts nor kills a later process that has the number (#1111)', async (late) => {
     const hn = new Harness({ childMs: testBudgetMs(30_000), waitMs: hangBudgetMs(10_000) })
     try {
       const run = await endedScript(60_000)
       const endAsRead = run.startMs
-      // By the end as read alone the leftover is none of the run's: the rule every other run keeps (N-1).
+      // By the end as read alone the leftover is none of the run's: the rule a run without either flag keeps (N-1).
       expect(pids(await hn._descendants(run.pid, run.startMs, endAsRead)), 'by the end as read alone').not.toContain(run.leftover)
       // An unrelated live process with a child, asked about as if it had the ended script's number (the row above).
       const other = spawn(process.execPath, ['-e', "const c = require('child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore', windowsHide: true }); process.stdout.write(String(c.pid)); setTimeout(() => {}, 60000)"], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true })
@@ -1199,12 +1200,12 @@ describe.skipIf(process.platform !== 'win32')('the Windows process watch knows a
       let otherOut = ''
       other.stdout?.setEncoding('utf8').on('data', (d: string) => (otherOut += d))
       await until(() => otherOut.length > 0, 'the unrelated process started its child', 10_000)
-      const modelled = await hn._settleRun({ pid: other.pid ?? -1, startMs: run.startMs, endMs: () => endAsRead, lateStarts: true }, hangBudgetMs(5_000))
+      const modelled = await hn._settleRun({ pid: other.pid ?? -1, startMs: run.startMs, endMs: () => endAsRead, [late]: true }, hangBudgetMs(5_000))
       expect({ left: modelled.left, killed: modelled.killed }, 'a later process under the number: its child is none of the run').toEqual({ left: [], killed: [] })
       expect(running(other.pid) && running(Number(otherOut)), 'the unrelated process and its child live').toBe(true)
       // The real run, to a short bound: the leftover is counted, and at the bound named as left and not ended (the kill
       // keeps to the end as read: a process stamped after it is never ended on the strength of a number, N-1).
-      const real = { pid: run.pid, startMs: run.startMs, endMs: () => endAsRead, lateStarts: true }
+      const real = { pid: run.pid, startMs: run.startMs, endMs: () => endAsRead, [late]: true }
       const short = await hn._settleRun(real, 300)
       expect(short.waitedMs).toBeGreaterThanOrEqual(300)
       expect({ left: pids(short.left), killed: short.killed }, 'at the bound: named as left, never killed').toEqual({ left: [run.leftover], killed: [] })
