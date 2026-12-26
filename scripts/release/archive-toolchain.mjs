@@ -64,9 +64,10 @@
 // the runner image versions when no log names them, the Node version when no log shows it. All into toolchain-archive.json (one entry per file kept: path, size, sha256, source, the pin it matched
 // or "no pin: copied"), written last.
 //
-// Any refusal (a hash mismatch, an answer other than HTTP 200, an answer longer than its cap, a file that cannot be
-// written) removes everything this run wrote, the out folder included: nothing is left behind. The checks that need no
-// download (the checkout, the pins, the folders, every address) run before the out folder is made.
+// Any refusal (a hash mismatch, an answer other than HTTP 200, an answer longer than its cap, a download that fails on
+// the way, named with its address and the reason, issue #1081, a file that cannot be written) removes everything this run
+// wrote, the out folder included: nothing is left behind. The checks that need no download (the checkout, the pins, the
+// folders, every address) run before the out folder is made.
 //
 // What it reaches: exactly the addresses the pins name (the lockfile's, the yaml's), Electron's release downloads on
 // github.com and nodejs.org's dist folder, each an anonymous https GET (no credential, no cookie); a host's redirect is
@@ -463,11 +464,34 @@ function digestsOf(path, algorithms = []) {
   }
 }
 
+/**
+ * Why a download threw (issue #1081). node's fetch reports every network failure as a TypeError ("fetch failed", or
+ * "terminated" in the middle of a body) whose `cause` holds the reason: its code, with the host a failed name lookup asked
+ * for (a redirect's may be another than the pin's); of an AggregateError, which node gives when no address of a host
+ * answers, each different reason; else its message, on one line, with no address's credential, query or fragment (the
+ * file host GitHub redirects to takes a signed query, which is a secret while it holds).
+ */
+function downloadFault(err) {
+  const reason = (e) => {
+    if (Array.isArray(e?.errors) && e.errors.length > 0) return [...new Set(e.errors.map(reason))].join(', ')
+    if (typeof e?.code === 'string') return typeof e.hostname === 'string' ? `${e.code} ${e.hostname}` : e.code
+    const message = String(e?.message ?? '').replace(/\/\/[^/\s]*@/g, '//').replace(/[?#]\S*/g, '').replace(/\s+/g, ' ').trim()
+    return message === '' ? codeOf(e) : message
+  }
+  return reason(err?.cause ?? err)
+}
+
 /** One download into the archive: HTTP 200, no longer than `cap`; its digests. */
 async function fetchInto(io, ledger, out, d, cap, algorithms) {
   const path = join(out, ...d.path.split('/'))
   ledger.file(path)
-  const got = await io.download(d.url, path, cap)
+  let got
+  try {
+    got = await io.download(d.url, path, cap)
+  } catch (err) {
+    // The pin's address holds no credential, query or fragment: placeOf refused any other before the first request.
+    refuse(`${d.url} could not be downloaded (${downloadFault(err)})`)
+  }
   if (got?.status !== 200) refuse(`${d.url} answers HTTP ${got?.status}: nothing is kept (run the tool again once the host answers)`)
   let digests
   try {
