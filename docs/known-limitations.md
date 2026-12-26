@@ -5396,11 +5396,14 @@ accepted, beside those the record lists (its §6.6 "Recorded limits of PR-8b's e
   first install's unfinished files as if they were left over; that install then fails and is offered
   again ([`app-updates.md`](app-updates.md) §6.6).
 - **The clean-up of a temporary engine folder can act through a link on the drive.** If someone has replaced
-  one of the installer's temporary folders by a link to another folder, the clean-up can remove one small file
-  there, the one that marks an engine copy as installed; that engine copy then reads as not installed until it
-  is installed again. Nothing is read or sent. Windows and Linux keep no links on exFAT, the Kit's file system;
-  macOS keeps them there in its own way. Placing such a link needs write access to the drive, and whoever has
-  that can already replace the app (#1120; the fix is planned for the first update, owner 2026-12-21).
+  one of the installer's temporary folders by a link to another folder, the app can change that other folder.
+  With any link at the replaced engine's place, the next start can move a folder named `cpu` out of it and into
+  the drive's engine folder. With a kind of Windows link that reads as a plain folder, the clean-up can also
+  remove one small file there, the one that marks an engine copy as installed (that copy then reads as not
+  installed until it is installed again), and an engine behind the link can be taken as the drive's own. Nothing
+  is sent. Windows and Linux keep no links on exFAT, the Kit's file system; macOS keeps them there in its own
+  way. Placing such a link needs write access to the drive, and whoever has that can already replace the app
+  (#1120; the fix is planned for the first update, owner 2026-12-21).
 - **Two copies of each engine.** The engine the drive had stays for the version before the update, so
   the drive holds both until a later update removes the older new-engine folders; the engine the Kit
   shipped with stays for the drive's life.
