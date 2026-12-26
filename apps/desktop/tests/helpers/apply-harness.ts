@@ -2181,10 +2181,14 @@ const PROCWATCH_PS1 = [
   "# one line of stdout tagged with that line's id. A process is named by its number AND its creation time (a FILETIME,",
   '# UTC, to the microsecond WMI gives): a number alone can be another process later (T7.10 re-check N-1). It ends a',
   '# process only on KILL, and only when both still match.',
-  '#   <id> TREE <pid> <since> <end>: the run whose script had the number <pid>, started at <since> and ended at <end>',
-  '#     (0: it still runs): every live process whose parent is <pid> and that was made at or after <since> and at or',
-  '#     before <end>; below each such process, every live process whose parent it is and that was made at or after it',
-  "#     (a live process's number is its own). A process whose creation time is unknown is never listed.",
+  '#   <id> TREE <pid> <since> <end> [open]: the run whose script had the number <pid>, started at <since> and ended at',
+  '#     <end> (0: it still runs): every live process whose parent is <pid> and that was made at or after <since> and at',
+  '#     or before <end>; below each such process, every live process whose parent it is and that was made at or after it',
+  "#     (a live process's number is its own). A process whose creation time is unknown is never listed. `open` (#1111:",
+  "#     <end> is the harness's clock, the creation times are the system's, and a child the script made in its last",
+  '#     milliseconds can be stamped after <end>): a child of <pid> stamped after <end> is listed too, marked',
+  '#     <pid>@<ct>@late, unless a live process has the number <pid> now and was made at or before that child (the script',
+  "#     has ended, so that process is a later one and the child may be its own).",
   '#   <id> EXE <base64 of the UTF-8 path>: the live processes running that executable.',
   '#   <id> KILL <base64 path, or -> <pid>@<ct> ...: opens each listed process by its number and holds that handle first',
   '#     (`$proc.Handle`: Windows gives no other process that number while a handle to it is open, so the number cannot',
@@ -2318,10 +2322,13 @@ const PROCWATCH_PS1 = [
   '        $root = [int]$parts[2]',
   '        $since = [long]$parts[3]',
   '        $end = [long]$parts[4]',
+  "        $open = $parts.Length -gt 5 -and $parts[5] -eq 'open'",
+  '        $holder = $null',
   '        $byParent = @{}',
   '        foreach ($p in $all) {',
   '          $ct = Get-Ct $p.CreationDate',
   '          if ($null -eq $ct) { continue }',
+  '          if ([int]$p.ProcessId -eq $root) { $holder = $ct }',
   '          $key = [int]$p.ParentProcessId',
   '          if (-not $byParent.ContainsKey($key)) { $byParent[$key] = New-Object System.Collections.ArrayList }',
   '          [void]$byParent[$key].Add([pscustomobject]@{ Id = [int]$p.ProcessId; Ct = $ct })',
@@ -2330,7 +2337,11 @@ const PROCWATCH_PS1 = [
   '        $queue = New-Object System.Collections.Queue',
   '        if ($byParent.ContainsKey($root)) {',
   '          foreach ($c in $byParent[$root]) {',
-  '            if ($c.Id -ne $root -and $c.Ct -ge $since -and ($end -eq 0 -or $c.Ct -le $end)) { $seen[$c.Id] = $true; [void]$found.Add("$($c.Id)@$($c.Ct)"); $queue.Enqueue($c) }',
+  '            if ($c.Id -eq $root -or $c.Ct -lt $since) { continue }',
+  '            $late = $end -ne 0 -and $c.Ct -gt $end',
+  '            if ($late -and (-not $open -or ($null -ne $holder -and $holder -le $c.Ct))) { continue }',
+  "            $mark = if ($late) { '@late' } else { '' }",
+  '            $seen[$c.Id] = $true; [void]$found.Add("$($c.Id)@$($c.Ct)$mark"); $queue.Enqueue($c)',
   '          }',
   '        }',
   '        while ($queue.Count -gt 0) {',
@@ -2382,6 +2393,15 @@ interface Watch {
  */
 let processWatch: Watch | null = null
 
+/**
+ * #1111: what this file's joint rows met that a row's log shows only when it fails (collectStarts): by how many ms each
+ * process counted at an `open` look was stamped after its start file's end as read, and how many runs the state they
+ * owed kept waiting while the watch listed no process of theirs. The three failures left no record of either, so a
+ * file that met one says so in one line of output when its watch ends (endProcessWatch), on a green run too; a file
+ * that met neither prints nothing.
+ */
+const jointMet = { lateMs: [] as number[], blindRuns: 0 }
+
 function startWatch(): Watch {
   const dir = ownedTempDir(tmpdir(), 'hilbertraum-apply-watch-')
   fs.writeFileSync(join(dir, 'procwatch.ps1'), PROCWATCH_PS1)
@@ -2418,6 +2438,19 @@ async function watchQuery(cmd: string, waitMs: number): Promise<Proc[]> {
     })
 }
 
+/** `TREE`'s answer: the processes listed, and those among them a look made `open` marked `@late` (PROCWATCH_PS1). */
+async function watchTree(cmd: string, waitMs: number): Promise<{ tree: Proc[]; late: Proc[] }> {
+  const tree: Proc[] = []
+  const late: Proc[] = []
+  for (const x of ((await watchAnswer(cmd, waitMs)).split(' ')[2] ?? '').split(',').filter(Boolean)) {
+    const [pid, ct, mark] = x.split('@')
+    const p = { pid: Number(pid), created: BigInt(ct) }
+    tree.push(p)
+    if (mark === 'late') late.push(p)
+  }
+  return { tree, late }
+}
+
 /** The process watch's answer line to `cmd` (its id included); throws on `ERR`, on no answer within `waitMs`. */
 async function watchAnswer(cmd: string, waitMs: number): Promise<string> {
   if (process.platform !== 'win32') throw new Error('the process watch is Windows only')
@@ -2446,6 +2479,12 @@ async function watchAnswer(cmd: string, waitMs: number): Promise<string> {
 
 /** Ends the process watch of this test file (afterAll), if one runs, and removes its folder. */
 export async function endProcessWatch(): Promise<void> {
+  const met: string[] = []
+  if (jointMet.lateMs.length > 0) met.push(`${jointMet.lateMs.length} process(es) stamped after their start file's end as Node read it, by ${Math.min(...jointMet.lateMs).toFixed(1)} to ${Math.max(...jointMet.lateMs).toFixed(1)} ms, were counted as the run's`)
+  if (jointMet.blindRuns > 0) met.push(`${jointMet.blindRuns} run(s) were kept waiting by the state they owed while the process watch listed no process of theirs`)
+  if (met.length > 0) console.log(`apply-harness, joint rows (#1111): ${met.join('; ')}`)
+  jointMet.lateMs = []
+  jointMet.blindRuns = 0
   const w = processWatch
   processWatch = null
   if (!w) return
@@ -2478,8 +2517,17 @@ export interface RunRef {
    * write-open of a stand-in makes a start that lands during it fail (Windows maps no image a handle holds open for
    * writing: a sharing violation), so that stand-in never runs and never records (PR-7b CI rounds 1 and 3: "0 starts").
    * The run's tree keeps the wait going meanwhile; once it is empty no start can follow, and `images` is read as before.
+   * That tree is all that shows such a run's process, so its first look after the script's end is made `open` (#1111,
+   * PROCWATCH_PS1 `TREE`): a child stamped after the end the harness read is counted there, and only there.
    */
   lateStarts?: boolean
+  /**
+   * What the run still owes: a state its end is judged by that has not come about (a joint row: the folder its apply
+   * removes in its last line still stands), or null. While it is owed the wait goes on within its bound, as while a
+   * process of the run lives, and with `lateStarts` the images stay unread: a run is not judged before the state it is
+   * judged by, whatever the process watch shows (#1111).
+   */
+  pending?: () => string | null
 }
 
 /**
@@ -2512,6 +2560,10 @@ export interface Settled {
   notes: string[]
   /** Every stand-in process the settle saw running (T7.10b round 3): each must have its record, or the run fails. */
   standIns?: SeenStandIn[]
+  /** By how many ms each process the `open` look counted was stamped after the script's end as read (#1111). */
+  lateMs?: number[]
+  /** The looks that listed no process of the run while it still owed its end (`RunRef.pending`, #1111). */
+  blindLooks?: number
 }
 
 /** A tag's copy of this Node binary, the master its Windows stand-ins are hard links to (or, without links, copies of). */
@@ -3631,8 +3683,16 @@ export class Harness {
    * at or after `sinceMs` and at or before `endMs` (null: the script still runs), and below each, every live child made
    * at or after its parent. A later process that has the number, and its children, are none of them (T7.10 re-check N-1).
    */
-  _descendants(pid: number, sinceMs: number, endMs: number | null): Promise<Proc[]> {
-    return watchQuery(`TREE ${pid} ${fileTime(sinceMs)} ${endMs === null ? 0 : fileTime(endMs)}`, this.opts.waitMs)
+  async _descendants(pid: number, sinceMs: number, endMs: number | null): Promise<Proc[]> {
+    return (await this._tree(pid, fileTime(sinceMs), endMs === null ? 0n : fileTime(endMs), false)).tree
+  }
+
+  /**
+   * @internal `_descendants` by FILETIMEs (`end` 0n: the script still runs). `open` (#1111): a child of `pid` stamped
+   * after `end` is listed as well and named in `late`, unless a later process has the number now (PROCWATCH_PS1 `TREE`).
+   */
+  _tree(pid: number, since: bigint, end: bigint, open: boolean): Promise<{ tree: Proc[]; late: Proc[] }> {
+    return watchTree(`TREE ${pid} ${since} ${end}${open ? ' open' : ''}`, this.opts.waitMs)
   }
 
   /** @internal The live processes running the executable at `path` (Windows). */
@@ -3645,9 +3705,13 @@ export class Harness {
    * given `image`, runs that executable); answers the numbers ended (Windows; PROCWATCH_PS1 `KILL`).
    */
   async _killVerified(procs: readonly Proc[], image?: string): Promise<number[]> {
+    return (await this._endVerified(procs, image)).map((p) => p.pid)
+  }
+
+  /** @internal `_killVerified`, answering each process ended by its number and creation time. */
+  async _endVerified(procs: readonly Proc[], image?: string): Promise<Proc[]> {
     if (procs.length === 0) return []
-    const killed = await watchQuery(`KILL ${image ? Buffer.from(image, 'utf8').toString('base64') : '-'} ${procs.map((p) => `${p.pid}@${p.created}`).join(' ')}`, this.opts.waitMs)
-    return killed.map((p) => p.pid)
+    return watchQuery(`KILL ${image ? Buffer.from(image, 'utf8').toString('base64') : '-'} ${procs.map((p) => `${p.pid}@${p.created}`).join(' ')}`, this.opts.waitMs)
   }
 
   /**
@@ -3665,14 +3729,56 @@ export class Harness {
    * holds with no process is no start (round 2). With `run.lateStarts` the stand-in images are not read while the
    * script runs or `_descendants` lists a process, within `waitMs` (a start may still come, and the read's write-open
    * would refuse it), and are read again at the bound.
+   *
+   * #1111, three additions. (1) The script's end is Node's clock and a creation time the system's, and Node's can read
+   * behind (three joint rows were judged the moment their start file had ended, as if the apply it had started
+   * milliseconds before were no process of the run). So a `lateStarts` run's first look after the script's end is made
+   * `open` (`_tree`): a child stamped after the end as read is counted, unless a later process has the number. That
+   * look's latest such stamp is the bound of every later look, so what it counted stays counted and nothing made later
+   * joins; such a process is waited for and never killed (the kill keeps to the end as read, N-1). (2) While the run
+   * owes a state it is judged by (`run.pending`) the wait goes on within `waitMs` as while a process lives, whatever the
+   * tree shows, and the notes say when the tree showed nothing meanwhile. (3) A kill returns before Windows has taken
+   * the process off its list (the leftover row: ended and named as left in one settle), so after the kills the tree is
+   * read again, within the harness's wait, until nothing ended is listed; only then is what is left named.
    */
   async _settleRun(run: RunRef, waitMs: number, imagesMs = waitMs): Promise<Settled> {
     const t0 = Date.now()
-    const look = async (): Promise<{ running: boolean; tree: Proc[]; images: string[]; unread: boolean }> => {
+    const notes: string[] = []
+    const since = fileTime(run.startMs)
+    const ms = (ft: bigint): string => (Number(ft) / 10_000).toFixed(1)
+    // The bound of the script's own children once it has ended: the end as read, or the first look's latest stamp past it.
+    let bound: bigint | null = null
+    // The looks that listed no process of the run while it still owed its end (`pending`), and when the last one was.
+    const blind = { looks: 0, lastMs: 0, owed: '' }
+    const lateMs: number[] = []
+    const look = async (): Promise<{ running: boolean; tree: Proc[]; images: string[]; unread: boolean; owed: string | null }> => {
       const end = run.endMs()
-      const tree = await this._descendants(run.pid, run.startMs, end)
-      const unread = run.lateStarts === true && (end === null || tree.length > 0) && Date.now() - t0 < waitMs
-      return { running: end === null, tree, images: unread ? [] : run.images?.() ?? [], unread }
+      let tree: Proc[]
+      if (end === null) tree = (await this._tree(run.pid, since, 0n, false)).tree
+      else if (bound !== null) tree = (await this._tree(run.pid, since, bound, false)).tree
+      else {
+        const endFt = fileTime(end)
+        const first = await this._tree(run.pid, since, endFt, run.lateStarts === true)
+        tree = first.tree
+        bound = first.late.reduce((b, p) => (p.created > b ? p.created : b), endFt)
+        if (run.lateStarts === true) {
+          const late = new Set(first.late.map((p) => p.pid))
+          const when = (p: Proc): string => (p.created <= endFt ? `made ${ms(endFt - p.created)} ms before that end as read` : late.has(p.pid) ? `stamped ${ms(p.created - endFt)} ms after that end as read` : `made ${ms(p.created - endFt)} ms after that end, below a process of the run`)
+          notes.push(`the first look after the script's end (${Date.now() - end} ms after it) listed ${tree.length === 0 ? 'no process of the run' : tree.map((p) => `${p.pid} (${when(p)})`).join(', ')}`)
+        }
+        if (first.late.length > 0) {
+          for (const p of first.late) lateMs.push(Number(p.created - endFt) / 10_000)
+          notes.push(`counted ${first.late.length} process${first.late.length === 1 ? '' : 'es'} stamped after that end as read: ${first.late.map((p) => `${p.pid} (${ms(p.created - endFt)} ms after it)`).join(', ')}: waited for, never killed`)
+        }
+      }
+      const owed = run.pending?.() ?? null
+      if (end !== null && tree.length === 0 && owed !== null) {
+        blind.looks++
+        blind.lastMs = Date.now() - t0
+        blind.owed = owed
+      }
+      const unread = run.lateStarts === true && (end === null || tree.length > 0 || owed !== null) && Date.now() - t0 < waitMs
+      return { running: end === null, tree, images: unread ? [] : run.images?.() ?? [], unread, owed }
     }
     const seen = new Map<string, SeenStandIn>()
     let lastSeenAt = 0
@@ -3709,13 +3815,14 @@ export class Harness {
       if (now.images.length === 0 || el >= imagesMs) return false
       return (await watchStandIns(now.images, true)).some((s) => s.env.state !== 'absent')
     }
-    while ((now.running || now.tree.length > 0 || now.images.length > 0) && (await within())) {
+    while ((now.running || now.tree.length > 0 || now.images.length > 0 || now.owed !== null) && (await within())) {
       await nap(25)
       now = await look()
     }
     const waitedMs = Date.now() - t0
-    const notes: string[] = []
     const killed: number[] = []
+    if (blind.looks > 0) notes.push(`${blind.looks} look${blind.looks === 1 ? '' : 's'}, the last ${blind.lastMs} ms into the wait, listed no process of the run while it still owed its end (${blind.owed}): the wait went on for that state, not for a process the watch showed`)
+    if (now.owed !== null) notes.push(`at the bound the run still owed its end: ${now.owed}`)
     // A last look that left the images unread (`lateStarts`, the bound reached while a process of the run lived): the
     // bound judges and ends the stand-ins as they stand now.
     if (now.unread) now = { ...now, images: run.images?.() ?? [], unread: false }
@@ -3723,18 +3830,28 @@ export class Harness {
     // running at the bound (round 4, nit b).
     for (const s of await watchStandIns(now.images, true)) s.atBound = true
     const standIns = [...seen.values()]
-    if (now.tree.length === 0 && now.images.length === 0) return { waitedMs, left: [], killed, notes, standIns }
+    if (now.tree.length === 0 && now.images.length === 0) return { waitedMs, left: [], killed, notes, standIns, lateMs, blindLooks: blind.looks }
     const end = run.endMs()
     const endFt = end === null ? null : fileTime(end)
     const before = endFt === null ? [] : now.tree.filter((p) => p.created <= endFt)
-    killed.push(...(await this._killVerified(before)))
-    for (const img of now.images) killed.push(...(await this._killVerified(await this._runningImage(img), img)))
-    const after = await look()
+    const ended = await this._endVerified(before)
+    for (const img of now.images) ended.push(...(await this._endVerified(await this._runningImage(img), img)))
+    killed.push(...ended.map((p) => p.pid))
+    // What was ended leaves the list a moment after its kill (#1111): looked for again until it has, within the wait.
+    const gone = new Set(ended.map((p) => `${p.pid}@${p.created}`))
+    const listed = (tree: readonly Proc[]): Proc[] => tree.filter((p) => gone.has(`${p.pid}@${p.created}`))
+    const killedAt = Date.now()
+    let after = await look()
+    while (listed(after.tree).length > 0 && Date.now() - killedAt < this.opts.waitMs) {
+      await nap(25)
+      after = await look()
+    }
     const left = after.tree
     if (killed.length > 0) notes.push(`still running ${waitedMs} ms after the script's end, ended (number and creation time checked): ${killed.join(', ')}`)
+    if (listed(left).length > 0) notes.push(`ended and still listed ${Date.now() - killedAt} ms later: ${listed(left).map((p) => p.pid).join(', ')}`)
     if (left.length > 0) notes.push(`left running (made after the script ended, or no longer matching: never killed): ${left.map((p) => p.pid).join(', ')}`)
     if (after.images.length > 0) notes.push(`stand-in images still in use: ${after.images.join(', ')}`)
-    return { waitedMs, left, killed, notes, standIns }
+    return { waitedMs, left, killed, notes, standIns, lateMs, blindLooks: blind.looks }
   }
 
   /**
@@ -4754,7 +4871,15 @@ class CaseRun {
       // (the resume and what it starts) are waited for before anything the event set up ends, so a cross-os row's live
       // process lives through the whole apply, and must still live now. The apply starts the app after the start file
       // has ended: no write-open of a stand-in while a process of the run lives (RunRef `lateStarts`).
-      records = await this.collectStarts(true)
+      // #1111: three such rows were judged the moment the start file had ended, with nothing in their logs about the
+      // apply. A cmd row whose end has no updates/applying is therefore not judged while that folder stands (the apply
+      // removes it in its last line, record 5.5 "The new app's start"), whatever the process watch shows, within the
+      // same bound; and what the hand-over left is logged at the start file's end and again once the run has settled.
+      const goes = this.twin === 'cmd' && exit === 0 && Object.entries(x.after?.paths ?? {}).some(([k, v]) => this.p(k) === 'updates/applying' && v.absent === true)
+      const owes = goes ? (): string | null => (fs.existsSync(this.abs('updates/applying')) ? 'updates/applying still stands, which the apply removes in its last line' : null) : undefined
+      this.note(`the hand-over at the start file's end: ${this.handOver(before)}`)
+      records = await this.collectStarts(true, owes)
+      this.note(`the hand-over once the run had settled: ${this.handOver(before)}`)
       if (this.jointLivePid !== null && !isAlive(this.jointLivePid)) this.problems.push(`harness: the cross-os row's live process ${this.jointLivePid} (handoff.txt's pid) had ended before the run did: the row proves nothing about a live pid`)
       await this.hn.cleanup()
     } else {
@@ -5802,12 +5927,16 @@ class CaseRun {
       } else if (got.snap) {
         const snap = got.snap
         const fresh = this.parkNames.filter((n) => !snap.after.nodes.has(`updates/previous/${n}`))
+        const matchedMs = Date.now() - this.runStart
         await this.parkHolder?.release()
-        this.note(`park: matched; hold released on ${this.parkNames.join(', ') || 'nothing'}`)
+        this.note(`park: matched ${matchedMs} ms after the spawn; hold released on ${this.parkNames.join(', ') || 'nothing'} at ${Date.now() - this.runStart} ms`)
         // Polled until it arrives or the script has ended (after which nothing moves it), bounded by waitMs.
         const there = (): boolean => fresh.some((n) => fs.existsSync(this.abs(`updates/previous/${n}`)))
         await pollUntil(() => there() || s.code !== undefined, this.hn.opts.waitMs)
         const arrived = fresh.length > 0 && there()
+        // #1111: what the release found, in the log either way. A script that never retries passes here when its one
+        // try comes after the release; the times say when that happened (the j2 mutation, CI: no problem and no word).
+        this.note(`park: ${fresh.join(', ') || 'no held artifact'} ${arrived ? 'had reached' : 'had not reached'} updates/previous/ ${Date.now() - this.runStart} ms after the spawn; the script ${s.code === undefined ? 'still ran' : `had ended (exit ${s.code})`}`)
         if (!arrived) this.problems.push(`park: the hold was released, and ${fresh.join(', ') || 'no held artifact'} never reached updates/previous/ (the script did not keep retrying its first out-move)`)
       }
     } else {
@@ -6037,6 +6166,31 @@ class CaseRun {
     return at >= 0 && /^(\s|$)/.test(line.slice(at + 1 + mark.length))
   }
 
+  /**
+   * What a joint row's hand-over has left right now, for the log (#1111): the launch markers (the start file makes one,
+   * the apply that takes the lock deletes them), the apply's `started` (its first write) and lock, and how far
+   * update.log has grown since the start.
+   */
+  private handOver(before: Snapshot): string {
+    const was = (name: string): string => (before.nodes.has(`updates/applying/${name}`) ? 'there' : 'absent')
+    const had = [...before.nodes.keys()].flatMap((k) => /^updates\/applying\/(launch-\d+)$/.exec(k)?.[1] ?? []).sort()
+    let names: string[]
+    try {
+      names = fs.readdirSync(this.abs('updates/applying'))
+    } catch {
+      names = []
+    }
+    const is = (name: string): string => (names.includes(name) ? 'there' : 'absent')
+    let log = 'absent'
+    try {
+      log = `${fs.statSync(this.abs('updates/update.log')).size - (before.nodes.get('updates/update.log')?.size ?? 0)} bytes longer`
+    } catch {
+      // absent
+    }
+    const marks = names.filter((n) => /^launch-\d+$/.test(n)).sort()
+    return `updates/applying ${fs.existsSync(this.abs('updates/applying')) ? 'there' : 'gone'}; launch markers ${marks.join(', ') || 'none'} (before the start: ${had.join(', ') || 'none'}); started ${is('started')} (before: ${was('started')}); apply.lock ${is('apply.lock')} (before: ${was('apply.lock')}); update.log ${log}`
+  }
+
   /** When this step's script ended, from its tracked child process (null while Node still holds it as running). */
   private scriptEnd(): number | null {
     const s = this.script
@@ -6055,9 +6209,9 @@ class CaseRun {
    * images held), and for a bash twin (Git Bash) then the MSYS processes that carry this run's HRH_REC (T7.10b round 6:
    * an orphaned background start no process tree shows). POSIX: the processes that carry this run's HRH_REC, each checked
    * again just before its kill, which ends that process alone. `lateStarts`: a joint row's, whose apply starts the app
-   * after the start file has ended (RunRef `lateStarts`).
+   * after the start file has ended (RunRef `lateStarts`); `pending`: the state such a row still owes (RunRef `pending`).
    */
-  private async collectStarts(lateStarts = false): Promise<StartRecord[]> {
+  private async collectStarts(lateStarts = false, pending?: () => string | null): Promise<StartRecord[]> {
     if (process.platform === 'win32') {
       // A stand-in still starting (its image in use, no record yet) gets the rest of the child budget, counted from the
       // spawn, never less than waitMs: row files 45 s after the spawn on the box, 195 s on CI (T7.10b review M-3).
@@ -6067,8 +6221,10 @@ class CaseRun {
       // its recorder, so one that never recorded was still starting; one without it ran unrecorded (the script's).
       const recorder = join(this.hn._support(), 'recorder.cjs').split(sep).join('/')
       const envFault = this.hn._envFault()
-      const r = await this.hn._settleRun({ pid: this.scriptPid, startMs: this.runStart, endMs: () => this.scriptEnd(), images: () => (this.twin === 'cmd' ? this.busyImages() : []), recorder, ...(envFault === undefined ? {} : { envFault }), ...(lateStarts ? { lateStarts } : {}) }, settleMs, rest)
+      const r = await this.hn._settleRun({ pid: this.scriptPid, startMs: this.runStart, endMs: () => this.scriptEnd(), images: () => (this.twin === 'cmd' ? this.busyImages() : []), recorder, ...(envFault === undefined ? {} : { envFault }), ...(lateStarts ? { lateStarts } : {}), ...(pending ? { pending } : {}) }, settleMs, rest)
       for (const n of r.notes) this.note(n)
+      jointMet.lateMs.push(...(r.lateMs ?? []))
+      if ((r.blindLooks ?? 0) > 0) jointMet.blindRuns++
       // T7.10b round 3 (N-1, the orchestrator's ruling): every stand-in process seen that never recorded fails the run,
       // whatever else was recorded; the label says whose it is (N-2: from the process's own environment). Round 4: an
       // environment the watch could not read says so, with the read's error, and is labelled neither's (N-4); "still

@@ -48,6 +48,7 @@ import {
   type CaseTwin,
   type HomeSpec,
   type Host,
+  type Proc,
   type Row,
   type RunResult,
   type TextValues
@@ -558,12 +559,17 @@ const PROOFS: Proof[] = [
     text: CMD_PARK_FORWARD,
     // The review's park-forward-no-retry.cmd, kept running a while after it gave the move up, so the drive matches the
     // case while it still runs (the review's passing order; one that ends first fails as "the parked script ended").
+    // #1111: its one try stands before the write that completes the case's drive (unconfirmed.txt), not after it. The
+    // harness releases the hold as soon as the drive is the case's; with the try after that write, a stand-in that
+    // stalled between the two made its try after the release, the move went through, and the mutation went unpunished
+    // (run 50634446868, attempt 2: no problem at all). In this order no match, and so no release, comes before the try.
     mutations: [
       {
         name: 'the first out-move tried once, no retry, then idle until it ends',
         edits: [
+          ['>nul move /y "%R%\\updates\\unconfirmed.tmp" "%R%\\updates\\unconfirmed.txt"\r\n', ''],
           ['for /l %%n in (1,1,3000) do', 'for /l %%n in (1,1,1) do'],
-          ['exit /b 0', 'for /l %%i in (1,1,1000000) do rem\r\nexit /b 0']
+          ['exit /b 0', '>nul move /y "%R%\\updates\\unconfirmed.tmp" "%R%\\updates\\unconfirmed.txt"\r\nfor /l %%i in (1,1,1000000) do rem\r\nexit /b 0']
         ],
         red: /^park: the hold was released, and HilbertRaum-1\.0\.0-portable\.exe never reached updates\/previous\//
       }
@@ -756,11 +762,14 @@ for (const p of PROOFS) {
       async (_, m) => {
         let text = p.text
         for (const [from, to] of m.edits) {
-          if (text.includes(from)) text = text.split(from).join(to)
+          // Every edit finds its text (#1111: one that silently found none would leave another mutant than the one named).
+          expect(text.includes(from), `the edit of ${JSON.stringify(from)} finds its text`).toBe(true)
+          text = text.split(from).join(to)
         }
         expect(text, 'the mutation changes the stand-in').not.toBe(p.text)
         const r = await runStandIn(p, text)
-        expect(r.problems.some((x) => m.red.test(x)), `expected a problem matching ${m.red}, got:\n${r.problems.join('\n')}`).toBe(true)
+        // The run's log too (#1111): a mutation that went unpunished says in it what the harness saw.
+        expect(r.problems.some((x) => m.red.test(x)), `expected a problem matching ${m.red}, got:\n${r.problems.join('\n')}\nthe run's log:\n${r.log.join('\n')}`).toBe(true)
       },
       testBudgetMs(45_000)
     )
@@ -1087,6 +1096,170 @@ describe.skipIf(process.platform !== 'win32')('the Windows process watch knows a
       expect(r.left).toEqual([])
       expect(r.notes.join('\n')).toMatch(new RegExp(`ended \\(number and creation time checked\\): ${leftover}`))
       await until(() => !running(leftover), 'the leftover ended', 10_000)
+    } finally {
+      await hn.cleanup()
+      hn.dispose()
+    }
+  }, testBudgetMs(60_000))
+
+  /** A script that starts a leftover living `lifeMs`, prints its number and ends: both numbers, and the two times as read. */
+  const endedScript = async (lifeMs: number): Promise<{ pid: number; leftover: number; startMs: number; endMs: number }> => {
+    const startMs = Date.now()
+    const script = spawn(process.execPath, ['-e', `const c = require('child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, ${lifeMs})'], { detached: true, stdio: 'ignore', windowsHide: true }); process.stdout.write(String(c.pid)); c.unref()`], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true })
+    mine.push(script)
+    let out = ''
+    script.stdout?.setEncoding('utf8').on('data', (d: string) => (out += d))
+    await within(new Promise((res) => script.on('exit', res)), 'the script ended', 10_000)
+    return { pid: script.pid ?? -1, leftover: Number(out), startMs, endMs: Date.now() }
+  }
+
+  // #1111 (run 50634446868, attempt 1): the row above failed on `left`: the look right after the kill still listed the
+  // leftover it had just ended. A kill returns before Windows has taken the process off its list, so the settle looks
+  // again, within the harness's wait, until nothing it ended is listed. No real process can be made to stay listed, so
+  // the watch's list is held back here: it goes on naming `pid` for `forMs` after the look that first found it gone.
+  const keepListed = (hn: Harness, pid: number, forMs: number): void => {
+    const tree = hn._tree.bind(hn)
+    let last: Proc | undefined
+    let goneAt: number | null = null
+    hn._tree = async (...query) => {
+      const got = await tree(...query)
+      const listed = got.tree.find((p) => p.pid === pid)
+      if (listed) last = listed
+      else if (last) {
+        goneAt ??= Date.now()
+        if (Date.now() - goneAt < forMs) return { ...got, tree: [...got.tree, last] }
+      }
+      return got
+    }
+  }
+
+  it('names no process as left that it has just ended and the watch still lists for a moment (#1111)', async () => {
+    const hn = new Harness({ childMs: testBudgetMs(30_000), waitMs: hangBudgetMs(10_000) })
+    try {
+      const run = await endedScript(60_000)
+      keepListed(hn, run.leftover, 300)
+      const r = await hn._settleRun({ pid: run.pid, startMs: run.startMs, endMs: () => run.endMs }, 1_000)
+      expect(r.killed).toEqual([run.leftover])
+      expect(r.left).toEqual([])
+      await until(() => !running(run.leftover), 'the leftover ended', 10_000)
+    } finally {
+      await hn.cleanup()
+      hn.dispose()
+    }
+  }, testBudgetMs(60_000))
+
+  it('still names a process it ended that stays listed past the wait, and says so (#1111)', async () => {
+    // The wait for an ended process to leave the list is the harness's own wait: short here, so the row reaches it.
+    const hn = new Harness({ childMs: testBudgetMs(30_000), waitMs: hangBudgetMs(3_000) })
+    try {
+      const run = await endedScript(60_000)
+      keepListed(hn, run.leftover, Number.POSITIVE_INFINITY)
+      const r = await hn._settleRun({ pid: run.pid, startMs: run.startMs, endMs: () => run.endMs }, 1_000)
+      expect(r.killed).toEqual([run.leftover])
+      expect(pids(r.left)).toEqual([run.leftover])
+      expect(r.notes.join('\n')).toMatch(new RegExp(`ended and still listed \\d+ ms later: ${run.leftover}`))
+    } finally {
+      await hn.cleanup()
+      hn.dispose()
+    }
+  }, testBudgetMs(60_000))
+
+  // #1111 (runs 50634446868 and 50650662895, three joint rows): the start file ended and the row was judged at once, as
+  // if the apply it had started milliseconds earlier were no process of the run. The script's end is read from Node's
+  // clock and a process's creation time from the system's; where Node's reads behind, such a child is stamped after
+  // the end as read. A run that only its tree keeps waiting (`lateStarts`) therefore counts such a child at its first
+  // look after the script's end. Modelled by an end read at the script's start: every child is stamped after it. The
+  // leftover lives far longer than the row and the row ends it itself, so no lifetime here races the box's load.
+  it('with lateStarts counts a child stamped after the end as read, waits for it and never kills it, and still neither counts nor kills a later process that has the number (#1111)', async () => {
+    const hn = new Harness({ childMs: testBudgetMs(30_000), waitMs: hangBudgetMs(10_000) })
+    try {
+      const run = await endedScript(60_000)
+      const endAsRead = run.startMs
+      // By the end as read alone the leftover is none of the run's: the rule every other run keeps (N-1).
+      expect(pids(await hn._descendants(run.pid, run.startMs, endAsRead)), 'by the end as read alone').not.toContain(run.leftover)
+      // An unrelated live process with a child, asked about as if it had the ended script's number (the row above).
+      const other = spawn(process.execPath, ['-e', "const c = require('child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore', windowsHide: true }); process.stdout.write(String(c.pid)); setTimeout(() => {}, 60000)"], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true })
+      mine.push(other)
+      let otherOut = ''
+      other.stdout?.setEncoding('utf8').on('data', (d: string) => (otherOut += d))
+      await until(() => otherOut.length > 0, 'the unrelated process started its child', 10_000)
+      const modelled = await hn._settleRun({ pid: other.pid ?? -1, startMs: run.startMs, endMs: () => endAsRead, lateStarts: true }, hangBudgetMs(5_000))
+      expect({ left: modelled.left, killed: modelled.killed }, 'a later process under the number: its child is none of the run').toEqual({ left: [], killed: [] })
+      expect(running(other.pid) && running(Number(otherOut)), 'the unrelated process and its child live').toBe(true)
+      // The real run, to a short bound: the leftover is counted, and at the bound named as left and not ended (the kill
+      // keeps to the end as read: a process stamped after it is never ended on the strength of a number, N-1).
+      const real = { pid: run.pid, startMs: run.startMs, endMs: () => endAsRead, lateStarts: true }
+      const short = await hn._settleRun(real, 300)
+      expect(short.waitedMs).toBeGreaterThanOrEqual(300)
+      expect({ left: pids(short.left), killed: short.killed }, 'at the bound: named as left, never killed').toEqual({ left: [run.leftover], killed: [] })
+      expect(short.notes.join('\n')).toMatch(new RegExp(`counted 1 process stamped after that end as read: ${run.leftover} \\(`))
+      expect(running(run.leftover), 'the leftover runs on after the bound').toBe(true)
+      // And to a long one: the settle is still waiting after three looks (one that did not count the leftover returns
+      // after its first); the row then ends the leftover, by number and creation time, and the settle returns clean.
+      const tree = hn._tree.bind(hn)
+      let looks = 0
+      hn._tree = (...query) => {
+        looks++
+        return tree(...query)
+      }
+      let settled = false
+      const settling = hn._settleRun(real, hangBudgetMs(10_000)).finally(() => (settled = true))
+      try {
+        await until(() => looks >= 3 || settled, 'the settle looked three times', 5_000)
+        expect(settled, `the settle waits while the process it counted lives (${looks} look(s) so far)`).toBe(false)
+        expect(await hn._killVerified(short.left), 'the row ends the leftover itself').toEqual([run.leftover])
+      } finally {
+        await settling.catch(() => undefined)
+      }
+      const long = await settling
+      expect({ left: long.left, killed: long.killed }).toEqual({ left: [], killed: [] })
+      await until(() => !running(run.leftover), 'the leftover ended', 10_000)
+    } finally {
+      await hn.cleanup()
+      hn.dispose()
+    }
+  }, testBudgetMs(60_000))
+
+  // #1111: a run is not judged before the state it is judged by. While it owes that state (`pending`) the settle goes on
+  // within its bound although the watch lists no process, reads no stand-in image (a start may still come), and says
+  // in its notes what the watch did not show.
+  it('waits for a state the run still owes although no process is listed, reads no image meanwhile, and names what stayed owed at the bound (#1111)', async () => {
+    const hn = new Harness({ childMs: testBudgetMs(30_000), waitMs: hangBudgetMs(10_000) })
+    try {
+      const startMs = Date.now()
+      const script = spawn(process.execPath, ['-e', ''], { stdio: 'ignore', windowsHide: true })
+      mine.push(script)
+      await within(new Promise((res) => script.on('exit', res)), 'the script ended', 10_000)
+      const endMs = Date.now()
+      // Owed at the first three looks, as a joint row's folder stands until its apply's last line.
+      let looks = 0
+      let owes = true
+      const readWhileOwed: number[] = []
+      const r = await hn._settleRun(
+        {
+          pid: script.pid ?? -1,
+          startMs,
+          endMs: () => endMs,
+          lateStarts: true,
+          pending: () => {
+            owes = ++looks <= 3
+            return owes ? 'the folder still stands' : null
+          },
+          images: () => {
+            if (owes) readWhileOwed.push(looks)
+            return []
+          }
+        },
+        hangBudgetMs(10_000)
+      )
+      expect(looks, 'looked again while the state was owed').toBeGreaterThanOrEqual(4)
+      expect(readWhileOwed, 'no stand-in image read while the state was owed').toEqual([])
+      expect({ left: r.left, killed: r.killed }).toEqual({ left: [], killed: [] })
+      expect(r.notes.join('\n')).toMatch(/listed no process of the run while it still owed its end \(the folder still stands\)/)
+      // Never owed away: the bound ends the wait, and the notes say what was still owed.
+      const stuck = await hn._settleRun({ pid: script.pid ?? -1, startMs, endMs: () => endMs, lateStarts: true, pending: () => 'the folder still stands' }, 300)
+      expect(stuck.waitedMs).toBeGreaterThanOrEqual(300)
+      expect(stuck.notes.join('\n')).toMatch(/at the bound the run still owed its end: the folder still stands/)
     } finally {
       await hn.cleanup()
       hn.dispose()
