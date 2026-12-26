@@ -1,0 +1,18 @@
+# One first start of a test build that Norton had never scanned, watched from outside (26 December 2026; local time UTC+1).
+# Build: vA of run 09f8dd9f00a6, copied into a new folder, started through its own start program with a profile folder of its own and
+# a DevTools port. "stub" is the portable app's start program, "main" the app's main process; "pid<parent". Seconds count from before
+# the start program was called; Norton held that call itself for about 23 seconds, so the first line stands at +24.3 s.
+21:05:51.788 +24.3 s [stub 23240<1836]; window []; listening []
+21:06:03.358 +35.9 s [stub 23240<1836, main 2388<23240]; window []; listening []
+21:06:04.328 +36.9 s [stub 23240<1836, main 2388<23240, main 19688<23240]; window []; listening []
+21:06:07.330 +39.9 s [stub 23240<1836, main 2388<23240, main 19688<23240, gpu-process 24728<19688, utility 28356<19688]; window []; listening [127.0.0.1:9643 pid 19688]
+21:06:08.350 +40.9 s [stub 23240<1836, main 2388<23240, main 19688<23240, utility 28356<19688, gpu-process 25708<19688]; window []; listening [127.0.0.1:9643 pid 19688]
+21:06:09.349 +41.9 s [stub 23240<1836, main 2388<23240, main 19688<23240, utility 28356<19688, gpu-process 15708<19688]; window []; listening [127.0.0.1:9643 pid 19688]
+21:06:10.367 +42.9 s [stub 23240<1836, main 2388<23240, main 19688<23240, utility 28356<19688, gpu-process 30108<19688]; window []; listening [127.0.0.1:9643 pid 19688]
+21:06:11.343 +43.9 s [stub 23240<1836, main 2388<23240, main 19688<23240, utility 28356<19688]; window []; listening [127.0.0.1:9643 pid 19688]
+21:06:33.052 +65.6 s [stub 23240<1836, main 2388<23240, main 19688<23240]; window []; listening [127.0.0.1:9643 pid 19688]
+21:07:02.672 +95.2 s [stub 23240<1836, main 2388<23240]; window []; listening []
+21:07:03.624 +96.2 s [stub 23240<1836, main 2388<23240, gpu-process 32600<2388, utility 22128<2388]; window []; listening [127.0.0.1:9643 pid 2388]
+21:07:04.572 +97.1 s [stub 23240<1836, main 2388<23240, gpu-process 32600<2388, utility 22128<2388, renderer 5028<2388]; window []; listening [127.0.0.1:9643 pid 2388]
+21:07:05.533 +98.1 s [stub 23240<1836, main 2388<23240, gpu-process 32600<2388, utility 22128<2388, renderer 5028<2388]; window [2388:HilbertRaum]; listening [127.0.0.1:9643 pid 2388]
+# Afterwards: the oldest file in the profile folder was made at 21:07:02.615, by 2388. The copy 19688 left no file there.

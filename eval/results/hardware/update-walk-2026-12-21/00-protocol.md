@@ -22,7 +22,7 @@ Linux together.
 
 | | System | Used for |
 |---|---|---|
-| the PC | Windows 11 Pro 26H2, build 26300.10253 (the walk's own line reads the registry's old "Windows 10 Pro"); an NVIDIA graphics card; Norton 360 | `baseline/`, `round5/`, `kit/`, `box/`, `stage-b/`, `hold/box-exfat.log.txt`, `suites/t11-*` |
+| the PC | Windows 11 Pro 26H2, build 26300.10253 (the walk's own line reads the registry's old "Windows 10 Pro"); an NVIDIA graphics card; Norton 360 | `baseline/`, `round5/`, `kit/`, `box/`, `stage-b/`, `closing/`, `scanned/`, `hold/box-exfat.log.txt`, `suites/t11-*` |
 | the second PC | Windows 11 Education 26H2, build 26300.10253, German; Microsoft Defender only, switched on; Smart App Control off; long paths off; fast startup on | `pc-d/`, `hold/pc-d-*` |
 | GitHub's computers | `windows-2025` (x64), `windows-11-arm`, `macos-15` (Apple processor), `ubuntu-24.04` (x64), images as each log names them; the probes of the Mac start file also on `macos-26`; the test suites on the runners of `ci.yml` | `hosted/`, `rehearsals/`, `suites/ci-run-*` |
 
@@ -43,6 +43,8 @@ computers only (`rehearsals/`).
 | the same builds | 23 December, 00:16 to 01:05 | `bb6b8b81`, `d012d8fb`, `5cd1fa3e` | sitting 4: M2D6, PF-U1 to PF-U4 | `box/s4.out.txt`, `box/s4b.out.txt`, `box/s4c.out.txt` |
 | the same builds | 23 December, 01:05 to 01:25 and 01:35 to 01:44 | `5cd1fa3e` | sitting 5: D61-11, D61-12, FL-U; then VF and RO | `box/s5a.out.txt`, `box/s5b.out.txt` |
 | `11be2612a001` | 26 December, 06:54 to 07:06 (the builds), 16:39 to 20:19 | builds and head `06e6e2fe`; the repeats at `ac3cce5c` | the closing run on the final code: every row that needs no person, 87 tests | `closing/` |
+| `11be2612a001`, the same builds | 26 December, 20:45 to 21:02 | walk at `ac3cce5c` | five rows of the closing run once more, with Norton scanning: W1, H1, GB1, K1 and ED (ED failed at first and passed at its second try) | `scanned/` |
+| no walk run | 26 December, 21:04 to 21:07 | a build of `8b1c6d93` that Norton had never scanned | one first start under Norton, watched from outside | `scanned/first-start-watch.txt` |
 | no walk run | 21 December, 21:26 UTC | the kit's hold probe | when Windows lets go of the app file after the app ended, exFAT stick, Norton on | `hold/box-exfat.log.txt` |
 | no walk run | 26 December, 02:37 | the same builds | the stick the second PC had left, taken to the PC and started there by hand | `box/q14-update-log.txt`, `box/q14-tree-after-quit.txt` |
 | no walk run | 26 December, 08:49 to 09:10 | the same builds | stage B: the project's really used test drive takes the update, the newer engine, "Go back", the update again and a version that ends at once; nobody at the PC | `stage-b/steps.txt` |
@@ -71,6 +73,8 @@ what Norton's own log showed. The `# env:` lines of `round5/` and `kit/` read `H
 although these runs were scanned. On 21 December that word stood for programs the owner had allowed before, not for the
 runs' folders: Norton's own log shows start scans of the walk's programs and five alerts during those runs. In `box/`
 the same word means the excluded folders, in `closing/` as well. The folders of `stage-b/` were excluded too.
+For `scanned/` the owner had taken the run's folder off the list again; the word there is left over from the closing
+run, and Norton's log shows its scan of each of the three builds.
 
 ## 3. The second PC and the stick between two computers (26 December)
 
@@ -154,7 +158,6 @@ visits; the stick's file lists of the second PC, which name a program that has n
 
 ## 7. Not in this folder yet
 
-- The short run that Norton scans, after the exclusions are taken off.
 - The pull of the used drive in the middle of an update, and the check after it (stage B's last four steps).
 - The visits at a Mac and at a Linux desktop, and the second PC's engine and browser steps. The record's §10.5 says
   when each is due.

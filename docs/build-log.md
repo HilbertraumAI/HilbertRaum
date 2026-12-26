@@ -38,7 +38,7 @@ the version rule), #1069 (the import), #1073 (the owner's release tools), #1085 
 (the import's screens), #1099 ("Restart and update"), #1103 (the update walk), #1106 (the drive's content and "Go back"), #1117 (the AI
 engine after an update), #1119 (`master` brought in again), #1122 (the texts of an engine install from a file), #1123 (the wave review's
 findings), #1124 (the real update page, registration page and support contact), #1125 (three model download addresses), #1126 (the Mac
-start file keeps only a whole unpacked app), <<PR-11b>> (the walk on real computers) and <<PR-14>> (this close).
+start file keeps only a whole unpacked app), #1127 (the walk on real computers) and the pull request of this close.
 
 Three decisions of the owner changed what the wave delivers. The online check for updates was left out (2026-11-22). So was the
 migration framework (2026-12-20). Both come after release 1. And the deploy stop was lifted once (2026-12-22), for the
@@ -48,6 +48,7 @@ At the close the update walk had 117 tests. The rows for GitHub's computers pass
 systems. The other rows ran on the project's Windows PC, those with a pulled stick or an admin prompt with the owner, and a second Windows
 PC with Defender only took six updates of six (record §10.4 "As built in P11b"). The closing run on the project's PC, on the final code, on
 2026-12-26: every row that needs no person passed, 87 tests; three of them at the repeat only, after a correction of the walk's own test code.
+Five of the update's rows ran once more that evening with Norton scanning and passed, one of them at its second try (record §10.4, group 13).
 On 2026-12-26 the project's really used test drive took the update there as well, with the newer AI engine, "Go back" and a version that
 never opens. The whole test suite on Windows, on the final code: 26,107 tests passed and 3,629 skipped, none failed.
 

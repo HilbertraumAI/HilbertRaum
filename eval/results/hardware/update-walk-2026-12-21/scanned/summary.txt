@@ -1,0 +1,6 @@
+# scanned run, run 11be2612a001, 2026-12-26T20:45:43.4108720+01:00, HEAD ac3cce5c, status:
+# part 1 (G0|W1|H1|GB1|K1):: exit 0, 2026-12-26T20:55:02.1132213+01:00 (scan-part1.txt)
+# part 8 (G0|ED):: exit 1, 2026-12-26T20:57:56.5055877+01:00 (scan-part8.txt)
+# scanned run done 2026-12-26T20:57:56.5055877+01:00
+# repeat of part 8 (G0|ED): starts 2026-12-26T21:00:11.2785668+01:00
+# repeat of part 8 (G0|ED):: exit 0, 2026-12-26T21:02:03.7409914+01:00 (scan-part8b.txt)

@@ -788,10 +788,11 @@ open round's item stays the last block of §5.)
   first start of a new version. On 2026-12-21, during runs of unsigned test builds, Norton raised five
   alerts ("IDP.Generic"; each answered "allow"); the rows with a pulled stick then ran in folders it did
   not scan. On a second PC with Defender only, six updates of six went through on 2026-12-26 without an
-  alert. The app names a blocked start (`UPD-HELPER-BLOCKED`) and offers another try. Open: a short run
-  that Norton scans, once its exclusions are off (record §10.4, group 13) <<EXIT>>; the AI engine's
-  install under Defender (§5 item 3 (c)); a run with the signed files, and one with Smart App Control on
-  (`docs/packaging.md` "Manual pre-ship checklist", items 17 and 19), before the first Kit is sold.
+  alert. Five update rows passed that evening with Norton scanning; under Norton the first start of each
+  new version takes over a minute (record §10.4, group 13). The app names a blocked start
+  (`UPD-HELPER-BLOCKED`) and offers another try. Open: the AI engine's install under Defender (§5
+  item 3 (c)); a run with the signed files, and one with Smart App Control on (`docs/packaging.md`
+  "Manual pre-ship checklist", items 17 and 19), before the first Kit is sold.
 
 ---
 ## 7. Conventions

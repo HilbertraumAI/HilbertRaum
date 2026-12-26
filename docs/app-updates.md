@@ -8039,7 +8039,9 @@ commit").
   start stalls before the app's main process runs: W2-NA once (two stubs started 0.6 s apart, the second's
   unpack folder left half full, no `startup` line; the known Norton double-stub start, P11a's T11.0) and KF
   once (a stub stalled in the middle of its unpack). Neither reached the hook; each row was green when run
-  alone. A red row of this kind is run again alone before it counts as a finding.
+  alone. A red row of this kind is run again alone before it counts as a finding. (P11b found the cause of the
+  first kind: the second stub is a copy that Norton runs in its sandbox; "As built in P11b", group 13. KF's
+  is not looked into.)
 - **The real `HOME` on a developer's Mac.** The macOS rows run with the account's own `HOME`, so a walk
   on a developer's Mac meets §6.9's two-Kits limit: the macOS cache prune may remove another version's
   cache there (time only). A fresh runner has none.
@@ -8132,10 +8134,10 @@ RN's half that needs a model is written `NOT WALKED`.
 | The box | part 0, the builds and the update files | passed (559 s) | `part0.out.txt` |
 | The box | part 1: G0, W1, H1, H2, H3, H4, GB1, K1, K1b, K2, K3, K4, K5 | passed, 13 of 13 | `part1.out.txt` |
 | The box | part 2: G0, R, M1 to M4, X1, CE3, D1, OD-2 | passed, 10 of 10. OD-2's fifth moment (m5) was not reached in three tries, as before (Q17) | `part2.out.txt` |
-| The box, the USB 3 stick | part 3, first try: G0, W2-NA, K-NA, W-E, H5-E, K-E, F-E | 6 of 7 passed; **W2-NA failed**: the new version's start "ended before its window (22623 ms)". Two start programs of vB with one parent stood 0.66 s apart, and the one the walk followed ended with its unpack folder half full: the known double start ("As built in PR-8a", "The known flake") | `part3.out.txt` |
+| The box, the USB 3 stick | part 3, first try: G0, W2-NA, K-NA, W-E, H5-E, K-E, F-E | 6 of 7 passed; **W2-NA failed**: the new version's start "ended before its window (22623 ms)". Two start programs of vB with one parent stood 0.66 s apart, and the one the walk followed ended with its unpack folder half full: it was the copy in Norton's sandbox, not the update's own start (group 13) | `part3.out.txt` |
 | The box, the USB 3 stick | part 3 again, G0 and W2-NA alone | passed, 2 of 2 | `part3b.out.txt` |
 | The box | part 4: G0, PO, TK-S, TK-O, KA, KD, KJ5, KJ6, KFL, KF, UNC | passed, 11 of 11 | `part4.out.txt` |
-| The box, the USB 3 stick | part 5, first try: G0 and TM-E | **TM-E failed**: after vA's first start (77.2 s to its window) the walk found "no DevTools page on port 9875"; the cause is not proven | `part5.out.txt` |
+| The box, the USB 3 stick | part 5, first try: G0 and TM-E | **TM-E failed**: after vA's first start (77.2 s to its window) the walk found "no DevTools page on port 9875"; Norton had run the build in its sandbox first (group 13), which is the likely cause | `part5.out.txt` |
 | The box, the USB 3 stick | part 5 again: G0 and TM-E | passed ("The measured times" below) | `part5b.out.txt` |
 | The box, the USB 3 stick | part 6, whole: G0, RM-1a to RM-1d, R1, D-1, R6, RM-2a to RM-2e, RM-3a, RM-3b, R4, D61-1 to D61-4, D61-16, D61-9, R3 | passed, 23 of 23. R4, RM-1d's case with a separate CPU copy and D61-4's CPU half were not walked, as in P11a | `part6.out.txt` |
 | The box, the pull stick | part 7 without the owner: G0 and R8 | passed, 2 of 2 | `part7.out.txt` |
@@ -8301,7 +8303,8 @@ computer were unchanged.
 | Five alerts "IDP.Generic" on 21 December, at 17:33 (EG), 17:43 (TB-E), 18:16 (PF-AV), 20:40 (PF-HOLD) and 21:17 (TC-E) | the owner answered "allow" to each, between 4 seconds and 36 minutes later. Norton's log names no file for such an alert. Norton's list of allowed programs (a photo of 22 December, in the working papers) names four `llama-server.exe` files in the folders of EG, TB-E, PF-AV and PF-HOLD and one unpacked test build of the app. More alerts in the same log, all answered with "allow": three on 17 December, three on 19 December, one on 20 December, and one on 26 December at 02:24, which belongs to no run of this record as far as the logs show |
 | The owner's round, from about 00:30 on 22 December | the walk's folders were excluded from Norton's scans (owner 2026-12-22), so an alert could not stop a row in the middle of a pull. These runs are no evidence about Norton. R7-W's virtual disk was not on the list, and Norton's log has no line about it. Q14's stick was not on it either: Norton scanned the new version's start there on 26 December and raised nothing. Stage B's folders (group 11) were on it |
 | The closing run of 26 December (group 14) | its folder was excluded too (owner 2026-12-26). Norton's log shows no detection, no scan and no alert during the engine rows, where the walk reads it |
-| After the round: the exclusions are taken off, and a short run of the update rows is scanned at the final head | not run yet; it needs the owner at the PC, and its result comes with the next change of this record |
+| The short run that Norton scanned, 26 December, 19:45 to 20:02 UTC (`scanned/`): the closing run's folder was off the exception list again (owner), its builds the same, so Norton had never scanned them. Rows G0, W1, H1, GB1, K1 and ED (the new engine by download) | passed, ED at its second try. The first start of each of the three builds took 79.3, 81.5 and 78.4 s to its window, every later start 14.3 to 16.7 s; from the press to the new version's window 84.0 s at that version's first start, 16.7 to 18.0 s after it. Norton's log has one sandbox scan for each of the three builds, no alert and no file taken away |
+| Why ED failed at first, and what a first start under Norton is | Norton starts a program file it has never seen a second time, in its own sandbox, and holds the real start until that copy has ended (its log: "Sandboxing", 60 to 67 s later "Not sandboxing"). In a start watched for this (`scanned/first-start-watch.txt`) the held app then opened within 3 s, and the copy had left no file in the app's data folder. So the walk can meet two processes where it expects one. On 21 December it followed the copy of the start program and called W2-NA failed when that copy ended; by Norton's log the update's own app started 12 s later. ED, and TM-E's first try of 21 December, found no DevTools page after such a first start: most likely the copy, which gets the same port, still held it; that was not seen happening. A person's start has no such port |
 
 **14. The closing run at the final head.**
 

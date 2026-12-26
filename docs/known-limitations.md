@@ -5514,15 +5514,20 @@ The security program:
   walk's folders were excluded for that round (owner 2026-12-22), so that an alert could not stop a row in
   the middle of a pull. What a pull does while Norton scans the same files is not measured. The update of the
   used test drive (2026-12-26) ran unscanned too. The walk's
-  runs of 21 December were scanned; the closing run of 26 December was not. A short scanned run of the
-  update rows, after the exclusions are taken off, is still owed.
+  runs of 21 December were scanned; the closing run of 26 December was not. Five of its rows ran once more
+  that evening on the same builds with Norton scanning, and passed: the update, "Go back", an update cut off
+  and finished, and the new AI engine by download.
 - **Norton raised five alerts in one day of test runs** (2026-12-21, each named "IDP.Generic"); the owner
   allowed each. By Norton's list of allowed programs, four were about the AI engine's program
   (`llama-server.exe`, the same file in a release) and one about the unsigned test build of the app. Whether a
   release meets the same alerts is not known.
-- **On a PC with Norton, a start of an unsigned test build can end before its window; the next start
-  works.** Seen once on 2026-12-21: two launcher processes had started 0.7 seconds apart, and the one the test
-  followed ended. Another start opened its window only after 77 seconds, and the test could not connect to it.
+- **On a PC with Norton, the first start of a new version takes more than a minute.** Norton runs a program
+  it has never seen in its own sandbox first and holds the real start until then. With unsigned test builds
+  the window came after 71 to 82 seconds instead of 14 to 17 (2026-12-21 and 2026-12-26), once for each
+  version. Starting HilbertRaum again does not make it faster. Norton can leave a hidden, empty folder
+  "Norton sandbox" on the drive (seen on one of the test sticks). Whether a signed release waits as long is
+  not measured. (This entry said before that such a start can end before its window. It does not: the test had
+  followed Norton's copy.)
 - **An antivirus that takes or holds a file of the AI engine is played by the test.** The rows move a
   library away, hold a file or remove a copy themselves. No row waits for a real antivirus to act by
   itself; what Norton did by itself is in the entry on its alerts above and in the next one.
@@ -5599,8 +5604,8 @@ The walk's reach:
 - **The window "The update couldn't start." was not shown on Linux.** The Mac rehearsal shows the same
   window; the Linux visit does not have the step.
 - **The walk's rows on a real stick (its part 3) ran again on 2026-12-21.** One of the seven failed at
-  its first try, because the new version's start ended before its window (the Norton entry above), and
-  passed alone. On GitHub's computers the fallback row runs on a stand-in folder, not on a stick.
+  its first try, because the test followed Norton's copy of the new version (the entry on the first start
+  above), and passed alone. On GitHub's computers the fallback row runs on a stand-in folder, not on a stick.
 - **The Windows rows ran on one computer and one Windows build** (Windows 11 Pro, Insider build 26300,
   x64, Norton active), apart from the update itself, which also ran on the Defender-only PC. The timing
   row and the write-protection row ran again on 2026-12-21 and 12-22. Four rows with the owner at the
