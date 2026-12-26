@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url'
 import * as envelope from '../../src/main/services/updates/envelope'
 import * as payloadModule from '../../src/main/services/updates/payload'
 import { REGISTRATION_ADDRESS, SUPPORT_CONTACT, UPDATE_ADDRESS } from '../../src/shared/update-address'
+import { makeUstarFile, ustarMember } from '../helpers/archives'
 import { tempRoot } from '../helpers/db-fixtures'
 import { hangBudgetMs, testBudgetMs } from '../helpers/hang-budget'
 import { REPO_ROOT } from '../helpers/repo-files'
@@ -45,6 +46,7 @@ import {
   keysJsonText,
   LATEST_DOWNLOAD,
   MIRROR,
+  mirrorDownload,
   OUTSIDE_KEY,
   PAYLOAD_ASSET,
   PAYLOAD_DUTY_TABLE,
@@ -953,6 +955,119 @@ describeTools('check-draft pre: the stand-in snapshot over every update file (W-
   })
 })
 
+// ---- the update files for the mirror only (#1078; record §9.4): GitHub's list names none, so --mirror-only names their folder
+
+/** The full update file's name (record §9.4): the one that passes 2 GiB first. */
+const FULL_FILE = 'HilbertRaum_Update_1.2.0.hrupdate'
+/** One update file per system, as the draft carries them beside a full file that is for the mirror only. */
+const PER_SYSTEM: readonly UpdateFileSpec[] = [
+  { name: 'HilbertRaum_Update_1.2.0_windows.hrupdate', members: ['HilbertRaum-1.2.0-portable.exe', 'start-hilbertraum.cmd', 'read-me-first.txt', 'apply.cmd'] },
+  { name: 'HilbertRaum_Update_1.2.0_mac.hrupdate', members: ['HilbertRaum-1.2.0-mac-arm64.app.zip', 'start-hilbertraum.command', 'read-me-first.txt', 'apply.sh'] },
+  { name: 'HilbertRaum_Update_1.2.0_linux.hrupdate', members: ['HilbertRaum-1.2.0.AppImage', 'start-hilbertraum.sh', 'read-me-first.txt', 'apply.sh'] }
+]
+/**
+ * A world whose release carries the per-system files, and a mirror-only folder holding the full file, its bytes changed by
+ * `change`. (Ed25519 signs deterministically, so another world of these inputs has this one's envelope as member 0.)
+ */
+function mirrorOnlyWorld(stage: 'pre' | 'post', change?: UpdateFileSpec['change']): { w: CdWorld; folder: string; full: Buffer } {
+  const w = cdWorld('mirror-only', { stage, updateFiles: PER_SYSTEM })
+  const full = readFileSync(join(cdWorld('mirror-only-full', { stage, updateFiles: [{ name: FULL_FILE, change }] }).assets, FULL_FILE))
+  const folder = join(w.root, 'mirror only')
+  mkdirSync(folder)
+  writeFileSync(join(folder, FULL_FILE), full)
+  return { w, folder, full }
+}
+const release1File = (w: CdWorld): Buffer => makeUstarFile({ members: [ustarMember({ name: ENVELOPE_NAME }, w.fetches.get(download(RELEASE1, ENVELOPE_NAME))!.bytes)] })
+
+describeTools('check-draft --mirror-only: the update files at or above GitHub’s 2 GiB limit, which no release lists (#1078; record §9.4)', () => {
+  it('pre: reads each file as it reads the draft’s update files, and prints its size and sha256', async () => {
+    const { w, folder, full } = mirrorOnlyWorld('pre')
+    const run = await approved(w, { mirrorOnly: folder })
+    expect(run.lines).toContain(`check-draft: ${FULL_FILE}: for the mirror only, on no GitHub release (record §9.4): ${full.length} bytes, sha256 ${hex(full)}`)
+    expectLine(run.lines, matching(/^check-draft: HilbertRaum_Update_1\.2\.0\.hrupdate: the stand-in snapshot .* checks it on win32, darwin, linux running 1\.0\.0 and stages every member; the name table of apply\.cmd and apply\.sh is the payload's install_as; /))
+  })
+
+  it('pre: refuses a file with a damaged member, which the data pass finds and which is approved unseen without the option', async () => {
+    const { w, folder } = mirrorOnlyWorld('pre', (n, b) => (n === 'start-hilbertraum.sh' ? Buffer.from(b.toString('latin1').toUpperCase(), 'latin1') : b))
+    await approved(w)
+    await refusedCheck(w, `the update file ${FULL_FILE}'s data pass ends UPD-FILE-DAMAGED, not staged`, { mirrorOnly: folder })
+  })
+
+  it('pre: takes no mirror-only file for the draft’s own: a draft that lacks a system’s app stays refused beside a full mirror-only file', async () => {
+    const { folder } = mirrorOnlyWorld('pre')
+    await refusedCheck(cdWorld('mirror-only-uncarried', { updateFiles: PER_SYSTEM.slice(1) }), "no update file carries the win32 app: together the update files carry every system's (one full file does)", { mirrorOnly: folder })
+  })
+
+  const refusals: Array<[string, (folder: string, w: CdWorld, full: Buffer) => void, (folder: string, of: string) => string]> = [
+    [
+      'an empty folder',
+      (folder) => unlinkSync(join(folder, FULL_FILE)),
+      (folder) => `the mirror-only folder ${folder} is empty: it holds the update files for the mirror only (record §9.4); leave --mirror-only out when the release has none`
+    ],
+    [
+      'a file under the name of one of the release’s assets, in another letter case',
+      (folder, _w, full) => writeFileSync(join(folder, 'HilbertRaum_Update_1.2.0_MAC.hrupdate'), full),
+      (_folder, of) => `the mirror-only folder holds HilbertRaum_Update_1.2.0_MAC.hrupdate, and ${of} carries the asset HilbertRaum_Update_1.2.0_mac.hrupdate: a mirror-only file is on no GitHub release (record §9.4)`
+    ],
+    [
+      'another release’s update file (release 1’s own, under this release’s name)',
+      (folder, w) => writeFileSync(join(folder, FULL_FILE), release1File(w)),
+      () => `the mirror-only folder's ${FULL_FILE} is no update file of this release: its member 0 is not the release's ${ENVELOPE_NAME} byte for byte`
+    ],
+    ['a file that ends inside member 0', (folder, _w, full) => writeFileSync(join(folder, FULL_FILE), full.subarray(0, 600)), () => `the mirror-only folder's ${FULL_FILE} is no update file of this release: its member 0 is not the release's ${ENVELOPE_NAME} byte for byte`],
+    ['a file that is no update file', (folder) => writeFileSync(join(folder, 'notes.txt'), 'a note\n'), () => 'the mirror-only folder holds notes.txt, which is no update file (*.hrupdate)'],
+    [
+      'an update file inside the HilbertRaum-* prefix',
+      (folder, _w, full) => writeFileSync(join(folder, 'HilbertRaum-1.2.0.hrupdate'), full),
+      () => 'the update file HilbertRaum-1.2.0.hrupdate is named inside the HilbertRaum-* prefix that the start files and the sell gate scan (record §4.2)'
+    ]
+  ]
+  it.each(refusals.flatMap(([name, change, why]) => (['pre', 'post'] as const).map((stage) => ({ stage, name, change, why }))))('$stage: refuses $name', async ({ stage, change, why }) => {
+    const { w, folder, full } = mirrorOnlyWorld(stage)
+    change(folder, w, full)
+    const run = await refusedCheck(w, why(folder, stage === 'pre' ? 'the draft' : 'the published release'), { mirrorOnly: folder })
+    expect(run.hashed).toEqual([])
+  })
+
+  it('post: fetches each file from <mirror>/<tag>/<file name>, read no further than the local file’s size, and passes when it is the local file', async () => {
+    const { w, folder, full } = mirrorOnlyWorld('post')
+    const url = mirrorDownload(w.tag, FULL_FILE)
+    w.hashes.set(url, { status: 200, size: full.length, sha256: hex(full) })
+    const run = await approved(w, { mirrorOnly: folder })
+    expect(run.hashed.filter((h) => h.url.endsWith(`/${FULL_FILE}`))).toEqual([{ url, maxBytes: full.length }])
+    expect(run.lines.slice(-2)).toEqual([
+      `check-draft: the mirror ${MIRROR}: ${FULL_FILE}, for the mirror only (record §9.4): the local file's ${full.length} bytes and sha256 ${hex(full)}`,
+      'check-draft: post-publish check passed: v1.2.0 (kit)'
+    ])
+  })
+
+  it('post: reads a fix release’s mirror-only file against the fix’s own envelope, not Latest’s', async () => {
+    const fix: CdOptions = { stage: 'post', kind: 'fix', version: '1.0.1', laterTags: [{ tag: 'v1.1.0' }], latestTag: 'v1.1.0' }
+    const w = cdWorld('mirror-only-fix', fix)
+    const folder = join(w.root, 'mirror only')
+    mkdirSync(folder)
+    const name = 'HilbertRaum_Update_1.0.1.hrupdate'
+    const full = readFileSync(join(w.assets, 'update-1.0.1.hrupdate'))
+    writeFileSync(join(folder, name), full)
+    w.hashes.set(mirrorDownload(w.tag, name), { status: 200, size: full.length, sha256: hex(full) })
+    await approved(w, { mirrorOnly: folder })
+  })
+
+  it.each<[string, (w: CdWorld, url: string, full: Buffer) => void, (url: string, full: Buffer) => string]>([
+    ['the mirror lacks (HTTP 404)', () => {}, (url) => `the mirror has no ${FULL_FILE} at ${url} (HTTP 404): the release's second home lacks it (record §9.9; O14)`],
+    [
+      'the mirror holds with other bytes of the same size',
+      (w, url, full) => w.hashes.set(url, { status: 200, size: full.length, sha256: 'd'.repeat(64) }),
+      (url, full) => `the mirror's ${FULL_FILE} at ${url} is not the mirror-only folder's file (its size or sha256 differs from the local file's ${hex(full)})`
+    ]
+  ])('post: refuses a file %s', async (_name, change, why) => {
+    const { w, folder, full } = mirrorOnlyWorld('post')
+    const url = mirrorDownload(w.tag, FULL_FILE)
+    change(w, url, full)
+    await refusedCheck(w, why(url, full), { mirrorOnly: folder })
+  })
+})
+
 describeTools('check-draft pre: an RFC 3161 timestamp on every signed Windows asset (record §9.5; plan T5.3)', () => {
   it('approves a signed program whose signature carries a valid RFC 3161 timestamp (node.exe 24.13.0’s certificate table, a real token)', async () => {
     const run = await approved(cdWorld('rfc3161', { exe: peStandIn(NODE_CERT_TABLE) }))
@@ -1434,6 +1549,9 @@ describe('check-draft calls gh to read only, and its command line (T5.3)', () =>
     [['post', '--tag', 'v1.2.0', '--kind', 'diy', '--checkout', 'c'], true],
     [['post', '--tag', 'v1.2.0', '--kind', 'kit', '--checkout', 'c', '--assets', 'a'], true],
     [['post', '--tag', 'v1.2.0', '--kind', 'kit', '--checkout', 'c', '--assets', 'a', '--mirror', 'https://mirror.example.invalid/hilbertraum'], true],
+    [['pre', '--tag', 'v1.2.0', '--kind', 'kit', '--checkout', 'c', '--assets', 'a', '--mirror-only', 'm'], true],
+    [['post', '--tag', 'v1.2.0', '--kind', 'fix', '--checkout', 'c', '--assets', 'a', '--mirror', 'https://mirror.example.invalid/hilbertraum', '--mirror-only', 'm'], true],
+    [['pre', '--tag', 'v1.2.0', '--kind', 'diy', '--checkout', 'c', '--mirror-only', 'm'], false],
     [['post', '--tag', 'v1.2.0', '--kind', 'kit', '--checkout', 'c'], false],
     [['post', '--tag', 'v1.2.0', '--kind', 'diy', '--checkout', 'c', '--assets', 'a'], false],
     [['pre', '--tag', 'v1.2.0', '--kind', 'kit', '--checkout', 'c'], false],

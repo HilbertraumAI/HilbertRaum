@@ -39,8 +39,9 @@
 //
 // The sizes (G-27 (a), record §9.4): each file's size is known from the payload before a source is read. A file at or
 // above GitHub's 2 GiB per-asset limit (2,147,483,648 bytes: GitHub takes only files under it) is refused unless
-// --mirror-only is passed, and is then for the project's mirror only (O14), which a line says. Every run that writes
-// prints each file's size and its headroom below the limit, and a warning for a file at or above 1.9 GiB.
+// --mirror-only is passed, and is then for the project's mirror only (O14), which a line says: no draft lists it, so
+// check-draft reads it through its own --mirror-only (issue #1078). Every run that writes prints each file's size and its
+// headroom below the limit, and a warning for a file at or above 1.9 GiB.
 //
 // The read-back (Δ-81 R7): every file written is read back before the run ends, (1) through release 1's reader
 // (updates/bundle.ts, readUpdateFile, loaded through trust-core.mjs) on each system whose app it carries, under the
@@ -66,8 +67,8 @@
 // envelope that no key there verifies is refused; check-draft is the authority, record §9.3 step 4); that the files are the
 // ones the owner smoke-tested (the signer's rebuild compares them with the payload it signs); the name tables of the apply
 // scripts (check-draft); the reader's data pass (check-draft's stand-in stages every member of every update file on the
-// draft). It writes nothing but the update files. An envelope whose payload's version is a key proof's (its A-Z fold
-// starts 0.0.0-keyproof) is refused here: a key proof is packed with --key-proof alone.
+// draft and in its --mirror-only folder). It writes nothing but the update files. An envelope whose payload's version is
+// a key proof's (its A-Z fold starts 0.0.0-keyproof) is refused here: a key proof is packed with --key-proof alone.
 //
 // The key-proof mode (--key-proof; record §2.8 "The packer", T5.7 M-1): it packs the envelope sign-release --key-proof
 // writes, for the owner's key proof on the release candidate, and nothing else. The envelope's payload must be the key

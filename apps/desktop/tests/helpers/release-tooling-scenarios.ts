@@ -442,6 +442,8 @@ export interface CheckOptions {
   throwawayKeys?: string
   /** The mirror's base address (post; record §9.9, O14, T5.12). */
   mirror?: string
+  /** The folder of the update files for the mirror only (kit and fix; record §9.4, #1078). */
+  mirrorOnly?: string
 }
 interface CheckDraftModule {
   checkDraft(options: CheckOptions, io: CheckIo): Promise<void>

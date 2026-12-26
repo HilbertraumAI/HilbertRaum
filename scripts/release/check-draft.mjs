@@ -7,10 +7,11 @@
 // files anonymously:
 //
 //   node scripts/release/check-draft.mjs pre --tag <tag> --kind kit|fix|diy --checkout <a clone holding every v* tag>
-//     [--assets <a folder of every asset of the draft>] [--walk-waiver <reason>] [--confirm-engine-break <family> ...]
-//     [--throwaway-keys <keys.json of a throw-away key set>]
+//     [--assets <a folder of every asset of the draft>] [--mirror-only <a folder of the update files for the mirror only>]
+//     [--walk-waiver <reason>] [--confirm-engine-break <family> ...] [--throwaway-keys <keys.json of a throw-away key set>]
 //   node scripts/release/check-draft.mjs post --tag <tag> --kind kit|fix|diy --checkout <the same clone>
 //     [--assets <the folder the pre-publish check approved>] [--mirror <the mirror's https base address>]
+//     [--mirror-only <the mirror-only folder the pre-publish check read>]
 //   node scripts/release/check-draft.mjs --help
 //
 // The kinds: `kit`, a release of the newest line, offered to every Kit (published as Latest); `fix`, a fix release of
@@ -85,7 +86,8 @@
 //    update files together carry every system's app (one full file does; T5.3 review m-1); then the name table of each
 //    staged apply script equals the payload's `install_as` values, and every line that holds `hilbertraum-name-table:`
 //    is of the table's form with its own script's comment sign (`rem`, `REM` or `::` in apply.cmd, `#` in apply.sh;
-//    record §5.5 "Name tables"; T5.3 review m-2);
+//    record §5.5 "Name tables"; T5.3 review m-2). With --mirror-only (below) the same reading runs over each file of that
+//    folder; the rules of the draft's own update files stay as they are, so the option adds checks and lifts none;
 // 9. every signed Windows asset (`*.exe`) carries a valid RFC 3161 timestamp countersignature (below);
 // 10. for `kit` and `fix`: the tag's commit (compared with GitHub's above) has a green update-walk run (`gh run list
 //    --workflow update-walk.yml`) of the workflow `update-walk` started by a push or a dispatch, its workflow name and
@@ -107,7 +109,15 @@
 // is fetched anonymously from <base>/<tag>/<asset name> (each part URI-encoded), read no further than the asset's size,
 // and its sha256 compared with GitHub's; a missing or different file is refused by name. Without --mirror a Kit or fix
 // release is refused (its second home is not checked) and a DIY release gets a line; a files-only engine release (a tag
-// that does not start with `v`) is checked as a DIY one, with --mirror.
+// that does not start with `v`) is checked as a DIY one, with --mirror. With --mirror-only, each file of that folder is
+// fetched from <base>/<tag>/<file name> the same way and compared with the local file's size and sha256.
+//
+// The mirror-only folder (--mirror-only, for `kit` and `fix`; issue #1078): the update files at or above GitHub's 2 GiB
+// per-asset limit, which build-hrupdate --mirror-only writes for the project's mirror alone (record §9.4), so GitHub's list
+// names none of them. Both checks refuse an empty folder, a file that is no `*.hrupdate` or is named inside the
+// `HilbertRaum-*` prefix, a name an asset of the release has too (in any letter case: the mirror holds both in one
+// folder), and a file whose member 0 is not the release's envelope byte for byte, which is another release's or none. Both
+// print each file's sha256: no digest of GitHub's holds the folder between the two checks, so compare the lines.
 //
 // The throw-away-key override (--throwaway-keys, for the dry run only; T5.8; plan Δ-79 row 23): the envelope is verified
 // under the key set of the keys.json file given (read through readKeysFile) instead of any tag's; the tag need not be
@@ -143,13 +153,14 @@
 // post, `releases/latest/download/hilbertraum-release.dsse.json` (4 MiB), for `fix` the release's own
 // `releases/download/<tag>/hilbertraum-release.dsse.json` (4 MiB), and every asset of the release at
 // `releases/download/<tag>/<name>` (the size GitHub states for it); with --mirror, every asset again at
-// `<base>/<tag>/<name>` (the same cap).
+// `<base>/<tag>/<name>` (the same cap), and with --mirror-only each file of that folder there (the local file's size).
 //
 // What it does not check: what a release-1 snapshot would answer (none exists before T11.14; the stand-in is HEAD's
 // code); that the files in --assets are the ones the owner smoke-tested (it checks they are the draft's); the
 // make_latest tick box at the publish click (the post-publish check reads its result); the fix line's closing date
-// (G-25's six months: the ritual's, T5.6); the payload's engines against the tag's yaml (the signer's, T5.2). It writes
-// nothing to GitHub, and nothing on disk but the stand-in's temporary folder, which it removes.
+// (G-25's six months: the ritual's, T5.6); the payload's engines against the tag's yaml (the signer's, T5.2); a
+// mirror-only file it was not given (nothing on GitHub names one). It writes nothing to GitHub, and nothing on disk but the
+// stand-in's temporary folder, which it removes.
 //
 // The trust core is loaded through trust-core.mjs (Node 22.18 or later; `node --no-warnings` silences the harmless
 // MODULE_TYPELESS_PACKAGE_JSON warning); the engine check needs the tool's tree's `npm ci` (the `yaml` package).
@@ -481,21 +492,62 @@ function sameAsFolder(assets, local, of, differs) {
   for (const name of local.keys()) if (!assets.some((a) => a.name === name)) refuse(`the assets folder holds ${name}, which is no asset of ${of}`)
 }
 
-/** The files of the assets folder by their exact names: `Map<name, { path, size, sha256 }>`. */
-function localAssets(dir) {
+/** The files of the assets folder, or of the `folder` folder, by their exact names: `Map<name, { path, size, sha256 }>`. */
+function localAssets(dir, folder = 'assets') {
   let names
   try {
     names = readdirSync(dir)
   } catch (err) {
-    refuse(`the assets folder ${dir} cannot be listed (${codeOf(err)})`)
+    refuse(`the ${folder} folder ${dir} cannot be listed (${codeOf(err)})`)
   }
   const out = new Map()
   for (const name of names) {
     const path = join(dir, name)
-    if (!lstatSync(path).isFile()) refuse(`the assets folder ${dir} holds ${name}, which is not a regular file`)
+    if (!lstatSync(path).isFile()) refuse(`the ${folder} folder ${dir} holds ${name}, which is not a regular file`)
     out.set(name, { path, ...measure(path) })
   }
   return out
+}
+
+/** An update file's name (record §4.2): the extension in its own letter case, outside the HilbertRaum-* prefix; `where` holds it. */
+function checkUpdateFileName(core, name, where) {
+  if (!name.endsWith(UPDATE_FILE_EXTENSION)) refuse(`${where}'s ${name} ends with ${UPDATE_FILE_EXTENSION} in another letter case`)
+  if (core.memberName.foldMemberName(name).startsWith(RELEASE_PREFIX)) refuse(`the update file ${name} is named inside the HilbertRaum-* prefix that the start files and the sell gate scan (record §4.2)`)
+}
+
+/** Whether the file at `path` begins as an update file whose member 0 is `envelope` (record §4.3): the header's name, then the bytes. */
+function hasMemberZero(path, name, envelope) {
+  const head = Buffer.alloc(512 + envelope.length)
+  const fd = openSync(path, 'r')
+  try {
+    for (let got = 0; got < head.length; ) {
+      const n = readSync(fd, head, got, head.length - got, got)
+      if (n === 0) return false
+      got += n
+    }
+  } finally {
+    closeSync(fd)
+  }
+  return head.toString('latin1', 0, name.length + 1) === `${name}\0` && head.subarray(512).equals(envelope)
+}
+
+/**
+ * The files of the mirror-only folder (--mirror-only; issue #1078; the header): each an update file of this release, whose
+ * envelope is `envelope`, under a name no asset of `assets` (gh's list for `of`) has; an empty folder is refused.
+ */
+function mirrorOnlyFiles(core, dir, envelope, assets, of) {
+  const fold = core.memberName.foldMemberName
+  const envelopeName = core.memberName.ENVELOPE_MEMBER_NAME
+  const files = localAssets(dir, 'mirror-only')
+  if (files.size === 0) refuse(`the mirror-only folder ${dir} is empty: it holds the update files for the mirror only (record §9.4); leave --mirror-only out when the release has none`)
+  for (const [name, file] of files) {
+    if (!fold(name).endsWith(UPDATE_FILE_EXTENSION)) refuse(`the mirror-only folder holds ${name}, which is no update file (*${UPDATE_FILE_EXTENSION})`)
+    checkUpdateFileName(core, name, 'the mirror-only folder')
+    const asset = assets.find((a) => fold(a.name) === fold(name))
+    if (asset !== undefined) refuse(`the mirror-only folder holds ${name}, and ${of} carries the asset ${asset.name}: a mirror-only file is on no GitHub release (record §9.4)`)
+    if (!hasMemberZero(file.path, envelopeName, envelope)) refuse(`the mirror-only folder's ${name} is no update file of this release: its member 0 is not the release's ${envelopeName} byte for byte`)
+  }
+  return files
 }
 
 // ---- the trust core's answers ----------------------------------------------------------------------------------------
@@ -1204,23 +1256,28 @@ async function checkPre(core, duties, options, io) {
 
   // 8. The stand-in snapshot over every update file.
   const updateFiles = [...local.keys()].filter((n) => fold(n).endsWith(UPDATE_FILE_EXTENSION))
-  for (const n of updateFiles) {
-    if (!n.endsWith(UPDATE_FILE_EXTENSION)) refuse(`the draft's ${n} ends with ${UPDATE_FILE_EXTENSION} in another letter case`)
-    if (fold(n).startsWith(RELEASE_PREFIX)) refuse(`the update file ${n} is named inside the HilbertRaum-* prefix that the start files and the sell gate scan (record §4.2)`)
-  }
+  for (const n of updateFiles) checkUpdateFileName(core, n, 'the draft')
   if (updateFiles.length === 0) refuse(`the draft carries no update file (*${UPDATE_FILE_EXTENSION})`)
   const runs = scopeSets.length > 0
     ? scopeSets.map((s) => ({ keys: s.keys, running: s.running }))
     : [{ keys: sets[0].keys, running: typeof payload.min_upgrade_from === 'string' ? payload.min_upgrade_from : LOWEST_VERSION }]
-  const carried = new Set()
-  for (const n of updateFiles) {
-    const read = await standIn(core, duties, n, local.get(n).path, envelope, payload, runs)
-    for (const system of read.systems) carried.add(system)
+  const readUpdateFile = async (n, path) => {
+    const read = await standIn(core, duties, n, path, envelope, payload, runs)
     io.print(`${TOOL}: ${n}: the stand-in snapshot (HEAD's update reader; no release-1 snapshot yet) checks it on ${read.systems.join(', ')} running ${runs.map((r) => r.running).join(', ')} and stages every member; the name table of ${read.scripts.join(' and ')} is the payload's install_as; the reader's notices, its clock at the payload's issued: ${read.notices.length === 0 ? 'none' : read.notices.join(', ')}`)
+    return read.systems
   }
+  const carried = new Set()
+  for (const n of updateFiles) for (const system of await readUpdateFile(n, local.get(n).path)) carried.add(system)
   // Together the update files carry every system's app (one full file does; T5.3 review m-1).
   const uncarried = SYSTEMS.filter((s) => !carried.has(s))
   if (uncarried.length > 0) refuse(`no update file carries the ${uncarried.join(', ')} app: together the update files carry every system's (one full file does)`)
+  // The update files for the mirror only (issue #1078), which no draft lists: the same reading.
+  if (options.mirrorOnly !== undefined) {
+    for (const [n, file] of mirrorOnlyFiles(core, resolve(options.mirrorOnly), envelope, draft.assets, 'the draft')) {
+      io.print(`${TOOL}: ${n}: for the mirror only, on no GitHub release (record §9.4): ${file.size} bytes, sha256 ${file.sha256}`)
+      await readUpdateFile(n, file.path)
+    }
+  }
 
   // 9. RFC 3161 timestamps on every signed Windows asset.
   for (const [n, file] of local) {
@@ -1290,6 +1347,7 @@ async function checkPost(core, duties, options, io) {
 
   // The release's own payload (for kit, Latest's), and every asset re-hashed from its public address.
   let payload = null
+  let envelope = got.bytes
   if (options.kind !== 'diy') {
     if (latest === options.tag) payload = latestPayload
     else {
@@ -1298,8 +1356,10 @@ async function checkPost(core, duties, options, io) {
       const ownSets = facts.supported.length === 0 ? sets : verificationSets(core, facts, versionOfTag(options.tag), null)
       payload = core.envelope.readJsonObject(verifiedUnderEach(core, own.bytes, ownSets, `${options.tag}'s ${envelopeName}`))
       if (payload === null || payload.version !== versionOfTag(options.tag)) refuse(`${options.tag}'s ${envelopeName} is not that release's`)
+      envelope = own.bytes
     }
   }
+  const mirrorOnly = options.mirrorOnly === undefined ? null : mirrorOnlyFiles(core, resolve(options.mirrorOnly), envelope, release.assets, 'the published release')
   for (const asset of release.assets) {
     const digest = digestOf(asset, options.tag)
     // Hashed as a stream, read no further than the size GitHub states (T5.3 review m-10).
@@ -1319,14 +1379,19 @@ async function checkPost(core, duties, options, io) {
     io.print(`${TOOL}: no mirror given (--mirror): the DIY release's second home is not checked (record §9.9)`)
   } else {
     const base = mirrorBase(options.mirror)
-    for (const asset of release.assets) {
-      const digest = digestOf(asset, options.tag)
-      const url = `${base}/${encodeURIComponent(options.tag)}/${encodeURIComponent(asset.name)}`
-      const got = await io.hashUrl(url, asset.size)
-      if (got.status !== 200) refuse(`the mirror has no ${asset.name} at ${url} (HTTP ${got.status}): the release's second home lacks it (record §9.9; O14)`)
-      if (got.size !== asset.size || got.sha256 !== digest) refuse(`the mirror's ${asset.name} at ${url} is not the published asset (its size or sha256 differs from GitHub's ${digest})`)
+    const atMirror = async (name, size, digest, differs) => {
+      const url = `${base}/${encodeURIComponent(options.tag)}/${encodeURIComponent(name)}`
+      const got = await io.hashUrl(url, size)
+      if (got.status !== 200) refuse(`the mirror has no ${name} at ${url} (HTTP ${got.status}): the release's second home lacks it (record §9.9; O14)`)
+      if (got.size !== size || got.sha256 !== digest) refuse(`the mirror's ${name} at ${url} is not ${differs} ${digest})`)
     }
+    for (const asset of release.assets) await atMirror(asset.name, asset.size, digestOf(asset, options.tag), "the published asset (its size or sha256 differs from GitHub's")
     io.print(`${TOOL}: the mirror ${base}: ${plural(release.assets.length, 'asset')} of ${options.tag}, each the published asset's size and GitHub's sha256 (record §9.9; O14)`)
+    // The files for the mirror only (issue #1078): GitHub states no sha256 for them, so the local file's is the measure.
+    for (const [n, file] of mirrorOnly ?? []) {
+      await atMirror(n, file.size, file.sha256, "the mirror-only folder's file (its size or sha256 differs from the local file's")
+      io.print(`${TOOL}: the mirror ${base}: ${n}, for the mirror only (record §9.4): the local file's ${file.size} bytes and sha256 ${file.sha256}`)
+    }
   }
   io.print(`${TOOL}: post-publish check passed: ${options.tag} (${options.kind})`)
 }
@@ -1345,7 +1410,7 @@ function isMirrorBase(text) {
 }
 const mirrorBase = (text) => new URL(text).href.replace(/\/+$/, '')
 
-const OPTION_KEYS = Object.freeze(['stage', 'tag', 'kind', 'checkout', 'assets', 'walkWaiver', 'confirmEngineBreak', 'throwawayKeys', 'mirror'])
+const OPTION_KEYS = Object.freeze(['stage', 'tag', 'kind', 'checkout', 'assets', 'walkWaiver', 'confirmEngineBreak', 'throwawayKeys', 'mirror', 'mirrorOnly'])
 
 function assertOptions(o) {
   if (!isObject(o) || !Object.keys(o).every((k) => OPTION_KEYS.includes(k) || o[k] === undefined)) throw new TypeError(`checkDraft takes ${OPTION_KEYS.join(', ')}`)
@@ -1356,14 +1421,15 @@ function assertOptions(o) {
   if (o.walkWaiver !== undefined && (typeof o.walkWaiver !== 'string' || o.walkWaiver.trim() === '' || /[\p{Cc}\u{2028}\u{2029}]/u.test(o.walkWaiver))) throw new TypeError('walkWaiver is one line of text')
   if (o.confirmEngineBreak !== undefined && (!Array.isArray(o.confirmEngineBreak) || !o.confirmEngineBreak.every((f) => typeof f === 'string'))) throw new TypeError('confirmEngineBreak is a list of engine families')
   if (o.throwawayKeys !== undefined && (typeof o.throwawayKeys !== 'string' || o.stage !== 'pre' || o.kind === 'diy')) throw new TypeError('throwawayKeys is a file, for a kit or fix pre-publish check only')
-  if (o.stage === 'post' && (o.walkWaiver !== undefined || o.confirmEngineBreak !== undefined)) throw new TypeError('the post-publish check takes tag, kind, checkout, assets and mirror only')
+  if (o.stage === 'post' && (o.walkWaiver !== undefined || o.confirmEngineBreak !== undefined)) throw new TypeError('the post-publish check takes tag, kind, checkout, assets, mirror and mirrorOnly only')
   if (o.mirror !== undefined && (o.stage !== 'post' || !isMirrorBase(o.mirror))) throw new TypeError('mirror is the https base address of the release mirror (no credential, query or fragment), for the post-publish check only')
+  if (o.mirrorOnly !== undefined && (typeof o.mirrorOnly !== 'string' || o.kind === 'diy')) throw new TypeError('mirrorOnly is the folder of the update files for the mirror only, for a kit or fix check only')
 }
 
 /**
  * The check, as the header says. `options`: `{ stage: 'pre'|'post', tag, kind: 'kit'|'fix'|'diy', checkout, assets?,
- * walkWaiver?, confirmEngineBreak?, throwawayKeys?, mirror? }` (assets: required for kit and fix, pre and post; mirror:
- * post only, refused at its step for kit and fix when absent). `io`:
+ * walkWaiver?, confirmEngineBreak?, throwawayKeys?, mirror?, mirrorOnly? }` (assets: required for kit and fix, pre and
+ * post; mirror: post only, refused at its step for kit and fix when absent; mirrorOnly: kit and fix, pre and post). `io`:
  * `{ print(line), gh(args) → { status, stdout, stderr }, fetch(url, maxBytes) → Promise<{ status, bytes }>,
  * hashUrl(url, maxBytes) → Promise<{ status, size, sha256 }> }` (fetch and hashUrl anonymous, reading no further than
  * past `maxBytes`; the CLI's run gh and node's fetch). Resolves when approved (pre), passed (post) or, with
@@ -1382,17 +1448,18 @@ export async function checkDraft(options, io) {
 // ---- the command line -----------------------------------------------------------------------------------------------------
 
 const USAGE = [
-  `${TOOL}: usage: node scripts/release/check-draft.mjs pre --tag <tag> --kind kit|fix|diy --checkout <clone with every v* tag> [--assets <folder of every draft asset>] [--walk-waiver <reason>] [--confirm-engine-break <family> ...] [--throwaway-keys <keys.json>]`,
-  `${TOOL}: usage: node scripts/release/check-draft.mjs post --tag <tag> --kind kit|fix|diy --checkout <clone with every v* tag> [--assets <the folder the pre-publish check approved>] [--mirror <the mirror's https base address>]`,
+  `${TOOL}: usage: node scripts/release/check-draft.mjs pre --tag <tag> --kind kit|fix|diy --checkout <clone with every v* tag> [--assets <folder of every draft asset>] [--mirror-only <folder of the update files for the mirror only>] [--walk-waiver <reason>] [--confirm-engine-break <family> ...] [--throwaway-keys <keys.json>]`,
+  `${TOOL}: usage: node scripts/release/check-draft.mjs post --tag <tag> --kind kit|fix|diy --checkout <clone with every v* tag> [--assets <the folder the pre-publish check approved>] [--mirror <the mirror's https base address>] [--mirror-only <the mirror-only folder the pre-publish check read>]`,
   `${TOOL}: usage: node scripts/release/check-draft.mjs --help`
 ].join('\n')
 
 export const HELP = `check-draft: the pre- and post-publish check of a GitHub release (docs/app-updates.md §9.3 steps 4 and 6).
 
   node scripts/release/check-draft.mjs pre --tag <tag> --kind kit|fix|diy --checkout <clone> [--assets <folder>]
-      [--walk-waiver <reason>] [--confirm-engine-break <family> ...] [--throwaway-keys <keys.json>]
+      [--mirror-only <folder>] [--walk-waiver <reason>] [--confirm-engine-break <family> ...]
+      [--throwaway-keys <keys.json>]
   node scripts/release/check-draft.mjs post --tag <tag> --kind kit|fix|diy --checkout <clone> [--assets <folder>]
-      [--mirror <base>]
+      [--mirror <base>] [--mirror-only <folder>]
 
 pre    before the publish click: the checkout's tags against GitHub's, the owner's three addresses in the tagged tree
        (every kind: none may be a placeholder), the draft, its assets (--assets: a folder holding every asset of the
@@ -1420,6 +1487,12 @@ post   after every publish, a DIY one included: the checkout's tags against GitH
                  release is fetched anonymously from <base>/<tag>/<asset name> and compared with GitHub's sha256.
                  Required for a Kit or fix release (refused without it); a DIY release without it gets a line; a
                  files-only engine release (a tag that does not start with v) is checked as a DIY one with it
+--mirror-only <folder>
+                 kit and fix only: a folder holding the update files at or above GitHub's 2 GiB limit, which go to the
+                 mirror alone (record §9.4), and nothing else. pre reads each as it reads the draft's update files;
+                 post compares the mirror's copy at <base>/<tag>/<file name> with the local file's sha256. Pass the
+                 same folder to both, and compare the sha256 both print: GitHub holds none for these files. An empty
+                 folder, a name the release's assets have too and a file of another release are refused
 
 --throwaway-keys <keys.json>
                  FOR THE DRY RUN ONLY: verifies the envelope under the key set of this keys.json file (a throw-away
@@ -1441,7 +1514,8 @@ const FLAGS = Object.freeze({
   '--walk-waiver': 'walkWaiver',
   '--confirm-engine-break': 'confirmEngineBreak',
   '--throwaway-keys': 'throwawayKeys',
-  '--mirror': 'mirror'
+  '--mirror': 'mirror',
+  '--mirror-only': 'mirrorOnly'
 })
 
 /** The options of `argv`, `'help'`, or null for a usage error. */
