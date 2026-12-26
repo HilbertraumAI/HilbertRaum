@@ -33,7 +33,9 @@ interface Breadth {
   params?: Record<string, string | number>
 }
 
-/** The breadth statement — what fraction of the document the result is based on. */
+/** The breadth statement — what fraction of the document the result is based on. The conversation
+ *  export says the same cases in its own English (`coverageNote`, main/services/chat.ts, #1019):
+ *  change both together. */
 function breadthOf(coverage: CoverageInfo): Breadth {
   const { mode, treeStatus, chunksCovered, chunksTotal } = coverage
   if (mode === 'relevance') {

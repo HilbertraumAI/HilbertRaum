@@ -1221,3 +1221,121 @@ describe('messages.pack_outcomes_json — per-ask knowledge-pack outcomes (#301 
     expect(third.some((l) => l.startsWith('- [S99]'))).toBe(false)
   })
 })
+
+// ---- What the chat shows under a message, as "Note:" lines (#1019) --------------------------
+// The chat shows how far an answer reaches (the coverage badge) and whether it was cut off or
+// stopped; the export left all of it out, so a partial answer read as a complete one. The rows
+// write the stored columns directly: a workspace can hold what another app version wrote.
+describe('exportTranscript — how far an answer reaches, and whether it was cut (#1019)', () => {
+  const CITED: Citation[] = [{ label: 'S1', sourceTitle: 'contract.pdf', pageNumber: 12 }]
+
+  /** The export's "Note:" lines for a question and one answer whose row holds `columns`. */
+  function answerNotes(columns: Record<string, string | number>, citations: Citation[] | null = CITED): string[] {
+    const db = freshDb()
+    const conv = createConversation(db, {})
+    appendMessage(db, { conversationId: conv.id, role: 'user', content: 'q' })
+    const answer = appendMessage(db, { conversationId: conv.id, role: 'assistant', content: 'a', citations })
+    for (const [column, value] of Object.entries(columns)) {
+      db.prepare(`UPDATE messages SET ${column} = ? WHERE id = ?`).run(value, answer.id)
+    }
+    return exportTranscript(db, conv.id).markdown.split('\n').filter((l) => l.startsWith('Note: '))
+  }
+
+  it.each<[string, Record<string, unknown>, string]>([
+    ['a counted relevance answer', { mode: 'relevance', chunksCovered: 3, chunksTotal: 12 }, 'based on 3 of 12 section(s)'],
+    ['a relevance answer without counts', { mode: 'relevance' }, 'based on the most relevant passages, not the whole document'],
+    ['a whole read', { mode: 'capped', chunksCovered: 7, chunksTotal: 7, truncated: false }, 'covers the whole document'],
+    ['a read cut to the beginning', { mode: 'capped', chunksCovered: 3, chunksTotal: 7, truncated: true }, 'covers only the beginning of the document'],
+    ['a deep index read whole', { mode: 'tree', treeStatus: 'ready', chunksCovered: 9, chunksTotal: 9 }, 'covers the whole document (deeply indexed)'],
+    // Every section is reachable, but the notes were cut: never the whole document.
+    ['a deep index read in part', { mode: 'tree', treeStatus: 'ready', chunksCovered: 9, chunksTotal: 9, truncated: true }, 'covers only the beginning of the document (it was too large to read in full)'],
+    ['a deep index that misses sections', { mode: 'tree', treeStatus: 'ready', chunksCovered: 8, chunksTotal: 9 }, 'deep index in progress, 8 of 9 section(s)'],
+    ['a deep index with nothing in it', { mode: 'tree', treeStatus: 'pending', chunksCovered: 0, chunksTotal: 9 }, 'no deep index yet'],
+    ['a listing over the whole document', { mode: 'extract', chunksCovered: 40, chunksTotal: 40, fullyChunked: true }, 'read across the whole document, 40 section(s) scanned'],
+    ['a listing with unreadable sections', { mode: 'extract', chunksCovered: 40, chunksTotal: 40, unparsedChunks: 3, fullyChunked: true }, 'read across the whole document, 40 section(s) scanned, 3 could not be read'],
+    ['a listing over the indexed sections', { mode: 'extract', chunksCovered: 40, chunksTotal: 40, fullyChunked: false }, '40 section(s) scanned'],
+    ['a listing over the indexed sections with unreadable ones', { mode: 'extract', chunksCovered: 40, chunksTotal: 40, unparsedChunks: 3 }, '40 section(s) scanned, 3 could not be read'],
+    // A later version's values read as an unfinished deep index, as in the badge.
+    ['a mode this version does not know', { mode: 'graph', chunksCovered: 9, chunksTotal: 9 }, 'deep index in progress, 9 of 9 section(s)'],
+    ['an index state this version does not know', { mode: 'tree', treeStatus: 'checked', chunksCovered: 9, chunksTotal: 9 }, 'deep index in progress, 9 of 9 section(s)']
+  ])('says what the coverage badge says: %s', (_what, coverage, note) => {
+    expect(answerNotes({ coverage_json: JSON.stringify(coverage) })).toEqual([`Note: ${note}.`])
+  })
+
+  it.each<[string, Record<string, string | number>, string[]]>([
+    ['the context limit', { truncated: 1, truncated_cause: 'context' }, ['reply cut off (context limit)']],
+    ['the reply length limit', { truncated: 1, truncated_cause: 'cap' }, ['reply cut off (reply length limit)']],
+    ['a repeating model', { truncated: 1, truncated_cause: 'repeat' }, ['reply cut off (the model repeated itself)']],
+    // No cause (a row from before #498) and a later version's cause both read as the context limit, as in the chat.
+    ['no recorded cause', { truncated: 1 }, ['reply cut off (context limit)']],
+    ['a cause this version does not know', { truncated: 1, truncated_cause: 'budget' }, ['reply cut off (context limit)']],
+    ['a model stop', { ended_early: 'model' }, ['reply stopped before it was finished (the AI model was stopped or switched)']],
+    ['the Stop button', { ended_early: 'user' }, ['reply stopped before it was finished (the user stopped it)']],
+    ['a lock or quit', { ended_early: 'lock' }, ['reply stopped before it was finished (the workspace was locked or the app was closed)']],
+    // The chat shows nothing for an early end it does not know, so the export adds nothing.
+    ['an early end this version does not know', { ended_early: 'timeout' }, []],
+    ['a cut and a stop together', { truncated: 1, truncated_cause: 'cap', ended_early: 'user' }, ['reply cut off (reply length limit)', 'reply stopped before it was finished (the user stopped it)']]
+  ])('says that a reply was cut off or stopped: %s', (_what, columns, notes) => {
+    expect(answerNotes(columns, null)).toEqual(notes.map((n) => `Note: ${n}.`))
+  })
+
+  it.each<[string, string]>([
+    ['model', 'the AI model was stopped or switched'],
+    ['user', 'the user stopped it'],
+    ['lock', 'the workspace was locked or the app was closed']
+  ])('says why a question has no answer (%s), and drops it once an answer follows', (cause, why) => {
+    const db = freshDb()
+    const conv = createConversation(db, {})
+    const question = appendMessage(db, { conversationId: conv.id, role: 'user', content: 'q' })
+    db.prepare('UPDATE messages SET ended_early = ? WHERE id = ?').run(cause, question.id)
+    const notes = (): string[] => exportTranscript(db, conv.id).markdown.split('\n').filter((l) => l.startsWith('Note: '))
+    expect(notes()).toEqual([`Note: not answered (${why}).`])
+    appendMessage(db, { conversationId: conv.id, role: 'assistant', content: 'a' })
+    expect(notes()).toEqual([])
+  })
+
+  /** The export without its first lines (the title and the export time). */
+  const body = (db: Db, conversationId: string): string =>
+    exportTranscript(db, conversationId).markdown.split('\n').slice(4).join('\n')
+
+  it('puts the coverage under the sources and the cut last, each in its own paragraph', () => {
+    const db = freshDb()
+    const conv = createConversation(db, {})
+    const answer = appendMessage(db, {
+      conversationId: conv.id,
+      role: 'assistant',
+      content: 'a [S1]',
+      citations: CITED,
+      coverage: { mode: 'capped', chunksCovered: 3, chunksTotal: 7, truncated: true },
+      packOutcomes: [{ packId: 'p', title: 'Wiki', status: 'skipped', reason: 'mode', found: 0, admitted: 0 }],
+      truncated: true,
+      truncatedCause: 'cap'
+    })
+    expect(body(db, conv.id)).toBe(
+      `## Assistant (${answer.createdAt})\n\na [S1]\n\nSources:\n- [S1] contract.pdf, p. 12\n\n` +
+        'Note: covers only the beginning of the document.\n\n' +
+        'Knowledge packs:\n- Wiki: skipped (mode) — 0 passage(s)\n\n' +
+        'Note: reply cut off (reply length limit).\n'
+    )
+  })
+
+  it('adds nothing where the message stores no flag, or the chat shows no badge', () => {
+    const db = freshDb()
+    const conv = createConversation(db, {})
+    const q = appendMessage(db, { conversationId: conv.id, role: 'user', content: 'q' })
+    const cited = appendMessage(db, { conversationId: conv.id, role: 'assistant', content: 'a [S1]', citations: CITED })
+    // Coverage without a source: the badge belongs to the sources, so the chat shows none.
+    const unsourced = appendMessage(db, {
+      conversationId: conv.id,
+      role: 'assistant',
+      content: 'b',
+      citations: [],
+      coverage: { mode: 'extract', chunksCovered: 40, chunksTotal: 40, fullyChunked: true }
+    })
+    expect(body(db, conv.id)).toBe(
+      `## You (${q.createdAt})\n\nq\n\n` +
+        `## Assistant (${cited.createdAt})\n\na [S1]\n\nSources:\n- [S1] contract.pdf, p. 12\n\n` +
+        `## Assistant (${unsourced.createdAt})\n\nb\n`
+    )
+  })
+})
