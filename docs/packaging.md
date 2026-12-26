@@ -774,7 +774,7 @@ The drive root ships an obvious, double-clickable launcher (spec §6 names). Sou
 | OS | File | What it does |
 |---|---|---|
 | Windows | `Start HilbertRaum.cmd` | `%~dp0` → drive root → set `HILBERTRAUM_DRIVE_ROOT` → spawn the portable `.exe`. |
-| macOS | `Start HilbertRaum.command` | `cd "$(dirname "$0")"` → export `HILBERTRAUM_DRIVE_ROOT` → exec the `.app` binary. exFAT holds no symlinks, so a drive normally carries the `HilbertRaum-<version>-mac-arm64.app.zip`: the launcher unpacks it once with `ditto` into `$HOME/Library/Caches/HilbertRaum/<zip name without .zip>/`, and runs the bundle from there. Each start unpacks into its own `<zip name without .zip>.partial.<pid>` folder beside it and publishes that folder only when an `.app` with its app binary landed in it (#769, #887). Every start, also once the cache is published, first removes the partial folders of its zip whose start has ended, and only those: a PID that is no longer running, another user's, or the start's own, and a name that is no PID (empty, starting with `0`, or holding anything but digits). So a second double-click during the first unpack leaves that unpack alone, and the next start removes what a stopped one left, a copy it left nested inside the published cache included; the second start then uses whichever copy was published first, drops a copy of its own that a concurrent publish nested inside the cache, and drops its own copy when a concurrent publish won the rename (#887). A start never reuses a partial folder: one of its own PID that the sweep could not remove stops it with "An earlier unpack at '…' could not be removed", naming the folder to delete. A partial folder that cannot be created at all (a full disk, a cache folder that cannot be written) stops it with "Could not create '…'" instead (#919). An archive with no `.app` stops with "found no .app inside it", an `.app` without its app binary with "the app inside it lacks its program file", and a publish that fails with no copy published with "Could not finish unpacking" (#887). An extracted `.app` at the root runs in place. |
+| macOS | `Start HilbertRaum.command` | `cd "$(dirname "$0")"` → export `HILBERTRAUM_DRIVE_ROOT` → exec the `.app` binary. exFAT holds no symlinks, so a drive normally carries the `HilbertRaum-<version>-mac-arm64.app.zip`: the launcher unpacks it once with `ditto` into `$HOME/Library/Caches/HilbertRaum/<zip name without .zip>/`, and runs the bundle from there. Each start unpacks into its own `<zip name without .zip>.partial.<pid>` folder beside it and publishes that folder only when the zip and the unpacked app pass two checks ("What the launcher checks before it keeps an unpacked app" below) and an `.app` with its app binary landed in it (#769, #887). Every start, also once the cache is published, first removes the partial folders of its zip whose start has ended, and only those: a PID that is no longer running, another user's, or the start's own, and a name that is no PID (empty, starting with `0`, or holding anything but digits). So a second double-click during the first unpack leaves that unpack alone, and the next start removes what a stopped one left, a copy it left nested inside the published cache included; the second start then uses whichever copy was published first, drops a copy of its own that a concurrent publish nested inside the cache, and drops its own copy when a concurrent publish won the rename (#887). A start never reuses a partial folder: one of its own PID that the sweep could not remove stops it with "An earlier unpack at '…' could not be removed", naming the folder to delete. A partial folder that cannot be created at all (a full disk, a cache folder that cannot be written) stops it with "Could not create '…'" instead (#919). A zip or an unpacked app that fails one of the two checks stops with "Could not unpack all of '…'". An archive with no `.app` stops with "found no .app inside it", an `.app` without its app binary with "the app inside it lacks its program file", and a publish that fails with no copy published with "Could not finish unpacking" (#887). An extracted `.app` at the root runs in place. |
 | Linux | `start-hilbertraum.sh` | same, next to the AppImage. |
 | all | `READ ME FIRST.txt` | friendly first-run + SmartScreen/Gatekeeper instructions. |
 
@@ -789,6 +789,29 @@ resumed, the launch counter, an app restored from `updates/previous/`; frozen as
 [`app-updates.md`](app-updates.md) §5.6); `--check` skips those rules, so it names the root's app
 (troubleshooting.md "Two app versions on the drive"). The update scripts they resume are
 `launchers/apply/`, which the pipeline never copies to a drive: they travel inside update files.
+
+**What the launcher checks before it keeps an unpacked app (macOS, 2026-12-26).** `ditto` ending with 0
+does not mean a whole app. Measured on macOS 15.8.3 and 26.7.3 with the v0.1.66 release zip:
+
+| The zip | `ditto -x -k` | The unpacked app |
+|---|---|---|
+| cut off inside its list of files (the last 124 KB of 161 MB), or zeros there | exit 0, a line on stderr | the framework's links are plain files and the helper programs cannot be run, from the place where the list ends |
+| cut off before that list, or a large block of zeros | exit 1 | refused, as before |
+| three changed bytes in a packed file | exit 0, no output | the file has the wrong contents |
+
+A drive removed during the unpack gives the first row too: found on 2026-12-26 in a rehearsal on
+GitHub's Mac, where the published app then ended at every start with `Library not loaded:
+@rpath/Electron Framework.framework/Electron Framework`, and every later start took the same copy. So
+after `ditto` the launcher tests the zip with `unzip -t`, which compares every file's checksum (about 4 s
+for the release zip on GitHub's Mac, once per version), and looks at the unpacked app itself: each
+framework's `Versions/Current` must be a link and each helper app's program must have its right to run.
+`ditto` sets both while it reads the list, so an app that has them was unpacked to the end of the list's
+last program. The second check is for a drive that was gone only for a moment. `unzip`'s exit codes 0 and
+1 (a warning) pass; 10 (an option it does not know), 126 and 127 (no `unzip` that runs) pass too, since
+they say nothing about the zip. The user's own `UNZIP` and `UNZIPOPT` are emptied for this one call: an
+option in them that `unzip` does not know would refuse a whole zip at every start. A copy that an earlier
+launcher published is not looked at again; [`troubleshooting.md`](troubleshooting.md) "The app won't start
+from the drive" says which folder to delete then.
 
 **The Mac unpack cache is shared by every start and every version (#887, a contract for #849).**
 Anything that prunes `$HOME/Library/Caches/HilbertRaum/` must leave each `*.partial.<pid>` folder

@@ -1773,7 +1773,8 @@ the owner, 2026-12-04, T7.0e STOP-R1); **rule 1** (below, with its `/check` guar
 today's `/check` report with **its `Update log :` lines** (below); **step (5)** (below; bash: today's
 `chmod +x "$APP" 2>/dev/null || true` and `exec`, so a `chmod` that fails, as on a read-only mount,
 never stops the `exec` under `set -e` (T7.0e STOP-R2), or the `.command`'s unpack branch and start,
-unchanged but for the unpack notice's form, below the fall-through block). **No label, and no `goto` or `call` that names a label or a
+unchanged but for the unpack notice's form, below the fall-through block, and T11.3's two checks before it
+keeps an unpacked app, below it too). **No label, and no `goto` or `call` that names a label or a
 file,** stand in release 1's `Start HilbertRaum.cmd` (cmd finds a label by reading the file again, and
 a file that an apply replaced by rename is read at the old offset, spike 10b part 2): the file is read
 once, front to back, every branch an `if` (T7.0 V-6). Its only `goto` and `call` name nothing: rule 1's
@@ -2065,7 +2066,11 @@ does not end a batch file. The `.command`'s first-run unpack notice, today's one
 takes the same form, `( echo "…" ) 2>/dev/null || true` with the line's text unchanged: on a first start
 of a version with no unpack cache yet and an output that cannot be written, it ended the file with no app,
 0 of 12 starts (T7.4b round 5 F-1; the owner, 2026-12-04; a Mac double-click goes through Terminal, which
-can be written, so it met only a start with an output nobody can write).
+can be written, so it met only a start with an output nobody can write). Since T11.3 (2026-12-26) the
+`.command` keeps an unpacked app only after it tested the zip (`unzip -t`) and looked at the unpacked
+app: a drive removed during the first start of an updated version could leave an app that ended at every
+start, which the launch counter then answered by putting the previous version back
+([`packaging.md`](packaging.md) "What the launcher checks before it keeps an unpacked app").
 
 The `unconfirmed.txt` read (the same rule as the `.cmd`'s: one trailing CR removed, the fields split
 with globbing off, so a `*` or `$(…)` in the file stays text; the character list is spelled out, never
