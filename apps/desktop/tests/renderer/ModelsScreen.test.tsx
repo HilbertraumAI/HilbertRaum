@@ -3091,8 +3091,46 @@ describe('ModelsScreen — knowledge-pack tools row (#339 P8-2)', () => {
     })
     render(<ModelsScreen />)
     expect(await screen.findByText('Knowledge-pack tools: not installed')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Install…' }))
+    const install = screen.getByRole('button', { name: 'Install…' })
+    await waitFor(() => expect(install).toBeEnabled())
+    await user.click(install)
     expect(await screen.findByText('Install the knowledge-pack tools?')).toBeInTheDocument()
+  })
+
+  it('#1105: a drive policy that blocks downloads disables Install…, with the reason in the row', async () => {
+    stubModelsApi({
+      getEngineStatus: vi.fn(async () => engineWithMissingTools()),
+      getPolicy: vi.fn(async () => policyStatus({ downloadsAllowed: false, settingOn: true }))
+    })
+    render(<ModelsScreen />)
+    // Scoped to the row: other downloads on the screen state the same reason.
+    const row = (await screen.findByText('Knowledge-pack tools: not installed')).parentElement!
+    const reason = t('en', 'models.downloads.blockedByPolicy')
+    const install = within(row).getByRole('button', { name: 'Install…' })
+    expect(install).toBeDisabled() // before the row's own read of the policy too
+    expect(await within(row).findByText(reason)).toBeInTheDocument()
+    expect(install).toBeDisabled()
+    expect(install).toHaveAccessibleDescription(reason)
+  })
+
+  it('#1105: a refused start says why in the row, and Install… can be pressed again', async () => {
+    const user = userEvent.setup()
+    stubModelsApi({
+      getEngineStatus: vi.fn(async () => engineWithMissingTools()),
+      downloadEngine: vi.fn(async () => {
+        throw new Error("Error invoking remote method 'engine:download': Error: Another engine download is running.")
+      })
+    })
+    render(<ModelsScreen />)
+    const row = (await screen.findByText('Knowledge-pack tools: not installed')).parentElement!
+    const install = within(row).getByRole('button', { name: 'Install…' })
+    await waitFor(() => expect(install).toBeEnabled())
+    await user.click(install)
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('checkbox'))
+    await user.click(within(dialog).getByRole('button', { name: 'Start download' }))
+    expect(await within(row).findByText('Another engine download is running.')).toBeInTheDocument()
+    expect(within(row).getByRole('button', { name: 'Install…' })).toBeEnabled()
   })
 
   it('an installed family (missingOptionalFamilies empty) shows no row', async () => {

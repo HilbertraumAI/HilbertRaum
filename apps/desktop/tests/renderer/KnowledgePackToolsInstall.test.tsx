@@ -1,14 +1,16 @@
 // @vitest-environment jsdom
 import { describe, it, expect, afterEach, vi } from 'vitest'
-import { render, screen, cleanup, waitFor, within } from '@testing-library/react'
+import { act, render, screen, cleanup, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { PacksPanel } from '../../src/renderer/screens/documents/PacksPanel'
+import { ModelsScreen } from '../../src/renderer/screens/ModelsScreen'
 import { I18nProvider } from '../../src/renderer/i18n'
-import { ToastProvider } from '../../src/renderer/components'
+import { KnowledgePackToolsDialog, ToastProvider } from '../../src/renderer/components'
 import { t as tr } from '../../src/shared/i18n'
 import type { EngineDownloadJob, EngineOptionalFamily, EngineStatus, PolicyStatus } from '../../src/shared/types'
 import { stubApi, assertNoUnexpectedApiCalls } from '../helpers/renderer'
 import type { PreloadApi } from '../../src/preload'
+import { stubModelsApi } from '../helpers/model-fixtures'
 import { makePolicyStatus } from '../helpers/status'
 import { hangBudgetMs } from '../helpers/hang-budget'
 
@@ -57,6 +59,13 @@ afterEach(() => {
 /** The packs panel subscribes to pack changes at mount (#832); a row that emits supplies its own. `over` spreads last. */
 function packToolsStubs(over: Partial<PreloadApi>): Partial<PreloadApi> {
   return { onKnowledgePacksChanged: vi.fn<PreloadApi['onKnowledgePacksChanged']>(() => () => {}), ...over }
+}
+
+/** The panel's Install button once the tools' details are read (disabled until then, #1105). */
+async function readyInstallButton(): Promise<HTMLElement> {
+  const button = await screen.findByRole('button', { name: 'Install the knowledge-pack tools…' })
+  await waitFor(() => expect(button).toBeEnabled())
+  return button
 }
 
 // Keep this order: the hook's job is module state (per file under pool: 'forks'); a failed job hides Install.
@@ -118,7 +127,7 @@ describe('PacksPanel — knowledge-pack tools install (#339 P8-2)', () => {
       </I18nProvider>
     )
     expect(await screen.findByText(/kiwix-tools binaries are not installed/)).toBeInTheDocument()
-    await user.click(await screen.findByRole('button', { name: 'Install the knowledge-pack tools…' }))
+    await user.click(await readyInstallButton())
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText('Install the knowledge-pack tools?')).toBeInTheDocument()
 
@@ -164,9 +173,8 @@ describe('PacksPanel — knowledge-pack tools install (#339 P8-2)', () => {
       'models.downloads.enableInSettings'
     ]
   ] as const)(
-    '#339 P8-2: the gate off (%s) disables the acknowledgement box and the confirm, and shows the same reason text as ModelsScreen',
+    '#1105: the gate off (%s) disables Install, with the same reason text as ModelsScreen beside it',
     async (_label, policy, reasonKey) => {
-      const user = userEvent.setup()
       stubApi(packToolsStubs({
         getKnowledgePackStatus: async () => ({ toolsInstalled: false, refreshing: false, revision: 0 }),
         listKnowledgePacks: async () => [],
@@ -178,16 +186,73 @@ describe('PacksPanel — knowledge-pack tools install (#339 P8-2)', () => {
           <PacksPanel />
         </I18nProvider>
       )
-      await user.click(await screen.findByRole('button', { name: 'Install the knowledge-pack tools…' }))
-      const dialog = await screen.findByRole('dialog')
-      const checkbox = within(dialog).getByRole('checkbox')
-      expect(checkbox).toBeDisabled()
-      await user.click(checkbox) // no-op: the box is disabled, ticking it must not change anything
-      const confirmBtn = within(dialog).getByRole('button', { name: 'Start download' })
-      expect(confirmBtn).toBeDisabled()
-      expect(within(dialog).getByText(tr('en', reasonKey))).toBeInTheDocument()
+      const button = await screen.findByRole('button', { name: 'Install the knowledge-pack tools…' })
+      expect(button).toBeDisabled() // before the policy is read too
+      expect(await screen.findByText(tr('en', reasonKey))).toBeInTheDocument()
+      expect(button).toBeDisabled()
+      expect(button).toHaveAccessibleDescription(tr('en', reasonKey))
     }
   )
+
+  // The dialog's own second guard: no button opens it while the gate is closed, so it is rendered alone.
+  it('#339 P8-2: the dialog with the gate off disables the acknowledgement box and the confirm, and states the reason', async () => {
+    render(
+      <KnowledgePackToolsDialog
+        open
+        family={engineOptionalFamily()}
+        downloadsEnabled={false}
+        blockedReason={tr('en', 'models.downloads.blockedByPolicy')}
+        onConfirm={() => {}}
+        onCancel={() => {}}
+        lang="en"
+      />
+    )
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByRole('checkbox')).toBeDisabled()
+    expect(within(dialog).getByRole('button', { name: 'Start download' })).toBeDisabled()
+    expect(within(dialog).getByText(tr('en', 'models.downloads.blockedByPolicy'))).toBeInTheDocument()
+  })
+
+  it('#1105: when the tools’ details cannot be read, the error is shown beside the disabled Install, and no policy is blamed', async () => {
+    stubApi(packToolsStubs({
+      getKnowledgePackStatus: async () => ({ toolsInstalled: false, refreshing: false, revision: 0 }),
+      listKnowledgePacks: async () => [],
+      getEngineStatus: async () => {
+        throw new Error("Error invoking remote method 'engine:status': Error: The drive did not answer.")
+      },
+      getPolicy: async () => allowedPolicy()
+    }))
+    render(
+      <I18nProvider>
+        <PacksPanel />
+      </I18nProvider>
+    )
+    expect(await screen.findByText('The drive did not answer.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Install the knowledge-pack tools…' })).toBeDisabled()
+    expect(screen.queryByText(tr('en', 'models.downloads.blockedByPolicy'))).toBeNull()
+  })
+
+  // Downloads allowed, but no build of the tools for this computer: there is nothing the dialog could state.
+  it('#1105: Install is disabled, not silent, when the status carries no details of the tools', async () => {
+    const getEngineStatus = vi.fn(async () =>
+      engineStatusWithMissingTools({ missingOptionalFamilies: [], optionalFamilies: [] })
+    )
+    stubApi(packToolsStubs({
+      getKnowledgePackStatus: async () => ({ toolsInstalled: false, refreshing: false, revision: 0 }),
+      listKnowledgePacks: async () => [],
+      getEngineStatus,
+      getPolicy: async () => allowedPolicy()
+    }))
+    render(
+      <I18nProvider>
+        <PacksPanel />
+      </I18nProvider>
+    )
+    const button = await screen.findByRole('button', { name: 'Install the knowledge-pack tools…' })
+    await waitFor(() => expect(getEngineStatus).toHaveBeenCalled())
+    await act(async () => {}) // the answered read has landed
+    expect(button).toBeDisabled()
+  })
 
   // #894: the dialog's link is a fixed GNU URL offered only for the licence it knows; any other licence name
   // states the name and links nowhere (the gate that stays in the dialog when the https parse is shared).
@@ -205,13 +270,13 @@ describe('PacksPanel — knowledge-pack tools install (#339 P8-2)', () => {
         <PacksPanel />
       </I18nProvider>
     )
-    await user.click(await screen.findByRole('button', { name: 'Install the knowledge-pack tools…' }))
+    await user.click(await readyInstallButton())
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText('License').nextElementSibling?.textContent).toBe('MIT')
     expect(within(dialog).queryByRole('link')).toBeNull()
   })
 
-  it('#339 P8-2: a failed install shows the error and Try again', async () => {
+  it('#339 P8-2: a failed install shows the error and Try again, which is disabled with the reason on both screens once the switch is off (#1105)', async () => {
     const user = userEvent.setup()
     const downloadEngine = vi.fn(
       async (): Promise<EngineDownloadJob> => ({
@@ -248,7 +313,7 @@ describe('PacksPanel — knowledge-pack tools install (#339 P8-2)', () => {
         <PacksPanel />
       </I18nProvider>
     )
-    await user.click(await screen.findByRole('button', { name: 'Install the knowledge-pack tools…' }))
+    await user.click(await readyInstallButton())
     const dialog = await screen.findByRole('dialog')
     await user.click(within(dialog).getByRole('checkbox'))
     await user.click(within(dialog).getByRole('button', { name: 'Start download' }))
@@ -256,6 +321,26 @@ describe('PacksPanel — knowledge-pack tools install (#339 P8-2)', () => {
       await screen.findByText('Installing the knowledge-pack tools failed.', undefined, { timeout: hangBudgetMs(5_000) })
     ).toBeInTheDocument()
     expect(screen.getByText('kiwix-tools archive checksum mismatch')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled()
+
+    // The internet switch goes off in Settings; both screens still remember the failed job.
+    const switchOff = makePolicyStatus({ network: { allowModelDownloads: true }, allowNetworkSetting: false })
+    const reason = tr('en', 'models.downloads.enableInSettings')
+    cleanup()
+    stubApi(packToolsStubs({
+      getKnowledgePackStatus: async () => ({ toolsInstalled: false, refreshing: false, revision: 0 }),
+      listKnowledgePacks: async () => [],
+      getEngineStatus: async () => engineStatusWithMissingTools(),
+      getPolicy: async () => switchOff
+    }))
+    render(<PacksPanel />)
+    expect(await screen.findByText(reason)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeDisabled()
+
+    cleanup()
+    stubModelsApi({ getEngineStatus: async () => engineStatusWithMissingTools(), getPolicy: async () => switchOff })
+    render(<ModelsScreen />)
+    expect(await screen.findByText(reason)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeDisabled()
   })
 })

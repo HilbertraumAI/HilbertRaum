@@ -26,10 +26,12 @@ export interface KnowledgePackToolsInstall {
   /** The `kiwix_tools` entry of `optionalFamilies` — null while loading, absent, or installed. */
   family: EngineOptionalFamily | null
   downloadsEnabled: boolean
+  /** Why downloads are blocked, or null when they are allowed or the policy is not read (#1105). */
   blockedReason: string | null
   job: EngineDownloadJob | null
   /** `job` is in a live (queued/downloading/verifying/extracting) state. */
   live: boolean
+  /** The details could not be read, or a start or cancel was refused, as friendly copy. */
   error: string | null
   start: () => Promise<void>
   cancel: () => Promise<void>
@@ -140,7 +142,9 @@ export function useKnowledgePackToolsInstall(
   return {
     family,
     downloadsEnabled: gate.downloadsEnabled,
-    blockedReason: gate.blockedReason,
+    // Shown beside the button from the first render on: a policy not read yet, or whose read failed
+    // (`error` says so), must not be stated as "disabled by this drive's policy" (#1105).
+    blockedReason: policy ? gate.blockedReason : null,
     job,
     live: job != null && JOB_LIVE.has(job.status),
     error,

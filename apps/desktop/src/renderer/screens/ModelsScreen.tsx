@@ -1763,7 +1763,8 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
           visually lighter than the two engine banners above (a hint line, not a Banner) — shown
           only while `missingOptionalFamilies` names `kiwix_tools` (never when installed or
           absent from the field, e.g. an older main). "Install…" opens the SAME consent dialog
-          the Knowledge-packs panel's own notice opens. */}
+          the Knowledge-packs panel's own notice opens, and is disabled like it, with the reason
+          in the row, while downloads are blocked (#1105). */}
       {engine && packToolsMissing && (
         <div className="packs-tools-hint">
           <p className="hint">{t('models.packTools.row')}</p>
@@ -1790,14 +1791,30 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
             <div className="download-progress">
               <p className="hint">{t('packs.tools.failed')}</p>
               {packToolsInstall.job.error && <p className="hint">{packToolsInstall.job.error}</p>}
-              <Button size="sm" onClick={() => setPackToolsDialogOpen(true)}>
+              <Button
+                size="sm"
+                disabled={!packToolsInstall.downloadsEnabled || packToolsInstall.family == null}
+                title={packToolsInstall.blockedReason ?? undefined}
+                onClick={() => setPackToolsDialogOpen(true)}
+              >
                 {t('models.engine.retry')}
               </Button>
             </div>
           ) : (
-            <Button size="sm" onClick={() => setPackToolsDialogOpen(true)}>
+            <Button
+              size="sm"
+              disabled={!packToolsInstall.downloadsEnabled || packToolsInstall.family == null}
+              title={packToolsInstall.blockedReason ?? undefined}
+              onClick={() => setPackToolsDialogOpen(true)}
+            >
               {t('models.packTools.install')}
             </Button>
+          )}
+          {!packToolsInstall.live && packToolsInstall.error && (
+            <p className="hint">{packToolsInstall.error}</p>
+          )}
+          {!packToolsInstall.live && packToolsInstall.blockedReason && (
+            <p className="hint">{packToolsInstall.blockedReason}</p>
           )}
         </div>
       )}

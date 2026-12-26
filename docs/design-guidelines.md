@@ -1800,7 +1800,12 @@ something the pinned build doesn't back. The acknowledgement is required for the
 model's is: this is the one place kiwix-tools' GPL-3.0-or-later terms are surfaced at all. The
 network gate reuses the Models screen's own copy verbatim (`lib/downloadGate.ts`, extracted from
 `ModelsScreen.tsx` so the two surfaces read one computation) — "disabled by policy" and "turn it
-on in Settings" must never diverge by entry point. The Models-screen row is a `<p className=
+on in Settings" must never diverge by entry point. While the gate is closed the buttons themselves
+(the panel's Install, the row's "Install…", and "Try again" on both) are disabled, with the reason
+as their tooltip and in a hint line under them, like the OCR row (#1105): a user must not open a
+dialog that cannot be confirmed. They are also disabled while the tools' details are missing, and
+the hook's error (the details could not be read, or a start was refused) shows in the same place.
+The dialog keeps its own disabled state as a second guard. The Models-screen row is a `<p className=
 "hint">`-styled block, not a `Banner`, deliberately lighter than the chat/voice engine banners
 above it — the tools are optional in a way the chat engine is not, and the row must read as
 secondary. `lib/useKnowledgePackToolsInstall.ts` is the shared poll/cancel/remembered-job hook
