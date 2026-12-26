@@ -6543,9 +6543,9 @@ of the outage gain is owed with the exFAT walk (T8.5c).
 Accepted (no code): a `FileHandle.sync()` that hangs on a failing stick keeps the job busy until a restart
 (the models keep running; before #1000 the pause stayed instead). A helper spawned during a reinstall's
 unpack (no pause there) holds the old copy: Windows then refuses the swap's rename (`filesInUse`), POSIX
-swaps under it and the helper runs the old copy from `.old` until it stops. The pre-swap check's copy
-`main.engine.binaryMissing` ("the archive layout may have changed") reads wrong for a file a scanner took;
-rewording it is a follow-up.
+swaps under it and the helper runs the old copy from `.old` until it stops. The pre-swap check said
+`main.engine.binaryMissing` ("the archive layout may have changed") for a file a scanner took; since #1017 it
+says `main.engine.extractFailed`, as does the same check of a pin folder's stage.
 
 Tests: `extract-child.test.ts` (a cancel waits for the exit; a child that never exits: SIGKILL at the
 grace, given up on after the bound; the deadline; an undelivered kill; the controls);
