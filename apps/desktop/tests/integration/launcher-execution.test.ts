@@ -317,13 +317,19 @@ describe.skipIf(bashLegSkipped)('Start HilbertRaum.command (macOS)', () => {
   // without a Mac: it logs each call and, by DITTO_MODE, unpacks a stub bundle (ok), fails (fail), unpacks nothing (empty)
   // or a bundle without its app binary (nobin). It writes the bundle in two halves; with DITTO_GATE set it stops between
   // them until the row lets it go on, so a row can start a second launch while the first one is unpacking (#887).
+  // `nolinks` and `noexec` are what macOS's own ditto does when it cannot read the zip's list to its end (measured on macOS
+  // 15 and 26): the bundle's links stay plain files, or a helper program lacks its right to run, and it still exits 0;
+  // `locked` also takes the rights off a folder (a zip whose end is zeros). An `unzip` stub answers the test of the zip with
+  // UNZIP_CODE (0 when unset): the zip itself is an empty file.
   describe('unpacking the .app.zip into the local cache', () => {
     const zip = zips[1]
     const cached = basename(zip, '.zip')
     const pathKey = Object.keys(process.env).find((k) => /^path$/i.test(k)) ?? 'PATH'
+    const NOT_ALL = /Could not unpack all of '.*HilbertRaum-0\.1\.59-mac-arm64\.app\.zip'/
+    const OWN_STUBS_FIRST = 'PATH="$(cd "$1" && pwd):$PATH"; exec bash "$2"'
     const firstHalf = (caches: string): string => join(caches, cached, 'HilbertRaum.app', 'Contents', 'Frameworks', 'first-half')
 
-    type DittoMode = 'ok' | 'fail' | 'empty' | 'nobin' | 'full'
+    type DittoMode = 'ok' | 'fail' | 'empty' | 'nobin' | 'full' | 'nolinks' | 'noexec' | 'locked' | 'shapes'
     interface Started {
       exited: Promise<{ status: number | null; out: string }>
       kill(): void
@@ -331,7 +337,7 @@ describe.skipIf(bashLegSkipped)('Start HilbertRaum.command (macOS)', () => {
     interface Drive {
       root: string
       caches: string
-      run(mode: DittoMode): SpawnSyncReturns<string>
+      run(mode: DittoMode, extra?: Record<string, string>): SpawnSyncReturns<string>
       /**
        * A launch that runs beside the test, for the rows where two launches overlap. `prelude` runs first in the shell that
        * then `exec`s the launcher, so its `$$` is the launcher's PID.
@@ -350,6 +356,7 @@ describe.skipIf(bashLegSkipped)('Start HilbertRaum.command (macOS)', () => {
       reached(gate: string): Promise<void>
       release(gate: string): void
       dittoCalls(): string[]
+      unzipCalls(): string[]
     }
 
     function zipDrive(): Drive {
@@ -383,10 +390,37 @@ describe.skipIf(bashLegSkipped)('Start HilbertRaum.command (macOS)', () => {
           'mkdir -p "$4/HilbertRaum.app/Contents/MacOS" || exit 1',
           'if [ "$DITTO_MODE" = nobin ]; then exit 0; fi',
           'cp "$DITTO_APP" "$4/HilbertRaum.app/Contents/MacOS/HilbertRaum"',
+          'versions="$4/HilbertRaum.app/Contents/Frameworks/Electron Framework.framework/Versions"',
+          'helper="$4/HilbertRaum.app/Contents/Frameworks/HilbertRaum Helper.app/Contents/MacOS"',
+          'mkdir -p "$versions/A" "$helper"',
+          // Git Bash's `ln -s` copies unless told to make a link, and calls a file runnable when it starts with `#!`.
+          'case "$DITTO_MODE" in',
+          '  nolinks|locked) printf A > "$versions/Current" ;;',
+          '  *) MSYS=winsymlinks:sys ln -s A "$versions/Current" ;;',
+          'esac',
+          'case "$DITTO_MODE" in',
+          '  noexec) : > "$helper/HilbertRaum Helper"; chmod 644 "$helper/HilbertRaum Helper" ;;',
+          '  *) cp "$DITTO_APP" "$helper/HilbertRaum Helper" ;;',
+          'esac',
+          'case "$DITTO_MODE" in',
+          '  nolinks|noexec|locked) echo "ditto: Couldn\'t read pkzip central header" >&2 ;;',
+          'esac',
+          'if [ "$DITTO_MODE" = locked ]; then chmod 000 "$4/HilbertRaum.app/Contents/Frameworks"; fi',
+          'if [ "$DITTO_MODE" = shapes ]; then',
+          '  mkdir -p "$4/HilbertRaum.app/Contents/Frameworks/Flat.framework" "$4/HilbertRaum.app/Contents/Frameworks/Other.app/Contents/MacOS"',
+          '  : > "$4/HilbertRaum.app/Contents/Frameworks/Other.app/Contents/MacOS/not-the-bundle-name"',
+          'fi',
           ''
         ].join('\n')
       )
       chmodSync(join(stubs, 'ditto'), 0o755)
+      const unzipLog = join(stubs, 'unzip.log')
+      writeFileSync(unzipLog, '')
+      writeFileSync(
+        join(stubs, 'unzip'),
+        ['#!/bin/bash', 'echo "UNZIP=${UNZIP:-} UNZIPOPT=${UNZIPOPT:-} $*" >> "$UNZIP_LOG"', 'exit "${UNZIP_CODE:-0}"', ''].join('\n')
+      )
+      chmodSync(join(stubs, 'unzip'), 0o755)
       // The inherited key, whatever its case: Windows env names are case-insensitive, and Git Bash converts a Windows
       // `Path` itself (a `C:` entry in a POSIX PATH would split at its colon).
       const env = (mode: DittoMode, extra: Record<string, string> = {}): Record<string, string> => ({
@@ -395,16 +429,23 @@ describe.skipIf(bashLegSkipped)('Start HilbertRaum.command (macOS)', () => {
         DITTO_LOG: log,
         DITTO_MODE: mode,
         DITTO_APP: app,
+        UNZIP_LOG: unzipLog,
         ...extra
       })
       return {
         root,
         caches: join(home, 'Library', 'Caches', 'HilbertRaum'),
-        run: (mode) => runBash(root, COMMAND, [], env(mode)),
-        // Git Bash's bash.exe puts its own /usr/bin ahead of the PATH it inherits, which hides an `mv` stub (a `ditto` one
-        // has nothing to hide behind). The inner bash keeps the PATH it is given, and `exec` keeps the PID.
+        // Git Bash's bash.exe puts its own /usr/bin ahead of the PATH it inherits, which hides an `mv` or `unzip` stub (a
+        // `ditto` one has nothing to hide behind). The inner bash keeps the PATH it is given, and `exec` keeps the PID.
+        run: (mode, extra) =>
+          spawnSync('bash', ['-c', OWN_STUBS_FIRST, 'launch', stubs, join(root, COMMAND)], {
+            encoding: 'utf8',
+            timeout: CHILD_TIMEOUT_MS,
+            stdio: ['ignore', 'pipe', 'pipe'],
+            env: { ...process.env, ...env(mode, extra) }
+          }),
         start: (mode, extra, prelude = '') => {
-          const child = spawn('bash', ['-c', `${prelude}PATH="$(cd "$1" && pwd):$PATH"; exec bash "$2"`, 'launch', stubs, join(root, COMMAND)], {
+          const child = spawn('bash', ['-c', `${prelude}${OWN_STUBS_FIRST}`, 'launch', stubs, join(root, COMMAND)], {
             stdio: ['ignore', 'pipe', 'pipe'],
             env: { ...process.env, ...env(mode, extra) }
           })
@@ -456,7 +497,8 @@ describe.skipIf(bashLegSkipped)('Start HilbertRaum.command (macOS)', () => {
         gate: (name) => join(stubs, `gate-${name}`),
         reached: (gate) => until(() => existsSync(`${gate}.started`), `${basename(gate)} reached its stub`, 10_000),
         release: (gate) => writeFileSync(`${gate}.go`, ''),
-        dittoCalls: () => readFileSync(log, 'utf8').split('\n').filter(Boolean)
+        dittoCalls: () => readFileSync(log, 'utf8').split('\n').filter(Boolean),
+        unzipCalls: () => readFileSync(unzipLog, 'utf8').split('\n').filter(Boolean)
       }
     }
 
@@ -494,9 +536,11 @@ describe.skipIf(bashLegSkipped)('Start HilbertRaum.command (macOS)', () => {
 
     it("unpacks the zip once, publishes it in $HOME's cache and starts the cached bundle with the drive's variables; the next start reuses it", () => {
       const drive = zipDrive()
-      const first = drive.run('ok')
+      const first = drive.run('ok', { UNZIP: '-O CP936', UNZIPOPT: '-I utf8' })
       expect(first.status, outputOf(first)).toBe(0)
       expect(drive.dittoCalls()).toEqual([expect.stringContaining(zip)])
+      // With -P no damaged entry asks for a password; the user's own UNZIP options must not reach the test.
+      expect(drive.unzipCalls()).toEqual([expect.stringMatching(new RegExp(`^UNZIP= UNZIPOPT= -tqq -P x .*${zip.replace(/\./g, '\\.')}$`))])
       expect(readdirSync(drive.caches)).toEqual([cached])
       const record = join(drive.caches, cached, 'HilbertRaum.app', 'Contents', 'MacOS', 'launched.txt')
       expectDriveEnv(readFileSync(record, 'utf8'), drive.root)
@@ -505,7 +549,16 @@ describe.skipIf(bashLegSkipped)('Start HilbertRaum.command (macOS)', () => {
       const second = drive.run('ok')
       expect(second.status, outputOf(second)).toBe(0)
       expect(drive.dittoCalls()).toHaveLength(1)
+      expect(drive.unzipCalls()).toHaveLength(1)
       expectDriveEnv(readFileSync(record, 'utf8'), drive.root)
+    })
+
+    // 1 is unzip's warning on a zip it read whole; 10 an option it does not know; 126 and 127 a Mac that cannot run it.
+    it.each(['1', '10', '126', '127'])('unzip answering %s does not refuse the zip', (UNZIP_CODE) => {
+      const drive = zipDrive()
+      const r = drive.run('ok', { UNZIP_CODE })
+      expect(r.status, outputOf(r)).toBe(0)
+      expect(readdirSync(drive.caches)).toEqual([cached])
     })
 
     // A partial unpack is `<zip name>.partial.<pid of the start writing it>`. One whose start has ended is swept; a name
@@ -784,7 +837,9 @@ describe.skipIf(bashLegSkipped)('Start HilbertRaum.command (macOS)', () => {
       ['runs out of disk space', 'full', /Could not unpack '.*\.app\.zip'\.\s+Check that this Mac's disk has free space/],
       ['fails', 'fail', /Could not unpack '.*HilbertRaum-0\.1\.59-mac-arm64\.app\.zip'/],
       ['unpacks no .app', 'empty', /found no \.app inside it/],
-      ['unpacks an .app without its app binary', 'nobin', /Unpacked '.*HilbertRaum-0\.1\.59-mac-arm64\.app\.zip' but the app inside it lacks its program file/]
+      ['unpacks an .app without its app binary', 'nobin', /Unpacked '.*HilbertRaum-0\.1\.59-mac-arm64\.app\.zip' but the app inside it lacks its program file/],
+      ['leaves the links plain files and still exits 0', 'nolinks', NOT_ALL],
+      ['leaves a helper program without its right to run and still exits 0', 'noexec', NOT_ALL]
     ] as const)('when ditto %s it publishes nothing, leaves no partial, and the next start unpacks again', (_, mode, message) => {
       const drive = zipDrive()
       for (const attempt of [1, 2]) {
@@ -796,6 +851,39 @@ describe.skipIf(bashLegSkipped)('Start HilbertRaum.command (macOS)', () => {
         expect(drive.dittoCalls()).toHaveLength(attempt)
       }
     })
+
+    // ditto compares no checksum: a zip with changed bytes unpacks with exit 0 (measured on macOS 15 and 26).
+    it('a zip that fails its own test is not published, although ditto unpacked it', () => {
+      const drive = zipDrive()
+      const r = drive.run('ok', { UNZIP_CODE: '2' })
+      const out = outputOf(r)
+      expect(r.status, out).toBe(1)
+      expect(out).toMatch(NOT_ALL)
+      expect(readdirSync(drive.caches)).toEqual([])
+      const next = drive.run('ok')
+      expect(next.status, outputOf(next)).toBe(0)
+      expect(readdirSync(drive.caches)).toEqual([cached])
+    })
+
+    it('keeps a whole app that also holds a framework without Versions and a helper whose program has another name', () => {
+      const drive = zipDrive()
+      const r = drive.run('shapes')
+      expect(r.status, outputOf(r)).toBe(0)
+      expect(readdirSync(drive.caches)).toEqual([cached])
+    })
+
+    // NTFS ignores the mode and root may delete anything, so the row needs a POSIX desk and a normal user.
+    it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+      'when ditto also takes the rights off a folder it unpacked, the start still removes the partial',
+      () => {
+        const drive = zipDrive()
+        const r = drive.run('locked', { UNZIP_CODE: '9' })
+        const out = outputOf(r)
+        expect(r.status, out).toBe(1)
+        expect(out).toMatch(NOT_ALL)
+        expect(readdirSync(drive.caches)).toEqual([])
+      }
+    )
 
     it('refuses a cache with no .app (published before #769), naming the folder to delete, and unpacks nothing', () => {
       const drive = zipDrive()

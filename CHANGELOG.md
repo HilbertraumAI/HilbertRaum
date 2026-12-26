@@ -193,6 +193,10 @@ from its first public `1.0.0` release onward.
 
 ### Fixed
 
+- **Three Qwen3.8 27B models can be downloaded again.** The publisher had replaced the files behind the download
+  addresses of UD-Q4_K_M, UD-Q5_K_M and UD-Q6_K, so a download ended after 16 to 22 GB with "The downloaded file did
+  not match its expected checksum". The app now asks for exactly the files it was tested with. Copies you already have
+  are not affected (#1056, #1087).
 - **A worn or failing USB stick no longer leaves the AI engine at "try again in a minute" for ever.** When the drive
   itself fails to read one of the AI engine's files, or its install record, the AI Model screen now says the engine's
   files are damaged and offers **Install again**, instead of asking you to wait at every start. A file another
@@ -250,6 +254,13 @@ from its first public `1.0.0` release onward.
   password change then could not put the re-encrypted workspace in place and left that for the next
   lock, and removing an engine or skill folder that held such a file failed. A file marked read-only
   could not be deleted at all. The app now frees the name at once in each of these cases (#1112).
+- **On a Mac, a drive removed during the first start no longer leaves an app that never opens.** The
+  first start of a version unpacks the app onto the Mac. When the drive was removed during that minute,
+  or the app file on the drive was cut short or had changed, the unpacking could end without an error and
+  the start file kept the incomplete app: on that Mac, this version then ended at every start until its
+  folder was deleted by hand. The start file now checks the app file and the unpacked app before it keeps
+  the unpacked app, says what to do when something is missing, and unpacks again at the next start. The
+  first start of a version takes a few seconds longer for it.
 - **An engine update no longer stops your model while it unpacks, and never puts an incomplete
   engine in place.** The update now downloads, checks and unpacks the new AI engine beside the old
   one while your model keeps answering, and pauses the models only for the few seconds it takes to
