@@ -6302,12 +6302,21 @@ in place on a read-only drive) stays the app-update plan's.
   on Windows, 15 tries of 100 ms more each (12 s), for a scanner still reading a failed copy.
 - **A link at one of the four temporary names goes as a link (#1120).** `isRealFolder` asks `lstat` and then the
   system's own resolution (`folderContainment`), because `lstat` reads a Windows junction whose target is named by
-  its volume or its device as a plain folder. Behind such a link neither the marker is removed, nor is a copy taken
-  for whole, nor its `cpu/` net carried by the start's rule. Where the system cannot resolve the path, `lstat`'s
-  answer stands, so a whole copy is never read as none there. The cost: when the install folder itself was a link
-  the user made and a swap was cut off, the start does not bring the `cpu/` net back from behind the link now at
-  `.old`; the drive then has no net, as after a first install in the app. The gap left is another program swapping
-  a folder for a link between the test and the removal.
+  its volume or its device as a plain folder. Behind any link neither the marker is removed, nor is a copy taken
+  for whole, nor its `cpu/` net carried by the start's rule. The same test decides what a job may not delete
+  (`irreplaceableLeftover`), whether a net is whole (`netWhole`) and what the job's own carry takes. A link that
+  `lstat` reads as a folder goes by one plain `rmdir` (`isUnseenLink`), never by the recursive remove: that one, when
+  its first `rmdir` is refused, empties the folder behind the link. A refused `rmdir` leaves the link, logged.
+  - **Where the system cannot resolve the path** `lstat`'s answer stands, so a whole copy is never read as none
+    there; a junction of those two kinds still reads as a folder on such a drive.
+  - **The cost**, only when the install folder itself was a link the user made. A swap that was cut off, or whose
+    own carry was refused, does not bring the `cpu/` net back from behind the link now at `.old`; the drive then
+    has no net, as after a first install in the app. And a junction of those two kinds at `.old` is no longer moved
+    back as the old engine: when the new copy is not whole either, the drive has no engine until the next install.
+    What the link reaches stays as it is.
+  - **The gaps left:** another program swapping a folder for a link between the test and the removal; the start
+    reads a marker behind a link before it judges the link (`heldEngineMarker`; nothing is shown or sent); and a
+    job's carry out of an install folder that was a link takes the net from behind it, which is the install's own.
 - **The spawn gate's bound is not the worst case (review round 1).** One step can take the extractor's
   5 minutes plus several 12 s rename budgets (the archive's move, the flatten, the swap's renames, a move
   back, the carry), the hashing, the flush and waits on queued deletes, and a job has up to two steps per

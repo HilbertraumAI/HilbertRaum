@@ -6,9 +6,10 @@ import {
   lstatSync,
   mkdirSync,
   readFileSync,
-  renameSync
+  renameSync,
+  rmdirSync
 } from 'node:fs'
-import { copyFile, lstat, mkdir, readdir, readlink, rm, stat, statfs } from 'node:fs/promises'
+import { copyFile, lstat, mkdir, readdir, readlink, rm, rmdir, stat, statfs } from 'node:fs/promises'
 import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -2212,11 +2213,26 @@ function present(p: string): boolean {
  * A real folder at `p`: never a link (or a junction) posing as one. #1120: `lstat` reads a Windows junction whose
  * target is named by its volume or its device as a plain folder, so the system's own resolution is asked too
  * (`folderContainment`, judged from the folder `p` lies in), and `outside` is such a link. `unknown` (a drive whose
- * paths the system cannot resolve) keeps `lstat`'s answer: a whole copy must not read as none there.
+ * paths the system cannot resolve) keeps `lstat`'s answer: a whole copy must not read as none there. For the app's own
+ * lower-case names only (`<os>`, `cpu`, each with `.new` and `.old`): the resolution answers with the spelling on the
+ * disk, and only Windows compares it without case, so a name typed otherwise could read as a link on a Mac.
  */
 function isRealFolder(p: string): boolean {
   try {
     return lstatSync(p).isDirectory() && folderContainment(dirname(p), p) !== 'outside'
+  } catch {
+    return false
+  }
+}
+
+/**
+ * A link at `p` that `lstat` reads as a folder (#1120, {@link isRealFolder}). It must go by one plain `rmdir`, which
+ * takes the link alone and refuses a folder that holds anything: a recursive remove whose own first `rmdir` is refused
+ * (an access rule on the link) lists the entry and empties the folder behind it.
+ */
+function isUnseenLink(p: string): boolean {
+  try {
+    return lstatSync(p).isDirectory() && !isRealFolder(p)
   } catch {
     return false
   }
@@ -2263,11 +2279,15 @@ function deleteEngineFolderLater(dir: string, log: EngineLog): void {
  * Delete an engine copy, its marker FIRST (#986 gap 3): on exFAT a folder lists in creation order and
  * the marker is written last, so a delete cut short by a kill or an unplug would otherwise keep the
  * marker over missing files, and the start would take the copy for whole. A link (or junction) at
- * `dir` is unlinked, never entered. False, and logged, when anything is left.
+ * `dir` is unlinked, never entered (`isUnseenLink`). False, and logged, when anything is left.
  */
 async function removeEngineFolder(dir: string, log: EngineLog): Promise<boolean> {
   try {
     if (!present(dir)) return true
+    if (isUnseenLink(dir)) {
+      await rmdir(dir)
+      return true
+    }
     // `recursive`: whatever sits at the marker's name goes, a folder posing as it too.
     if (isRealFolder(dir)) await rm(runtimeMarkerPath(dir), { force: true, recursive: true, ...removeRetry() })
     // On Windows a scanner still reading a just-failed copy makes the delete EBUSY/EPERM for a moment:
@@ -2300,6 +2320,10 @@ function unmarkEngineFolder(dir: string, log: EngineLog): void {
 function removeEngineFolderSync(dir: string, log: EngineLog): boolean {
   try {
     if (!present(dir)) return true
+    if (isUnseenLink(dir)) {
+      rmdirSync(dir)
+      return true
+    }
     if (isRealFolder(dir)) removeSync(runtimeMarkerPath(dir), { force: true, recursive: true })
     removeSync(dir, { recursive: true, force: true })
     return true
@@ -3043,8 +3067,9 @@ function carryCpuNetSync(
  * `<live>.new` and `<live>.old` (never a pattern: the app-update plan's `<os>@<pin>/` folders beside them
  * are not this code's). "Complete" means the marker parses and every file it records is there
  * (`engineFolderComplete`, each copy by its own marker), never mere existence.
- *  - The install folder is complete: carry `.old/cpu` into it when it has no whole net (main build), then
- *    delete `.new` and `.old` (an update killed before its first rename keeps the old engine).
+ *  - The install folder is complete: carry `.old/cpu` into it when it has no whole net (main build; here and below
+ *    only when `.old` is a real folder, #1120), then delete `.new` and `.old` (an update killed before its first
+ *    rename keeps the old engine).
  *  - Else `.new` is complete: move the incomplete install folder to `.old`, move `.new` in, carry `cpu/`,
  *    delete `.old` (the swap is finished).
  *  - Else `.old` is complete: move the incomplete install folder to `.new`, move `.old` back, delete
