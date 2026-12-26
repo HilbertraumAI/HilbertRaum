@@ -193,6 +193,10 @@ from its first public `1.0.0` release onward.
 
 ### Fixed
 
+- **Three Qwen3.8 27B models can be downloaded again.** The publisher had replaced the files behind the download
+  addresses of UD-Q4_K_M, UD-Q5_K_M and UD-Q6_K, so a download ended after 16 to 22 GB with "The downloaded file did
+  not match its expected checksum". The app now asks for exactly the files it was tested with. Copies you already have
+  are not affected (#1056, #1087).
 - **A worn or failing USB stick no longer leaves the AI engine at "try again in a minute" for ever.** When the drive
   itself fails to read one of the AI engine's files, or its install record, the AI Model screen now says the engine's
   files are damaged and offers **Install again**, instead of asking you to wait at every start. A file another
