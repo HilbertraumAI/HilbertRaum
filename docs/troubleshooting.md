@@ -1301,18 +1301,23 @@ before an unlock, so copy them before you close the app.
   `~/Library/Caches/HilbertRaum/` on this Mac (a folder named after the zip) and starts it from
   there; your workspace stays on the drive. If it says **"found no .app inside it"** or that the
   app inside it **"lacks its program file"**, the zip on the drive is damaged: copy it to the drive
-  again. If it says the app unpacked earlier **"is incomplete"**, delete the folder it names (in
+  again. If it says **"Could not unpack all of …"**, the drive was removed while the app was being
+  unpacked, or the zip on the drive is damaged: check that the drive is connected and start again, and
+  if the message comes back, copy the zip to the drive again. If it says the app unpacked earlier
+  **"is incomplete"**, delete the folder it names (in
   Finder: **Go → Go to Folder…**, paste the path); the next start unpacks a fresh copy. If it
   says **"An earlier unpack at … could not be removed"**, delete the folder it names the same way
   (macOS asks for an administrator password when a start with `sudo` made it), then start again.
   If it says **"Could not create …"**, free space on this Mac's disk, or check that you can write
   to `~/Library/Caches/HilbertRaum/` (or the folder that holds it), then start again.
-  A launcher that stops with **"Could not unpack …"** after a long wait has often run out of
-  disk space too: free space first.
+  A launcher that stops with **"Could not unpack …"** and speaks of free space, after a long wait,
+  has often run out of disk space too: free space first.
   Double-clicked the launcher again while it was unpacking?
-  Both windows unpack, and the app opens once. An older launcher could leave an incomplete copy
-  when that happened: if the app quits right away every time on this Mac, delete the folder named
-  after the zip in `~/Library/Caches/HilbertRaum/` the same way.
+  Both windows unpack, and the app opens once. An older launcher could keep an incomplete copy when
+  that happened, and up to version 0.1.66 also when the drive was removed during the first start or
+  the zip on the drive was damaged. If the app quits right away every time on this Mac, or macOS says
+  that HilbertRaum "cannot be opened because of a problem", delete the folder named after the zip in
+  `~/Library/Caches/HilbertRaum/` the same way; the next start unpacks a fresh copy.
 - On macOS, HilbertRaum opens with **"Start HilbertRaum on the drive"** instead of the unlock screen
   (or the first-run setup): this copy was opened from its folder on this Mac (for example from the
   Dock), not through the launcher, so it can't open the workspace on your drive. Choose **Quit

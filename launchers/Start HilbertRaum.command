@@ -352,6 +352,37 @@ if [ -z "$APP" ]; then
     esac
     rm -rf "$p" 2>/dev/null || true
   done
+
+  # True when the zip $1 is damaged. ditto does not compare a file's checksum, so a zip with
+  # changed bytes would be kept as it is; unzip -t compares every one (some seconds, once per
+  # version). 0 and 1 (a warning) are a whole zip. 10 is an option unzip does not know, 126 and
+  # 127 an unzip that cannot be run: none of them says anything about the zip. UNZIP and
+  # UNZIPOPT may hold options of the user's own. -P: a damaged entry asks for no password.
+  hr_zip_damaged() {
+    local hr_rc=0
+    UNZIP='' UNZIPOPT='' unzip -tqq -P x "$1" > /dev/null 2>&1 < /dev/null || hr_rc=$?
+    case "$hr_rc" in 0|1|10|126|127) return 1 ;; esac
+    return 0
+  }
+
+  # True when the app in the folder $1 was not unpacked to its end. ditto writes every file
+  # first; only then does it read the zip's own list (its last part) and make the bundle's links
+  # and program files from it, one after the other. When it cannot read on there (the drive was
+  # removed, the copy on it is cut off), the links stay plain files and the programs cannot be
+  # run, but ditto still ends with 0. So a Versions/Current that is no link, or a helper app
+  # whose program has no right to run, is an unpack that stopped there.
+  hr_unpack_cut_short() {
+    local hr_f hr_p
+    for hr_f in "$1"/*.app/Contents/Frameworks/*.framework/Versions/Current; do
+      if [ -e "$hr_f" ] && [ ! -L "$hr_f" ]; then return 0; fi
+    done
+    for hr_f in "$1"/*.app/Contents/Frameworks/*.app; do
+      hr_p="$hr_f/Contents/MacOS/$(basename "$hr_f" .app)"
+      if [ -f "$hr_p" ] && [ ! -x "$hr_p" ]; then return 0; fi
+    done
+    return 1
+  }
+
   if [ ! -d "$CACHE" ]; then
     ( echo "  First run for this version: unpacking the app (about 400 MB, one time)..." ) 2>/dev/null || true
     # The partial dir is PID-unique: extraction takes long enough that an impatient
@@ -385,6 +416,21 @@ if [ -z "$APP" ]; then
       echo "  Check that this Mac's disk has free space (the app needs about 400 MB to unpack)."
       echo "  Copy it to your Desktop and double-click it, then see docs/troubleshooting.md."
       echo
+      rm -rf "$PARTIAL"
+      exit 1
+    fi
+    # ditto's 0 does not mean a whole app: a cut-off or changed zip, or a drive removed during
+    # the unpack, can end with 0 too. Published, that app would fail at every later start.
+    if hr_zip_damaged "$ZIP" || hr_unpack_cut_short "$PARTIAL"; then
+      echo
+      echo "  Could not unpack all of '$ZIP'."
+      echo "  Check that the drive is connected, then start again."
+      echo "  If this message comes back, the file is damaged: copy the release's"
+      echo "  .app.zip to the drive again, then start again."
+      echo "  See docs/troubleshooting.md for help."
+      echo
+      # A damaged list can also take away the rights on the folders it names.
+      chmod -R u+rwx "$PARTIAL" 2>/dev/null || true
       rm -rf "$PARTIAL"
       exit 1
     fi

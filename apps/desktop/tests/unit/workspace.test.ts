@@ -94,7 +94,7 @@ describe('locateDriveRoot', () => {
 // copy the start file unpacks into `<home>/Library/Caches/HilbertRaum/` with no drive root shows the notice
 // UPD-MAC-CACHE-COPY in place of the unlock or the create screen. Plain POSIX text on every leg: the prefix is compared
 // byte for byte, with no case fold and no link resolved, so a `node:path` join (a `\` on Windows) or a looser match
-// fails here on all nine legs. The executable's form is the cached bundle's binary (`.command:334`, `:398-401`).
+// fails here on all nine legs. The executable's form is the cached bundle's binary (`.command:334`, `:444-447`).
 describe('isMacCacheCopy: started from the Mac cache with no drive root (T6.12)', () => {
   const HOME = '/Users/anna'
   const APP = 'HilbertRaum.app/Contents/MacOS/HilbertRaum'
