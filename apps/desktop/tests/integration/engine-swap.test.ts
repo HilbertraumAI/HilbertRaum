@@ -76,6 +76,7 @@ import type { EngineDownloadJob } from '../../src/shared/types'
 import { makeSizeOnlyZip, makeTarGz, makeZip } from '../helpers/archives'
 import { hangingFetch, runToEnd } from '../helpers/download-fixtures'
 import { hangBudgetMs } from '../helpers/hang-budget'
+import { FOLDER_LINKS } from '../helpers/folder-links'
 import { fingerprintTree } from '../helpers/read-only-witness'
 import { initBinaryVerification, verifyBinaryBeforeSpawn } from '../../src/main/services/binary-verifier'
 import { allowReading, denyReading, verifierInert } from '../helpers/binary-fixtures'
@@ -570,6 +571,40 @@ const HELD_LAYOUTS: HeldLayout[] = [
     healed: { live: 'engine b200|b200', net: 'net b200|b200', ...NOTHING_LEFT }
   }
 ]
+
+// #1120: a link at one of the two temporary names goes as a link. Nothing in the folder it reaches is touched: not the
+// marker the cleanup removes first, not the `cpu/` net the recovery carries. The two junction forms of `folder-links.ts`
+// are the ones `lstat` reads as plain folders.
+const LINKED_LAYOUTS: Array<{ name: string; build: (root: string) => void; at: '.new' | '.old'; expected: string }> = [
+  { name: 'the replaced copy’s name, beside a whole install', build: (root) => copy(liveDir(root), 'b200'), at: '.old', expected: 'engine b200|b200' },
+  { name: 'the new copy’s name, beside a whole install', build: (root) => copy(liveDir(root), 'b200'), at: '.new', expected: 'engine b200|b200' },
+  { name: 'the new copy’s name, with no install', build: () => undefined, at: '.new', expected: 'absent' },
+  {
+    name: 'the replaced copy’s name, in the way of a whole new copy',
+    build: (root) => {
+      mkdirSync(liveDir(root), { recursive: true })
+      copy(`${liveDir(root)}.new`, 'b200')
+    },
+    at: '.old',
+    expected: 'engine b200|b200'
+  }
+]
+describe.each(FOLDER_LINKS)('recoverEngineSwaps: %s at a temporary name goes, and nothing behind it does (#1120)', (_kind, make, can) => {
+  it.skipIf(!can).each(LINKED_LAYOUTS)('$name', async ({ build, at, expected }) => {
+    const { rootPath, manifestsDir } = makeDrive()
+    const elsewhere = join(rootPath, 'elsewhere')
+    copy(elsewhere, 'b100')
+    net(join(elsewhere, 'cpu'), 'b100')
+    const before = contentDigest(elsewhere)
+    mkdirSync(join(rootPath, 'runtime', 'llama.cpp'), { recursive: true })
+    build(rootPath)
+    make(elsewhere, `${liveDir(rootPath)}${at}`)
+    await recover(rootPath, manifestsDir)
+    expect(contentDigest(elsewhere)).toEqual(before)
+    expect(layout(rootPath)).toEqual({ live: expected, net: 'absent', ...NOTHING_LEFT })
+    expect(readdirSync(join(rootPath, 'runtime', 'llama.cpp'))).toEqual(expected === 'absent' ? [] : [HOST_OS])
+  })
+})
 
 describe('recoverEngineSwaps: a marker it cannot read just now leaves the layout as it is (T8.5c)', () => {
   it.each(HELD_LAYOUTS)('$name', async ({ build, held, label, healed }) => {

@@ -6300,6 +6300,14 @@ in place on a read-only drive) stays the app-update plan's.
   minute" holds once the holder has let go; while it still holds a folder, the job ends `filesInUse`
   again with nothing touched. Deletes of a copy (`removeEngineFolder`) get Node's own `rm` retries
   on Windows, 15 tries of 100 ms more each (12 s), for a scanner still reading a failed copy.
+- **A link at one of the four temporary names goes as a link (#1120).** `isRealFolder` asks `lstat` and then the
+  system's own resolution (`folderContainment`), because `lstat` reads a Windows junction whose target is named by
+  its volume or its device as a plain folder. Behind such a link neither the marker is removed, nor is a copy taken
+  for whole, nor its `cpu/` net carried by the start's rule. Where the system cannot resolve the path, `lstat`'s
+  answer stands, so a whole copy is never read as none there. The cost: when the install folder itself was a link
+  the user made and a swap was cut off, the start does not bring the `cpu/` net back from behind the link now at
+  `.old`; the drive then has no net, as after a first install in the app. The gap left is another program swapping
+  a folder for a link between the test and the removal.
 - **The spawn gate's bound is not the worst case (review round 1).** One step can take the extractor's
   5 minutes plus several 12 s rename budgets (the archive's move, the flatten, the swap's renames, a move
   back, the carry), the hashing, the flush and waits on queued deletes, and a job has up to two steps per

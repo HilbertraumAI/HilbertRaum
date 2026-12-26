@@ -66,6 +66,7 @@ import { freeBytes } from './disk-space'
 import { removeSync } from './fs-remove'
 import { removeRetry, renameMayClear, renameWithRetry } from './fs-retry'
 import { sha256File } from './models'
+import { folderContainment } from './workspace-vault'
 import { invalidateBinaryVerification } from './binary-verifier'
 import { assertDownloadAllowed, NetworkSwitch, type DownloadGates } from './downloads'
 import { holdEngineSpawns } from './runtime/spawn-gate'
@@ -2207,10 +2208,15 @@ function present(p: string): boolean {
   }
 }
 
-/** A real folder at `p`: never a link (or a junction) posing as one. */
+/**
+ * A real folder at `p`: never a link (or a junction) posing as one. #1120: `lstat` reads a Windows junction whose
+ * target is named by its volume or its device as a plain folder, so the system's own resolution is asked too
+ * (`folderContainment`, judged from the folder `p` lies in), and `outside` is such a link. `unknown` (a drive whose
+ * paths the system cannot resolve) keeps `lstat`'s answer: a whole copy must not read as none there.
+ */
 function isRealFolder(p: string): boolean {
   try {
-    return lstatSync(p).isDirectory()
+    return lstatSync(p).isDirectory() && folderContainment(dirname(p), p) !== 'outside'
   } catch {
     return false
   }
@@ -3147,11 +3153,11 @@ function recoverEngineFolder(
   /**
    * Carry the `cpu/` net of `from` into `into` (main build only). A net swap left unfinished INSIDE `from`
    * (`from/cpu.new`, `from/cpu.old`) is finished or rolled back there first, so a whole net never goes with
-   * `from` (#986 review 2).
+   * `from` (#986 review 2). #1120: never out of a link: the net in the folder it reaches is not this copy's to move.
    */
   const carryNet = (from: string, into: string = dirs.live): boolean => {
-    if (!main) return true
-    if (netPlan && isRealFolder(from)) recoverEngineFolder(rootPath, family, planInFolder(netPlan, join(from, 'cpu')), false, logs)
+    if (!main || !isRealFolder(from)) return true
+    if (netPlan) recoverEngineFolder(rootPath, family, planInFolder(netPlan, join(from, 'cpu')), false, logs)
     const carried = carryCpuNetSync(from, into, warn, netPlan)
     if (carried === 'moved' && netPlan && !changed.includes(netPlan)) changed.push(netPlan)
     return carried !== 'failed'
