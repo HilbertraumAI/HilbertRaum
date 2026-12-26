@@ -1056,17 +1056,19 @@ node --no-warnings scripts/check-catalog-drift.mjs
 ```
 
 It reads the checkout's manifests with the app's own validators and sends one `HEAD` request to every
-Hugging Face address in them (the weight, the projector, each `files:` entry). It downloads nothing. It is
-no part of the app, `npm test` or CI. It prints one line per file:
+Hugging Face address in them (the weight, the projector, each `files:` entry), and a second one, for the same
+file on `main`, when the address names a revision. A request that gets no answer, HTTP 429 or a server error is
+sent up to three times. It downloads nothing. It is no part of the app, the build, `npm test` or CI (the tests
+give it a stand-in `fetch`). It prints one line per file:
 
 | Line | What it means | What to do |
 |---|---|---|
 | `ok` | The address serves the pinned file. | Nothing. For an address that names a revision the line also says what `main` serves today, as information. |
 | `REPLACED` | The address serves another file; every download of it is refused at its end. | Put the revision that holds the pinned file into the address (below). |
 | `WRONG SIZE` | The pinned file, but `size_bytes` is not its size. | Correct `size_bytes`. |
-| `GONE` | HTTP 404, or 401 for a repository that was deleted or made private. | Another address that serves the pinned file, else `download.withdrawn` (above). |
+| `GONE` | HTTP 404, or 401 for a repository that was deleted, made private or gated. | Another address that serves the pinned file, else `download.withdrawn` (above). |
 | `withdrawn` | The manifest records the address as withdrawn. | Nothing. The line says so if the address answers again. |
-| `NOT CHECKED` | Nothing is known: no usable answer, no hash to compare, a manifest the app refuses, or a weight on another host. | Run it again, or check the file by hand. |
+| `NOT CHECKED` | Nothing is known: no usable answer, no hash to compare, a manifest the app refuses, or a weight on another host. | Run it again, or check the file by hand. A redirect to another huggingface.co address means the repository was renamed: put the new address into the manifest. |
 | `other host` | An engine, knowledge-pack or OCR file of `runtime-sources.yaml` (GitHub, Kiwix, jsDelivr). | Not checked by this tool. Each is checked against its pin when it is downloaded. |
 
 Exit codes: 0, every live model address serves its pinned file; 1, at least one is replaced, gone or has a

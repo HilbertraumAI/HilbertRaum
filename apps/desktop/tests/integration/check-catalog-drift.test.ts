@@ -30,7 +30,7 @@ const serves = (sha: string, size: number): Answer => () =>
     status: 302,
     headers: { location: 'https://cdn.example.test/x?signature=1', etag: '"not-the-hash"', 'x-linked-etag': `"${sha}"`, 'x-linked-size': String(size) }
   })
-const status = (code: number): Answer => () => new Response(null, { status: code })
+const status = (code: number, headers: Record<string, string> = {}): Answer => () => new Response(null, { status: code, headers })
 const noAnswer: Answer = () => {
   throw new TypeError('fetch failed', { cause: { code: 'ENOTFOUND' } })
 }
@@ -71,7 +71,7 @@ function shardedCatalog() {
 }
 
 describe.skipIf(!process.features.typescript)('check-catalog-drift.mjs (#1087)', () => {
-  it('asks once, by a HEAD that follows no redirect, for every Hugging Face address the committed catalog holds, and names the rest', async () => {
+  it('asks, by a HEAD that follows no redirect, for every Hugging Face address the committed catalog holds, and names the rest', async () => {
     // Read without the tool's list of places: any mapping that holds an address and a hash. So a new kind of file in a
     // manifest that the tool does not know fails here instead of staying unchecked.
     interface Pin { url: string; sha256: string; size_bytes?: number; withdrawn?: string }
@@ -91,7 +91,8 @@ describe.skipIf(!process.features.typescript)('check-catalog-drift.mjs (#1087)',
     expect(day.lines.join('\n')).toContain('OK: every live model address serves the file its manifest pins.')
     expect(day.code).toBe(0)
     const committed = new Set(asked.map((p) => p.url))
-    expect(day.requests.map((r) => r.url).filter((url) => committed.has(url)).sort()).toEqual([...committed].sort())
+    // As sets: two manifests may pin the same address.
+    expect(new Set(day.requests.map((r) => r.url).filter((url) => committed.has(url)))).toEqual(committed)
     for (const { url, init } of day.requests) {
       expect(new URL(url).host, url).toBe('huggingface.co')
       expect({ method: init.method, redirect: init.redirect, headers: init.headers }, url).toEqual({
@@ -103,22 +104,25 @@ describe.skipIf(!process.features.typescript)('check-catalog-drift.mjs (#1087)',
     expect(day.lines.filter((l) => l.startsWith('other host'))).toHaveLength(others.length)
   })
 
-  it.each<[string, string, Answer, string, number]>([
-    ['another file under the same name', SHARD_2.url, serves(sha256('new upload'), SHARD_2.size_bytes), 'REPLACED', 1],
-    ['the pinned file, but another size than the manifest says', SHARD_2.url, serves(SHARD_2.sha256, 999), 'WRONG SIZE', 1],
-    ['404 on a live address', SHARD_2.url, status(404), 'GONE', 1],
-    ['401, the answer for a deleted repository', SHARD_2.url, status(401), 'GONE', 1],
-    ['no answer', SHARD_2.url, noAnswer, 'NOT CHECKED', 3],
-    ['a server error', SHARD_2.url, status(503), 'NOT CHECKED', 3],
-    ['200 without the hash and size headers', SHARD_2.url, status(200), 'NOT CHECKED', 3],
-    ['no answer on a withdrawn address (it is not known to be gone)', DEAD.url, noAnswer, 'NOT CHECKED', 3]
-  ])('%s: that file alone is named, with its own exit code', async (_what, url, answer, state, code) => {
+  // `says`: a part of the file's line. The error name is Hugging Face's header, printed as letters and digits only.
+  it.each<[string, string, Answer, string, string, number]>([
+    ['another file under the same name', SHARD_2.url, serves(sha256('new upload'), SHARD_2.size_bytes), 'REPLACED', `pinned ${SHARD_2.sha256}`, 1],
+    ['the pinned file, but another size than the manifest says', SHARD_2.url, serves(SHARD_2.sha256, 999), 'WRONG SIZE', 'the file is 999 bytes', 1],
+    ['404 on a live address', SHARD_2.url, status(404, { 'x-error-code': '\u001b[2JEntryNotFound' }), 'GONE', 'HTTP 404 (2JEntryNotFound)', 1],
+    ['401, the answer for a deleted repository', SHARD_2.url, status(401), 'GONE', 'HTTP 401', 1],
+    ['no answer', SHARD_2.url, noAnswer, 'NOT CHECKED', 'no answer (ENOTFOUND)', 3],
+    ['a server error', SHARD_2.url, status(503), 'NOT CHECKED', 'HTTP 503', 3],
+    ['200 without the hash and size headers', SHARD_2.url, status(200), 'NOT CHECKED', 'HTTP 200 without a SHA-256', 3],
+    ['no answer on a withdrawn address (it is not known to be gone)', DEAD.url, noAnswer, 'NOT CHECKED', 'no answer (ENOTFOUND)', 3]
+  ])('%s: that file alone is named, with its own exit code', async (_what, url, answer, state, says, code) => {
     const { dir, answers } = shardedCatalog()
     answers.set(url, answer)
     const day = await run(dir, answers)
     const files = new Map(day.lines.slice(0, 4).map((l) => [l.split(/ {2,}/)[2].split(':')[0], l.split(/ {2,}/)[0]]))
     const healthy = new Map([...SHARDS.map((name): [string, string] => [name, 'ok']), ['dead.gguf', 'withdrawn']])
-    expect(files).toEqual(healthy.set(url === DEAD.url ? 'dead.gguf' : SHARDS[1], state))
+    const name = url === DEAD.url ? 'dead.gguf' : SHARDS[1]
+    expect(files).toEqual(healthy.set(name, state))
+    expect(day.line(name)).toContain(says)
     expect(day.code).toBe(code)
   })
 
@@ -153,6 +157,12 @@ describe.skipIf(!process.features.typescript)('check-catalog-drift.mjs (#1087)',
     expect(day.requests.map((r) => r.url)).not.toContain(elsewhere.url)
     expect(day.code).toBe(3)
     expect((await run(dir, answers.set(SHARD_2.url, serves(sha256('new upload'), 5)))).code).toBe(1)
+  })
+
+  it('a folder that holds no manifest is not a pass', async () => {
+    const day = await run(tempRoot('catalog-drift'), new Map())
+    expect(day.code).toBe(3)
+    expect(day.line('OK:')).toBe('')
   })
 
   it('runs as a program: an argument it does not know is a usage error, not a silent pass', () => {

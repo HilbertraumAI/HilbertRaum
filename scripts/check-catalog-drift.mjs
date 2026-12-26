@@ -22,7 +22,7 @@
 //   ok           the address serves the pinned file
 //   REPLACED     it serves another file: every download of it is refused at its end
 //   WRONG SIZE   it serves the pinned file, and the manifest's size_bytes is not its size
-//   GONE         no file there any more (Hugging Face answers 401 for a repository that was deleted or made private)
+//   GONE         no file there any more (Hugging Face answers 401 for a repository that was deleted, made private or gated)
 //   withdrawn    the manifest records the address as withdrawn (`download.withdrawn`), so nothing downloads from it
 //   NOT CHECKED  nothing is known about it: no usable answer, no hash to compare, or a manifest the app cannot read
 //   other host   an address of runtime-sources.yaml that is not on Hugging Face
@@ -99,7 +99,13 @@ function readCatalog(dir, { validateManifest, validateRuntimeSources, parse }) {
   return [...entries.filter((e) => !e.engine), ...entries.filter((e) => e.engine)]
 }
 
-/** `{ status, sha256, size, location }` of the address's own answer, or `{ failure }` when there was none to judge. */
+/** An answer's status with Hugging Face's own word for an error beside it, when there is one: `HTTP 404 (EntryNotFound)`. */
+function statusText(response) {
+  const code = (response.headers.get('x-error-code') ?? '').replace(/[^A-Za-z0-9]/g, '')
+  return `HTTP ${response.status}${code === '' ? '' : ` (${code})`}`
+}
+
+/** `{ status, said, sha256, size, location }` of the address's own answer, or `{ failure }` when there was none to judge. */
 async function head(io, url) {
   let failure
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
@@ -112,13 +118,14 @@ async function head(io, url) {
         signal: AbortSignal.timeout(TIMEOUT_MS)
       })
       if (response.status === 429 || response.status >= 500) {
-        failure = `HTTP ${response.status}`
+        failure = statusText(response)
         continue
       }
       const tag = (response.headers.get('x-linked-etag') ?? '').replace(/^W\//, '').replaceAll('"', '').toLowerCase()
       const size = response.headers.get('x-linked-size') ?? ''
       return {
         status: response.status,
+        said: statusText(response),
         sha256: SHA256.test(tag) ? tag : null,
         size: /^\d+$/.test(size) ? Number(size) : null,
         location: response.headers.get('location')
@@ -151,9 +158,9 @@ async function judge(entry, io) {
 
   const got = await head(io, entry.url)
   if (got.failure !== undefined) return { state: 'NOT CHECKED', detail: got.failure }
-  if (NO_FILE.has(got.status)) return { state: entry.withdrawn ? 'withdrawn' : 'GONE', detail: `HTTP ${got.status}` }
-  if (got.status >= 400) return { state: 'NOT CHECKED', detail: `HTTP ${got.status}` }
-  if (got.sha256 === null) return { state: 'NOT CHECKED', detail: `HTTP ${got.status} without a SHA-256${redirectTarget(got.location, entry.url)}` }
+  if (NO_FILE.has(got.status)) return { state: entry.withdrawn ? 'withdrawn' : 'GONE', detail: got.said }
+  if (got.status >= 400) return { state: 'NOT CHECKED', detail: got.said }
+  if (got.sha256 === null) return { state: 'NOT CHECKED', detail: `${got.said} without a SHA-256${redirectTarget(got.location, entry.url)}` }
   const same = got.sha256 === entry.sha256
   if (entry.withdrawn) return { state: 'withdrawn', detail: `but the address answers again, with ${same ? 'the pinned' : 'another'} file` }
   if (!same) {
