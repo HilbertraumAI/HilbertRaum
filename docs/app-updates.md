@@ -7228,9 +7228,9 @@ rows found no fault of the app. A rehearsal of the Mac visit found one in the Ma
 fixes, and the second PC showed what a sign-out, a shut-down or a restart with the app open leaves on the
 computer (a named limit). Not done yet: a person's visit at a Mac and at a Linux desktop, and the engine and
 browser steps on the Defender-only PC. Both visits are rehearsed on GitHub's computers. All of these are late
-legs, due before release 1 is tagged (§10.5). <<ASK-1>> The project's really used drive took its update on
-2026-12-26 (stage B), with the newer engine, "Go back", the same update again and a version that never opens;
-only the pull on that drive is still to come. What was not measured is listed by name in
+legs, due before release 1 is tagged (§10.5; owner 2026-12-22 and 2026-12-26). The project's really used drive
+took its update on 2026-12-26 (stage B), with the newer engine, "Go back", the same update again and a version
+that never opens; only the pull on that drive is still to come. What was not measured is listed by name in
 [`known-limitations.md`](known-limitations.md) "App updates: what the update walk measured, and what it did
 not".
 
@@ -8206,8 +8206,8 @@ After PF-U3's pull the offer was not taken.
 | The same visit: Windows' fast startup | An update is held before its first move, and Windows is shut down over it | passed: the script finished the update during the shut-down (`waited attempts=436`, applied 8.5 s after `started`), and the next start confirmed it. Windows' boot time was the same before and after that shut-down and new after the later restart. The earlier step with the app open had given a new boot time (`visit-2.log.txt`, lines 15 and 20); the owner is not certain whether that step was a shut-down or a restart, so nothing is concluded from it. One shut-down with fast startup read as one session. A new boot time only gives a fresh count of tries (§5.4) | `pc-d/visit-2.log.txt`, `pc-d/visit-2-update-log.txt` |
 | The same visit: the stick for Q14 | The stick is pulled 2.1 s after the update was held | done; it was finished on the box (group 9, Q14) | `pc-d/visit-2.log.txt` |
 | The Defender-only PC, Parts C and F | The AI engine's install under Defender; an update file downloaded by a browser | not run: late legs (owner 2026-12-22, C51) | none |
-| A Mac (T11.3m) | One visit of about two and a quarter hours in 12 steps, and a late one for the AI engine and Safari | not run by a person yet; rehearsed on GitHub's macOS 15, 12 of 12 steps (§10.5 "The two rehearsals" names the runs). Due before release 1 is tagged <<ASK-1>> | `rehearsals/mac-run-*` |
-| A Linux desktop with an exFAT stick (T11.3l) | One sitting of about 90 minutes in ten steps, and a late one for the AI engine | not run by a person yet; rehearsed on GitHub's Ubuntu 24.04, ten of ten steps (§10.5 "The two rehearsals" names the runs). Due before release 1 is tagged <<ASK-1>> | `rehearsals/linux-run-*` |
+| A Mac (T11.3m) | One visit of about two and a quarter hours in 12 steps, and a late one for the AI engine and Safari | not run by a person yet; rehearsed on GitHub's macOS 15, 12 of 12 steps (§10.5 "The two rehearsals" names the runs). Due before release 1 is tagged (owner 2026-12-26, C57) | `rehearsals/mac-run-*` |
+| A Linux desktop with an exFAT stick (T11.3l) | One sitting of about 90 minutes in ten steps, and a late one for the AI engine | not run by a person yet; rehearsed on GitHub's Ubuntu 24.04, ten of ten steps (§10.5 "The two rehearsals" names the runs). Due before release 1 is tagged (owner 2026-12-26, C57) | `rehearsals/linux-run-*` |
 | A Mac, timed restarts with a large workspace | three restarts as in TM-E | not run: dropped (owner 2026-12-21) | none |
 | Linux, the window "The update couldn't start." and Firefox | the window shown and closed; a download by Firefox | not run: dropped when the visits were cut (owner 2026-12-21, C38). Linux on a three-system root ran on a copy (MS, MS-K) | none |
 
@@ -8277,7 +8277,7 @@ eight parts, all green (the summary stays in the working papers).
 
 > "I have read the result tables of P11a and P11b, the drift list and the list of the legs still open. The rows
 > with me at the PC or the stick ran as they are written there, and I accept the named limits. The legs still
-> open are done before release 1 is tagged." <<ASK-1>>
+> open are done before release 1 is tagged."
 >
 > Signed by the owner on: (date open)
 
@@ -8358,8 +8358,8 @@ stick; the legs still open (§10.5); and every row marked "not run" above.
 
 Where this stands after P11b (2026-12-26): stage A ran and passed in P11a; the leg on the Defender-only PC ran
 but for its engine and browser steps, and Q14 ran; a person's visits at a Mac and at a Linux desktop are still
-to come and are late legs ("The legs still open" below) <<ASK-1>>; stage B ran and passed on 2026-12-26 but
-for its pull, a late leg too; the buyer sessions are dropped.
+to come and are late legs (owner 2026-12-26, C57; "The legs still open" below); stage B ran and passed on
+2026-12-26 but for its pull, a late leg too; the buyer sessions are dropped.
 _Was:_ "Where this stands after P11a (2026-12-17): stage A ran and passed; the owner's three hardware legs and
 Q14 are owed; the buyer sessions are dropped." Each bullet says what was planned, what was run and what
 changed.
@@ -8454,18 +8454,19 @@ changed.
   macOS 12 to 14 were not measured anywhere, and the visit's Mac will not show them either.
 - **The legs still open**, and when each is due. The owner allowed five of them to come after the merge (C51,
   2026-12-22: the Defender-only PC's two steps, the two late visits and stage B's pull), before the first Kit is
-  sold; the wave's own stricter rule sets the date for all: release 1 is tagged once every system's real-hardware
-  tests passed (§9.2). A leg that fails is fixed by a pull request before
+  sold, and later the first visits to a Mac and to a Linux desktop as well (C57, 2026-12-26), before release 1 is
+  tagged; the wave's own stricter rule sets that date for all: release 1 is tagged once every system's
+  real-hardware tests passed (§9.2). A leg that fails is fixed by a pull request before
   release 1's tag; its result and its line in §10.4's table come as a docs change of their own.
 
   | Leg | What it still has to show | Due |
   |---|---|---|
   | The Defender-only PC, engine step (Part C) | an AI engine install into its own folder while Defender scans, and three cold starts | before release 1 is tagged (C51) |
   | The Defender-only PC, browser step (Part F) | an update file downloaded from a link in an e-mail by Edge (by Chrome and Firefox too, if they are installed there): what the browser asks, the mark Windows puts on the file, and that the import takes it | the same (C51) |
-  | The Mac visit | the table above | before release 1 is tagged <<ASK-1>> |
+  | The Mac visit | the table above | before release 1 is tagged (C57) |
   | The Mac's late visit | the engine from the app on a real exFAT stick, with a model that answers, pulls and "Install the AI engine again" | before release 1 is tagged (C51) |
   | Safari's download of an update file, in the Mac's late visit | what Safari does to the file, and that the import takes it | before release 1 is tagged, since release 1's import cannot be changed afterwards |
-  | The Linux sitting | the table above | before release 1 is tagged <<ASK-1>> |
+  | The Linux sitting | the table above | before release 1 is tagged (C57) |
   | The Linux late sitting | the engine from the app on a real exFAT stick, with a model that answers and pulls | before release 1 is tagged (C51) |
   | Stage B's pull (SB-7a, SB-7, SB-7b) and the end check after it (SB-9) | the table above | before release 1 is tagged (C51) |
 

@@ -5440,7 +5440,8 @@ Still to come:
   (2026-12-26), and in the last runs all of them passed. What it could not do: pull a real stick, finish on
   the Mac an update that Windows began, click in the Dock or in the Files app, restart the computer or let it
   sleep, meet a second question of macOS' Gatekeeper, and use a desktop with GNOME Shell and Wayland. macOS 12
-  to 14 were not measured anywhere. Both visits are done before release 1 is tagged. <<ASK-1>>
+  to 14 were not measured anywhere. Both visits are done before release 1 is tagged
+  (owner 2026-12-26).
 - **A really used drive has not been pulled out in the middle of an update yet** (stage B of the test-drive
   acceptance). The project's used test drive, with ten documents and chats of its own, took an update, the newer
   AI engine, "Go back", the same update again and a version that never opens on 2026-12-26, and its documents
