@@ -22,16 +22,17 @@
 // `tag`, `first_kit_build`, `support_end`) is read from git at the release tag's commit, never HEAD's or the working
 // tree's; the releases on GitHub are read (`gh api …/releases`); every v* tag's keys.json is read in one `git cat-file
 // --batch`, a v* tag whose name is no v<version> and whose keys.json holds a key is refused, and release 1 is the lowest
-// v<version> tag other than the release's own whose keys.json holds a key; the commit of every v* tag and of the release
-// tag is compared with GitHub's (`gh api …/commits/refs/tags/<tag>`). Every check that runs per supported tag runs for
-// the list as written (a warning names the published stable releases from release 1 on below its oldest tag: it does not
-// verify under them) or, once release 1 exists, for an empty list, for every published stable release from release 1 on
-// below the release (a line says so; if there is none, the checks run with no supported tag, as before release 1). Both
-// hold only what GitHub flags published stable at the check: when release 1 itself is not and lies below the release
-// (an empty list: the list's line) or below the list's oldest tag (the left-out warning), the line names it, not verified
-// under (T5.3 re-check 2, N-1). Every
-// published v* tag must be in the checkout (pre: at the DIY approval and after the writer duties; post: at once), so a
-// published tag the checkout lacks is refused, never skipped; a draft is no published release (its tag may not exist yet).
+// v<version> tag other than the release's own whose keys.json holds a key; a tag that holds a keys.json whose content the
+// checkout lacks (a partial clone, or a damaged one) is refused, never read as a tag without one (issue #1076); the commit
+// of every v* tag and of the release tag is compared with GitHub's (`gh api …/commits/refs/tags/<tag>`). Every check
+// that runs per supported tag runs for the list as written (a warning names the published stable releases from release 1 on
+// below its oldest tag: it does not verify under them) or, once release 1 exists, for an empty list, for every published
+// stable release from release 1 on below the release (a line says so; if there is none, the checks run with no
+// supported tag, as before release 1). Both hold only what GitHub flags published stable at the check: when release 1
+// itself is not and lies below the release (an empty list: the list's line) or below the list's oldest tag (the left-out
+// warning), the line names it, not verified under (T5.3 re-check 2, N-1). Every published v* tag must be in the checkout
+// (pre: at the DIY approval and after the writer duties; post: at once), so a published tag the checkout lacks is
+// refused, never skipped; a draft is no published release (its tag may not exist yet).
 //
 // The pre-publish check (record §9.3 step 4), in this order, the first refusal deciding (one line, exit 1):
 // 1. the tags, as above; an entry past its support_end is a warning; then, for every kind (and in a dry run), the
@@ -39,8 +40,8 @@
 //    git at the release tag's commit, and an UPDATE_ADDRESS, REGISTRATION_ADDRESS or SUPPORT_CONTACT with a host on the
 //    reserved `.invalid` domain (the placeholder the app held before P11c), or one the tool cannot read there, is
 //    refused; so is one of the three written twice, any other line but a `//` comment that holds such a host, and a
-//    module the tagged tree lists but this checkout does not hold (a partial clone). A tag whose tree has no such file
-//    gets a line. Not checked: that a typed address answers;
+//    module the tagged tree lists but this checkout does not hold (a partial clone, or a damaged one). A tag whose tree
+//    has no such file gets a line. Not checked: that a typed address answers;
 // 2. the draft (`gh release view`): a draft of that tag, every asset uploaded with GitHub's sha256 (every kind, T5.3
 //    review m-4); for `diy`, every published v* tag in the checkout (T5.3 re-check N-1), flagged pre-release, carrying
 //    no envelope and no update file (each holds an envelope), then approved (CI's payload, which release.yml puts on
@@ -351,7 +352,7 @@ function commitOf(checkout, rev) {
 }
 /**
  * The blob `path` at the commit `commit`, or null on git's exit 128: the tree there holds no such file, or the clone does
- * not hold the file's content (a partial clone; GIT_NO_LAZY_FETCH). A caller that lets null pass asks treeLists first.
+ * not hold the file's content (notInClone; GIT_NO_LAZY_FETCH). A caller that lets null pass asks treeLists first.
  */
 function blobAt(checkout, commit, path, what) {
   try {
@@ -369,17 +370,14 @@ function treeLists(checkout, commit, path, what) {
     refuse(`${what} cannot be read from the checkout (${gitFault(err)})`)
   }
 }
-/**
- * The blobs `<rev>:<path>` of `specs` in one `git cat-file --batch` (the revs and paths given on its input, no shell):
- * each a Buffer, or null where git answers `missing` (no such file at that rev).
- */
-function blobsAt(checkout, specs) {
-  if (specs.length === 0) return []
-  let out
+/** The refusal of a file (`where`) that the tag's tree lists and the clone does not hold: a partial or a damaged clone. */
+const notInClone = (where) => `${where}: the tag holds this file, but the checkout does not hold its content (a partial clone, or a damaged one): run the check from a full clone`
+/** What `git cat-file <mode>` answers for `names`, one name a line on its input (no shell). */
+function catFile(checkout, mode, names) {
   try {
-    out = execFileSync('git', ['--no-replace-objects', '-C', checkout, 'cat-file', '--batch'], {
+    return execFileSync('git', ['--no-replace-objects', '-C', checkout, 'cat-file', mode], {
       env: gitEnv(),
-      input: specs.map(([rev, path]) => `${rev}:${path}\n`).join(''),
+      input: names.map((name) => `${name}\n`).join(''),
       stdio: ['pipe', 'pipe', 'ignore'],
       timeout: 60_000,
       windowsHide: true,
@@ -388,6 +386,15 @@ function blobsAt(checkout, specs) {
   } catch (err) {
     refuse(`the release tags' files could not be read from the checkout (${gitFault(err)})`)
   }
+}
+/**
+ * The blobs `<rev>:<path>` of `specs` in one `git cat-file --batch`, each rev a tag's `refs/tags/<tag>`: each a Buffer,
+ * or null where the tag's tree lists no such file. git answers `missing` for a file the clone lacks too: that is refused
+ * (refuseNotInClone).
+ */
+function blobsAt(checkout, specs) {
+  if (specs.length === 0) return []
+  const out = catFile(checkout, '--batch', specs.map(([rev, path]) => `${rev}:${path}`))
   const blobs = []
   let at = 0
   for (const [rev, path] of specs) {
@@ -404,7 +411,25 @@ function blobsAt(checkout, specs) {
     blobs.push(out.subarray(eol + 1, eol + 1 + size))
     at = eol + 1 + size + 1
   }
+  refuseNotInClone(checkout, specs.filter((_, i) => blobs[i] === null))
   return blobs
+}
+/**
+ * Refuses the first of `specs`, each answered `missing`, whose tag's tree lists the file: the tag holds it and the clone
+ * does not (issue #1076), whatever the cause (`git clone --filter`, a lost object). The clone's settings are not asked:
+ * they may name no filter, or name one in a clone that holds every file. Tags of one tree are asked once.
+ */
+function refuseNotInClone(checkout, specs) {
+  if (specs.length === 0) return
+  const trees = catFile(checkout, '--batch-check=%(objectname)', specs.map(([rev]) => `${rev}^{tree}`)).toString('utf8').split('\n')
+  const asked = new Set()
+  for (const [i, [rev, path]] of specs.entries()) {
+    const at = `${trees[i]}:${path}`
+    if (asked.has(at)) continue
+    asked.add(at)
+    const where = `${path} at ${rev.replace('refs/tags/', '')}`
+    if (treeLists(checkout, rev, path, where)) refuse(notInClone(where))
+  }
 }
 
 /** The checkout's release tags: every `refs/tags/v*` name, by git for-each-ref (plumbing; T5.2 review m-1). */
@@ -543,7 +568,7 @@ function checkTypedAddresses(io, checkout, commit, tag) {
   const untyped = "no release of any kind ships before the owner's addresses are typed (record §3.3; O4, O15)"
   const bytes = blobAt(checkout, commit, UPDATE_ADDRESS_MODULE, where)
   if (bytes === null) {
-    if (treeLists(checkout, commit, UPDATE_ADDRESS_MODULE, where)) refuse(`${where}: the tag holds this file, but the checkout does not hold its content (a partial clone): run the check from a full clone`)
+    if (treeLists(checkout, commit, UPDATE_ADDRESS_MODULE, where)) refuse(notInClone(where))
     io.print(`${TOOL}: ${where}: no such file, so no address to check`)
     return
   }
@@ -1382,7 +1407,7 @@ post   after every publish, a DIY one included: the checkout's tags against GitH
 --kind kit       a release of the newest line, offered to every Kit (pre-release unticked, "Set as latest" ticked)
 --kind fix       an older Kit line's fix release (pre-release unticked, "Set as latest" unticked)
 --kind diy       a release without an envelope (pre-release ticked; never Latest)
---checkout       a git clone of the repository holding the release tag and every v* tag (git fetch --tags); the
+--checkout       a full git clone of the repository holding the release tag and every v* tag (git fetch --tags); the
                  scripts/release/supported-tags.json committed at the release tag is the list of supported Kit tags
                  (left empty after release 1, it stands for every published stable release from release 1 on below
                  the release)

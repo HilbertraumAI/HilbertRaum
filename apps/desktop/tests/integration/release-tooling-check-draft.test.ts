@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { spawnSync } from 'node:child_process'
 import { createHash, generateKeyPairSync, sign } from 'node:crypto'
-import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import * as envelope from '../../src/main/services/updates/envelope'
@@ -36,10 +36,12 @@ import {
   ghReleaseView,
   ghRunList,
   gitEnv,
+  gitIn,
   goldenPayload,
   handEnvelope,
   hex,
   INSTALL_AS,
+  KEYS_JSON_PATH,
   keysJsonText,
   LATEST_DOWNLOAD,
   MIRROR,
@@ -333,7 +335,7 @@ describeTools('check-draft pre: the owner’s addresses at the release tag (reco
     [
       'the tagged tree holds and the clone does not (a partial clone), which HEAD holds typed',
       { updateAddress: addressModule({ UPDATE_ADDRESS: 'https://updates.invalid' }), headUpdateAddress: addressModule(), addressNotInClone: true },
-      'the tag holds this file, but the checkout does not hold its content (a partial clone): run the check from a full clone'
+      'the tag holds this file, but the checkout does not hold its content (a partial clone, or a damaged one): run the check from a full clone'
     ]
   ])('refuses an address module %s, rather than passing it by', async (_name, options, why) => {
     await refusedCheck(cdWorld('address-unread', options), `${UPDATE_ADDRESS_FILE} at v1.2.0: ${why}`)
@@ -1091,6 +1093,13 @@ describeTools('check-draft pre: the update walk, the link block, the throw-away 
   })
 })
 
+const KEYS_FILE = KEYS_JSON_PATH.join('/')
+/** A real partial clone of `source`, over file://, which git filters as it filters a remote's; no network. */
+function partialClone(source: string, clone: string, filter: string): void {
+  gitIn(source, ['config', 'uploadpack.allowFilter', 'true'])
+  gitIn(source, ['clone', '-q', `--filter=${filter}`, pathToFileURL(source).href, clone])
+}
+
 describeTools('check-draft: the checkout’s tags against GitHub’s, in pre and post (T5.3 review m-5)', () => {
   it('refuses a release tag the checkout does not hold, before it reads anything at it', async () => {
     await refusedCheck(cdWorld('tags-untagged', { untagged: true }), "the checkout holds no tag v1.2.0, the release's tag: fetch every tag (git fetch --tags) first")
@@ -1121,6 +1130,30 @@ describeTools('check-draft: the checkout’s tags against GitHub’s, in pre and
   ])('refuses %s a release while release 1 is published but missing from the checkout and the list is empty: no order of the checks approves (Q4; T5.3 re-check N-5)', async (_name, stage) => {
     const w = cdWorld(`tags-unfetched-${stage}`, { stage, supported: [], release1Keys: [TEST_KEYS[0].spki], ownKeys: [TEST_KEYS[1].spki], signers: [TEST_KEYS[1]], unfetched: [RELEASE1] })
     await refusedCheck(w, 'the checkout lacks the release tag v1.0.0, which is published: fetch every tag (git fetch --tags) first')
+  })
+
+  // git answers "missing" for release 1's keys.json in these clones, as for a tag without one: read so, the check finds no
+  // release 1 and approves the release under its own keys alone. Release 1's set is not the release's own here, whose
+  // file every clone holds (HEAD's).
+  const lacksContent = `${KEYS_FILE} at ${RELEASE1}: the tag holds this file, but the checkout does not hold its content (a partial clone, or a damaged one): run the check from a full clone`
+  it.each<[string, (source: string, clone: string) => void, string]>([
+    ['a partial clone, which lacks the files of older tags (git clone --filter=blob:none)', (source, clone) => partialClone(source, clone, 'blob:none'), lacksContent],
+    ['a partial clone that lacks the folders of older tags too (--filter=tree:0)', (source, clone) => partialClone(source, clone, 'tree:0'), `${KEYS_FILE} at ${LOWEST_RECORDED} cannot be read from the checkout (git exit 128)`],
+    [
+      'a clone made without a filter that lost the content of release 1’s keys.json',
+      (source, clone) => {
+        // The source's loose objects, copied: unlinkSync throws where git had packed them, so the row never runs on a whole clone.
+        gitIn(source, ['clone', '-q', '--no-hardlinks', source, clone])
+        const blob = gitIn(clone, ['rev-parse', `refs/tags/${RELEASE1}:${KEYS_FILE}`]).trim()
+        unlinkSync(join(clone, '.git', 'objects', blob.slice(0, 2), blob.slice(2)))
+      },
+      lacksContent
+    ]
+  ])('refuses %s, never reads release 1 as a tag without a keys.json (#1076)', async (_name, makeClone, why) => {
+    const w = cdWorld('tags-partial', { supported: [], release1Keys: [TEST_KEYS[0].spki] })
+    const checkout = join(w.root, 'clone')
+    makeClone(w.checkout, checkout)
+    await refusedCheck(w, why, { checkout })
   })
 
   it('approves, and passes after the publish, beside another release’s draft whose tag does not exist yet: a draft is no published release (the re-check’s N12; T5.3 re-check N-2)', async () => {
