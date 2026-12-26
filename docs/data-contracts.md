@@ -137,10 +137,12 @@ App-update W-70 (P3, T3.11; `docs/app-updates.md` §7.7): `AppStatus` gained the
 `activeModelUnavailable?: boolean` (absent reads as `false`): `activeModelId` names a model this version
 cannot list, so the auto-start never starts it and Home shows its no-model state ("No model selected
 yet", "Needs a model", "Choose a model") instead of "Getting ready…" / "Starting". "Cannot list" = no
-entry of `discoverManifests().manifests` has the id (an id listed only as needing a newer version is not
-listed), and either the walk returned no errors or the id is in its `unsupported` list; worked out once per
-unlocked session and model id; a non-string or empty id reads `false`. The same session's auto-start
-after unlock, create or the plaintext start sends the notice `main.models.activeUnavailable` (copy deck
+entry of `discoverModelManifests().manifests` has the id (an id listed only as needing a newer version is
+not listed), and either the id is in the walk's `unsupported` list or no file that gave no entry can be its
+definition (#1062: `failed`, one text per broken file, null for a file or drive folder that could not be
+read just now; a broken file that states another id does not count against it, one that names this id or
+states none does); worked out once per unlocked session and model id; a non-string or empty id reads
+`false`. The same session's auto-start after unlock, create or the plaintext start sends the notice `main.models.activeUnavailable` (copy deck
 C09, `{model}` = the id; `runtime:notice` target `models`, "Go to AI Model") once, starts nothing, and
 writes nothing: `activeModelId` stays byte for byte, no settings row, no audit event, no `update.log`
 line. A manual start of such a model keeps `main.models.unknown`. Settings gained
@@ -660,7 +662,7 @@ record, not a damaged file. The card shows "No checksum" (`models.state.noChecks
 and offers no Download. `ModelState`, `ModelStartVerdict` and every start gate are unchanged: the model is still
 refused outside developer leniency. Every manifest path (`local_path`, `mmproj.local_path`, `files[].local_path`) is
 resolved against the **drive root**.
-✅ **A manifest for a newer HilbertRaum (#847)** — `DiscoveryResult { manifests, unsupported, errors }`:
+✅ **A manifest for a newer HilbertRaum (#847)** — `DiscoveryResult { manifests, unsupported, errors, failed }`:
 a `role` this build does not know, or a `min_app_version` above the app (`setManifestAppVersion`, set once
 at startup from `app.getVersion()` and by the sell gate from `--app-version`; unset = unknown, which is
 fail-safe), routes a file to `unsupported: { manifest: UnsupportedManifest, sourceFile }[]`

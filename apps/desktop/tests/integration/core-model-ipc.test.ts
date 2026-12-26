@@ -97,6 +97,7 @@ import { manifestsDirWith, rawManifest, writeManifest } from '../helpers/manifes
 import { bundleOnly, NO_MANIFEST_SOURCES } from '../helpers/manifest-sources'
 import { until } from '../helpers/hang-budget'
 import { freePort } from '../helpers/local-api-harness'
+import { canMakeUnreadable, makeUnreadable } from '../helpers/unreadable-dir'
 import { workspaceStandIn, type WorkspaceStandIn } from '../helpers/workspace-stand-in'
 
 const handlers = ipcState.handlers as unknown as IpcHandlers
@@ -2186,6 +2187,8 @@ describe('maybeAutoStartActiveModel', () => {
     workspace?: WorkspaceStandIn
     /** The model definitions this version lists; default the committed catalog. */
     manifestsDir?: string | null
+    /** The drive's own definitions folder (F-28's overlay); default none. */
+    overlayDir?: string
     /** W-70: the notice bar (`ctx.runtimeNotice`). */
     runtimeNotice?: (message: string, target?: 'models') => void
     /** #599: a start request began (the runtime reads "starting" from here on). */
@@ -2193,7 +2196,10 @@ describe('maybeAutoStartActiveModel', () => {
   }): AppContext {
     return {
       db: opts.db,
-      manifestSources: bundleOnly(opts.manifestsDir === undefined ? CATALOG_MANIFESTS : opts.manifestsDir),
+      manifestSources: {
+        ...bundleOnly(opts.manifestsDir === undefined ? CATALOG_MANIFESTS : opts.manifestsDir),
+        overlay: opts.overlayDir ?? null
+      },
       paths: { rootPath: join(tmpdir(), 'hilbertraum-no-weights'), configPath: bogusConfigDir() },
       isDev: true, // developer leniency → the missing-weights model may start (mock fallback)
       workspace: opts.workspace ?? workspaceStandIn({ unlocked: opts.unlocked !== false }),
@@ -2391,7 +2397,7 @@ describe('maybeAutoStartActiveModel', () => {
     /** One auto-start of `NEWER` (or `modelId`) on a fresh context; what it noticed and how many starts it began. */
     async function autoStart(
       db: Db,
-      over: { manifestsDir?: string | null; workspace?: WorkspaceStandIn } = {}
+      over: { manifestsDir?: string | null; overlayDir?: string; workspace?: WorkspaceStandIn } = {}
     ): Promise<{ notices: Array<[string, string | undefined]>; startRequests: number }> {
       const notices: Array<[string, string | undefined]> = []
       let startRequests = 0
@@ -2531,6 +2537,77 @@ describe('maybeAutoStartActiveModel', () => {
       expect(notices).toEqual([[t('en', 'main.models.activeUnavailable', { model: NEWER }), 'models']])
       expect(startRequests).toBe(0)
       expect(await homeFlagged(db, ws, dir)).toBe(true)
+    })
+
+    /** A definitions folder with one usable model and `text` as a second file, which the walk reads and cannot use. */
+    function withBrokenDefinition(text: string): string {
+      const dir = manifestsDirWith(rawManifest())
+      writeFileSync(join(dir, 'broken.yaml'), text)
+      expect(discoverManifests(dir).errors).toHaveLength(1)
+      return dir
+    }
+
+    // #1062: a definition that was read and is bad stays bad, and it is another model's: nothing on the drive names the
+    // active model, so the sentence is true and the notice shows.
+    it.each<[string, string]>([
+      ['fails validation', stringify({ id: 'my-other-model' })],
+      ['is not valid YAML', 'id: my-other-model\ndisplay_name: [unclosed\n'],
+      ['is JSON cut short', '{"id": "my-other-model", "role": '],
+      ['is a duplicate', stringify(rawManifest())]
+    ])('another model’s definition that %s does not silence the notice (#1062)', async (_label, text) => {
+      const dir = withBrokenDefinition(text)
+      const db = seededDb()
+      updateSettings(db, { activeModelId: NEWER })
+      const ws = workspaceStandIn()
+
+      const { notices, startRequests } = await autoStart(db, { manifestsDir: dir, workspace: ws })
+
+      expect(notices).toEqual([[t('en', 'main.models.activeUnavailable', { model: NEWER }), 'models']])
+      expect(startRequests).toBe(0)
+      expect(await homeFlagged(db, ws, dir)).toBe(true)
+    })
+
+    // The user has a definition of the active model, but a broken one: "isn’t available in this version" would blame the
+    // version for a file they can mend, so nothing is said.
+    it.each<[string, string]>([
+      ['fails validation', stringify({ id: NEWER })],
+      ['is not valid YAML (its id has no closing quote)', `id: "${NEWER}\ndisplay_name: My model\n`],
+      ['is empty, so it may be any model’s', '']
+    ])('a definition of the active model that %s: no notice, today’s start path, and Home not flagged (#1062)', async (_label, text) => {
+      const dir = withBrokenDefinition(text)
+      const db = seededDb()
+      updateSettings(db, { activeModelId: NEWER })
+      const ws = workspaceStandIn()
+
+      const { notices, startRequests } = await autoStart(db, { manifestsDir: dir, workspace: ws })
+
+      expect(notices).toEqual([])
+      expect(startRequests).toBe(1)
+      expect(await homeFlagged(db, ws, dir)).toBe(false)
+    })
+
+    it.runIf(canMakeUnreadable)('the drive’s definitions folder cannot be read just now: no notice, today’s start path (#1062)', async () => {
+      const overlayDir = manifestsDirWith(rawManifest({ id: 'my-own-model', local_path: 'models/chat/own.gguf' }))
+      const db = seededDb()
+      updateSettings(db, { activeModelId: 'my-own-model' })
+
+      const undo = makeUnreadable(overlayDir)
+      try {
+        const { notices, startRequests } = await autoStart(db, { overlayDir })
+        expect(notices).toEqual([])
+        expect(startRequests).toBe(1)
+      } finally {
+        undo()
+      }
+    })
+
+    it('the drive has no definitions folder: nothing names the model, so the notice shows (#1062)', async () => {
+      const db = seededDb()
+      updateSettings(db, { activeModelId: 'my-own-model' })
+
+      const { notices } = await autoStart(db, { overlayDir: join(tmpdir(), 'hilbertraum-no-such-manifests-dir') })
+
+      expect(notices).toEqual([[t('en', 'main.models.activeUnavailable', { model: 'my-own-model' }), 'models']])
     })
 
     it('an active model id of another type (only a later writer could store one) keeps today’s start path, no notice (R1-4)', async () => {
