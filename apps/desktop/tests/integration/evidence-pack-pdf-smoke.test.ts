@@ -528,9 +528,9 @@ describe.skipIf(!enabled)(
         mayBeHeld: join(root, 'electron-profile'),
         waitMs: hangBudgetMs(10_000)
       })
-      // Never passed over in silence: a file still held when the wait was over was not read.
+      // Never passed over in silence: a name still held when the wait was over (a file, or a folder with all below it) was not read.
       if (scan.held.length > 0) {
-        console.warn(`[pdf-smoke] #1020: ${scan.held.length} file(s) of the Electron profile were still held by another process after ${scan.passes} passes and were NOT read: ${scan.held.map((p) => p.slice(root.length)).join(', ')}`)
+        console.warn(`[pdf-smoke] #1020: ${scan.held.length} name(s) of the Electron profile were still held by another process after ${scan.passes} passes and were NOT read: ${scan.held.map((p) => p.slice(root.length)).join(', ')}`)
       }
       expect(scan.holders).toEqual([])
       // Positive controls: the walk reached the Electron profile and read files there (listing alone is not reading,

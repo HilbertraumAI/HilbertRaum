@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { spawn } from 'node:child_process'
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, type Stats } from 'node:fs'
 import { join, sep } from 'node:path'
 import { tempRoot } from '../helpers/db-fixtures'
 import { hangBudgetMs, testBudgetMs, until, within } from '../helpers/hang-budget'
@@ -39,8 +39,8 @@ function runDir(): RunDir {
 }
 
 const fault = (code: string, path: string): NodeJS.ErrnoException => Object.assign(new Error(`${code}: forced, open '${path}'`), { code })
-const scanOf = (d: RunDir, over: { waitMs?: number; read?: (path: string) => Buffer } = {}): ReturnType<typeof scanRunDir> =>
-  scanRunDir(d.root, { needles, skip: new Set([d.input]), mayBeHeld: d.profile, waitMs: over.waitMs ?? hangBudgetMs(5_000), ...(over.read ? { read: over.read } : {}) })
+const scanOf = (d: RunDir, over: { waitMs?: number; read?: (path: string) => Buffer; stat?: (path: string) => Stats; list?: (dir: string) => string[] } = {}): ReturnType<typeof scanRunDir> =>
+  scanRunDir(d.root, { needles, skip: new Set([d.input]), mayBeHeld: d.profile, waitMs: over.waitMs ?? hangBudgetMs(5_000), ...(over.read ? { read: over.read } : {}), ...(over.stat ? { stat: over.stat } : {}), ...(over.list ? { list: over.list } : {}) })
 
 describe('scanRunDir: a run directory read while another process may still hold a file of the profile (#1020)', () => {
   it('reads every file but the ones to skip, in one pass, and finds nothing where nothing holds the text', async () => {
@@ -113,6 +113,95 @@ describe('scanRunDir: a run directory read while another process may still hold 
     expect(scan.visited).not.toContain(d.state)
     expect(scan.read).toContain(final)
     expect(scan.holders).toEqual([`${sep}electron-profile${sep}Network${sep}state`])
+  })
+
+  // The row's claim is that the text never reaches the disk, and a temp file Chromium deletes as it ends is what a
+  // regression would look like: what one pass read with the text in it stays named, whatever the next pass finds.
+  it('a file of the profile that holds the text when it is read, and is gone when the walk comes round again, is still named', async () => {
+    const d = runDir()
+    writeFileSync(d.cache, `temp ${NEEDLE}`)
+    // Pass 1, in whichever order the walk meets the two: the cache file is read with the text and then deleted, and the
+    // other file is held once, which sends the walk round again.
+    let held = true
+    let textRead = false
+    const scan = await scanOf(d, {
+      read: (path) => {
+        if (path === d.state && held) {
+          held = false
+          if (textRead) rmSync(d.cache)
+          throw fault('EBUSY', path)
+        }
+        const bytes = readFileSync(path)
+        if (path === d.cache) {
+          textRead = true
+          if (!held) rmSync(d.cache)
+        }
+        return bytes
+      }
+    })
+    expect(scan.passes).toBe(2)
+    expect(scan.visited, 'gone in the last pass').not.toContain(d.cache)
+    expect(scan.held).toEqual([])
+    expect(scan.holders).toEqual([`${sep}electron-profile${sep}Cache${sep}data_0`])
+  })
+
+  // A helper can also hold a name against its stat, or a folder against its listing: the same rule as a held file.
+  it.each(['EBUSY', 'EPERM'])('a name of the profile whose stat fails with %s, and a folder there whose listing does, are waited for and read once let go', async (code) => {
+    const d = runDir()
+    writeFileSync(d.cache, `late ${NEEDLE}`)
+    const cacheDir = join(d.profile, 'Cache')
+    // The stat is refused in the first pass, the listing in the first two.
+    const refused = { stat: 0, list: 0 }
+    const scan = await scanOf(d, {
+      stat: (path) => {
+        if (path === d.state && refused.stat < 1) {
+          refused.stat++
+          throw fault(code, path)
+        }
+        return statSync(path)
+      },
+      list: (dir) => {
+        if (dir === cacheDir && refused.list < 2) {
+          refused.list++
+          throw fault(code, dir)
+        }
+        return readdirSync(dir)
+      }
+    })
+    expect(refused).toEqual({ stat: 1, list: 2 })
+    expect(scan.passes).toBe(3)
+    expect(scan.held).toEqual([])
+    expect(scan.read).toEqual(expect.arrayContaining([d.state, d.cache]))
+    expect(scan.holders).toEqual([`${sep}electron-profile${sep}Cache${sep}data_0`])
+  })
+
+  it('a folder of the profile whose listing is still refused when the wait is over is reported as held; nothing below it is read, the rest is', async () => {
+    const d = runDir()
+    const cacheDir = join(d.profile, 'Cache')
+    const scan = await scanOf(d, {
+      waitMs: 120,
+      list: (dir) => {
+        if (dir === cacheDir) throw fault('EPERM', dir)
+        return readdirSync(dir)
+      }
+    })
+    expect(scan.held).toEqual([cacheDir])
+    expect(scan.visited).not.toContain(d.cache)
+    expect(scan.read).toContain(d.state)
+  })
+
+  it.each(['EBUSY', 'EPERM'])('a stat or a listing outside the profile that fails with %s fails the scan at once', async (code) => {
+    const d = runDir()
+    const stat = (path: string): Stats => {
+      if (path === join(d.root, 'job.json')) throw fault(code, path)
+      return statSync(path)
+    }
+    const list = (dir: string): string[] => {
+      if (dir === d.root) throw fault(code, dir)
+      return readdirSync(dir)
+    }
+    await expect(scanOf(d, { stat })).rejects.toMatchObject({ code })
+    await expect(scanOf(d, { list })).rejects.toMatchObject({ code })
   })
 
   it.each(['EBUSY', 'EPERM', 'ENOENT'])('a file outside the profile that fails with %s fails the scan at once', async (code) => {
