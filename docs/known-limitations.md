@@ -4112,6 +4112,14 @@ inside the other silences the outer one.**
   re-verification (Narrator, on a real failure and on a wrong-password unlock) is still
   outstanding** — the DOM half is pinned, the audible half needs the hardware box.
 
+  Since #1093 `ErrorBanner`'s container and the AI Model screen's copy of it are `aria-live="assertive" aria-atomic="true"`
+  and no longer `role="alert"`: Chromium raises an alert event for every `role="alert"` element that comes into the page, an
+  empty one too, so opening a screen raised an empty alert (one per card on the AI Model screen). The events for a message
+  are the same two as before (UI Automation and MSAA, measured on Windows). Two regions keep the role and still raise one
+  empty alert each when they come into the page: the lock screen's failure banner (`WorkspaceGate.tsx`, one of the files
+  BUILD_STATE §5 item 3 lists as owner-first) and the save line of an evidence review (`ReviewScreen.tsx`; read from the
+  code, not measured). The by-ear check above is owed for the new shape too.
+
 Accepted as-is, with reasons:
 
 - **Hairline `--border` separators are ~1.3:1.** They are decorative row/card separators,

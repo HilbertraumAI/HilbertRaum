@@ -148,6 +148,22 @@ does work in 0.1.67 is told in its own section below. The ten entries about it s
   `-ReleaseEnvelope` (`--release-envelope`): a Kit is built only from a published, signed release's own apps and
   start files, and no drive passes the final check before the project's release keys exist.
 
+### Fixed
+
+- **The knowledge-pack tools can no longer be "installed" while downloads are blocked.** When the drive's policy or
+  **Allow internet access for downloads and updates** in Settings blocks downloads, **Install…** on the AI Model screen
+  and **Install the knowledge-pack tools…** under Documents → Knowledge packs were still enabled and opened a window
+  whose **Start download** could not be pressed. Both buttons, and their **Try again**, are now disabled with the reason
+  beside them, like the other downloads. If the app cannot read the details of the tools, or refuses to start the
+  download, it now says why there instead of doing nothing. **Download OCR files** no longer says that the drive's
+  policy disables downloads when the app could not read that policy (#1105).
+- **After an unlock, the Tab key goes on in the screen that opens.** The first Tab after the password used to start at the
+  top of the window, in the navigation bar. It now goes to the first control of the open screen; Shift+Tab goes back to
+  the bar. Most screens also no longer send screen readers an empty alert each time they open; the lock screen and an
+  evidence review still do (#1093).
+- **A damaged text-recognition (OCR) language file is reported at once.** When such a file was cut short, for example
+  by a broken copy, the app took 30 seconds to show text recognition as unavailable. It now does so right away (#1049).
+
 ## [0.1.67] — 2026-12-30
 
 A pre-release for testers. New, in short: voice dictation can be installed on a Mac and on Linux, the built-in skills come
