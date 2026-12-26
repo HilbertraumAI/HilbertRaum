@@ -36,6 +36,12 @@
 # Node 24. Two exceptions: setup-node is v6, because v5 had one release and no fixes and v6 changes nothing used here;
 # action-gh-release's step says why it is held. download-artifact v7 only warns when a download's digest does not match
 # (v8 would fail).
+#
+# Node is one exact version in every job (#1077): with a major alone, two legs of one release could build with two
+# versions, while the toolchain archive keeps one. update-walk.yml names the same one (packaging.test.ts holds them
+# together). Raise it in both files at once when Node 24 has a security release, or when the runner images no longer hold
+# this version (setup-node then downloads it in every job). Then run this workflow and the walk by hand; never change it
+# between a release's last dry run and its tag. 24.24.0 is the security release of 2026-12-09.
 name: release
 
 on:
@@ -78,7 +84,7 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with: { node-version: 24, cache: npm }
+        with: { node-version: '24.24.0', cache: npm }
       - run: npm ci
       - run: npm run typecheck
       # Build BEFORE the tests, mirroring ci.yml: the AUD-18 positive control in
@@ -96,7 +102,7 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with: { node-version: 24, cache: npm }
+        with: { node-version: '24.24.0', cache: npm }
       - run: npm ci
       - run: npm run typecheck
       # App-update T5.7 M-4 (docs/app-updates.md §9.9): electron-builder's cache folder, outside the checkout (no tracked
@@ -254,7 +260,7 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with: { node-version: 24, cache: npm }
+        with: { node-version: '24.24.0', cache: npm }
       - run: npm ci
       - run: npm run typecheck
       # App-update T5.7 M-4: build-win's cache folder step.
@@ -327,7 +333,7 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with: { node-version: 24, cache: npm }
+        with: { node-version: '24.24.0', cache: npm }
       - run: npm ci
       - run: npm run typecheck
       # App-update T5.7 M-4: build-win's cache folder step.
@@ -486,7 +492,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with: { fetch-depth: 0, persist-credentials: false }
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with: { node-version: 24, cache: npm }
+        with: { node-version: '24.24.0', cache: npm }
       # App-update T8.2 (F-29; docs/app-updates.md §6.3 "Its build"): the committed owned-hash table must hold every
       # (path, sha256) pair of a fresh generation and of the newest release tag's table (on a tag run, the newest tag below
       # the one released), and its `shipped` marks must be a fresh generation's; labels are never compared. It reads the

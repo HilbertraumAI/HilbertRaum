@@ -851,6 +851,7 @@ describeTools('archive-toolchain refuses before any download: the checkout, the 
       () => `model-manifests/runtime-sources.yaml at v1.2.0 pins ${AR_ENGINES.llamaWin} with two sha256 values`
     ],
     ['a Node version release.yml does not ask for', () => ({ w: arWorld('pre-node'), more: { nodeVersion: '22.20.0' } }), () => '.github/workflows/release.yml at v1.2.0 asks for Node 24, which --node-version 22.20.0 is not'],
+    ['another patch of the exact Node version release.yml pins (#1077)', () => ({ w: arWorld('pre-node-exact', { workflow: arWorkflow("'24.11.1'") }), more: { nodeVersion: '24.11.2' } }), () => '.github/workflows/release.yml at v1.2.0 asks for Node 24.11.1, which --node-version 24.11.2 is not'],
     ['a node-version that names no version (lts/*)', () => ({ w: arWorld('pre-node-lts', { workflow: arWorkflow("'lts/*'") }) }), () => '.github/workflows/release.yml at v1.2.0 asks for Node lts/*, which --node-version 24.11.1 is not'],
     ['a release.yml that names no node-version', () => ({ w: arWorld('pre-node-none', { workflow: arWorkflow(null) }) }), () => '.github/workflows/release.yml at v1.2.0 names no node-version'],
     [

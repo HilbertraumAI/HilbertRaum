@@ -973,7 +973,7 @@ describe("release.yml's three build legs print their tracked changes before the 
 //   it was built on; the tools inside an image still move);
 // - the `payload` job: after the three build legs, with no tag test (a dispatch reaches it: T5.8's dry run reads its
 //   payload), read access only, a full checkout (every `v*` tag for make-payload's case-only twin; never sparse: a sparse
-//   checkout's left-out files are skip-worktree entries, which make-payload refuses), Node 24, the owned-hash table's
+//   checkout's left-out files are skip-worktree entries, which make-payload refuses), the pinned Node, the owned-hash table's
 //   check (app-update T8.2, F-29: `owned-hashes.mjs --check` needs that full history), `npm ci` (the yaml
 //   package), the three legs' apps in one folder under their canonical names, then make-payload with the committed inputs
 //   file and, until P7, the fixture apply scripts; the tag-gated release job takes the payload into dist before
@@ -1019,6 +1019,8 @@ describe("release.yml's release side: pinned labels, the payload job, the Linux 
   const SBOM_FILE = 'hilbertraum-release-sbom.cdx.json'
   const KEY_CHECK = 'tests/unit/updates-bundle-check.test.ts'
   const NO_SECRET = /secrets\.|github\.token/
+  /** One exact Node 24 release; the row on the pinned Node holds every job to the same one (#1077). */
+  const EXACT_NODE = /^24\.\d+\.\d+$/
   /** The release job's draft step, the one step that creates a release. */
   const draftStep = (): Step | undefined => stepsOf('release').find((s) => (s.uses ?? '').startsWith('softprops/action-gh-release@'))
   const draftFiles = (): string[] =>
@@ -1047,6 +1049,23 @@ describe("release.yml's release side: pinned labels, the payload job, the Linux 
     })
   })
 
+  // #1077: with a major alone, setup-node takes the newest 24.x each runner holds, so two legs of one release could build
+  // with two versions while the toolchain archive keeps one. A leg with no setup-node step would build with whatever Node
+  // its image starts with. The walk builds the apps it walks, with the release's version.
+  it('every job of release.yml that builds, tests or writes the payload sets up one and the same exact Node, and so does the update walk (#1077)', () => {
+    const nodesOf = (file: string): Array<[string, unknown]> =>
+      Object.entries((parseYaml(repoText('.github', 'workflows', file)) as { jobs: Record<string, Job> }).jobs).flatMap(([job, j]) =>
+        (j.steps ?? []).filter((s) => without(s.uses) === 'actions/setup-node').map((s): [string, unknown] => [job, s.with?.['node-version']])
+      )
+    const release = nodesOf('release.yml')
+    const walk = nodesOf('update-walk.yml')
+    expect(release.map(([job]) => job)).toEqual(['test-win', ...LEGS, 'payload'])
+    expect(walk.length).toBeGreaterThan(0)
+    const node = release[0]![1]
+    expect(node).toEqual(expect.stringMatching(EXACT_NODE))
+    expect([...release, ...walk].filter(([, version]) => version !== node), `every one is ${String(node)}`).toEqual([])
+  })
+
   it('the payload job: after the three build legs, no tag test, read access only, a full checkout, Node 24, the owned-hash check and npm ci, the three apps in one folder, then make-payload', () => {
     const job = jobs.payload
     expect(job, 'release.yml has a payload job').toBeDefined()
@@ -1064,7 +1083,7 @@ describe("release.yml's release side: pinned labels, the payload job, the Linux 
     const steps = stepsOf('payload')
     expect(steps.map((s) => (s.uses !== undefined ? { uses: without(s.uses), with: s.with } : { run: codeLines(s) }))).toEqual([
       { uses: 'actions/checkout', with: { 'fetch-depth': 0, 'persist-credentials': false } },
-      { uses: 'actions/setup-node', with: { 'node-version': 24, cache: 'npm' } },
+      { uses: 'actions/setup-node', with: { 'node-version': expect.stringMatching(EXACT_NODE), cache: 'npm' } },
       // T8.2 (record §6.3 "Its build"): the committed owned-hash table checked against the full history.
       { run: ['node --no-warnings scripts/release/owned-hashes.mjs --check'] },
       { run: ['npm ci'] },

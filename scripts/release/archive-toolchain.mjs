@@ -18,11 +18,12 @@
 //   lockfile's own electron package (that tarball fetched and checked by its integrity first, the file read from it
 //   with node:zlib and a small ustar reader, never from a node_modules folder) and Electron's SHASUMS256.txt beside
 //   the zips; the two lists must agree (ruling Q6);
-// - the Node files of --node-version (the version the release run's log names: release.yml asks for a major only, so
-//   the run takes the newest of it; T5.5 S-2), checked against nodejs.org's SHASUMS256.txt beside them: the Windows
-//   zip and installer, the macOS arm64 archive and installer, the Linux x64 archive. The version is named missing unless
-//   a file of --build-logs shows that exact x.y.z, a number no longer one holds (setup-node prints the version it
-//   installs, `node: v<x.y.z>`; T5.7 m-4); the files are downloaded for the version given either way;
+// - the Node files of --node-version (the version the release run's log names, which release.yml pins since #1077; an
+//   earlier tag's asks for a major only, and the run took the newest of it; T5.5 S-2), checked against nodejs.org's
+//   SHASUMS256.txt beside them: the Windows zip and installer, the macOS arm64 archive and installer, the Linux x64
+//   archive. The version is named missing unless a file of --build-logs shows that exact x.y.z, a number no longer one
+//   holds (setup-node prints the version it installs, `node: v<x.y.z>`; T5.7 m-4); the files are downloaded for the
+//   version given either way;
 // - every file model-manifests/runtime-sources.yaml pins with a sha256 (read by the app's validator, F-24): each engine
 //   family's builds, the kiwix corresponding-source tarballs and the OCR data.
 // Each goes to downloads/<host>/<the address's path> (the address's own layout, so a rebuild can serve the folder as a
@@ -924,8 +925,8 @@ export const HELP = `archive-toolchain: the toolchain archive of a Kit tag (docs
       --build-logs <folder> [--walk-build <folder>] --out <a new folder>
 
 --checkout       a git checkout of the Kit tag: HEAD at the tag, no tracked change; the pins are read from git at it
---node-version   the Node version the release run used (its log names it; release.yml asks for a major only); named
-                 missing unless a file of --build-logs shows that exact x.y.z
+--node-version   the Node version the release run used (its log names it; release.yml pins it, an early tag's
+                 names the major only); named missing unless a file of --build-logs shows that exact x.y.z
 --electron-builder-cache-win, --electron-builder-cache-mac, --electron-builder-cache-linux
                  each build leg's electron-builder cache: the file electron-builder-cache-<leg>.tar of the release
                  run's artifact electron-builder-cache-<leg>, by that exact name (copied whole: no pin covers it); a

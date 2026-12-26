@@ -77,9 +77,9 @@
 #
 # The pins (issues #1065, #1082, #1063, #1077; one choice): the actions are release.yml's, at its commits, each a release
 # that runs on Node 24 (the test holds this file's actions to release.yml's).
-# Node 24.23.0, x64, on both jobs: the version the windows-2025 image held on 2026-12-14
-# (ci.yml's run of 9ae23b4d), above trust-core's NODE_FLOOR 22.18 (type stripping, #1063), exact so that every job
-# runs the same Node (#1077). npm ci from the lockfile; vitest started by node from the tree, never npx (#1067, #1068).
+# Node 24.24.0 in every job: release.yml's version (its header says when to raise the two), above trust-core's
+# NODE_FLOOR 22.18 (type stripping, #1063), exact so that every job runs the same Node (#1077). npm ci from the
+# lockfile; vitest started by node from the tree, never npx (#1067, #1068).
 #
 # The cache step (CF-49): with the network on, the release config's portable build (npm run package:win, told
 # --publish never through the root's and the app's npm scripts) fills @electron/get's cache (%LOCALAPPDATA%\electron\Cache:
@@ -142,7 +142,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with: { persist-credentials: false, fetch-depth: 0 }
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with: { node-version: '24.23.0', architecture: x64, package-manager-cache: false }
+        with: { node-version: '24.24.0', architecture: x64, package-manager-cache: false }
       - name: The walk's Node is x64 (IS_WALK_HOST)
         timeout-minutes: 2
         run: |
@@ -332,7 +332,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with: { persist-credentials: false, fetch-depth: 0 }
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with: { node-version: '24.23.0', architecture: x64, package-manager-cache: false }
+        with: { node-version: '24.24.0', architecture: x64, package-manager-cache: false }
       - name: The walk's Node is x64 (IS_WALK_HOST)
         timeout-minutes: 2
         run: |
@@ -546,7 +546,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with: { persist-credentials: false, fetch-depth: 0 }
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with: { node-version: '24.23.0', architecture: arm64, package-manager-cache: false }
+        with: { node-version: '24.24.0', architecture: arm64, package-manager-cache: false }
       - name: The walk's Node is arm64 (IS_BASH_WALK_HOST)
         timeout-minutes: 2
         run: |
@@ -762,7 +762,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with: { persist-credentials: false, fetch-depth: 0 }
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with: { node-version: '24.23.0', architecture: x64, package-manager-cache: false }
+        with: { node-version: '24.24.0', architecture: x64, package-manager-cache: false }
       - name: The walk's Node is x64 (IS_BASH_WALK_HOST)
         timeout-minutes: 2
         run: |

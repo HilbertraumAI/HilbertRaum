@@ -57,8 +57,8 @@ const WALK_TEST = 'apps/desktop/tests/manual/update-walk.test.ts'
 
 /** The actions it may use, by name; their commits are release.yml's (#1065, #1082: every workflow's pins move at once). */
 const ACTION_NAMES = ['actions/checkout', 'actions/setup-node']
-/** The windows-2025 image's Node on 2026-12-14 (ci.yml's run of 9ae23b4d): exact (#1077), type stripping (#1063). */
-const NODE = '24.23.0'
+/** release.yml's Node (packaging.test.ts holds the two together): exact (#1077), type stripping (#1063). */
+const NODE = '24.24.0'
 const JOBS = { 'windows-2025': 'windows-2025', 'windows-11-arm': 'windows-11-arm' } as const
 type JobId = keyof typeof JOBS
 /** The walk as the record runs it: from apps/desktop, one file, one worker; no npx (#1067, #1068). */
@@ -309,7 +309,7 @@ describe('update-walk.yml: when it runs, what it may touch, what it uses (P11a T
     for (const line of lines) expect(line.trim()).toMatch(/^(?:- )?uses: [a-z-]+\/[a-z-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/)
   })
 
-  // #1063: the release tools need type stripping (trust-core's NODE_FLOOR); #1077: `node-version: 24` resolves per job.
+  // #1063: the release tools need type stripping (trust-core's NODE_FLOOR); #1077: a major alone resolves per job.
   // IS_WALK_HOST wants process.arch x64, so the ARM job runs an x64 Node (emulated); the step after the setup prints its
   // architecture and stops on another (the walk refuses a non-x64 host itself, update-walk.ts's Walk.open).
   it('sets up the same exact x64 Node on both jobs, at or above the type-stripping floor, with no npm cache, its architecture read next', () => {
