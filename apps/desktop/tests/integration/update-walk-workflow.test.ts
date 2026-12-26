@@ -55,7 +55,7 @@ import { BASH_ONLY_ROWS } from '../helpers/update-walk-bash'
 const WORKFLOW = '.github/workflows/update-walk.yml'
 const WALK_TEST = 'apps/desktop/tests/manual/update-walk.test.ts'
 
-/** The actions it may use, by name; their commits are release.yml's (#1065, #1082: every workflow's pins move at once). */
+/** The actions it may use, by name; their commits are release.yml's (#1065: every workflow's pins move at once). */
 const ACTION_NAMES = ['actions/checkout', 'actions/setup-node']
 /** release.yml's Node (packaging.test.ts holds the two together): exact (#1077), type stripping (#1063). */
 const NODE = '24.24.0'

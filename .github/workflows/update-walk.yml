@@ -75,7 +75,7 @@
 # runtime-sources.yaml names, from github.com/ggml-org/llama.cpp (b12110; b9849 for vAp; C39, and C41 for the Windows
 # runners), inside the walk (each logged with its host, size and sha256), never in a step of this file.
 #
-# The pins (issues #1065, #1082, #1063, #1077; one choice): the actions are release.yml's, at its commits, each a release
+# The pins (issues #1065, #1063, #1077; one choice): the actions are release.yml's, at its commits, each a release
 # that runs on Node 24 (the test holds this file's actions to release.yml's).
 # Node 24.24.0 in every job: release.yml's version (its header says when to raise the two), above trust-core's
 # NODE_FLOOR 22.18 (type stripping, #1063), exact so that every job runs the same Node (#1077). npm ci from the
