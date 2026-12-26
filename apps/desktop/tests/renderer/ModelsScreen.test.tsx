@@ -3113,7 +3113,18 @@ describe('ModelsScreen — knowledge-pack tools row (#339 P8-2)', () => {
     expect(install).toHaveAccessibleDescription(reason)
   })
 
-  it('#1105: a refused start says why in the row, and Install… can be pressed again', async () => {
+  // The tools are named as missing, but there is nothing the dialog could state (#1105).
+  it('#1105: Install… stays disabled when the status carries no details of the tools', async () => {
+    const getEngineStatus = vi.fn(async () => engineWithMissingTools({ optionalFamilies: [] }))
+    stubModelsApi({ getEngineStatus })
+    render(<ModelsScreen />)
+    const row = (await screen.findByText('Knowledge-pack tools: not installed')).parentElement!
+    await waitFor(() => expect(getEngineStatus.mock.calls.length).toBeGreaterThan(1)) // the row's own read
+    await act(async () => {}) // the answered read has landed
+    expect(within(row).getByRole('button', { name: 'Install…' })).toBeDisabled()
+  })
+
+  it('#1105: a refused start is announced in the row, and Install… can be pressed again', async () => {
     const user = userEvent.setup()
     stubModelsApi({
       getEngineStatus: vi.fn(async () => engineWithMissingTools()),
@@ -3123,13 +3134,16 @@ describe('ModelsScreen — knowledge-pack tools row (#339 P8-2)', () => {
     })
     render(<ModelsScreen />)
     const row = (await screen.findByText('Knowledge-pack tools: not installed')).parentElement!
+    // The live region stands, empty, before the error: a region inserted with its text is missed (#151 D-5).
+    const region = within(row).getByRole('status')
+    expect(region).toBeEmptyDOMElement()
     const install = within(row).getByRole('button', { name: 'Install…' })
     await waitFor(() => expect(install).toBeEnabled())
     await user.click(install)
     const dialog = await screen.findByRole('dialog')
     await user.click(within(dialog).getByRole('checkbox'))
     await user.click(within(dialog).getByRole('button', { name: 'Start download' }))
-    expect(await within(row).findByText('Another engine download is running.')).toBeInTheDocument()
+    expect(await within(region).findByText('Another engine download is running.')).toBeInTheDocument()
     expect(within(row).getByRole('button', { name: 'Install…' })).toBeEnabled()
   })
 

@@ -55,6 +55,8 @@ export function useKnowledgePackToolsInstall(
   const [family, setFamily] = useState<EngineOptionalFamily | null>(null)
   const [policy, setPolicy] = useState<PolicyStatus | null>(null)
   const [job, setJob] = useState<EngineDownloadJob | null>(rememberedJob)
+  // Two errors: a job's end drops a refused start or cancel, never the read failure that keeps Install disabled.
+  const [readError, setReadError] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const jobRef = useRef<EngineDownloadJob | null>(rememberedJob)
   const mountedRef = useRef(true)
@@ -86,7 +88,7 @@ export function useKnowledgePackToolsInstall(
       })
       .catch((e) => {
         if (!mountedRef.current) return
-        setError(friendlyIpcError(e))
+        setReadError(friendlyIpcError(e))
       })
   }, [active])
 
@@ -103,7 +105,7 @@ export function useKnowledgePackToolsInstall(
           // A response for a job that is no longer current (a new install accepted meanwhile)
           // must never overwrite the newer job (mirrors ModelsScreen's F2/B1 guard).
           if (jobRef.current?.jobId !== job.jobId || next.jobId !== job.jobId) return
-          setJob(next)
+          showJob(next)
           // Fire exactly once, on the live → 'done' transition (never 'failed' / 'cancelled',
           // and never again once polling has already stopped — 'done' drops out of JOB_LIVE so
           // the interval above is not rescheduled on the next effect run).
@@ -115,6 +117,12 @@ export function useKnowledgePackToolsInstall(
     }, 1000)
     return () => clearInterval(timer)
   }, [job?.jobId, job?.status])
+
+  /** The job's next state. Its end also drops the refusal of a Cancel pressed while it ran (#1105). */
+  function showJob(next: EngineDownloadJob): void {
+    setJob(next)
+    if (!JOB_LIVE.has(next.status)) setError(null)
+  }
 
   async function start(): Promise<void> {
     setError(null)
@@ -132,7 +140,7 @@ export function useKnowledgePackToolsInstall(
     try {
       const next = await window.api.cancelEngineDownload(job.jobId)
       rememberedJob = next
-      if (mountedRef.current) setJob(next)
+      if (mountedRef.current) showJob(next)
     } catch (e) {
       if (mountedRef.current) setError(friendlyIpcError(e))
     }
@@ -147,7 +155,7 @@ export function useKnowledgePackToolsInstall(
     blockedReason: policy ? gate.blockedReason : null,
     job,
     live: job != null && JOB_LIVE.has(job.status),
-    error,
+    error: error ?? readError,
     start,
     cancel
   }

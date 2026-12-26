@@ -213,13 +213,12 @@ describe('PacksPanel — knowledge-pack tools install (#339 P8-2)', () => {
     expect(within(dialog).getByText(tr('en', 'models.downloads.blockedByPolicy'))).toBeInTheDocument()
   })
 
-  it('#1105: when the tools’ details cannot be read, the error is shown beside the disabled Install, and no policy is blamed', async () => {
+  it('#1105: when the tools’ details cannot be read, the error is announced beside the disabled Install, and no policy is blamed', async () => {
+    let failRead: (e: Error) => void = () => {}
     stubApi(packToolsStubs({
       getKnowledgePackStatus: async () => ({ toolsInstalled: false, refreshing: false, revision: 0 }),
       listKnowledgePacks: async () => [],
-      getEngineStatus: async () => {
-        throw new Error("Error invoking remote method 'engine:status': Error: The drive did not answer.")
-      },
+      getEngineStatus: () => new Promise<EngineStatus>((_resolve, reject) => (failRead = reject)),
       getPolicy: async () => allowedPolicy()
     }))
     render(
@@ -227,13 +226,18 @@ describe('PacksPanel — knowledge-pack tools install (#339 P8-2)', () => {
         <PacksPanel />
       </I18nProvider>
     )
-    expect(await screen.findByText('The drive did not answer.')).toBeInTheDocument()
+    // The live region stands, empty, before the error: a region inserted with its text is missed (#151 D-5).
+    const card = (await screen.findByText(tr('en', 'packs.setup.title'))).parentElement!
+    const region = within(card).getByRole('status')
+    expect(region).toBeEmptyDOMElement()
+    failRead(new Error("Error invoking remote method 'engine:status': Error: The drive did not answer."))
+    expect(await within(region).findByText('The drive did not answer.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Install the knowledge-pack tools…' })).toBeDisabled()
     expect(screen.queryByText(tr('en', 'models.downloads.blockedByPolicy'))).toBeNull()
   })
 
   // Downloads allowed, but no build of the tools for this computer: there is nothing the dialog could state.
-  it('#1105: Install is disabled, not silent, when the status carries no details of the tools', async () => {
+  it('#1105: Install stays disabled when the status carries no details of the tools', async () => {
     const getEngineStatus = vi.fn(async () =>
       engineStatusWithMissingTools({ missingOptionalFamilies: [], optionalFamilies: [] })
     )
@@ -340,7 +344,51 @@ describe('PacksPanel — knowledge-pack tools install (#339 P8-2)', () => {
     cleanup()
     stubModelsApi({ getEngineStatus: async () => engineStatusWithMissingTools(), getPolicy: async () => switchOff })
     render(<ModelsScreen />)
-    expect(await screen.findByText(reason)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Try again' })).toBeDisabled()
+    // Scoped to the row: other downloads on the screen state the same reason.
+    const row = (await screen.findByText('Knowledge-pack tools: not installed')).parentElement!
+    expect(await within(row).findByText(reason)).toBeInTheDocument()
+    expect(within(row).getByRole('button', { name: 'Try again' })).toBeDisabled()
+  })
+
+  // Runs after the failed install above, whose remembered job offers Try again (Install when this test runs alone).
+  it('#1105: the refusal of a Cancel does not stand beside the button once the job has ended', async () => {
+    const user = userEvent.setup()
+    const toolsJob = (over: Partial<EngineDownloadJob> = {}): EngineDownloadJob => ({
+      jobId: 'kc',
+      status: 'downloading',
+      receivedBytes: 50,
+      totalBytes: 100,
+      unverified: false,
+      binaryPath: null,
+      error: null,
+      ...over
+    })
+    let ended = false
+    const cancelEngineDownload = vi.fn(async (): Promise<EngineDownloadJob> => {
+      throw new Error("Error invoking remote method 'engine:cancel': Error: The download could not be stopped.")
+    })
+    stubApi(packToolsStubs({
+      getKnowledgePackStatus: async () => ({ toolsInstalled: false, refreshing: false, revision: 0 }),
+      listKnowledgePacks: async () => [],
+      getEngineStatus: async () => engineStatusWithMissingTools(),
+      getPolicy: async () => allowedPolicy(),
+      downloadEngine: async () => toolsJob(),
+      getEngineJob: async () => (ended ? toolsJob({ status: 'failed', error: 'The connection was lost.' }) : toolsJob()),
+      cancelEngineDownload
+    }))
+    render(<PacksPanel />)
+    const install = await screen.findByRole('button', { name: /^(Install the knowledge-pack tools…|Try again)$/ })
+    await waitFor(() => expect(install).toBeEnabled())
+    await user.click(install)
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('checkbox'))
+    await user.click(within(dialog).getByRole('button', { name: 'Start download' }))
+    await user.click(await screen.findByRole('button', { name: tr('en', 'models.download.cancel') }))
+    expect(cancelEngineDownload).toHaveBeenCalledWith('kc')
+    ended = true // the refused job goes on, and fails by itself
+    expect(
+      await screen.findByText('The connection was lost.', undefined, { timeout: hangBudgetMs(5_000) })
+    ).toBeInTheDocument()
+    expect(screen.queryByText('The download could not be stopped.')).toBeNull()
   })
 })

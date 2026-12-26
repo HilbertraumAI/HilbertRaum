@@ -1764,11 +1764,13 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
           only while `missingOptionalFamilies` names `kiwix_tools` (never when installed or
           absent from the field, e.g. an older main). "Install…" opens the SAME consent dialog
           the Knowledge-packs panel's own notice opens, and is disabled like it, with the reason
-          in the row, while downloads are blocked (#1105). */}
+          under it, while downloads are blocked (#1105). The error's live region is always mounted
+          (a region inserted already holding its text is missed, #151 D-5), and last, so that the
+          empty region adds no gap between the button and its reason. */}
       {engine && packToolsMissing && (
         <div className="packs-tools-hint">
           <p className="hint">{t('models.packTools.row')}</p>
-          {packToolsInstall.live && packToolsInstall.job ? (
+          {packToolsInstall.live && packToolsInstall.job && (
             <div className="download-progress">
               <Progress
                 label={
@@ -1787,35 +1789,40 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
                 {t('models.download.cancel')}
               </Button>
             </div>
-          ) : packToolsInstall.job?.status === 'failed' ? (
-            <div className="download-progress">
-              <p className="hint">{t('packs.tools.failed')}</p>
-              {packToolsInstall.job.error && <p className="hint">{packToolsInstall.job.error}</p>}
+          )}
+          <div className="engine-install">
+            {packToolsInstall.live ? null : packToolsInstall.job?.status === 'failed' ? (
+              <div className="download-progress">
+                <p className="hint">{t('packs.tools.failed')}</p>
+                {packToolsInstall.job.error && <p className="hint">{packToolsInstall.job.error}</p>}
+                <Button
+                  size="sm"
+                  disabled={!packToolsInstall.downloadsEnabled || packToolsInstall.family == null}
+                  title={packToolsInstall.blockedReason ?? undefined}
+                  onClick={() => setPackToolsDialogOpen(true)}
+                >
+                  {t('models.engine.retry')}
+                </Button>
+              </div>
+            ) : (
               <Button
                 size="sm"
                 disabled={!packToolsInstall.downloadsEnabled || packToolsInstall.family == null}
                 title={packToolsInstall.blockedReason ?? undefined}
                 onClick={() => setPackToolsDialogOpen(true)}
               >
-                {t('models.engine.retry')}
+                {t('models.packTools.install')}
               </Button>
+            )}
+            {!packToolsInstall.live && packToolsInstall.blockedReason && (
+              <p className="hint mt-0 mb-0">{packToolsInstall.blockedReason}</p>
+            )}
+            <div role="status">
+              {!packToolsInstall.live && packToolsInstall.error && (
+                <p className="hint error mt-0 mb-0">{packToolsInstall.error}</p>
+              )}
             </div>
-          ) : (
-            <Button
-              size="sm"
-              disabled={!packToolsInstall.downloadsEnabled || packToolsInstall.family == null}
-              title={packToolsInstall.blockedReason ?? undefined}
-              onClick={() => setPackToolsDialogOpen(true)}
-            >
-              {t('models.packTools.install')}
-            </Button>
-          )}
-          {!packToolsInstall.live && packToolsInstall.error && (
-            <p className="hint">{packToolsInstall.error}</p>
-          )}
-          {!packToolsInstall.live && packToolsInstall.blockedReason && (
-            <p className="hint">{packToolsInstall.blockedReason}</p>
-          )}
+          </div>
         </div>
       )}
 
