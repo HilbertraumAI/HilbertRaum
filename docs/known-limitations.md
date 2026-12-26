@@ -5514,8 +5514,8 @@ The security program:
   walk's folders were excluded for that round (owner 2026-12-22), so that an alert could not stop a row in
   the middle of a pull. What a pull does while Norton scans the same files is not measured. The update of the
   used test drive (2026-12-26) ran unscanned too. The walk's
-  runs of 21 December were scanned. A short scanned run of the update rows, after the exclusions are
-  taken off, is still owed. <<EXIT>>
+  runs of 21 December were scanned; the closing run of 26 December was not. A short scanned run of the
+  update rows, after the exclusions are taken off, is still owed.
 - **Norton raised five alerts in one day of test runs** (2026-12-21, each named "IDP.Generic"); the owner
   allowed each. By Norton's list of allowed programs, four were about the AI engine's program
   (`llama-server.exe`, the same file in a release) and one about the unsigned test build of the app. Whether a
@@ -5548,7 +5548,7 @@ The AI engine:
   that copy is carried over, a reinstall refused by the running model, the server a killed app leaves
   behind, and a held marker of that copy alone. The engine's own tests cover the states (the review of
   the phase's engine rows). The walk's rows for them pass with those halves marked as not walked, in the
-  next phase's run (2026-12-21) too.
+  next phase's runs (2026-12-21 and 2026-12-26) too.
 - **A new version folder under holds and kills was walked for the AI engine only.** The test versions
   carry one version of the dictation and knowledge-pack tools, so no update offered a newer one, and
   those tools' own version folders were not walked.

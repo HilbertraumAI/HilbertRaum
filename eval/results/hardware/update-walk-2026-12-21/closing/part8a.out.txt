@@ -1,0 +1,82 @@
+# P11b T11.6 round 5 walk part 8, 2026-12-26T16:39:14.0385864+01:00, 64-bit True
+# env: HILBERTRAUM_UPDATE_WALK=1 HILBERTRAUM_UPDATE_WALK_AV_EXCEPTION=in HILBERTRAUM_UPDATE_WALK_LAST=8 HILBERTRAUM_UPDATE_WALK_MODEL=<test-drive>\models\chat\qwen3-4b-instruct-q4.gguf HILBERTRAUM_UPDATE_WALK_OLD_ENGINE=<test-drive>\runtime\llama.cpp\win HILBERTRAUM_UPDATE_WALK_PART=8 HILBERTRAUM_UPDATE_WALK_RUN=11be2612a001 HILBERTRAUM_UPDATE_WALK_STICK=E:\HR-P11b\T11.6
+# cwd <repo>\apps\desktop; HEAD 06e6e2fe; status:
+# filter: -t "(G0|EF|ED|EI|EG|EP):"
+# before: 53588393984 bytes free on E: (49,91 GB)
+# vitest output: <papers>\part8a.txt.vitest.txt
+# after: 53588393984 bytes free on E: (49,91 GB)
+# exit 1 after 491 s, 2026-12-26T16:47:26.2854508+01:00
+# part 8 G0: passed at 2026-12-26T15:39:29.656Z
+# part 8 EF: passed at 2026-12-26T15:41:05.538Z
+# part 8 ED: passed at 2026-12-26T15:42:24.595Z
+# part 8 EI: passed at 2026-12-26T15:45:33.110Z
+# part 8 EG: failed at 2026-12-26T15:47:25.474Z
+
+ RUN  v4.1.12 <repo>/apps/desktop
+2026-12-26 15:39:22.997Z F8: the builds' commit 06e6e2fe9eef1ff62187cab2ea3d1894b1812f23, HEAD 06e6e2fe9eef1ff62187cab2ea3d1894b1812f23; changed since in the shipped code, the start files and the build inputs: nothing
+2026-12-26 15:39:23.696Z row G0 begins
+2026-12-26 15:39:24.140Z G0: refused a WSL start from E:: guard: W3: only a folder on C: is started in WSL (E: is never mounted): E:\HR-P11b\T11.6\x
+2026-12-26 15:39:24.141Z G0: refused a WSL kill of process group 1: guard: W3: no process group of a WSL start: 1
+2026-12-26 15:39:27.742Z HF: part 8: HKLM:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2026-12-26 15:39:27.750Z HF: part 8: HKLM:\Software\WOW6432Node\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2026-12-26 15:39:27.774Z HF: part 8: HKCU:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: absent (no key)
+2026-12-26 15:39:27.796Z HF: part 8: cmd.exe file version: 10.0.26100.9818 (product 10.0.26100.9818)
+2026-12-26 15:39:27.807Z HF: part 8: OS: Windows 10 Pro, 26H2, build 26300.10253, AMD64
+2026-12-26 15:39:28.058Z HF: part 8: the walk process 27796 in a job: yes
+2026-12-26 15:39:29.654Z row G0 CLEAN: clean
+2026-12-26 15:39:29.655Z time - row G0: 5961 ms
+2026-12-26 15:39:29.661Z row EF begins
+2026-12-26 15:40:10.737Z EF: the hook on the vAp root: ["r1-app win32 reverified version=0.1.67-e2e apps=1 starts=1 damaged=0 envelope=verified","r1-app win32 content-saved version=0.1.67-e2e saved=0 added=5 facts=written result=saved","r1-app win32 reconciled version=0.1.67-e2e written=5 removed=0 kept=0 failed=0 chat=unchanged […]
+2026-12-26 15:40:27.503Z EF: engine archive fetched: https://github.com/ggml-org/llama.cpp/releases/download/b12110/llama-b12110-bin-win-vulkan-x64.zip from github.com > release-assets.githubusercontent.com, 37661146 bytes, sha256 9732a5e48887ca54d0bfe4af4324dc85fd56cd8cda19b52df3542fa6ebe6874f, 2743 ms
+2026-12-26 15:40:29.318Z EF: engine archive fetched: https://github.com/ggml-org/llama.cpp/releases/download/b12110/llama-b12110-bin-win-cpu-x64.zip from github.com > release-assets.githubusercontent.com, 24708445 bytes, sha256 98901e327c252875accaf2d1bf364e10e868843b0b63468baad1aa945cdc5da2, 1815 ms
+2026-12-26 15:40:46.986Z EF: the engine job 8b54ffd4-c92b-4d99-8ab3-78b898f02478: done
+2026-12-26 15:40:47.008Z EF: runtime\llama.cpp EF: win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole)
+2026-12-26 15:41:05.212Z HF: part 8 row EF root A: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-26 15:41:05.536Z row EF CLEAN: clean
+2026-12-26 15:41:05.537Z time - row EF: 95878 ms
+2026-12-26 15:41:05.541Z row ED begins
+2026-12-26 15:41:43.262Z ED: the hook on the vAp root: ["r1-app win32 reverified version=0.1.67-e2e apps=1 starts=1 damaged=0 envelope=verified","r1-app win32 content-saved version=0.1.67-e2e saved=0 added=5 facts=written result=saved","r1-app win32 reconciled version=0.1.67-e2e written=5 removed=0 kept=0 failed=0 chat=unchanged […]
+2026-12-26 15:42:05.344Z ED: the engine job c2fb2f7c-179c-40b7-a592-5e35016b3fdf: done
+2026-12-26 15:42:05.348Z ED: the network window closes (ED: the engine update by download) after 8062 ms; the drive’s policy closed; the app’s switch off
+2026-12-26 15:42:05.351Z HF: part 8 ED: 62369591 bytes of llama.cpp b12110 by the plan (vulkan, cpu)
+2026-12-26 15:42:05.369Z ED: runtime\llama.cpp ED: win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole)
+2026-12-26 15:42:24.277Z HF: part 8 row ED root A: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-26 15:42:24.593Z row ED CLEAN: clean
+2026-12-26 15:42:24.594Z time - row ED: 79055 ms
+2026-12-26 15:42:24.598Z row EI begins
+2026-12-26 15:43:01.529Z EI: the hook on the vAp root: ["r1-app win32 reverified version=0.1.67-e2e apps=1 starts=1 damaged=0 envelope=verified","r1-app win32 content-saved version=0.1.67-e2e saved=0 added=5 facts=written result=saved","r1-app win32 reconciled version=0.1.67-e2e written=5 removed=0 kept=0 failed=0 chat=unchanged […]
+2026-12-26 15:43:30.676Z EI: runtime\llama.cpp EI kill try 1 after the kill: win\ (53 files, marker b9849); win@b12110.download\ (1 files, no marker); win@b12110.new\ (52 files, no marker)
+2026-12-26 15:43:43.065Z EI: EI kill: the next start’s engine status {"interrupted":true,"llama":{"family":"llama_cpp","optional":false,"installed":"b9849","installedBackend":"vulkan","pinned":"b12110","pinnedBackend":"vulkan","relation":"older","writesPinFolder":true}}
+2026-12-26 15:43:59.907Z EI: the engine job cbeecc66-f0e1-4bb8-8e4e-d070fb395cf6: done
+2026-12-26 15:43:59.924Z EI: runtime\llama.cpp EI kill: the re-install: win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole)
+2026-12-26 15:44:45.294Z EI: runtime\llama.cpp EI quit try 1 after the quit: win\ (53 files, marker b9849); win@b12110.download\ (1 files, no marker); win@b12110.new\ (54 files, no marker)
+2026-12-26 15:44:57.488Z EI: EI quit: the next start’s engine status {"interrupted":true,"llama":{"family":"llama_cpp","optional":false,"installed":"b9849","installedBackend":"vulkan","pinned":"b12110","pinnedBackend":"vulkan","relation":"older","writesPinFolder":true}}
+2026-12-26 15:45:14.791Z EI: the engine job a93b33ea-6fe4-4712-ba0c-d3c65bc07fa5: done
+2026-12-26 15:45:14.806Z EI: runtime\llama.cpp EI quit: the re-install: win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole)
+2026-12-26 15:45:32.516Z HF: part 8 row EI root A: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-26 15:45:33.109Z row EI CLEAN: clean
+2026-12-26 15:45:33.109Z time - row EI: 188513 ms
+2026-12-26 15:45:33.114Z row EG begins
+2026-12-26 15:46:17.779Z EG: the hook on the vAp root: ["r1-app win32 reverified version=0.1.67-e2e apps=1 starts=1 damaged=0 envelope=verified","r1-app win32 content-saved version=0.1.67-e2e saved=0 added=5 facts=written result=saved","r1-app win32 reconciled version=0.1.67-e2e written=5 removed=0 kept=0 failed=0 chat=unchanged […]
+2026-12-26 15:46:48.553Z EG: the engine job 9a67a689-1797-4536-96cd-4bfd78479f90: done
+2026-12-26 15:46:48.568Z EG: runtime\llama.cpp EG: the install: win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole)
+2026-12-26 15:47:25.158Z HF: part 8 row EG root A: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-26 15:47:25.473Z row EG CLEAN: a start's folder that is not a walk build's per-start folder in the walk's TEMP (left in place): %TEMP%\hr-walk-11be2612a001\t\nsnC.tmp
+2026-12-26 15:47:25.474Z time - row EG: 112361 ms
+2026-12-26 15:47:25.498Z row EG FAILED: Error: EG: the BX start of HilbertRaum-0.1.67-e2e-portable.exe runs from %TEMP%\hr-walk-11be2612a001\t\nsnC.tmp\app, not a per-start folder <run>\t\ns*.tmp\app (the builds predate #1043’s fix: part 0 again)
+     ✓ G0: the guards, vAp and the host facts  5964ms
+     ✓ EF: the file way with the network off, the four checks  95883ms
+     ✓ ED: the download way, the network on for the job only, the four checks  79062ms
+     ✓ EI: the file way cut off at the stage, by a kill and by a quit; the next start and a re-install  188512ms
+     × EG: Go back after a pin-folder install, then the forward re-import 112391ms
+     × EP: the pin change on the USB 3 stick, the file way offline, a model answers (the box) 1ms
+ FAIL  part 8: the engines after an update (P11b T11.6; the box and windows-2025, three rows on macOS and Linux, three more on their exFAT images)
+AssertionError: the part’s end: expected [ Array(1) ] to deeply equal []
+ FAIL  part 8: the engines after an update (P11b T11.6; the box and windows-2025, three rows on macOS and Linux, three more on their exFAT images) > EG: Go back after a pin-folder install, then the forward re-import
+Error: EG: the BX start of HilbertRaum-0.1.67-e2e-portable.exe runs from %TEMP%\hr-walk-11be2612a001\t\nsnC.tmp\app, not a per-start folder <run>\t\ns*.tmp\app (the builds predate #1043’s fix: part 0 again)
+ FAIL  part 8: the engines after an update (P11b T11.6; the box and windows-2025, three rows on macOS and Linux, three more on their exFAT images) > EP: the pin change on the USB 3 stick, the file way offline, a model answers (the box)
+Error: the part stopped: CLEAN of EG: a start's folder that is not a walk build's per-start folder in the walk's TEMP (left in place): %TEMP%\hr-walk-11be2612a001\t\nsnC.tmp
+ Test Files  1 failed (1)
+      Tests  2 failed | 4 passed | 111 skipped (117)
+   Start at  16:39:19
+   Duration  486.77s (transform 1.66s, setup 503ms, import 2.16s, tests 483.59s, environment 0ms)

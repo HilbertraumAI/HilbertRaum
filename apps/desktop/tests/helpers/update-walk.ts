@@ -203,8 +203,9 @@ export const realTemp = (): string => fs.realpathSync.native(tmpdir())
 /** The folder one start of the Windows portable stub unpacks into (#1043's fix, `portable.unpackDirName: true`): its NSIS
  *  plugins folder `%TEMP%\ns<chars>.tmp\`, which holds `app-64.7z`, `7z-out\` and the app in `app\` (portable.nsi's
  *  `$PLUGINSDIR\app`). The stub removes `app\` after its app exits and NSIS the whole folder as the stub ends; a killed
- *  stub leaves it. */
-const NS_TEMP = /^ns[0-9A-Za-z]{3,6}\.tmp$/i
+ *  stub leaves it. `<chars>`: a letter, then the number Windows' GetTempFileName gives, in hex without leading zeros, so
+ *  one digit is a name too (`nsnC.tmp`, the closing run of 2026-12-26). */
+const NS_TEMP = /^ns[0-9A-Za-z]{2,6}\.tmp$/i
 /** The per-start folders directly in `dir` (names only; none when it cannot be read). */
 export function nsFolders(dir: string): string[] {
   try {

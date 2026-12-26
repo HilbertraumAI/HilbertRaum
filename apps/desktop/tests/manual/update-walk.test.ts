@@ -2851,7 +2851,11 @@ describe.runIf(part('1'))('update walk part 1: the core', () => {
         await retryWhileHeld((t) => r.note(t), 'read 9: the sub\\ copy removed', () => fs.rmSync(at(root, 'sub'), { recursive: true, force: true }))
         r.step(4)
         // 5 read 1: two start files, each vB stub ended before its window: the count.
+        // Each count starts with vB's exe free for writing, as the start file probes it: in the closing run of 2026-12-26
+        // something still held the exe 1.6 s after the first stub had been killed, and start 2 read "in flight" and did not
+        // count, which is §5.6's intended, safe side ("an exe held by a scanner"), not what this row counts.
         for (const n of [1, 2]) {
+          await retryWhileHeld((t) => r.note(t), `vB\u{2019}s exe free for writing before the count, start ${n}`, () => fs.closeSync(fs.openSync(at(root, exeName(VB)), 'r+')))
           const offset = r.logCount(root)
           const t0 = Date.now()
           const sf = r.startFile(root)

@@ -21,6 +21,8 @@ import {
   KIT_VARIABLE,
   kitPlace,
   kitRequested,
+  nsFolders,
+  nsOf,
   orphanTmps,
   MULTI_KEY_FILE,
   OTHER_APP_NAME,
@@ -946,6 +948,22 @@ describe('stillRunning: Row.quit counts a process of the app only by its id and 
     const tree = [proc(20, 'tar.exe', 0), proc(21, 'cmd.exe', 2_000)]
     const now = [proc(20, 'TAR.EXE', 3_000), proc(21, 'conhost.exe', 0)]
     expect(stillRunning(tree, now)).toEqual({ running: [now[0]], reused: [now[1]] })
+  })
+})
+
+describe('the folder one start of the portable app unpacks into, known by its name (P11b, the closing run)', () => {
+  // The closing run's EG: Windows named the folder `nsnC.tmp`, the pattern asked for three characters after `ns`, and
+  // the row went red on a start that had nothing wrong. About one start in 4,000 gets a number of one hex digit.
+  const TAKEN = ['nsnC.tmp', 'nsz84.tmp', 'nsa1F3.tmp', 'nskEF57.tmp']
+  const LEFT = ['nsn.tmp', 'nsnC', 'absC.tmp', 'nsnC.tmp.bak', 'nskEF57123.tmp']
+
+  it('takes a number of one to four hex digits, and no other name', () => {
+    const temp = tempRoot('walk-ns')
+    for (const name of [...TAKEN, ...LEFT]) mkdirSync(join(temp, name, 'app'), { recursive: true })
+    expect(nsFolders(temp).sort()).toEqual([...TAKEN].sort())
+    const of = (name: string): string | null => nsOf(temp, join(temp, name, 'app', 'HilbertRaum.exe'))
+    expect(TAKEN.map(of)).toEqual(TAKEN.map((name) => join(temp, name)))
+    expect(LEFT.map(of)).toEqual(LEFT.map(() => null))
   })
 })
 

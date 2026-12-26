@@ -8300,7 +8300,8 @@ computer were unchanged.
 | The runs of 21 December until 23:24: the unchanged walk, the new rows, the kit's builds, the hold on the stick | scanned: none of these runs' folders was on Norton's exception list. The list held older entries (engine files, the used test drive's folder, programs the owner had allowed in earlier alerts) |
 | Five alerts "IDP.Generic" on 21 December, at 17:33 (EG), 17:43 (TB-E), 18:16 (PF-AV), 20:40 (PF-HOLD) and 21:17 (TC-E) | the owner answered "allow" to each, between 4 seconds and 36 minutes later. Norton's log names no file for such an alert. Norton's list of allowed programs (a photo of 22 December, in the working papers) names four `llama-server.exe` files in the folders of EG, TB-E, PF-AV and PF-HOLD and one unpacked test build of the app. More alerts in the same log, all answered with "allow": three on 17 December, three on 19 December, one on 20 December, and one on 26 December at 02:24, which belongs to no run of this record as far as the logs show |
 | The owner's round, from about 00:30 on 22 December | the walk's folders were excluded from Norton's scans (owner 2026-12-22), so an alert could not stop a row in the middle of a pull. These runs are no evidence about Norton. R7-W's virtual disk was not on the list, and Norton's log has no line about it. Q14's stick was not on it either: Norton scanned the new version's start there on 26 December and raised nothing. Stage B's folders (group 11) were on it |
-| After the round: the exclusions are taken off, and a short run of the update rows is scanned at the final head | <<EXIT>> |
+| The closing run of 26 December (group 14) | its folder was excluded too (owner 2026-12-26). Norton's log shows no detection, no scan and no alert during the engine rows, where the walk reads it |
+| After the round: the exclusions are taken off, and a short run of the update rows is scanned at the final head | not run yet; it needs the owner at the PC, and its result comes with the next change of this record |
 
 **14. The closing run at the final head.**
 
@@ -8308,9 +8309,9 @@ computer were unchanged.
 |---|---|
 | The four hosted jobs at `06e6e2fe` (run 51900736426, 2026-12-26; `hosted/run-51900736426.txt`) | passed, every row named for each job: `windows-2025` 29 rows in 51 minutes (Windows Server 2025, build 26100), `windows-11-arm` 8 in 37 (Windows 11, build 26200), `macos-15` 12 in 16 (macOS 15.8.3), `ubuntu-24-04` 11 in 8 (kernel 7.0.0-1018-aws). From the press to the new version's window: 9.9 to 12.1 s, 21.3 to 22.3 s, 8.0 to 14.7 s and 2.4 to 8.6 s. As before, RM-1c was not reached on the exFAT images, RN's half with a model was not walked, and on `windows-2025` OD-2's fifth moment was not reached in three tries |
 | The same four jobs once more, with the box's public test key (run 51905714864, the same day; `hosted/run-51905714864.txt`) | passed, every row named for each job. The Mac and Linux builds of the walk in the next line come from it |
-| The walk on the box, newly built at `06e6e2fe` (run `11be2612a001`): parts 0 to 4 and 6 whole, TM-E, R8 and part 8 | <<EXIT>> |
-| Part 6 there: whether R4, RM-1d's case with a separate CPU copy and D61-4's CPU half were walked | <<EXIT>> |
-| TM-E there, the press to "Unlock your workspace" | <<EXIT>> |
+| The walk on the box, newly built at `06e6e2fe` (run `11be2612a001`): parts 0 to 4 and 6 whole, TM-E, R8 and part 8 | passed, 87 tests in ten runs (each run's guards counted), 2026-12-26, 16:39 to 20:19 local. Three were red at first, none by a fault of the app: EG, and EP which did not run because of it, and K5. The walk's own test code was corrected ("The walk's own faults") and the three passed on the same builds (`closing/part1-k5.out.txt`, `closing/part8d.out.txt`). OD-2's fifth moment was not reached in three tries (`closing/`) |
+| Part 6 there: whether R4, RM-1d's case with a separate CPU copy and D61-4's CPU half were walked | not walked, as in every run before: this PC's engine has no separate CPU copy. The other cases of those rows passed, and so did the rest of the part, 29 of 29 (`closing/part6.out.txt`) |
+| TM-E there, the press to "Unlock your workspace" | 49.2, 48.3 and 47.0 s (`closing/part5.out.txt`) |
 
 The rows with the owner at the stick are not in it; R7-W's last run is the one of group 9. The whole test suite
 runs on every pull request; its last full runs before this record, each green on all nine jobs, were 51900467565
@@ -8337,8 +8338,9 @@ The restart with a working copy of 1,011,986,400 bytes (TM-E, `baseline/part5b.o
 | 2 | 48.9 s | 30.3 s |
 | 3 | 48.6 s | 30.7 s |
 
-P11a measured 59.7, 46.2 and 49.5 s with a working copy of 984,953,848 bytes on its own builds (above). Both
-sets stand; the worst is still P11a's 59.7 s.
+P11a measured 59.7, 46.2 and 49.5 s with a working copy of 984,953,848 bytes on its own builds (above); the
+closing run measured 49.2, 48.3 and 47.0 s, the working copy gone after 33.1, 32.4 and 31.0 s. All three sets
+stand; the worst is still P11a's 59.7 s.
 
 A whole update on a root with three systems' apps, by the one file U-F, vAp to vB, then the engine by download
 (TC-E, `round5/r5c-part8.out.txt`):
@@ -8388,7 +8390,12 @@ spawn to the new window at most 18.2 s. Nothing of this is measured on a USB 2 p
   that the app rightly offered no install (`b441b0ea`, `acd8ed9f`); and VF gave two folders one name, found by
   review (`acd8ed9f`). Two more changes of `acd8ed9f` met no case in a saved log: the FAT lock probe runs once more
   when only its last rename failed, and D61-11 asks for the pull before the unlock when the hand is slow, and only
-  notes a quit that fails with the stick out.
+  notes a quit that fails with the stick out. In the closing run (`2176a816`): EG refused the folder one start
+  unpacks into because Windows had named it `nsnC.tmp`; that number is written in hex without leading zeros, so
+  about one start in 4,000 gets one digit, and the walk asked for two. And K5's second counted start was not
+  counted, because something still held the new version's file 1.6 s after its first start was ended: the start
+  file then says "in flight" and does not count, the intended, safe side (§5.6). What held it is not known. The
+  row now waits until the file is free, and notes the wait; at the repeat it was free at once.
 - **Norton writes nothing to Windows' Application log**, where the walk had looked, so P11a's rows could not see
   its alerts either. The walk now reads Norton's own detection log and names only files in its own folders
   (`468a45a0`). Whether a release meets the same alerts is not known.
