@@ -564,6 +564,9 @@ export class OcrInstallManager {
           maxBytes: pin.sizeBytes + OCR_SIZE_CAP_HEADROOM,
           onProgress: (received) => {
             job.receivedBytes = doneBytes + received
+          },
+          onBodyWritten: () => {
+            job.status = 'verifying'
           }
         })
       } catch (err) {
@@ -578,7 +581,6 @@ export class OcrInstallManager {
       }
       if (signal.aborted) return aborted(part)
 
-      job.status = 'verifying'
       let result: Awaited<ReturnType<typeof verifyDownloadedFile>>
       try {
         result = await verify(part, pin.sha256)

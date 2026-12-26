@@ -1928,6 +1928,9 @@ export class EngineDownloadManager {
         },
         onProgress: (received) => {
           job.receivedBytes = received
+        },
+        onBodyWritten: () => {
+          job.status = 'verifying'
         }
       })
       if (controller.signal.aborted) {
@@ -1939,7 +1942,6 @@ export class EngineDownloadManager {
         bytes: job.receivedBytes
       })
 
-      job.status = 'verifying'
       const verify = await (this.deps.verifyImpl ?? verifyDownloadedFile)(plan.zipDest, plan.sha256)
       // CODE-13 (mirrors downloads.ts BE-4): honour a cancel that landed DURING the hash —
       // before acting on the verify result. Nothing extracts, no marker is written, the
