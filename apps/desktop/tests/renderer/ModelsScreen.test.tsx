@@ -24,7 +24,7 @@ import { I18nProvider, UI_LANGUAGE_STORAGE_KEY } from '../../src/renderer/i18n'
 import { ENGINE_MISSING, engineJob, enginePreview, modelInfo, stubModelsApi } from '../helpers/model-fixtures'
 import { catalogOf } from '../helpers/i18n-catalogs'
 import { renderInLanguage } from '../helpers/render-language'
-import { assertNoUnexpectedApiCalls } from '../helpers/renderer'
+import { assertNoUnexpectedApiCalls, errorRegion } from '../helpers/renderer'
 import { STOPPED_RUNTIME, appStatus, makePolicyStatus } from '../helpers/status'
 import { groupModelVariants, variantGroupFace } from '../../src/renderer/lib/modelLibrary'
 import { orderPickerModels } from '../../src/renderer/lib/modelAvailability'
@@ -1902,7 +1902,7 @@ describe('ModelsScreen — terminal download results stay visible (PR #302 F2, B
     await user.click(within(cardFor(second.displayName)).getByRole('button', { name: 'Download' }))
     await user.click(screen.getByRole('button', { name: 'Start download' }))
     const region = await screen.findByRole('region', { name: REGION })
-    const alert = within(region).getByRole('alert')
+    const alert = errorRegion(region)
 
     current = { ...current, status: 'failed', error: 'row swap failure' }
     await panel().findByText('row swap failure')
@@ -1929,7 +1929,7 @@ describe('ModelsScreen — terminal download results stay visible (PR #302 F2, B
 
     // The region label, the alert node identity and the Retry/Dismiss names never changed.
     expect(screen.getByRole('region', { name: REGION })).toBe(region)
-    expect(within(region).getByRole('alert')).toBe(alert)
+    expect(errorRegion(region)).toBe(alert)
     expect(panel().getByRole('button', { name: RETRY })).toBeEnabled()
     expect(panel().getByRole('button', { name: DISMISS })).toBeEnabled()
   })
@@ -2055,7 +2055,7 @@ describe('ModelsScreen — terminal download results stay visible (PR #302 F2, B
     await user.click(await screen.findByRole('button', { name: 'Download' }))
     await user.click(screen.getByRole('button', { name: 'Start download' }))
     const region = await screen.findByRole('region', { name: REGION })
-    const alert = within(region).getByRole('alert')
+    const alert = errorRegion(region)
     // Mounted and EMPTY during progress: a live region that only appears at failure is not
     // reliably announced (the SH-2 / M-U1 discipline applied to the download panel).
     expect(alert).toBeInTheDocument()
@@ -2066,7 +2066,7 @@ describe('ModelsScreen — terminal download results stay visible (PR #302 F2, B
     // Identity is unaffected by the pending refresh (the node was mounted before it); only the
     // alert's own text depends on the refresh landing, so that is the one assertion worth a wait.
     expect(screen.getByRole('region', { name: REGION })).toBe(region)
-    expect(within(region).getByRole('alert')).toBe(alert)
+    expect(errorRegion(region)).toBe(alert)
     await waitFor(() => expect(alert).toHaveTextContent('the connection dropped'))
     // #436: the panel keeps its own hand-rolled copy of the ErrorBanner wrapper, and it had the
     // same defect — a nested Banner role="status" is a live region itself, so it swallowed the
@@ -3413,7 +3413,7 @@ describe('cancelling "Check all model files" (#420)', () => {
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
     // The live region always exists; what matters is that it stays EMPTY — cancelling is
     // not a failure, so no error copy lands in it.
-    expect(screen.getByRole('alert')).toBeEmptyDOMElement()
+    expect(errorRegion()).toBeEmptyDOMElement()
     expect(screen.getByRole('button', { name: 'Check all model files' })).toBeEnabled()
     expect(screen.getByText('Big weight')).toBeVisible()
   })

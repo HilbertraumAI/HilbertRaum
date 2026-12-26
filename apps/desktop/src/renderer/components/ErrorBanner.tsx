@@ -5,9 +5,15 @@ import { englishTranslator, type Translator } from './translator'
 // ErrorBanner (audit M-U1): assistive tech announces a `role="alert"` reliably only when
 // text changes INSIDE an already-present region — inserting a fresh alert element that
 // already contains text (the `{error && <Banner role="alert">…</Banner>}` pattern) is
-// missed by many screen readers. So the alert container is ALWAYS mounted; the visible
+// missed by many screen readers. So the live container is ALWAYS mounted; the visible
 // Banner mounts/unmounts inside it, and the message text swaps within the live region.
 // Mirrors the always-mounted Toast host live region.
+//
+// #1093: the container is `aria-live="assertive" aria-atomic="true"`, what role="alert" stands for,
+// and never has the role itself: Chromium raises an alert event for every role="alert" element that
+// comes into the page, an empty one too, so each screen load raised an empty alert (the AI Model
+// screen more than twenty). A text inside raises the same events either way (measured on Windows).
+// Setting the role together with the text is no way out: that is a new alert to Chromium.
 //
 // ⚠ role="status" IS A LIVE REGION (implicit aria-live="polite"), not merely a quieter label.
 // The first cut of this component nested <Banner role="status"> inside the wrapper, reasoning
@@ -30,7 +36,7 @@ export interface ErrorBannerProps {
 }
 
 /**
- * An always-mounted `role="alert"` region for error messages. Use in place of the
+ * An always-mounted assertive live region for error messages. Use in place of the
  * `{error && <Banner tone="error">…</Banner>}` idiom so the message is announced even
  * the first time `message` becomes truthy.
  */
@@ -44,7 +50,7 @@ export function ErrorBanner({
   return (
     // The outer wrapper keeps a stable element in the tree across mounts, so what AT hears
     // is the text swapping inside a region that was already there.
-    <div className="error-banner-region" role="alert" aria-live="assertive">
+    <div className="error-banner-region" aria-live="assertive" aria-atomic="true">
       {show && (
         // Inner Banner carries NO role: the wrapper above is the one and only live region in
         // this subtree, so the message reads as a text change inside it (#436).

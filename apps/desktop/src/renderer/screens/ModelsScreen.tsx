@@ -1958,12 +1958,12 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
               rendered (visible, single/face, or an expanded group member) it already carries
               the identity, so naming it twice would be redundant. */}
           {!panelRowRendered && <strong>{panelName}</strong>}
-          {/* ONE always-mounted alert node for the whole panel lifetime: empty while the download
+          {/* ONE always-mounted live node for the whole panel lifetime: empty while the download
               runs, filled on the terminal transition. Same wrapper shape as ErrorBanner (audit
-              M-U1) — a live region that only appears at failure is not reliably announced.
+              M-U1, #1093) — a live region that only appears at failure is not reliably announced.
               The Banners inside pass role={null}: role="status" is itself a live region, and a
               nested one swallows the announcement (#436). Nothing in here may carry a role. */}
-          <div className="error-banner-region" role="alert" aria-live="assertive">
+          <div className="error-banner-region" aria-live="assertive" aria-atomic="true">
             {panelJob.status === 'failed' && (
               <Banner tone="error" role={null}>
                 <p>{t('models.download.failed', { name: panelName })}</p>

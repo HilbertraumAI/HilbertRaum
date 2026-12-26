@@ -3,21 +3,25 @@ import { useState } from 'react'
 import { describe, it, expect, afterEach, vi } from 'vitest'
 import { render, screen, cleanup, fireEvent } from '@testing-library/react'
 import { ErrorBanner } from '../../src/renderer/components'
+import { errorRegion } from '../helpers/renderer'
 
 // Error announcement gap (audit M-U1): the error Banner mounted role="alert" only when
 // the error appeared, so assistive tech — which announces an alert reliably only when
 // text changes inside an already-present region — missed it. ErrorBanner keeps the
-// role="alert" region mounted at all times and swaps its text.
+// assertive region mounted at all times and swaps its text.
 
 afterEach(cleanup)
 
 describe('ErrorBanner persistent alert region (M-U1)', () => {
-  it('keeps the role="alert" region mounted even with no error', () => {
+  // #1093: Chromium raises an alert event for every role="alert" element that comes into the page, an empty one too, so
+  // each screen load raised an empty alert. The region says what the role stands for (assertive, atomic) without it.
+  it('keeps the region mounted even with no error, assertive and atomic, and no role="alert" (#1093)', () => {
     render(<ErrorBanner message={null} />)
-    const region = screen.getByRole('alert')
-    expect(region).toBeInTheDocument()
+    const region = errorRegion()
     // No visible banner / message inside it yet.
     expect(region).toBeEmptyDOMElement()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(region).toHaveAttribute('aria-atomic', 'true')
   })
 
   it('swaps text inside the SAME region when the error appears (not a fresh alert)', () => {
@@ -31,17 +35,17 @@ describe('ErrorBanner persistent alert region (M-U1)', () => {
       )
     }
     render(<Harness />)
-    const before = screen.getByRole('alert')
+    const before = errorRegion()
     expect(before).toBeEmptyDOMElement()
 
     fireEvent.click(screen.getByRole('button', { name: 'fail' }))
 
-    // Same region element instance — the alert was present all along; only its text changed.
-    const after = screen.getByRole('alert')
+    // Same region element instance — the region was present all along; only its text changed.
+    const after = errorRegion()
     expect(after).toBe(before)
     expect(after).toHaveTextContent('Import failed')
-    // The inner Banner does not nest a second alert role.
-    expect(screen.getAllByRole('alert')).toHaveLength(1)
+    // No alert comes with the text either, on the region or on the inner Banner: that would be a fresh one.
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   // #436: the wrapper was defeated by what was nested in it. role="status" on the inner Banner
@@ -50,7 +54,7 @@ describe('ErrorBanner persistent alert region (M-U1)', () => {
   // Narrator confirmed the silence by ear. Nothing inside the wrapper may carry a live-region role.
   it('nests no live-region role inside the wrapper', () => {
     render(<ErrorBanner message="Import failed" onDismiss={() => {}} />)
-    const region = screen.getByRole('alert')
+    const region = errorRegion()
     const nested = Array.from(region.querySelectorAll('[role], [aria-live]'))
     expect(nested.map((el) => el.getAttribute('role') ?? el.getAttribute('aria-live'))).toEqual([])
     // The visible Banner is still there — it just announces through the wrapper, not itself.
@@ -62,9 +66,8 @@ describe('ErrorBanner persistent alert region (M-U1)', () => {
   // the guard is about the ROLE being absent, not about muting it.
   it('the wrapper itself is the only live region, and it stays assertive', () => {
     render(<ErrorBanner message="Import failed" />)
-    const region = screen.getByRole('alert')
-    expect(region).toHaveAttribute('aria-live', 'assertive')
-    expect(screen.getAllByRole('alert')).toHaveLength(1)
+    expect(errorRegion()).toHaveTextContent('Import failed')
+    expect(screen.queryAllByRole('alert')).toHaveLength(0)
     expect(screen.queryAllByRole('status')).toHaveLength(0)
   })
 
