@@ -7,7 +7,7 @@
 //
 //   node scripts/release/build-hrupdate.mjs --envelope <the signed hilbertraum-release.dsse.json> --artifacts <folder of
 //     the three apps> --checkout <the release commit's checkout> --apply <folder of apply.cmd and apply.sh> --out-dir
-//     <folder for the update files> [--mirror-only]
+//     <folder for the update files> [--mirror-only] [--keys-of <the older release tag sign-release --keys-of named>]
 //   node scripts/release/build-hrupdate.mjs --key-proof --envelope <the envelope sign-release --key-proof wrote>
 //     --checkout <the candidate's checkout> --out-dir <folder for the proof file>
 //
@@ -54,13 +54,20 @@
 // themselves be update files whose headers are all of one form. A mismatch removes every file this run wrote and ends
 // the run with exit 1.
 //
+// --keys-of <tag> (the custody case, record §2.2; issue #1074): (1) runs under the keys.json of that older release tag, the
+// set sign-release --keys-of signed with, read and refused by the signer's own function (a v* tag of the checkout, not the
+// release's own, its set neither unreadable nor empty). It changes no byte of a file. The set used is printed, with a line
+// that it shows nothing about a supported version (check-draft decides that), and, as (1) no longer holds the checkout's
+// own keys.json, a warning when no key there verifies member 0: that release cannot verify itself, and the sell gate
+// builds no Kit from it. The checkout's own keys.json must still read and hold a key.
+//
 // What it does not check: that the envelope's signature is genuine or by a key a supported tag holds (the read-back needs
-// a key of the checkout's keys.json that verifies member 0, nothing more: an envelope that no key there verifies is
-// refused; check-draft is the authority, record §9.3 step 4); that the files are the ones the owner smoke-tested (the
-// signer's rebuild compares them with the payload it signs); the name tables of the apply scripts (check-draft); the
-// reader's data pass (check-draft's stand-in stages every member of every update file on the draft). It writes nothing
-// but the update files. An envelope whose payload's version is a key proof's (its A-Z fold starts 0.0.0-keyproof) is
-// refused here: a key proof is packed with --key-proof alone.
+// a key of the checkout's keys.json, or with --keys-of of the named tag's, that verifies member 0, nothing more: an
+// envelope that no key there verifies is refused; check-draft is the authority, record §9.3 step 4); that the files are the
+// ones the owner smoke-tested (the signer's rebuild compares them with the payload it signs); the name tables of the apply
+// scripts (check-draft); the reader's data pass (check-draft's stand-in stages every member of every update file on the
+// draft). It writes nothing but the update files. An envelope whose payload's version is a key proof's (its A-Z fold
+// starts 0.0.0-keyproof) is refused here: a key proof is packed with --key-proof alone.
 //
 // The key-proof mode (--key-proof; record §2.8 "The packer", T5.7 M-1): it packs the envelope sign-release --key-proof
 // writes, for the owner's key proof on the release candidate, and nothing else. The envelope's payload must be the key
@@ -90,11 +97,11 @@ import { KEYS_JSON, loadTrustCore, readKeysJsonFile, TrustCoreError } from './tr
 import { makeWriterDuties, readStrictJson } from './writer-duties.mjs'
 import { APP_MEMBER_NAMES, groupsForSystems, POSIX_GROUP, START_MEMBERS, SYSTEMS } from './make-payload.mjs'
 import { UPDATE_FILE_EXTENSION } from './check-draft.mjs'
-import { KEY_PROOF_VERSION, keyProofInputs, keyProofPayload } from './sign-release.mjs'
+import { KEY_PROOF_VERSION, keyProofInputs, keyProofPayload, namedTagKeySet, releaseTags, SignRefusal } from './sign-release.mjs'
 
 const TOOL = 'build-hrupdate'
 const USAGE = [
-  `${TOOL}: usage: node scripts/release/build-hrupdate.mjs --envelope <the signed hilbertraum-release.dsse.json> --artifacts <folder of the three apps> --checkout <the release commit's checkout> --apply <folder of apply.cmd and apply.sh> --out-dir <folder for the update files> [--mirror-only]`,
+  `${TOOL}: usage: node scripts/release/build-hrupdate.mjs --envelope <the signed hilbertraum-release.dsse.json> --artifacts <folder of the three apps> --checkout <the release commit's checkout> --apply <folder of apply.cmd and apply.sh> --out-dir <folder for the update files> [--mirror-only] [--keys-of <the older release tag sign-release --keys-of named>]`,
   `${TOOL}: usage: node scripts/release/build-hrupdate.mjs --key-proof --envelope <the envelope sign-release --key-proof wrote> --checkout <the candidate's checkout> --out-dir <folder for the proof file>`
 ].join('\n')
 
@@ -183,6 +190,7 @@ const padded = (size) => Math.ceil(size / BLOCK) * BLOCK
 const allZero = (bytes) => bytes.every((byte) => byte === 0)
 const sha256Of = (bytes) => createHash('sha256').update(bytes).digest('hex')
 const gib = (bytes) => (bytes / 1_073_741_824).toFixed(2)
+const keyCount = (keys) => `${keys.length} ${keys.length === 1 ? 'key' : 'keys'}`
 
 // ---- the header (record §4.3, table A.2)
 
@@ -516,6 +524,16 @@ function readBackKeys(core, root) {
   return read.keys
 }
 
+/** --keys-of (issue #1074): the key set of an older release tag, by the signer's own reading; its refusals are this tool's. */
+function namedKeys(core, root, tagName, version) {
+  try {
+    return namedTagKeySet(core, root, tagName, releaseTags(root), version)
+  } catch (err) {
+    if (err instanceof SignRefusal) refuse(err.message)
+    throw err
+  }
+}
+
 // ---- the write and the read-back
 
 /** Writes one update file (opened `wx`, never over a file), its sha256 kept; a source that changes while it is copied is refused. */
@@ -603,7 +621,7 @@ function formReadBack(file, envelopeName, envelope, form) {
  * `io.print`. `{ files: [{ name, path, size, sha256, systems, members }] }`. Throws BuildRefusal (`.message` the line's
  * text, `.wrote` null when nothing was written, else the files that could not be removed) or TrustCoreError.
  */
-export async function buildUpdateFiles({ envelope, artifacts, checkout, apply, outDir, mirrorOnly = false }, io) {
+export async function buildUpdateFiles({ envelope, artifacts, checkout, apply, outDir, mirrorOnly = false, keysOf }, io) {
   const core = await loadTrustCore(TOOL)
   const duties = makeWriterDuties(core)
   const { ENVELOPE_MEMBER_NAME, isMemberName } = core.memberName
@@ -664,9 +682,12 @@ export async function buildUpdateFiles({ envelope, artifacts, checkout, apply, o
   // 4. The out folder: an existing folder that holds none of the four names.
   const existsLine = checkOutFolder(out, files)
 
-  // 5. What the read-back compares with, read before anything is written: P6's goldens and the checkout's keys.json.
+  // 5. What the read-back compares with, read before anything is written: P6's goldens, the checkout's keys.json and
+  // (--keys-of) the named tag's, which the reader then runs under.
   const form = goldenForm(root, ENVELOPE_MEMBER_NAME)
-  const keys = readBackKeys(core, root)
+  const ownKeys = readBackKeys(core, root)
+  const named = keysOf === undefined ? null : namedKeys(core, root, keysOf, version)
+  const keys = named === null ? ownKeys : named.keys
 
   // 6. Every source against its entry.
   for (const m of members) checkSource(m)
@@ -689,7 +710,17 @@ export async function buildUpdateFiles({ envelope, artifacts, checkout, apply, o
     io.print(`${TOOL}: wrote ${file.path}: ${file.members.length} members after member 0 (${file.systems.join(', ')}), sha256 ${file.sha256}`)
     for (const line of file.sizeLines) io.print(line)
   }
-  io.print(`${TOOL}: read back: each file through release 1's reader (updates/bundle.ts) on the systems whose app it carries, under the checkout's keys.json (${keys.length} ${keys.length === 1 ? 'key' : 'keys'}), and member by member against the form of P6's goldens (${form.paths.join(', ')})`)
+  const set = named === null ? `the checkout's keys.json (${keyCount(keys)})` : `${named.name} (${keyCount(keys)}), not the checkout's own (--keys-of)`
+  io.print(`${TOOL}: read back: each file through release 1's reader (updates/bundle.ts) on the systems whose app it carries, under ${set}, and member by member against the form of P6's goldens (${form.paths.join(', ')})`)
+  if (named !== null) {
+    io.print(`${TOOL}: --keys-of: ${named.name} is the set you named; that it verifies member 0 does not show that a supported version does: check-draft pre refuses the release when a supported tag's key set verifies no signature of it (record §9.3 step 4)`)
+    // The read-back above no longer holds the release's own set, and check-draft does not verify under it when a
+    // supported tag is in scope (record §9.3 step 4): what it answers is said here.
+    const own = core.envelope.verifyEnvelope(envelopeBytes, ownKeys, version)
+    io.print(own.verified
+      ? `${TOOL}: the checkout's own keys.json (${keyCount(ownKeys)}) verifies member 0 too`
+      : `${TOOL}: warning: no key of the checkout's own keys.json (${keyCount(ownKeys)}) verifies member 0 (${own.refusal.code}): the app ${version} cannot verify its own release, and the sell gate builds no Kit from it; a second signature by a key of that set ends both (sign-release --add-to; record §2.2)`)
+  }
   io.print(`${TOOL}: wrote ${files.length} update files into ${out}`)
   return { files: files.map((f) => ({ name: f.name, path: f.path, size: f.size, sha256: f.sha256, systems: [...f.systems], members: f.members.map((m) => m.entry.name) })) }
 }
@@ -758,11 +789,12 @@ export async function buildKeyProofFile({ envelope, checkout, outDir }, io) {
 
 /**
  * The options, or null for a usage error: each valued flag exactly once with a value, `--mirror-only` and `--key-proof`
- * at most once. The release mode takes all five valued flags; the key-proof mode (T5.7 M-1) `--envelope`, `--checkout`
- * and `--out-dir` alone.
+ * at most once. The release mode takes the five first valued flags, and `--keys-of` when given (issue #1074); the
+ * key-proof mode (T5.7 M-1) `--envelope`, `--checkout` and `--out-dir` alone.
  */
 function parseArgs(argv) {
-  const valued = { '--envelope': 'envelope', '--artifacts': 'artifacts', '--checkout': 'checkout', '--apply': 'apply', '--out-dir': 'outDir' }
+  const release = { '--envelope': 'envelope', '--artifacts': 'artifacts', '--checkout': 'checkout', '--apply': 'apply', '--out-dir': 'outDir' }
+  const valued = { ...release, '--keys-of': 'keysOf' }
   const flags = { '--mirror-only': 'mirrorOnly', '--key-proof': 'keyProof' }
   const args = {}
   for (let i = 0; i < argv.length; i++) {
@@ -778,8 +810,8 @@ function parseArgs(argv) {
     args[key] = value
     i++
   }
-  const required = args.keyProof === true ? ['keyProof', 'envelope', 'checkout', 'outDir'] : [...Object.values(valued)]
-  const allowed = args.keyProof === true ? required : [...required, 'mirrorOnly']
+  const required = args.keyProof === true ? ['keyProof', 'envelope', 'checkout', 'outDir'] : Object.values(release)
+  const allowed = args.keyProof === true ? required : [...required, 'mirrorOnly', 'keysOf']
   return required.every((key) => Object.hasOwn(args, key)) && Object.keys(args).every((key) => allowed.includes(key)) ? args : null
 }
 
