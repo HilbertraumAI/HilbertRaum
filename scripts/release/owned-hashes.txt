@@ -512,15 +512,18 @@ model-manifests/chat/qwen3.8-27b-ud-q4km.yaml	00777d3c069bf67b0f18295901df1b56ff
 model-manifests/chat/qwen3.8-27b-ud-q4km.yaml	6b6555abf525ab4135a57420d69658fc47aa6c5ae79dd2ffae25f981afb5459f	0.1.60
 model-manifests/chat/qwen3.8-27b-ud-q4km.yaml	ad5355f23bf41af00b031c435ab9f5569ffc259267552376cc7a9dd7348ee1e4	0.1.60
 model-manifests/chat/qwen3.8-27b-ud-q4km.yaml	08f1f58f091adb8fd67a542c51ed694d7f949f475d24dcc9194a40440d543770	0.1.66
-model-manifests/chat/qwen3.8-27b-ud-q4km.yaml	ece901ca35291c7b04dd0560146a783eca4303dc96f8f48aae29c784c6634eed	0.1.66	shipped
+model-manifests/chat/qwen3.8-27b-ud-q4km.yaml	6c52394811cc7096edc39f0ed89fa26c668531e1b63f94d253360b517a10043f	0.1.66	shipped
+model-manifests/chat/qwen3.8-27b-ud-q4km.yaml	ece901ca35291c7b04dd0560146a783eca4303dc96f8f48aae29c784c6634eed	0.1.66
 model-manifests/chat/qwen3.8-27b-ud-q5km.yaml	c1ec7215af71b390262792503c6d05bd4727a4d6b620340c43289990ab3f8000	0.1.58
 model-manifests/chat/qwen3.8-27b-ud-q5km.yaml	bc57ba833e1ea0b7e7687e94d73b5e19834943ddd1e42fe3032ebd22c6096775	0.1.60
 model-manifests/chat/qwen3.8-27b-ud-q5km.yaml	c0a05fc9ac62d2b082175a4441ea1082225e35c33ffe512e7c535ff3998a36ac	0.1.60
 model-manifests/chat/qwen3.8-27b-ud-q5km.yaml	fa7c99579f6a974b70f151f4c25299de1e3aa559a0976ff06fd03512bfda7924	0.1.60
-model-manifests/chat/qwen3.8-27b-ud-q5km.yaml	98a415fb441a47d1e1e5295682cc04c97ebe4514d1cbce578b5db8d571623a8b	0.1.66	shipped
+model-manifests/chat/qwen3.8-27b-ud-q5km.yaml	98a415fb441a47d1e1e5295682cc04c97ebe4514d1cbce578b5db8d571623a8b	0.1.66
 model-manifests/chat/qwen3.8-27b-ud-q5km.yaml	ce6b00356bc2cd26d7dfa6b2cf09a228a2e538d8fbda1890ac0f1a7cfd54a7bf	0.1.66
+model-manifests/chat/qwen3.8-27b-ud-q5km.yaml	d00ad61e47c891c828db78268993af507429e0764da60a5eec534f8f1d9352e4	0.1.66	shipped
 model-manifests/chat/qwen3.8-27b-ud-q6k.yaml	fd2ca8fd36f0295cc4687e040efe7cfcb0d5f6eb634dead0e9fb6415be2c9525	0.1.58
-model-manifests/chat/qwen3.8-27b-ud-q6k.yaml	ce18ab92dc4146cf5459b55a7cd30a4c4750ad7915cb8f780b7610555e959dfb	0.1.66	shipped
+model-manifests/chat/qwen3.8-27b-ud-q6k.yaml	312917fc7181444dae77d435ad10f56647f0ab260e8c117e14331a19333b7a93	0.1.66	shipped
+model-manifests/chat/qwen3.8-27b-ud-q6k.yaml	ce18ab92dc4146cf5459b55a7cd30a4c4750ad7915cb8f780b7610555e959dfb	0.1.66
 model-manifests/embeddings/multilingual-e5-small-q8.yaml	488ab4b53ea9592a3b0b4c2b7aab35c1d1af0bdbf92101f27428bb4dd2cfd91d	0.1.0
 model-manifests/embeddings/multilingual-e5-small-q8.yaml	4c973945af00d22f916ba59c87fdd0802a57328b32fd9171d26663211043de46	0.1.0
 model-manifests/embeddings/multilingual-e5-small-q8.yaml	4ff77c44eb99a70601d41f0e971e37f42d3bd4a10af5c8f0c2c4c4ca16428f50	0.1.0

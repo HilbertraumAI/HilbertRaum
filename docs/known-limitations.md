@@ -4032,6 +4032,13 @@ are decided scope, not oversights; the record's §7 carries the reasoning.
   (`download.withdrawn`) so the app refuses by name before any request instead of ending a multi-GB
   download in a 404; a live URL that now serves DIFFERENT bytes is the quieter failure and is found
   by the periodic drift check (model-policy.md "Re-verifying the catalog against upstream").
+- **v0.1.66 and older cannot download Qwen3.8 27B UD-Q4_K_M, UD-Q5_K_M and UD-Q6_K (#1087).** The
+  publisher replaced the three files on 2026-11-10, so in those versions the download ends in a failed
+  check after 16 to 22 GB. Later versions name the publisher's older revision, which still holds the
+  pinned files. If the publisher deletes that revision, their downloads fail within seconds instead.
+  Copies already on a drive still verify and run. A download of one of them that an older version left
+  half finished is finished from the other file, so it fails its check once more; the next try starts
+  over and works.
 - **A withdrawn model stays selectable on a drive that already has it.** Its manifest is kept at
   rank 0 with its dated note rather than deleted: the local file still matches the pinned hash, so it
   verifies, starts and keeps its features. The consequence is a catalog entry a fresh drive can see

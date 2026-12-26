@@ -1058,6 +1058,14 @@ committed `download.url`:
    measured, never estimated — so it needs its own measurement wave, exactly like the successor
    of a withdrawn file (below).
 
+**When `main` moved on but the pinned bytes are still served,** put the revision that holds them into
+the address: `…/resolve/<40-hex commit>/<file>` in place of `…/resolve/main/<file>`. Nothing else
+changes: the hash, the size and every measured number stay, installed copies still verify, and no
+measurement wave is owed. First done for the three `qwen3.8-27b-ud-*` manifests (#1087): on
+2026-11-10 the publisher put new quantizations under the same file names, and every download from
+`main` was refused at its end. Check the new address the way step 2 says before committing it. The
+publisher can still delete a revision; step 1 of the next check finds that.
+
 **Repoint in place, or enter a successor id?** **From release 1 on, only a successor id:** the
 section "Release rules for changing a manifest" above says never repoint a hash in place (W-62), since
 every sold version reads the manifests a later release puts on a drive, and the "After the update"
@@ -1079,9 +1087,9 @@ the decision in the wave's design record. Full reasoning: model-benchmarks.md §
 CDN's own ETag, which is never the LFS OID — every HuggingFace manifest then reads as a mismatch.
 Read the OID off the `huggingface.co` 302 itself — `x-linked-etag` / `x-linked-size`, i.e. a
 request with redirects NOT followed — or ask the API
-(`https://huggingface.co/api/models/<repo>/tree/main`) and read the entry's `lfs.oid` and
-`lfs.size`. Cross-checking both ways is cheap and worth it: they are independent paths to the
-same number.
+(`https://huggingface.co/api/models/<repo>/tree/main`, or `tree/<commit>` when the address names a
+revision) and read the entry's `lfs.oid` and `lfs.size`. Cross-checking both ways is cheap and worth
+it: they are independent paths to the same number.
 
 History worth keeping: the issue-#196 blast-radius sweep checked step 1 across the whole catalog
 and step 2 for the Qwen3.6 pair only. That was enough for #196 and left one drifted manifest

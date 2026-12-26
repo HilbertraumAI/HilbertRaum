@@ -38,7 +38,9 @@ sha256: c9c206812fbe4ac7b76a729e25928b63f2ae89d37f69da7a71c20aec763cd436
 # Quantization: unsloth UD-Q6_K (Dynamic), the closest published successor of the withdrawn
 # static Q6_K (issue #196; established-quantizer posture, no official Qwen GGUF for 3.8).
 download:
-  url: https://huggingface.co/unsloth/Qwen3.8-27B-GGUF/resolve/main/Qwen3.8-27B-UD-Q6_K.gguf?download=true
+  # The address names the revision that holds these bytes: on 2026-11-10 the publisher put new
+  # quantizations under the same file names on `main`, so `resolve/main` no longer matches (#1087).
+  url: https://huggingface.co/unsloth/Qwen3.8-27B-GGUF/resolve/4ca720788d1e01f1bff70c033e0d0028fd02e502/Qwen3.8-27B-UD-Q6_K.gguf?download=true
   sha256: c9c206812fbe4ac7b76a729e25928b63f2ae89d37f69da7a71c20aec763cd436
   size_bytes: 21983677344
   license_url: https://huggingface.co/Qwen/Qwen3.8-27B/blob/main/LICENSE
