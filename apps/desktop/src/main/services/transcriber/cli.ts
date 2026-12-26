@@ -23,7 +23,7 @@ import {
   classifySpawnError,
   clearEngineProblemFor,
   describeLoadFailure,
-  engineFileHeld,
+  noteEngineFileHeld,
   reportEngineProblem,
   reportDamagedEngineFiles
 } from '../runtime/engine-load'
@@ -565,7 +565,7 @@ export class WhisperCliTranscriber implements Transcriber {
    */
   private spawnFailure(err: unknown, binPath: string): unknown {
     // #1102: another program holds the program file: `unreadable`, as at the check before the spawn.
-    if (engineFileHeld(binPath, err)) return new EngineFilesUnreadableError('whisper-cli')
+    if (noteEngineFileHeld(binPath, err)) return new EngineFilesUnreadableError('whisper-cli')
     const refused = classifySpawnError(err, this.platform)
     if (!refused) return err
     const problem = { family: 'whisper_cpp' as const, ...refused }
@@ -589,7 +589,7 @@ export class WhisperCliTranscriber implements Transcriber {
     stderrTail: string,
     binPath: string
   ): EngineCannotRunError | EngineFilesUnreadableError | null {
-    if (engineFileHeld(binPath, code)) return new EngineFilesUnreadableError('whisper-cli')
+    if (noteEngineFileHeld(binPath, code)) return new EngineFilesUnreadableError('whisper-cli')
     const failure = classifyLoadFailure({
       exitCode: code,
       signal,

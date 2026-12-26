@@ -12,13 +12,15 @@ import { log } from '../logging'
 // chat ladder blamed the GPU or the model, the GPU probe recorded "no graphics card", and the
 // embedder stored the loader's raw line — absolute drive path included — on every document.
 //
-// This module holds the three pieces every spawn site shares:
+// This module holds the four pieces every spawn site shares:
 //   1. `classifyLoadFailure` — pure: exit code + signal + stderr → a reason, or null for every
 //      failure that is not the loader's (those keep their old handling, byte for byte), but for
 //      one engine-files message the program prints itself (#998: `no CPU backend found`);
 //   2. `EngineCannotRunError` — the typed, path-free error a spawn site throws instead;
 //   3. the session verdict store — in memory only, NEVER persisted (a restart after the fix starts
-//      clean), read by `getAppStatus` and cleared by "Check again".
+//      clean), read by `getAppStatus` and cleared by "Check again";
+//   4. `noteEngineFileHeld` (#1102) — NOT pure: it recognises a start that failed because another
+//      program holds an engine file, drops the copy's kept pre-spawn check result and logs it.
 //
 // The shapes below were measured, not guessed (2026-10-01, the pinned b11146 / whisper b5130
 // archives in stock Ubuntu containers, and llama-server.exe from Node 24 on Windows 11):
@@ -31,6 +33,8 @@ import { log } from '../logging'
 //     — so the exit code alone can never decide; the text does.
 //   - Windows: exit 0xC0000135 (a DLL not found) / 0xC0000139 (an entry point not found), no
 //     stderr at all, about 20 ms after the spawn; Node reports the NTSTATUS unsigned.
+//   - Windows, a file held or denied (2026-12-26, b11183): a held library exits 0xC0000043, a denied
+//     one 0xC0000022, both with no stderr; a held program is the spawn error EBUSY, a denied one EPERM.
 //   - macOS (not measured — no Mac in the project): dyld prints `Library not loaded: …` /
 //     `Symbol not found: …` and aborts (SIGABRT).
 
@@ -60,7 +64,7 @@ const STATUS_INVALID_IMAGE_FORMAT = 0xc000007b
 const STATUS_CODE_INTEGRITY_BLOCKED = 0xc0e90002
 /** #1102: the loader was denied one of the libraries (a file permission, or security software that blocks it). */
 const STATUS_ACCESS_DENIED = 0xc0000022
-/** #1102: another program holds one of the libraries without sharing it. No refusal: {@link engineFileHeld}. */
+/** #1102: another program holds one of the libraries without sharing it. No refusal: {@link noteEngineFileHeld}. */
 const STATUS_SHARING_VIOLATION = 0xc0000043
 
 /**
@@ -220,13 +224,14 @@ export function classifySpawnError(err: unknown, platform: NodeJS.Platform = pro
 
 /**
  * #1102: did a start fail because another program (an antivirus scan, a backup) holds one of the engine's files without
- * sharing it? `outcome` is the program's exit code, or the spawn error. Windows ends such a start itself: exit 0xC0000043
- * when a library is held, the spawn error EBUSY when it is the program (measured; architecture.md "Engine load failures"
- * §15). That is the pre-spawn check's `unreadable`, met after the check had said `ok`: the two classifiers above answer
- * null for it, and the spawn site answers as it does for `unreadable` (no verdict, nothing blamed or latched). The
- * session's kept `ok` is dropped here, since the holder may have changed the file: the next attempt reads the copy again.
+ * sharing it? If so this also ACTS: it drops the copy's kept check result, since the holder may have changed the file
+ * (the next attempt reads the copy again), and logs it. `outcome` is the program's exit code, or the spawn error.
+ * Windows ends such a start itself: exit 0xC0000043 when a library is held, the spawn error EBUSY when it is the program
+ * (measured; architecture.md "Engine load failures" §15). That is the pre-spawn check's `unreadable`, met after the check
+ * had said `ok`: the two classifiers above answer null for it, and the spawn site answers as it does for `unreadable`
+ * (no verdict, nothing blamed or latched).
  */
-export function engineFileHeld(binPath: string, outcome: unknown): boolean {
+export function noteEngineFileHeld(binPath: string, outcome: unknown): boolean {
   const { code, syscall } = (outcome ?? {}) as { code?: unknown; syscall?: unknown }
   const libraryHeld = typeof outcome === 'number' && outcome >>> 0 === STATUS_SHARING_VIOLATION
   const programHeld = code === 'EBUSY' && typeof syscall === 'string' && syscall.startsWith('spawn')
@@ -296,7 +301,7 @@ export class EngineCannotRunError extends Error {
  * nor damage: no verdict is recorded, nothing is cached, and the next attempt reads the files again. A
  * spawn site throws this instead of starting; the start ladder counts it as no evidence about the GPU,
  * the model or the MTP flags (`factory.ts`). The message is path-free. #1102: also thrown when the check passed and
- * Windows then found a file held at the start itself ({@link engineFileHeld}).
+ * Windows then found a file held at the start itself ({@link noteEngineFileHeld}).
  */
 export class EngineFilesUnreadableError extends Error {
   constructor(program: string) {

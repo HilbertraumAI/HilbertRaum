@@ -11,7 +11,7 @@ import {
   classifyLoadFailureMessage,
   classifySpawnError,
   describeLoadFailure,
-  engineFileHeld,
+  noteEngineFileHeld,
   reportEngineProblem,
   reportDamagedEngineFiles,
   type LoadFailure,
@@ -199,7 +199,7 @@ export async function checkProgramLoads(
       // says nothing about the loader.
       const failure = classifySpawnError(err, deps.platform)
       if (failure) refused(failure, String(err))
-      else engineFileHeld(binPath, err) // #1102: drops the kept check result; `unchecked` like any other spawn error
+      else noteEngineFileHeld(binPath, err) // #1102: drops the kept check result; `unchecked` like any other spawn error
       resolve(failure ? 'refused' : 'unchecked')
       return
     }
@@ -250,7 +250,7 @@ export async function checkProgramLoads(
       if (!failure) {
         // #790: with its stderr cut short, an unrecognised exit may be a refusal whose text never
         // arrived: leave the verdict as it was. #1102: so does a library another program holds just now.
-        finish(engineFileHeld(binPath, code) || stderrFailed ? 'unchecked' : 'loads')
+        finish(noteEngineFileHeld(binPath, code) || stderrFailed ? 'unchecked' : 'loads')
         return
       }
       refused(failure, stderr.trim().slice(-1000))

@@ -18,7 +18,7 @@ import {
   classifySpawnError,
   clearEngineProblemFor,
   describeLoadFailure,
-  engineFileHeld,
+  noteEngineFileHeld,
   pathFreeSpawnError,
   reportEngineProblem,
   reportDamagedEngineFiles
@@ -962,7 +962,7 @@ export class LlamaServer {
    */
   private throwLaunchFailure(err: unknown): never {
     // #1102: another program holds the program file: `unreadable`, as at the pre-spawn check.
-    if (engineFileHeld(this.opts.binPath, err)) throw new EngineFilesUnreadableError('llama-server')
+    if (noteEngineFileHeld(this.opts.binPath, err)) throw new EngineFilesUnreadableError('llama-server')
     const failure = classifySpawnError(err, this.opts.platform)
     const raw = err instanceof Error ? err.message : String(err)
     if (failure) {
@@ -988,7 +988,7 @@ export class LlamaServer {
   private throwIfEngineCannotRun(): void {
     // #1102: another program holds one of its libraries: `unreadable`, as at the pre-spawn check. Every rung died of it
     // alike, so the ladder blamed the model and latched it.
-    if (engineFileHeld(this.opts.binPath, this.exitCode)) throw new EngineFilesUnreadableError('llama-server')
+    if (noteEngineFileHeld(this.opts.binPath, this.exitCode)) throw new EngineFilesUnreadableError('llama-server')
     const tail = this.redactedTail()
     const failure = classifyLoadFailure({
       exitCode: this.exitCode,

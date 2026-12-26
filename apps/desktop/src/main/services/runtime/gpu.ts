@@ -10,7 +10,7 @@ import {
   clearEngineProblemFor,
   describeExit,
   describeLoadFailure,
-  engineFileHeld,
+  noteEngineFileHeld,
   pathFreeSpawnError,
   reportEngineProblem,
   reportDamagedEngineFiles,
@@ -192,7 +192,7 @@ export async function probeGpuDevices(binPath: string, deps: GpuProbeDeps = {}):
       }
       // #653: the probe never ran, so nothing was enumerated — not "no graphics card". #1102: a held program
       // file is the same `null`, and its kept check result is dropped.
-      if (!engineFileHeld(binPath, err)) logNoAnswer(pathFreeSpawnError(err))
+      if (!noteEngineFileHeld(binPath, err)) logNoAnswer(pathFreeSpawnError(err))
       resolve(null)
       return
     }
@@ -280,7 +280,7 @@ export async function probeGpuDevices(binPath: string, deps: GpuProbeDeps = {}):
       }
       if (settled) return // the kill-timeout's own SIGKILL, as above
       // #1102: another program holds one of its libraries: no answer, as for `unreadable` before the spawn.
-      if (engineFileHeld(binPath, code)) {
+      if (noteEngineFileHeld(binPath, code)) {
         finish(null)
         return
       }

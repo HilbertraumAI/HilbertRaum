@@ -4138,7 +4138,8 @@ re-hashes all of them before the first spawn of a session (owner decision 2026-1
     - #1102: a file that another program takes hold of after the session's `ok` is the same case. Windows
       ends the start itself (exit 0xC0000043, or the spawn error EBUSY), each engine spawn site answers it
       as `unreadable`, and the kept `ok` is dropped, so the next attempt hashes the copy again
-      (`engineFileHeld`; `architecture.md` "Engine load failures" §15).
+      (`noteEngineFileHeld`; `architecture.md` "Engine load failures" §15). The knowledge-pack tools are
+      outside: a kiwix file held after its check is still their generic start failure.
 - **Cost:** the b12110 Windows copy is 52 files, 94.5 MB. Measured (app-update T3.12a, 2026-11-25: the
   real check, a fresh process per run, a same-size stand-in copy of 52 files and 92.5 MB, file pages
   purged first, Norton 360 active) for the first spawn of a session: about 2.5 s on a USB 2 stick when
@@ -4152,7 +4153,9 @@ re-hashes all of them before the first spawn of a session (owner decision 2026-1
     file cannot be read, every attempt checks the copy again, up to that file. While one is missing,
     every attempt checks it again too, with the `stat` pass alone for the engines (below). An attempt is
     each rung of a chat start, each helper start and each probe call; after the first pass the OS file
-    cache normally absorbs it.
+    cache normally absorbs it. #1102: a library that another program holds open for writing while it shares
+    reading hashes right but ends the start, so until the holder lets go every attempt pays one hash of the
+    whole copy and one spawn. Nothing retries by itself, but an import queue pays it per document.
   - **A missing program or library** is found by the `stat` pass, so a quarantined DLL costs one `stat`
     per file before it on each attempt, and no file is hashed (round 6).
   - **`missing-other`** for the engines (round 7): the `stat` pass alone, on each attempt. A quarantined

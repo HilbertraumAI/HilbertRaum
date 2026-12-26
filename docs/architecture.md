@@ -5235,7 +5235,7 @@ caller's old handling byte for byte.
 | … with all three present | `files-damaged` |
 | exit 0xC0E90002 | `blocked` (code integrity / Smart App Control) |
 | exit 0xC0000022 (#1102, §15) | `blocked` (the loader was denied a library: security software, a file permission) |
-| exit 0xC0000043, Windows spawn error EBUSY (#1102, §15) | none, null: another program holds the file; `engineFileHeld` answers it as `unreadable` |
+| exit 0xC0000043, Windows spawn error EBUSY (#1102, §15) | none, null: another program holds the file; `noteEngineFileHeld` answers it as `unreadable` |
 | Windows spawn error EPERM / `UNKNOWN` / EACCES (`classifySpawnError` — policy, security software, quarantine); only an error of the spawn (`syscall` `spawn…`), never a failed `kill()` the child's `'error'` event also reports (#658 review) | `blocked` |
 
 `classifyLoadFailureMessage` applies the same classifier to a stored message (the `exited before
@@ -5979,7 +5979,7 @@ was measured on b12110 with a model):
 | `ggml-base.dll`, permission to read denied | exit 0xC0000022 | EPERM |
 | `llama-server.exe`, permission to execute denied | `spawn EPERM`, thrown by Node | works |
 
-- **A held file is `unreadable`, not a refusal.** `engineFileHeld(binPath, outcome)` (`engine-load.ts`)
+- **A held file is `unreadable`, not a refusal.** `noteEngineFileHeld(binPath, outcome)` (`engine-load.ts`)
   knows the two shapes, the library's exit 0xC0000043 and the program's spawn error EBUSY. Each spawn site
   asks it and then answers as it does for `unreadable` in §13: `LlamaServer` and whisper-cli throw
   `EngineFilesUnreadableError`, the probe resolves `null`, and "Check again" is `unchecked` (it read
@@ -5987,7 +5987,11 @@ was measured on b12110 with a model):
   ladder, the embedder, the reranker, translation, vision, dictation and audio import, already handled that
   error, so nothing else changed and no text was added.
 - **The kept `ok` is dropped** (`invalidateBinaryVerification`), so the next attempt reads the copy again.
-  The holder may have written to the file. While the hold lasts, that next check usually finds it itself.
+  The holder may have written to the file. While a hold with no sharing lasts, that next check meets it
+  itself and nothing is spawned. A hold that shares reading passes the check every time and ends the start
+  again (second row above), so each attempt then costs one hash of the whole copy and one spawn: once per
+  rung of a chat start, and once per document or question for the helpers. Nothing restarts a walk by
+  itself (`security-model.md`, "When it is paid").
 - **A denied library is `blocked`** (0xC0000022), and the kept `ok` stays. It is the same answer Windows
   gives for a denied program, one file later, and that one is `blocked` since #530 (`spawn EPERM`, #658).
   A denial does not end by waiting, and with only the execute right denied every file still reads and
@@ -5995,18 +5999,29 @@ was measured on b12110 with a model):
   every start, each time after reading the whole copy. `blocked` names Windows security, keeps the banner
   with "Check again", and blames neither the GPU nor the model. When reading is denied as well and already
   is at a session's first check, that check answers `unreadable` as before (§13).
+- **0xC0000022 also reaches two heals of stored state** (§5), which read old messages through the same
+  classifier. At the next session start a `gpuAutoDisabled` whose stored error is `(code 3221225506)` is
+  cleared, and a failed document row from before #634 with that code gets the engine's text. Both are
+  right: the message itself shows a denied library, not a GPU or document fault.
 - **Not covered.**
-  - A library the engine loads by itself while it runs (`ggml-vulkan.dll`, the `ggml-cpu-*` backends) ends
-    no start when it is held: the engine goes on without it. With `ggml-vulkan.dll` held, `--version` exits
-    0; a model start would then run on the processor (not run).
+  - A library the engine loads by itself while it runs (`ggml-vulkan.dll`, the `ggml-cpu-*` backends) does
+    not end the program with 0xC0000043 when it is held: `--version` exits 0 without it (measured). What
+    follows is read from the code, not run. With `ggml-vulkan.dll` held, a model start runs on the
+    processor without a notice. If the device probe runs during the hold, it exits 0 with no device; that is
+    an answer, so it is kept for the session and saved as "no graphics card" (the tile reads "None", the
+    model pick goes by RAM) until "Try GPU again" or the next session's probe. With one `ggml-cpu-*` file
+    held the engine presumably takes a slower variant. With all of them held it finds no CPU backend, which is
+    §3's `files-damaged` with "Install again".
   - The knowledge-pack tools are outside this record (§2.3). A kiwix file held after their check is still
     their generic start failure, which keeps the packs off until the pack set changes or the app restarts.
+  - Linux: a program file open for writing makes the start fail with `spawn ETXTBSY`, the counterpart of
+    EBUSY. It stays unclassified (not measured), so both rungs fail alike and the model is blamed as before.
   - A `gpuAutoDisabled` that an earlier version set after such a start is not healed at unlock. "Try GPU
     again" clears it.
 - **Tests:** `binary-verify-spawn.test.ts` "#1102" (each spawn site with a held library and a held program,
   through the real verifier, and the dropped `ok`); `runtime-ladder-exit-wiring.test.ts` "#1102" (the
   ladder over the real `LlamaServer`: the notice, no latch, and the next start in the same session on the
-  GPU); `engine-load.test.ts` (0xC0000022).
+  GPU); `engine-load.test.ts` (0xC0000022); `engine-health.test.ts` (its heal of the GPU flag).
 
 ## In-app engine updates — design record (#516, 2026-10-05)
 

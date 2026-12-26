@@ -132,6 +132,12 @@ describe('healEngineLoadState (#530)', () => {
       opts: WIN,
       cleared: true
     },
+    {
+      shape: 'a library Windows denied (#1102)',
+      gpuLastError: '2026-09-30T10:00:00.000Z — llama-server exited before becoming healthy (code 3221225506)',
+      opts: WIN,
+      cleared: true
+    },
     { shape: 'a genuine GPU fault', gpuLastError: GENUINE_GPU_ERROR, opts: LINUX, cleared: false },
     // A renderer patch can set the flag alone; no text is no evidence — and must not break the row heal.
     { shape: 'missing (no stored error)', gpuLastError: null, opts: LINUX, cleared: false }
