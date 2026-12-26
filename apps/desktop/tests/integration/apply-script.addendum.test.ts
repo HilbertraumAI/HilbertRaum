@@ -54,7 +54,7 @@ import {
   type TextValues
 } from '../helpers/apply-harness'
 import { rowsOf } from '../helpers/apply-harness-rows'
-import { hangBudgetMs, testBudgetMs, until, within } from '../helpers/hang-budget'
+import { hangBudgetMs, testBudgetMs, until, untilValue, within } from '../helpers/hang-budget'
 
 const SUITE = 'journal-states'
 const suite = loadSuite(SUITE)
@@ -1148,7 +1148,23 @@ describe.skipIf(process.platform !== 'win32')('the Windows process watch knows a
     }
   }, testBudgetMs(60_000))
 
+  /**
+   * One answer of the process watch through a harness with the usual wait. A harness's wait is also the watch's answer
+   * timeout, and the watch starts cold at a file's first query (about 1.3 s idle on the box): a row whose harness has a
+   * short wait asks this first, so that run alone it does not meet that start inside its short wait.
+   */
+  const warmWatch = async (): Promise<void> => {
+    const hn = new Harness({ childMs: testBudgetMs(30_000), waitMs: hangBudgetMs(10_000) })
+    try {
+      await hn._descendants(process.pid, Date.now(), null)
+    } finally {
+      await hn.cleanup()
+      hn.dispose()
+    }
+  }
+
   it('still names a process it ended that stays listed past the wait, and says so (#1111)', async () => {
+    await warmWatch()
     // The wait for an ended process to leave the list is the harness's own wait: short here, so the row reaches it.
     const hn = new Harness({ childMs: testBudgetMs(30_000), waitMs: hangBudgetMs(3_000) })
     try {
@@ -1222,8 +1238,9 @@ describe.skipIf(process.platform !== 'win32')('the Windows process watch knows a
 
   // #1111: a run is not judged before the state it is judged by. While it owes that state (`pending`) the settle goes on
   // within its bound although the watch lists no process, reads no stand-in image (a start may still come), and says
-  // in its notes what the watch did not show.
-  it('waits for a state the run still owes although no process is listed, reads no image meanwhile, and names what stayed owed at the bound (#1111)', async () => {
+  // in its notes what the watch did not show. A state nothing alive can bring about any more is not waited for to the
+  // bound: the harness's own wait after the last look that showed the script or a process of the run ends it.
+  it('waits for a state the run still owes although no process is listed, reads no image meanwhile, names what stayed owed at the bound, and gives the state up once nothing of the run has been alive for the harness wait (#1111)', async () => {
     const hn = new Harness({ childMs: testBudgetMs(30_000), waitMs: hangBudgetMs(10_000) })
     try {
       const startMs = Date.now()
@@ -1260,6 +1277,38 @@ describe.skipIf(process.platform !== 'win32')('the Windows process watch knows a
       const stuck = await hn._settleRun({ pid: script.pid ?? -1, startMs, endMs: () => endMs, lateStarts: true, pending: () => 'the folder still stands' }, 300)
       expect(stuck.waitedMs).toBeGreaterThanOrEqual(300)
       expect(stuck.notes.join('\n')).toMatch(/at the bound the run still owed its end: the folder still stands/)
+      // A resume that has died: the state stays owed and nothing of the run is alive any more. Before, the settle went
+      // on to its whole bound (a joint row's is its child budget: 195 s a row on CI, so a fault that breaks every joint
+      // row could end as a cancelled job with no message). The owed state now keeps the wait only for the harness's own
+      // wait, short here, counted from the last look that showed a process of the run; the row ends that process itself.
+      const waitMs = hangBudgetMs(1_500)
+      const dead = new Harness({ childMs: testBudgetMs(30_000), waitMs })
+      try {
+        const run = await endedScript(60_000)
+        const tree = dead._tree.bind(dead)
+        const seen = { looks: 0, at: 0, last: undefined as Proc | undefined }
+        dead._tree = async (...query) => {
+          const got = await tree(...query)
+          const listed = got.tree.find((p) => p.pid === run.leftover)
+          if (listed) Object.assign(seen, { looks: seen.looks + 1, at: Date.now(), last: listed })
+          return got
+        }
+        const settling = dead._settleRun({ pid: run.pid, startMs: run.startMs, endMs: () => run.endMs, pending: () => 'the folder still stands' }, hangBudgetMs(8_000))
+        try {
+          const leftover = await untilValue(() => (seen.looks >= 3 ? seen.last : undefined), 'the settle listed the leftover three times', 5_000)
+          expect(await dead._killVerified([leftover]), 'the row ends the leftover: the resume has died').toEqual([run.leftover])
+        } finally {
+          await settling.catch(() => undefined)
+        }
+        const gaveUp = await settling
+        expect(Date.now() - seen.at, 'the harness wait, counted from the last look that showed the leftover').toBeGreaterThanOrEqual(waitMs)
+        expect({ left: gaveUp.left, killed: gaveUp.killed }).toEqual({ left: [], killed: [] })
+        expect(gaveUp.notes.join('\n')).toMatch(/gave the owed state up \d+ ms after the last look that showed the script or a process of the run: the folder still stands/)
+        expect(gaveUp.notes.join('\n')).not.toMatch(/at the bound the run still owed its end/)
+      } finally {
+        await dead.cleanup()
+        dead.dispose()
+      }
     } finally {
       await hn.cleanup()
       hn.dispose()
