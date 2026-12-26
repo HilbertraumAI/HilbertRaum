@@ -1,0 +1,140 @@
+{
+  "contract": "The drive states of the post-update hook's cases (app-update task T8.0g; record 6.9 \"P8's post-update values\", 6.10, 8.5). Written from the record alone (PROVENANCE.md). schema.md says how to read every field; `t` entries are ../owned-hashes/world.json texts",
+  "schema": "schema.md",
+  "bundle": "../owned-hashes/world.json `bundle` (running version 1.1.0): every case's <process.resourcesPath>, unless a case says otherwise",
+  "bases": {
+    "updated-p8": {
+      "note": "a three-system drive right after a forward apply from 1.0.0 to 1.1.0 ended, before any 1.1.0 start: ../confirm/cases.json's base `updated` (unconfirmed.txt naming 1.1.0, the old apps in updates/previous/, the apply's records) with the apply's new start files and READ ME FIRST.txt as the bundle's bytes, the kept envelope as a verifying envelope that lists the three root apps, and the 1.0.0 Kit's docs, licence, notices and manifests (../owned-hashes/reconcile.json's base `old` without its v0.1.0 start file); no config/drive-release.json",
+      "extends": "../confirm/cases.json#bases.updated",
+      "entries": {
+        "Start HilbertRaum.cmd": {
+          "t": "cmd-1.1.0"
+        },
+        "Start HilbertRaum.command": {
+          "t": "command-1.1.0"
+        },
+        "start-hilbertraum.sh": {
+          "t": "sh-1.1.0"
+        },
+        "READ ME FIRST.txt": {
+          "t": "readme-1.1.0"
+        },
+        "updates/applied/1.1.0.dsse.json": {
+          "envelope": {
+            "version": "1.1.0",
+            "signer": "embedded",
+            "lists": [
+              "HilbertRaum-1.1.0-portable.exe",
+              "HilbertRaum-1.1.0-mac-arm64.app.zip",
+              "HilbertRaum-1.1.0.AppImage"
+            ]
+          }
+        },
+        "LICENSE": {
+          "t": "license-1.0.0"
+        },
+        "DRIVE-NOTICES.md": {
+          "t": "notices-1.0.0"
+        },
+        "docs/PRIVACY.md": {
+          "t": "privacy-1.0.0"
+        },
+        "docs/user-guide.md": {
+          "t": "guide-1.0.0"
+        },
+        "model-manifests/chat/g29-a.yaml": {
+          "t": "chat-a-1.0.0"
+        },
+        "model-manifests/chat/g29-old.yaml": {
+          "t": "chat-old-1.0.0"
+        },
+        "model-manifests/runtime-sources.yaml": {
+          "t": "yaml-1.0.0"
+        }
+      }
+    },
+    "confirmed-p8": {
+      "note": "updated-p8 after this system's confirmation by an earlier 1.1.0 start whose hook did not finish (a quit before step (6)): updates/confirmed/1.1.0_{os} stands, nothing else of the hook was done",
+      "extends": "updated-p8",
+      "entries": {
+        "updates/confirmed/1.1.0_{os}": {
+          "empty": true
+        }
+      }
+    },
+    "done-p8": {
+      "note": "confirmed-p8 after a hook that ran whole: the content set saved, the reconcile done, after-update.txt written, the record written (the per-drive part is done)",
+      "extends": "confirmed-p8",
+      "entries": {
+        "LICENSE": {
+          "t": "license-1.1.0"
+        },
+        "docs/PRIVACY.md": {
+          "t": "privacy-1.1.0"
+        },
+        "docs/user-guide.md": {
+          "t": "guide-1.1.0"
+        },
+        "docs/troubleshooting.md": {
+          "t": "trouble-1.1.0"
+        },
+        "model-manifests/README.md": {
+          "t": "mreadme-1.1.0"
+        },
+        "model-manifests/chat/g29-a.yaml": {
+          "t": "chat-a-1.1.0"
+        },
+        "model-manifests/chat/g29-b.yaml": {
+          "t": "chat-b-1.1.0"
+        },
+        "model-manifests/chat/g29-old.yaml": null,
+        "updates/after-update.txt": {
+          "lines": [
+            "version 1.1.0",
+            "new g29-b"
+          ],
+          "eol": "lf"
+        },
+        "updates/previous/content/saved.txt": {
+          "text": "version 1.1.0\n"
+        },
+        "updates/previous/content/files/LICENSE": {
+          "t": "license-1.0.0"
+        },
+        "updates/previous/content/files/docs/PRIVACY.md": {
+          "t": "privacy-1.0.0"
+        },
+        "updates/previous/content/files/docs/user-guide.md": {
+          "t": "guide-1.0.0"
+        },
+        "updates/previous/content/files/model-manifests/chat/g29-a.yaml": {
+          "t": "chat-a-1.0.0"
+        },
+        "updates/previous/content/files/model-manifests/chat/g29-old.yaml": {
+          "t": "chat-old-1.0.0"
+        },
+        "updates/previous/content/added.txt": {
+          "lines": [
+            "docs/troubleshooting.md",
+            "model-manifests/README.md",
+            "model-manifests/chat/g29-b.yaml"
+          ],
+          "eol": "lf"
+        },
+        "config/drive-release.json": {
+          "record": {
+            "format": 1,
+            "app_version": "1.1.0",
+            "systems": [
+              "darwin",
+              "linux",
+              "win32"
+            ],
+            "files": "the helper's rule over this root",
+            "highest_version_seen": "1.1.0"
+          }
+        }
+      }
+    }
+  }
+}

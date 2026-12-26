@@ -17,12 +17,13 @@ import {
   symlinkSync,
   utimesSync
 } from 'node:fs'
-import { join, dirname } from 'node:path'
+import { basename, join, dirname } from 'node:path'
 import http from 'node:http'
 import https from 'node:https'
 import net from 'node:net'
 import { getSettings, seedSettings, updateSettings } from '../../src/main/services/settings'
-import { openDatabase } from '../../src/main/services/db'
+import { SCHEMA_VERSION, openDatabase } from '../../src/main/services/db'
+import { createConversation } from '../../src/main/services/chat'
 import { DEFAULT_POLICY } from '../../src/main/services/policy'
 import { DEFAULT_SETTINGS, type PrivacyPolicy } from '../../src/shared/types'
 import {
@@ -45,6 +46,7 @@ import {
   applyPendingRekey,
   REKEY_SUFFIX,
   RECOVERY_SUFFIX,
+  QUARANTINE_SUFFIX,
   PlaintextNotAllowedError,
   VaultDescriptorMissingError,
   VaultOpenFailedError,
@@ -279,11 +281,12 @@ describe('encrypted vault lifecycle', () => {
   // the two used to leave that file, and the next start's rekey recovery rolls ANY `.enc.new` forward under a v2
   // descriptor: a workspace put back into the same folder (troubleshooting's "go back" step) had its `.enc` shredded and
   // replaced by the failed create's empty database, under a key nobody has. A directory where the descriptor's temp
-  // goes fails the commit's first write for real (EISDIR), after the stage.
+  // goes fails the commit's first write for real, after the stage (EEXIST since T2.7's F-2: the temp is created with
+  // 'wx', and a folder at its name is left; with 'w' it was EISDIR).
   it('a create that fails before its commit leaves no staged file, so a workspace put back later opens intact (#954 S-1)', () => {
     const vp = freshVaultPaths('vault')
     mkdirSync(`${vp.descriptorPath}.tmp`)
-    expect(() => createEncryptedVaultOnDisk(vp, 'brand-new-pw', FAST_KDF)).toThrow(/EISDIR/)
+    expect(() => createEncryptedVaultOnDisk(vp, 'brand-new-pw', FAST_KDF)).toThrow(/EEXIST/)
     expect(existsSync(vp.descriptorPath)).toBe(false) // not committed
     expect(existsSync(`${vp.encPath}${REKEY_SUFFIX}`)).toBe(false)
     rmSync(`${vp.descriptorPath}.tmp`, { recursive: true })
@@ -367,8 +370,9 @@ describe('streaming file crypto (M5)', () => {
   })
 
   // Walk round (#956's lock line in the real app): an encrypt that fails removes its temp best-effort. A directory at
-  // the temp's name failed the open (EISDIR), and the cleanup's own `rm` of that directory threw `ERR_FS_EISDIR` over
-  // it, so the lock's log line named the cleanup, not the cause.
+  // the temp's name failed the open (EISDIR; EEXIST since T2.7's F-2, which creates the temp with 'wx' and leaves a folder
+  // at its name), and the cleanup's own `rm` of that directory threw `ERR_FS_EISDIR` over it, so the lock's log line
+  // named the cleanup, not the cause.
   it('an encrypt whose temp is a directory rethrows the open error, not the cleanup’s', () => {
     const src = tmpFile('plain.bin', randomBytes(64))
     const enc = `${src}.enc`
@@ -379,7 +383,7 @@ describe('streaming file crypto (M5)', () => {
     } catch (err) {
       thrown = err as NodeJS.ErrnoException
     }
-    expect({ code: thrown?.code, syscall: thrown?.syscall }).toEqual({ code: 'EISDIR', syscall: 'open' })
+    expect({ code: thrown?.code, syscall: thrown?.syscall }).toEqual({ code: 'EEXIST', syscall: 'open' })
     expect(existsSync(enc)).toBe(false)
   })
 
@@ -870,6 +874,58 @@ describe('WorkspaceController', () => {
     again.lock()
   })
 
+  // App-update T7.1 part A2 (docs/app-updates.md §5.4 "Who hands off"; rulings Q3): shutdown() tells the quit its lock's
+  // typed result, once and before it returns, as this call's own result, never read off `lockNotice` (a locked
+  // workspace keeps an old one); a lock that throws tells nothing. What the quit makes of it is shutdown.test.ts's.
+  describe('shutdown() tells its lock\u{2019}s typed result (app-update T7.1 part A2)', () => {
+    /** shutdown() with a recorder; `told` holds what it was told by the time it returned (or threw). */
+    const shutdownTold = (ctl: WorkspaceController): string[] => {
+      const told: string[] = []
+      try {
+        ctl.shutdown({ outcome: (outcome) => void told.push(outcome) })
+      } finally {
+        told.push('returned')
+      }
+      return told
+    }
+
+    it('`clean` for a lock that ran, for a vault already locked, and for plaintext_dev\u{2019}s close', () => {
+      const vp = lockedVault('vault-a2', 'pw')
+      const ctl = unlockedController(vp, 'pw')
+      expect(shutdownTold(ctl)).toEqual(['clean', 'returned'])
+      expect(ctl.getState().state).toBe('locked')
+      expect(shutdownTold(ctl)).toEqual(['clean', 'returned'])
+      const dev = new WorkspaceController(freshVaultPaths('vault-a2'), DEFAULT_POLICY, true)
+      dev.init()
+      expect(shutdownTold(dev)).toEqual(['clean', 'returned'])
+      expect(() => dev.requireDb()).toThrow() // its close ran
+    })
+
+    it('`working_copy_lost` when the lock finished at the last good .enc (#855); a later call on the locked vault is `clean`, whatever lockNotice still says', () => {
+      const vp = lockedVault('vault-a2', 'pw')
+      const ctl = unlockedController(vp, 'pw')
+      // #855's "removed": the handle closed first (Windows refuses the unlink of an open file), then the file gone.
+      ctl.requireDb().close()
+      rmSync(vp.dbPath)
+      expect(shutdownTold(ctl)).toEqual(['working_copy_lost', 'returned'])
+      expect(ctl.getState()).toMatchObject({ state: 'locked', lockNotice: 'working_copy_lost' })
+      expect(shutdownTold(ctl)).toEqual(['clean', 'returned'])
+    })
+
+    it('a lock that throws tells nothing and throws on', () => {
+      const vp = lockedVault('vault-a2', 'pw')
+      const fullDrive = (): void => {
+        throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC', syscall: 'write' })
+      }
+      const ctl = new WorkspaceController(vp, ENCRYPTION_REQUIRED, false, fullDrive)
+      ctl.init()
+      ctl.unlock('pw')
+      const told: string[] = []
+      expect(() => ctl.shutdown({ outcome: (outcome) => void told.push(outcome) })).toThrow()
+      expect(told).toEqual([])
+    })
+  })
+
   it('unlock re-stamps workspaceMode, so a wrong stored mode heals at the next unlock (#858)', () => {
     const vp = freshVaultPaths('vault-mode')
     const ctrl = new WorkspaceController(vp, ENCRYPTION_REQUIRED, false)
@@ -917,6 +973,135 @@ describe('WorkspaceController', () => {
     const ctrl = new WorkspaceController(vp, ENCRYPTION_REQUIRED, true)
     ctrl.init()
     expect(() => ctrl.create('x', 'plaintext_dev')).toThrow(PlaintextNotAllowedError)
+  })
+
+  // T2.7 security fix round (F-3, FU-P2-6 in P2): a create opened a working file it found at `hilbertraum.sqlite` (and
+  // its `-wal`) as the new workspace, kept its settings, and its unlock rolled a `.recovery` forward over the new `.enc`
+  // when that copy's time was later. A drive with no key file and no `.enc` could so hand the user a database the app
+  // did not make, its rows and settings encrypted under the user's new key. On a build that allows no plaintext
+  // workspace, a create now moves such leftovers aside under `<name>.quarantine` (`-wal` and `-shm` as
+  // `hilbertraum.sqlite.quarantine-wal` / `-shm`), opens none of them, and starts an empty database.
+  const quarantined = (path: string): string => `${path}${QUARANTINE_SUFFIX}`
+  const conversationCount = (ctl: WorkspaceController): number =>
+    (ctl.requireDb().prepare('SELECT COUNT(*) AS n FROM conversations').get() as { n: number }).n
+
+  it('a working database with its -wal and -shm and no key file: the create moves the three aside unchanged and starts an empty workspace (F-3)', () => {
+    const vp = freshVaultPaths('vault-f3-create')
+    const planted = openDatabase(vp.dbPath)
+    seedSettings(planted)
+    updateSettings(planted, { contextTokens: 7373 })
+    createConversation(planted, { title: 'planted' })
+    leaveAsKilled(vp, planted) // the main file, a -wal holding its last commits, and the -shm
+    const names = [vp.dbPath, `${vp.dbPath}-wal`, `${vp.dbPath}-shm`]
+    const before = names.map((path) => readFileSync(path).toString('base64'))
+    const ctl = new WorkspaceController(vp, ENCRYPTION_REQUIRED, false)
+    ctl.init()
+    try {
+      expect(ctl.getState().state).toBe('uninitialized')
+      expect(ctl.create('fresh-password', 'encrypted').state).toBe('unlocked')
+      expect(getSettings(ctl.requireDb()).contextTokens).toBe(DEFAULT_SETTINGS.contextTokens)
+      expect(conversationCount(ctl)).toBe(0)
+      const aside = [quarantined(vp.dbPath), `${quarantined(vp.dbPath)}-wal`, `${quarantined(vp.dbPath)}-shm`]
+      expect(aside.map((path) => readFileSync(path).toString('base64'))).toEqual(before)
+      ctl.lock()
+      expect(aside.every((path) => existsSync(path)), 'the next lock leaves them as they are').toBe(true)
+    } finally {
+      ctl.shutdown()
+    }
+  })
+
+  // T2.D round 3 (S-b; the owner's "keep the set-aside files"): a session in a rollback-journal mode (a later version's)
+  // that ended mid-transaction leaves its hot `hilbertraum.sqlite-journal` beside the working file. The create set the
+  // working file, `-wal` and `-shm` aside but not the journal, and SQLite deleted it, unshredded, when the create opened
+  // its new, empty database there: the set-aside copy lost the pages it needs. Now the journal moves with the three, to
+  // the first suffix free for all four. Case two: an earlier set-aside journal alone takes `.quarantine-journal`.
+  it.each([
+    ['nothing set aside before', '', null],
+    ['an earlier set-aside journal alone at hilbertraum.sqlite.quarantine-journal', '-1', 'EARLIER JOURNAL']
+  ])('a working database with a hot -journal, its -wal and -shm, no key file (%s): the create sets all four aside together and deletes nothing', (_case, suffix, earlier) => {
+    const vp = freshVaultPaths('vault-f3-journal')
+    const raw = openRawDb(vp.dbPath)
+    let files: Map<string, Buffer>
+    try {
+      raw.exec('PRAGMA journal_mode = DELETE; PRAGMA synchronous = FULL; CREATE TABLE notes (body TEXT);')
+      raw.exec('BEGIN')
+      const insert = raw.prepare('INSERT INTO notes VALUES (?)')
+      for (let i = 0; i < 2000; i++) insert.run(`kept-${'k'.repeat(200)}${i}`)
+      raw.exec('COMMIT')
+      raw.exec("PRAGMA cache_size = 5; BEGIN; UPDATE notes SET body = 'UNCOMMITTED-' || body;")
+      files = new Map([vp.dbPath, `${vp.dbPath}-journal`].map((path) => [path, readFileSync(path)]))
+      raw.exec('ROLLBACK')
+    } finally {
+      raw.close()
+    }
+    files.set(`${vp.dbPath}-wal`, Buffer.from('wal'))
+    files.set(`${vp.dbPath}-shm`, Buffer.from('shm'))
+    for (const [path, bytes] of files) writeFileSync(path, bytes)
+    const earlierPath = `${quarantined(vp.dbPath)}-journal`
+    if (earlier !== null) writeFileSync(earlierPath, earlier)
+    const workspace = dirname(vp.dbPath)
+    const ctl = new WorkspaceController(vp, ENCRYPTION_REQUIRED, false)
+    ctl.init()
+    try {
+      expect(ctl.create('fresh-password', 'encrypted').state).toBe('unlocked')
+      expect(conversationCount(ctl)).toBe(0)
+      const aside = `${quarantined(vp.dbPath)}${suffix}`
+      for (const tail of ['', '-wal', '-shm', '-journal']) {
+        expect(readFileSync(`${aside}${tail}`).equals(files.get(`${vp.dbPath}${tail}`)!), `${aside}${tail}`).toBe(true)
+      }
+      expect(existsSync(`${vp.dbPath}-journal`), 'no journal is left beside the new database').toBe(false)
+      if (earlier !== null) expect(readFileSync(earlierPath, 'utf8'), 'the earlier set-aside journal').toBe(earlier)
+      ctl.lock()
+      const names = readdirSync(workspace).sort()
+      for (const tail of ['', '-wal', '-shm', '-journal']) expect(names).toContain(basename(`${aside}${tail}`))
+    } finally {
+      ctl.shutdown()
+    }
+  })
+
+  it('a .recovery copy dated in the future and no key file: the create moves it aside and never rolls it forward (F-3)', () => {
+    const vp = freshVaultPaths('vault-f3-recovery')
+    const planted = openDatabase(vp.dbPath)
+    seedSettings(planted)
+    updateSettings(planted, { contextTokens: 7474 })
+    createConversation(planted, { title: 'planted' })
+    planted.exec('PRAGMA wal_checkpoint(TRUNCATE);')
+    planted.close()
+    const recovery = `${vp.dbPath}${RECOVERY_SUFFIX}`
+    renameSync(vp.dbPath, recovery)
+    const future = new Date('2099-01-01T00:00:00Z')
+    utimesSync(recovery, future, future)
+    const before = readFileSync(recovery).toString('base64')
+    const ctl = new WorkspaceController(vp, ENCRYPTION_REQUIRED, false)
+    ctl.init()
+    try {
+      expect(ctl.create('fresh-password', 'encrypted').state).toBe('unlocked')
+      expect(getSettings(ctl.requireDb()).contextTokens).toBe(DEFAULT_SETTINGS.contextTokens)
+      expect(conversationCount(ctl)).toBe(0)
+      expect(existsSync(recovery)).toBe(false)
+      expect(readFileSync(quarantined(recovery)).toString('base64')).toBe(before)
+    } finally {
+      ctl.shutdown()
+    }
+  })
+
+  // The other side of the owner's call: where a plaintext workspace is allowed (a dev build), a create still adopts the
+  // working file it finds, as before (the dev → encrypted path). The controller is not started here: a dev start opens
+  // that file as the plaintext workspace itself, and a create is refused while it is open.
+  it('a dev build that allows a plaintext workspace: the create still takes the working file it finds into the new workspace (F-3)', () => {
+    const vp = freshVaultPaths('vault-f3-dev')
+    const dev = new WorkspaceController(vp, DEFAULT_POLICY, true)
+    dev.init()
+    updateSettings(dev.requireDb(), { contextTokens: 7575 })
+    dev.shutdown()
+    const ctl = new WorkspaceController(vp, DEFAULT_POLICY, true)
+    try {
+      expect(ctl.create('fresh-password', 'encrypted').state).toBe('unlocked')
+      expect(getSettings(ctl.requireDb()).contextTokens).toBe(7575)
+      expect(existsSync(quarantined(vp.dbPath))).toBe(false)
+    } finally {
+      ctl.shutdown()
+    }
   })
 
   it('shreds a leftover plaintext DB from a crash on startup, staying LOCKED (H1)', () => {
@@ -1047,6 +1232,87 @@ describe('vault lock durability (full-audit 2026-07-11 CODE-1/10/14)', () => {
     expect(ctl.unlock('pw').state).toBe('unlocked')
     // The `.enc` snapshot opened, not the shredded leftover.
     expect(getSettings(ctl.requireDb()).contextTokens).toBe(DEFAULT_SETTINGS.contextTokens)
+    ctl.lock()
+  })
+
+  /**
+   * F-27 review 1 M-2: what a session in a rollback-journal mode (a later version's: every build runs the workspace in
+   * WAL mode) leaves when it ends mid-transaction, on the vault at `vp` (password `pw`): it committed `contextTokens`
+   * 7171 and a table of its own (`later_rows`, 2,000 rows), then began a transaction (`contextTokens` 9999, every
+   * `later_rows` row rewritten) whose changes spilled into the file. Its hot `hilbertraum.sqlite-journal` (those pages
+   * as committed) is read while that transaction is open and put back after the close, which rolls the transaction
+   * back and deletes the journal (as `leaveAsKilled` does for a `-wal`). `torn`: the working file as the spill left it
+   * goes back too, newer than `.enc`; otherwise it is gone.
+   */
+  function endedMidRollbackJournal(vp: VaultPaths, torn: boolean): void {
+    const { db, key } = unlockEncryptedVault(vp, 'pw')
+    key.fill(0)
+    db.close()
+    const raw = openRawDb(vp.dbPath)
+    let journal: Buffer
+    let tornBytes: Buffer
+    try {
+      raw.exec('PRAGMA journal_mode = DELETE; PRAGMA synchronous = FULL; PRAGMA mmap_size = 0;')
+      raw.exec('CREATE TABLE later_rows(id INTEGER PRIMARY KEY, v TEXT)')
+      raw.exec('BEGIN')
+      const insert = raw.prepare('INSERT INTO later_rows(v) VALUES (?)')
+      for (let i = 0; i < 2000; i++) insert.run(`later-${'y'.repeat(200)}${i}`)
+      raw.exec('COMMIT')
+      updateSettings(raw, { contextTokens: 7171 })
+      raw.exec('PRAGMA cache_size = 5; BEGIN;')
+      updateSettings(raw, { contextTokens: 9999 })
+      raw.exec("UPDATE later_rows SET v = 'UNCOMMITTED-' || v")
+      journal = readFileSync(`${vp.dbPath}-journal`)
+      tornBytes = readFileSync(vp.dbPath)
+      raw.exec('ROLLBACK')
+    } finally {
+      raw.close()
+    }
+    if (torn) {
+      writeFileSync(vp.dbPath, tornBytes)
+      backdate(vp.encPath)
+    } else rmSync(vp.dbPath)
+    writeFileSync(`${vp.dbPath}-journal`, journal)
+  }
+
+  it('a hot -journal a rollback-mode session left beside an intact .enc: the unlock removes it first and opens the snapshot, never damaged (F-27 R1 M-2)', () => {
+    const vp = lockedVault('vault', 'pw')
+    endedMidRollbackJournal(vp, false)
+    const enc = readFileSync(vp.encPath)
+
+    const ctl = new WorkspaceController(vp, ENCRYPTION_REQUIRED, false)
+    ctl.init()
+    // The start leaves the journal: it is no name its sweep knows.
+    expect(existsSync(`${vp.dbPath}-journal`)).toBe(true)
+    // Played into the fresh copy of `.enc`, those pages mix the later session into the snapshot, or read as a malformed
+    // database ("damaged" on an intact `.enc`), whichever pages the two files share.
+    expect(ctl.unlock('pw').state).toBe('unlocked')
+    const db = ctl.requireDb()
+    expect(getSettings(db).contextTokens).toBe(DEFAULT_SETTINGS.contextTokens)
+    expect(db.prepare("SELECT count(*) AS n FROM sqlite_schema WHERE name = 'later_rows'").get()).toEqual({ n: 0 })
+    expect(db.prepare('PRAGMA integrity_check').all()).toEqual([{ integrity_check: 'ok' }])
+    expect(existsSync(`${vp.dbPath}-journal`)).toBe(false)
+    expect(readFileSync(vp.encPath).equals(enc)).toBe(true)
+    ctl.lock()
+  })
+
+  it('a torn working file with its own hot -journal, kept as .recovery: the unlock rolls it forward and leaves the journal for SQLite to play back (F-27 R1 M-2)', () => {
+    const vp = lockedVault('vault', 'pw')
+    endedMidRollbackJournal(vp, true)
+
+    const ctl = new WorkspaceController(vp, ENCRYPTION_REQUIRED, false)
+    ctl.init()
+    // The salvage keeps the torn file (newer than `.enc`, no -wal or -shm, a database to the probe); its journal stays.
+    expect(existsSync(`${vp.dbPath}${RECOVERY_SUFFIX}`)).toBe(true)
+    expect(existsSync(`${vp.dbPath}-journal`)).toBe(true)
+    ctl.unlock('pw')
+    // The copy decrypted after the roll-forward is that working file: its journal undoes the spilled transaction.
+    const db = ctl.requireDb()
+    expect(getSettings(db).contextTokens).toBe(7171)
+    expect(db.prepare("SELECT count(*) AS n FROM later_rows WHERE v LIKE 'UNCOMMITTED-%'").get()).toEqual({ n: 0 })
+    expect(db.prepare('SELECT count(*) AS n FROM later_rows').get()).toEqual({ n: 2000 })
+    expect(db.prepare('PRAGMA integrity_check').all()).toEqual([{ integrity_check: 'ok' }])
+    expect(existsSync(`${vp.dbPath}-journal`)).toBe(false)
     ctl.lock()
   })
 
@@ -2006,6 +2272,137 @@ describe('the encrypted file missing from the drive (#911)', () => {
 })
 
 // ---- no network across the unlock/lock path -------------------------------------
+
+// App-update T3.10 (W-14, F-11; CF-23): what an unlock hands out for the update.log unlock line: the workspace file's
+// own `user_version`, read from the decrypted file's SQLite header before the migrations (after them it is always this
+// build's), and the `last_writer` stamp the open found before its overwrite, parsed by F-10's reader so the raw value,
+// which another build chose, never leaves the vault. Only after the password verified and the file decrypted. The line
+// itself is the IPC's (workspace-ipc.test.ts); its fields are the golden's (tests/unit/update-log-unlock.test.ts).
+describe('the facts an unlock hands out for the update log (app-update T3.10)', () => {
+  /** A locked vault under 'pw' whose database holds `last_writer` = `value` (null: no schema_meta, as every workspace
+   *  0.1.66 or older; bytes: a BLOB, no text) and, given, the header's `user_version`; through the vault's own unlock and
+   *  lock (the tests set no stamp version, so no open of theirs overwrites the planted value). */
+  function vaultWithStamp(value: string | Uint8Array | null, userVersion?: number): FreshVaultPaths {
+    const vp = lockedVault('vault', 'pw')
+    const { db, key } = unlockEncryptedVault(vp, 'pw')
+    db.exec('DROP TABLE IF EXISTS schema_meta')
+    if (value !== null) {
+      db.exec('CREATE TABLE schema_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)')
+      db.prepare("INSERT INTO schema_meta(key, value) VALUES ('last_writer', ?)").run(value)
+    }
+    if (userVersion !== undefined) db.exec(`PRAGMA user_version = ${userVersion}`)
+    lockEncryptedVault(vp, db, key)
+    return vp
+  }
+  const startedOn = (vp: VaultPaths): WorkspaceController => {
+    const ctl = new WorkspaceController(vp, ENCRYPTION_REQUIRED, false)
+    ctl.init()
+    return ctl
+  }
+  const userVersionOf = (db: { prepare: (sql: string) => { get: () => unknown } }): number =>
+    (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version
+
+  it('the file’s own user_version from before the migrations and the stamp found before the overwrite, handed out once', () => {
+    const ctl = startedOn(vaultWithStamp('0.1.66;interim', 0))
+    ctl.unlock('pw')
+    try {
+      expect(userVersionOf(ctl.requireDb())).toBe(SCHEMA_VERSION) // what the migrations left: this build's, no news
+      expect(ctl.takeOpenFacts()).toEqual({ userVersion: 0, lastWriter: { appVersion: '0.1.66', appliedThrough: 'interim' } })
+      expect(ctl.takeOpenFacts()).toBeNull()
+    } finally {
+      ctl.lock()
+    }
+  })
+
+  it.each<[string, string | Uint8Array | null, unknown]>([
+    ['no schema_meta, as every workspace 0.1.66 or older', null, null],
+    ['a value that is not text (a BLOB): no stamp, as F-10 reads it (a recorded residual)', new Uint8Array([0x30, 0x3b, 0x78]), null],
+    ['no `;`', 'garbage', 'unreadable'],
+    ['over 256 characters', `0.1.66;${'a'.repeat(250)}`, 'unreadable'],
+    ['a later writer’s `;` in the second field', '0.2.0;p10;7', { appVersion: '0.2.0', appliedThrough: 'p10;7' }]
+  ])('the stamp found, parsed: %s', (_name, value, lastWriter) => {
+    const ctl = startedOn(vaultWithStamp(value))
+    ctl.unlock('pw')
+    try {
+      expect(ctl.takeOpenFacts()).toEqual({ userVersion: SCHEMA_VERSION, lastWriter })
+    } finally {
+      ctl.lock()
+    }
+  })
+
+  // F-9: nothing runs for the line before the password verified, and nothing is read before the decrypt.
+  it('a wrong password, a refusal before the password and a tag failure before the decrypt finished hand out nothing', () => {
+    const wrong = startedOn(lockedVault('vault', 'pw'))
+    expect(thrownBy(() => wrong.unlock('not-the-password')).name).toBe('WrongPasswordError')
+    expect(wrong.takeOpenFacts()).toBeNull()
+    const newer = lockedVault('vault', 'pw')
+    writeFileSync(newer.descriptorPath, JSON.stringify({ ...JSON.parse(readFileSync(newer.descriptorPath, 'utf8')), version: 3 }))
+    const refused = startedOn(newer)
+    expect(thrownBy(() => refused.unlock('pw')).name).toBe('VaultNewerError')
+    expect(refused.takeOpenFacts()).toBeNull()
+    const tagged = startedOn(tagFailingVault(lockedVault('vault', 'pw')))
+    expect(thrownBy(() => tagged.unlock('pw')).name).toBe('VaultDamagedError')
+    expect(tagged.takeOpenFacts()).toBeNull()
+  })
+
+  // #208: noise under the vault's own key decrypts fine; its first bytes are no SQLite magic, so its offset 60 is no
+  // user_version. The refusal is the one it was, and the header read left no handle that kept the shred from the file.
+  it('a file that decrypts to noise hands out no user_version; the refusal and the shred are as before (#208)', () => {
+    const vp = damagedVault(lockedVault('vault', 'pw'), 'pw', 64 * 1024)
+    const ctl = startedOn(vp)
+    expect(thrownBy(() => ctl.unlock('pw')).name).toBe('VaultDamagedError')
+    expect(ctl.takeOpenFacts()).toEqual({ userVersion: null })
+    expect(existsSync(vp.dbPath)).toBe(false)
+  })
+
+  it('a create hands out nothing: its unlock opens the file it has just written', () => {
+    const ctl = new WorkspaceController(freshVaultPaths('vault'), ENCRYPTION_REQUIRED, false)
+    ctl.init()
+    ctl.create('longenough', 'encrypted')
+    try {
+      expect(ctl.takeOpenFacts()).toBeNull()
+    } finally {
+      ctl.lock()
+    }
+  })
+
+  it('an attempt never hands out the facts of an earlier one that nobody took', () => {
+    const ctl = startedOn(lockedVault('vault', 'pw'))
+    ctl.unlock('pw')
+    ctl.lock()
+    expect(thrownBy(() => ctl.unlock('not-the-password')).name).toBe('WrongPasswordError')
+    expect(ctl.takeOpenFacts()).toBeNull()
+  })
+
+  it('a note that throws never fails the unlock (the stamp’s rule)', () => {
+    const vp = lockedVault('vault', 'pw')
+    const notes: unknown[] = []
+    const { db, key } = unlockEncryptedVault(vp, 'pw', undefined, undefined, undefined, undefined, undefined, (facts) => {
+      notes.push(facts)
+      throw new Error('a note that throws')
+    })
+    expect(notes).toHaveLength(2) // the header's fact, then the stamp's
+    expect(getSettings(db).workspaceMode).toBe('encrypted') // the open went on past both
+    lockEncryptedVault(vp, db, key)
+  })
+
+  // (c): only a dev build opens a plaintext workspace, at the start; its line says the same about the file.
+  it('the plaintext workspace’s open hands out the same facts; a newer one its user_version (dev builds only)', () => {
+    const vp = freshVaultPaths('vault')
+    const first = new WorkspaceController(vp, DEFAULT_POLICY, true)
+    first.init() // no file yet: this open creates it
+    expect(first.takeOpenFacts()).toEqual({ userVersion: null, lastWriter: null })
+    first.shutdown()
+    const again = new WorkspaceController(vp, DEFAULT_POLICY, true)
+    again.init()
+    expect(again.takeOpenFacts()).toEqual({ userVersion: SCHEMA_VERSION, lastWriter: null })
+    again.shutdown()
+    const newer = new WorkspaceController(newerPlaintext(freshVaultPaths('vault')), DEFAULT_POLICY, true)
+    newer.init()
+    expect(newer.isNewerWorkspace()).toBe(true)
+    expect(newer.takeOpenFacts()).toEqual({ userVersion: SCHEMA_VERSION + 1 })
+  })
+})
 
 describe('offline guarantee (vault create + unlock + lock)', () => {
   it('makes zero network calls', () => {

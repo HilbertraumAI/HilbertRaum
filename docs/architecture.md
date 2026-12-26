@@ -14,6 +14,8 @@ remediation waves; the full original working papers live in git history._
    **§ numbers restart inside every record** (standing decision — `§N` collisions across
    records are deliberate; resolve a citation via the record named alongside it), and
    several records end with their own "§-anchor legend" for retired-plan citations.
+   The in-field app-update record is a file of its own: [`app-updates.md`](app-updates.md) — in-field app updates:
+   a signed update file imported offline; its own §1–§12.
 3. **Audit remediation ledgers §24–§52** — one continuous series interleaved among the
    records (find one with `### §N <audit name>`); each holds a round's finding dispositions.
 4. **Data flow (RAG)** and the **Module ↔ spec map** — near the end of the file.
@@ -2523,7 +2525,10 @@ explicitly out of scope.
   - **`engine-unsupported`.** The hint has no button, and the mic is labelled "not available on
     this operating system". The speech-model card on the AI Model screen says the model alone
     does not enable dictation or audio import there. Its download stays offered, because a drive
-    builder can compile the engine.
+    builder can compile the engine. Since app-update T5.14 the pin also lists the project's macOS
+    arm64 and Linux x64 builds (`app-updates.md` §6.8), so this state is left for a computer with no
+    build at all (an Intel Mac, Linux arm64), where the hint, the mic's label and the card now say
+    "on this computer" and the persisted import message keeps its English (F-26).
   - **Audio imports.** The same reason picks the persisted failure (`audioUnavailableMessage`):
     three new persist-canonical values, while the model copy stays byte-identical so old rows
     still map.
@@ -2553,7 +2558,10 @@ explicitly out of scope.
     banner keeps the screen at the top instead of scrolling the library into view (`voice`:
     `llama_cpp` + `whisper_cpp`, unchanged; `images` / `translation`: `llama_cpp`, the runtime of
     both manifests). `NavResolution.modelsFocus` is the `ModelsFocus` union; the focus is
-    session-only App state, read once at mount.
+    session-only App state, read once at mount. App-update PR-8a (T8.10) added a fourth, `browse`
+    (`models:browse`: every task, `llama_cpp`'s banner keeps the top), which the "After the update"
+    card's "Go to AI Model" opens while the card names new models ([`app-updates.md`](app-updates.md)
+    §6.9).
   - **One target for Images.** `no-runtime` (the engine binary is missing) puts the engine banner
     on top of that view; `incompatible` shows on the vision row as "Unsupported". An engine that
     is present but cannot run (#530) leaves vision available, so the Images card never sends the
@@ -6544,6 +6552,48 @@ not files); `engine-download.test.ts` (each family installs when the other canno
 `archive-size.test.ts` (metadata left out); `script-fetch-runtime.test.ts` (metadata, links on POSIX);
 `script-drift.test.ts` (the twins' metadata, link and order rules).
 
+### §8 App-update P8 amendment — pin folders and the tar children's environment (F-31, F-33; PR-8b, 2026-12-20)
+
+_The engine after an app update. The design, its frozen rows and its limits are the app-update record
+([`app-updates.md`](app-updates.md) §6.5 to §6.7, F-31 and F-33 in §1.6); this section says what it
+changed in §3, §6 and §7. Code cites the record, not this section._
+
+**Why.** Release 1 is frozen: it starts the engine it finds in `runtime/<family>/<os>/` and nothing
+else, and it must still find one after **Go back**, or on a computer that has not taken the update.
+So a newer pin that a later version installs never replaces `<os>/`; the update file carries no
+engine (G-31 (b)), and the new version offers its engine after the update, by download or from
+files fetched elsewhere (the file way).
+
+**What changed** (`engine-pins.ts`, `runtime-download.ts` `runPinFolder`, `engine-offer.ts`,
+`engine-files.ts`, `updates/drive-definitions.ts`):
+- **One lookup for every program** (`engineLookup`): the running pin's folder `<os>@<pin>/` when it is
+  complete (a real folder whose marker records the pin and every file it lists is there), else
+  `<os>/`. `resolveLlamaServerPath`, the helpers, the voice engine and the knowledge-pack tools resolve
+  through it at each start; the `cpu/` net is the chosen pin folder's when it holds one, else
+  `<os>/cpu/` (`cpuNetProgram`).
+- **A job in pin-folder mode** (`updates/previous/` holds an app, or cannot be read, or an entry stands
+  at the pin folder's name) downloads into `<os>@<pin>.download/`, stages with `stageEngineInstall`
+  into `<os>@<pin>.new/` (so §7's member check, full marker and waiting extractor hold), then switches:
+  (a) a busy family, a lock or running knowledge-pack tools refuse when an entry stands at the pin;
+  (b) the family's idle users are paused per family; (c) a standing entry is removed by F-31's removal
+  row (marker first, then a bounded recursive delete of a real folder); (d) one rename `.new` to the
+  pin folder; then the verification cache is dropped for both copies' programs and `.download/` goes.
+  No `.old`, no swap of `<os>/`: a cut between (c) and (d) falls back to `<os>/`. §6's swap of `<os>/`
+  stays for a job outside pin-folder mode, and §6's start recovery keeps its exact names.
+- **The start's cleanup** removes the running pin's `.new/` and `.download/` at every start (the
+  "wasn't finished last time" line when it removed one), and the post-update work prunes older pins'
+  folders of this system, never `<os>/`, the running pin's or the one **Go back** returns to.
+- **The tar children's environment (F-33).** Both OS `tar` children (the extract and the link listing)
+  get `tarChildEnv`: `PATH` only, plus `SystemRoot`, `SystemDrive`, `windir`, `TEMP` and `TMP` on
+  Windows, and `LC_ALL=C` on macOS and Linux; the program is chosen as before (`resolveTarBinary`:
+  `SystemRoot`, else `windir`, else `C:\Windows`, then `System32\tar.exe`).
+- **After a pin-folder job that ended done**, a packaged app on a prepared drive refreshes the drive's
+  `model-manifests/runtime-sources.yaml` and `DRIVE-NOTICES.md` from its bundle.
+
+**Kept:** §7's marker shape, the exact `<os>.new` / `<os>.old` names, the in-use flags and the spawn
+gate. Tests: the golden sets `tests/fixtures/updates/engine-pins/`, `tar-env/` and `engine-offer/`
+(`app-updates.md` §10.11) and their runners.
+
 
 ## Internationalization — design record (Phases 39–42)
 
@@ -7423,7 +7473,9 @@ all enforced in MAIN and re-checked per call:**
    file restricts — "policy only restricts" preserved; since 2026-07-01 `prepare-drive` also
    writes `true` in BOTH postures, so a prepared/sold drive lets the buyer add models on demand —
    still gated by the setting + a per-download confirmation, and update-checks + telemetry stay
-   denied so the drive never phones home).
+   denied so the drive never phones home: `allow_update_checks` is `false`, and
+   `updates.allow_online_check: true`, which only a Kit's policy carries, is a reserved name this
+   version never reads, `app-updates.md` §8.1).
 2. `settings.allowNetwork` — the spec §3.6 checkbox, **default on** for a fresh DIY/dev install
    (`DEFAULT_SETTINGS.allowNetwork: true`); gate 1's policy ceiling still wins — a `policy.json`
    hand-edited to deny keeps downloads off regardless of the toggle. A locked workspace reads as off.
@@ -7535,7 +7587,9 @@ policy-permitted (the latter per owner decision O3, local-api wave — both stil
 default-off settings/consent), everything else strict; see `security-model.md` "Fail-closed on a
 packaged build".) A prepared/commercial drive now writes
 `allow_model_downloads: true` (2026-07-01), so the setting + the per-download confirmation are the
-effective gate there; update-checks + telemetry stay hardcoded/denied so the drive never phones home.
+effective gate there; update-checks + telemetry stay hardcoded/denied so the drive never phones home
+(`allow_update_checks: false`; a Kit's reserved `updates.allow_online_check: true` is never read by
+this version, `app-updates.md` §8.1).
 A locked workspace still reads the setting as off.
 
 ### In-app engine installer (2026-06-13)
@@ -9427,7 +9481,10 @@ mixed-currency / missing-figure case — so a drift in **either** the body or th
   `bank_statements.extractor_version`); every extraction stamps it with `INVOICE_EXTRACTOR_VERSION`
   (`tools/invoice.ts`). The handler resolves `latestInvoiceId(db, docId)` and **REUSES** it when present
   and **not stale**; it re-extracts only when none exists OR `isInvoiceStale` (stored version NULL/legacy
-  or `<` current). A re-extract passes `replaceExisting: true`, so `runInvoiceExtraction` calls the shared
+  or `<` current; app-update G-34 (a), T2.13: an equal version is current, and any other value, higher,
+  a real or text, is a newer version's reading, served as stored with C08 and never re-extracted or
+  replaced: `extractorVerdict`, `holdsNewerExtraction`, `skills/run.ts`; SKA-26's `!==` rule is
+  reversed). A re-extract passes `replaceExisting: true`, so `runInvoiceExtraction` calls the shared
   `deleteInvoicesForDocument` (the SAME ordered FK delete `purgeSkillDataForDocument` uses — invoice line
   items, then invoices) **inside** the persist `BEGIN/COMMIT` before the INSERT (atomic swap; a failure
   rolls back to the old). The old `totals_reconciled` flag goes with the replaced row (the validate seam
@@ -10025,7 +10082,10 @@ figure verification is needed. The constraints that DO hold:
 - **Stale-statement re-extraction (A9; Phase 31–33 follow-up).** Reuse is gated on FRESHNESS:
   `bank_statements.extractor_version` is stamped with `BANK_EXTRACTOR_VERSION` (in `tools/bank-statement.ts`)
   on every extraction; a statement whose stored version is NULL (legacy) or `<` current is STALE
-  (`isBankStatementStale`). Both reuse paths — the analysis read-back AND the `categorize` doctask —
+  (`isBankStatementStale`); an equal one is current, and any other value (higher, a real, text) is a newer
+  version's statement, served as stored with C08 and never re-extracted, replaced or deleted by an extract
+  or categorize path (app-update G-34 (a), T2.13: `extractorVerdict`, `isBankExtractionNewer`,
+  `skills/run.ts`; SKA-26's `!==` rule is reversed). Both reuse paths — the analysis read-back AND the `categorize` doctask —
   re-extract a stale statement with `replaceExisting`, which DELETES the document's prior statements (+ their
   transactions/corrections, FK order) in the SAME persist transaction before inserting the fresh one. So a
   since-fixed parser bug never keeps serving mis-signed / lost-payee rows (the silent-stale risk is sharpest
@@ -15387,6 +15447,10 @@ they rest on._
 6. A release-only portable exe reads the APP-BUNDLED `model-manifests/`; a launcher-started drive
    reads the drive's user-writable copy (`HILBERTRAUM_MANIFESTS_DIR`). (Since #842 that holds for
    the model list and this installer's first source; the engine pins always come from the bundle.)
+   Since app-update P8 (PR-8a, [`app-updates.md`](app-updates.md) §6.2) the model list reads the bundle
+   first and the drive's copy as an overlay for the ids the bundle lacks, and this installer's first
+   source is taken per file: the overlay's `runtime-sources.yaml` when the overlay holds one, else the
+   bundle's (`registerEngineIpc.ts`'s `ocrSources()` hands `resolveOcrSources` both folders).
 
 **§3 Design as built.**
 - **Service** `services/ocr-install.ts` (Electron-free). `OCR_PINS` + `OCR_LICENSE`;
@@ -17703,7 +17767,8 @@ Measured on the real packaged trees (hard-linked copies, every modified file cop
 | the unpacked tesseract worker modified | modified code ran | **modified code ran** (not covered) |
 
 Value by platform: the Windows portable exe unpacks into a per-launch temp folder. The macOS
-launcher unpacks the ditto-zip once into `~/Library/Caches/HilbertRaum/<version>/` and runs it from
+launcher unpacks the ditto-zip once into `~/Library/Caches/HilbertRaum/HilbertRaum-<version>-mac-arm64.app/`
+(the zip's name without `.zip`; _Was:_ `<version>/`) and runs it from
 there every time, a lasting copy any program running as the user can change, which is where this
 matters most (unmeasured, no Mac). Linux gets nothing. Costs: a modified or corrupted asset that is
 read lazily ends the app mid-session through `LOG(FATAL)`. No JS handler runs then, so an unlocked
@@ -19146,7 +19211,7 @@ unchanged — those anchors resolve here:
 | §9.2 service interfaces | "Swappable interfaces (spec §9.2)" (this doc) |
 | §10.x UI screens | [`design-guidelines.md`](design-guidelines.md) — §10.3 → §3 (+ D-UI4 Quick/Balanced/Thorough), §10.4 → §11.6, §10.6 → §2/§11.3; §10.7 → "Diagnostics & transcript export" (this doc) |
 | §11.1–§11.4 benchmark & profiles | [`benchmark.md`](benchmark.md) (goals / detection steps / profile classification / "Warnings"); the §11.4 friendly-language rule also in [`design-guidelines.md`](design-guidelines.md) §7 |
-| §12, §12.2 packaging / §12.3 updates | [`packaging.md`](packaging.md) (commercial drive + release workflow); manual drive update in [`drive-layout.md`](drive-layout.md) |
+| §12, §12.2 packaging / §12.3 updates | [`packaging.md`](packaging.md) (commercial drive + release workflow); manual drive update in [`drive-layout.md`](drive-layout.md); in-field app updates: the design record [`app-updates.md`](app-updates.md) |
 | §13 model licensing | [`model-policy.md`](model-policy.md) "Manifest fields" + "License review gate" |
 | §17 demo script | [`packaging.md`](packaging.md) "The canonical USB demo (original spec §17)" |
 | §18.1 offline statement | `shared/i18n/en.ts` `privacy.statement.offline` (verbatim) |

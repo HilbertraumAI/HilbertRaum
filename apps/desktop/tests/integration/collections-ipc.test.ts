@@ -38,6 +38,7 @@ import { hangBudgetMs } from '../helpers/hang-budget'
 import { tempRoot } from '../helpers/db-fixtures'
 import { scriptedRuntime } from '../helpers/scripted-runtime'
 import { workspaceStandIn } from '../helpers/workspace-stand-in'
+import { NO_MANIFEST_SOURCES } from '../helpers/manifest-sources'
 
 const handlers = ipcState.handlers as unknown as IpcHandlers
 
@@ -69,6 +70,8 @@ function makeHarness(): Harness {
       acquireChatSlot: async () => () => {}
     },
     audit: () => {},
+    // The ask's reranker posture reads the model list (F-28): none here, so the processor.
+    manifestSources: NO_MANIFEST_SOURCES,
     // #477: pendingModelSwitches is required — the ask path's occupancy snapshot reads it
     // unconditionally now (no more `??` fallback).
     pendingModelSwitches: createPendingModelSwitchCounter()

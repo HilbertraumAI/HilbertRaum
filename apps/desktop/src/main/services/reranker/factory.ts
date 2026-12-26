@@ -1,6 +1,6 @@
 import type { Reranker } from './index'
 import { createLlamaReranker } from './llama'
-import { resolveLlamaServerPath } from '../runtime/sidecar'
+import { llamaServerAtEachStart, resolveLlamaServerPath, type ProgramPath } from '../runtime/sidecar'
 import { resolveSidecarSelection } from '../select-sidecar-backed'
 import type { BoundModelStartCheck } from '../models'
 
@@ -54,7 +54,7 @@ export interface RerankerSelectionDeps {
  * sidecar is lazy-started on first `rerank()`), so this returns synchronously.
  */
 export function createSelectedReranker(deps: RerankerSelectionDeps): Reranker | null {
-  const makeReranker = (model: RerankerModelInfo, binPath: string): Reranker =>
+  const makeReranker = (model: RerankerModelInfo, binPath: ProgramPath): Reranker =>
     createLlamaReranker({
       id: model.id,
       binPath,
@@ -81,5 +81,6 @@ export function createSelectedReranker(deps: RerankerSelectionDeps): Reranker | 
     return null
   }
   deps.onSelect?.('llama', sel.reason)
-  return makeReranker(sel.model, sel.binPath)
+  // T8.8 E1 (F-31): the program is read through the lookup at each start, never kept from this selection.
+  return makeReranker(sel.model, llamaServerAtEachStart(deps.rootPath, { isDev: deps.isDev }))
 }

@@ -337,7 +337,8 @@ describe('the exact-match column (#813, i18n record §3.3 Rule 3)', () => {
   // the registry outside shared/i18n is an exact-match site the kit knows (one read per site) or a
   // read that compares no text. A new read, also in a file listed here, is a site to look at.
   const READS_COMPARING_NO_TEXT: Readonly<Record<string, number>> = {
-    'src/renderer/screens/SettingsScreen.tsx': 1 // the language picker lists the registry
+    'src/renderer/screens/SettingsScreen.tsx': 1, // the language picker lists the registry
+    'src/main/services/updates/kept-envelope.ts': 1 // the kept update's summary, mapped by language code (T7.5a A2)
   }
 
   /** The reads of `UI_LANGUAGES` / `UI_LANGUAGE_CODES` in `path`, under whatever name it imports them, outside imports and comments. */

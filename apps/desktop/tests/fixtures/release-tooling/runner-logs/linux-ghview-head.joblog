@@ -1,0 +1,21 @@
+﻿whisper-cli for Linux x64 (ubuntu:22.04, glibc 2.34 at most)	Set up job	﻿2026-11-29T17:35:14.2773691Z Current runner version: '2.338.2'
+whisper-cli for Linux x64 (ubuntu:22.04, glibc 2.34 at most)	Set up job	2026-11-29T17:35:14.2789701Z ##[group]Runner Image Provisioner
+whisper-cli for Linux x64 (ubuntu:22.04, glibc 2.34 at most)	Set up job	2026-11-29T17:35:14.2790439Z Hosted Compute Agent
+whisper-cli for Linux x64 (ubuntu:22.04, glibc 2.34 at most)	Set up job	2026-11-29T17:35:14.2790843Z Version: 20261111.635
+whisper-cli for Linux x64 (ubuntu:22.04, glibc 2.34 at most)	Set up job	2026-11-29T17:35:14.2791336Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+whisper-cli for Linux x64 (ubuntu:22.04, glibc 2.34 at most)	Set up job	2026-11-29T17:35:14.2792130Z Build Date: 2026-11-11T01:49:01Z
+whisper-cli for Linux x64 (ubuntu:22.04, glibc 2.34 at most)	Set up job	2026-11-29T17:35:14.2792665Z Worker ID: {19b7d038-12b7-45a9-a7e6-a5b2ebe3c426}
+whisper-cli for Linux x64 (ubuntu:22.04, glibc 2.34 at most)	Set up job	2026-11-29T17:35:14.2793181Z Region: us-west-2
+whisper-cli for Linux x64 (ubuntu:22.04, glibc 2.34 at most)	Set up job	2026-11-29T17:35:14.2793566Z Cloud: AWS
+whisper-cli for Linux x64 (ubuntu:22.04, glibc 2.34 at most)	Set up job	2026-11-29T17:35:14.2793936Z ##[endgroup]
+whisper-cli for Linux x64 (ubuntu:22.04, glibc 2.34 at most)	Set up job	2026-11-29T17:35:14.2794947Z ##[group]Operating System
+whisper-cli for Linux x64 (ubuntu:22.04, glibc 2.34 at most)	Set up job	2026-11-29T17:35:14.2795368Z Ubuntu
+whisper-cli for Linux x64 (ubuntu:22.04, glibc 2.34 at most)	Set up job	2026-11-29T17:35:14.2795722Z 24.04.5
+whisper-cli for Linux x64 (ubuntu:22.04, glibc 2.34 at most)	Set up job	2026-11-29T17:35:14.2796085Z LTS
+whisper-cli for Linux x64 (ubuntu:22.04, glibc 2.34 at most)	Set up job	2026-11-29T17:35:14.2796457Z ##[endgroup]
+whisper-cli for Linux x64 (ubuntu:22.04, glibc 2.34 at most)	Set up job	2026-11-29T17:35:14.2796868Z ##[group]Runner Image
+whisper-cli for Linux x64 (ubuntu:22.04, glibc 2.34 at most)	Set up job	2026-11-29T17:35:14.2797271Z Image: ubuntu-24.04
+whisper-cli for Linux x64 (ubuntu:22.04, glibc 2.34 at most)	Set up job	2026-11-29T17:35:14.2797676Z Version: 20261122.23.1
+whisper-cli for Linux x64 (ubuntu:22.04, glibc 2.34 at most)	Set up job	2026-11-29T17:35:14.2798413Z Included Software: https://github.com/actions/runner-images/blob/ubuntu24/20261122.23/images/ubuntu/Ubuntu2404-Readme.md
+whisper-cli for Linux x64 (ubuntu:22.04, glibc 2.34 at most)	Set up job	2026-11-29T17:35:14.2799638Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu24%2F20261122.23
+whisper-cli for Linux x64 (ubuntu:22.04, glibc 2.34 at most)	Set up job	2026-11-29T17:35:14.2800296Z ##[endgroup]

@@ -1,0 +1,21 @@
+﻿whisper-cli for macOS arm64	Set up job	﻿2026-11-29T17:35:14.6325150Z Current runner version: '2.338.2'
+whisper-cli for macOS arm64	Set up job	2026-11-29T17:35:14.6350460Z ##[group]Runner Image Provisioner
+whisper-cli for macOS arm64	Set up job	2026-11-29T17:35:14.6351120Z Hosted Compute Agent
+whisper-cli for macOS arm64	Set up job	2026-11-29T17:35:14.6351540Z Version: 20261111.635
+whisper-cli for macOS arm64	Set up job	2026-11-29T17:35:14.6351990Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+whisper-cli for macOS arm64	Set up job	2026-11-29T17:35:14.6352560Z Build Date: 2026-11-11T01:49:01Z
+whisper-cli for macOS arm64	Set up job	2026-11-29T17:35:14.6353120Z Worker ID: {39d39311-5782-4494-b363-9dbabe56584c}
+whisper-cli for macOS arm64	Set up job	2026-11-29T17:35:14.6353620Z Region: westus
+whisper-cli for macOS arm64	Set up job	2026-11-29T17:35:14.6354040Z Cloud: MacCloud
+whisper-cli for macOS arm64	Set up job	2026-11-29T17:35:14.6354510Z ##[endgroup]
+whisper-cli for macOS arm64	Set up job	2026-11-29T17:35:14.6355650Z ##[group]Operating System
+whisper-cli for macOS arm64	Set up job	2026-11-29T17:35:14.6356110Z macOS
+whisper-cli for macOS arm64	Set up job	2026-11-29T17:35:14.6356480Z 15.8.2
+whisper-cli for macOS arm64	Set up job	2026-11-29T17:35:14.6356810Z 24H232
+whisper-cli for macOS arm64	Set up job	2026-11-29T17:35:14.6357160Z ##[endgroup]
+whisper-cli for macOS arm64	Set up job	2026-11-29T17:35:14.6357550Z ##[group]Runner Image
+whisper-cli for macOS arm64	Set up job	2026-11-29T17:35:14.6358040Z Image: macos-15-arm64
+whisper-cli for macOS arm64	Set up job	2026-11-29T17:35:14.6358500Z Version: 20261123.0558.1
+whisper-cli for macOS arm64	Set up job	2026-11-29T17:35:14.6359270Z Included Software: https://github.com/actions/runner-images/blob/macos-15-arm64/20261123.0558/images/macos/macos-15-arm64-Readme.md
+whisper-cli for macOS arm64	Set up job	2026-11-29T17:35:14.6360530Z Image Release: https://github.com/actions/runner-images/releases/tag/macos-15-arm64%2F20261123.0558
+whisper-cli for macOS arm64	Set up job	2026-11-29T17:35:14.6361220Z ##[endgroup]

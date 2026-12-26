@@ -16,6 +16,10 @@ import { resolveRerankerDevicePosture, type RerankerOccupancySnapshot } from '..
 import { GPU_RERANK_SCOPE } from '../../src/main/services/rag/rerank-profile'
 import { DEFAULT_SETTINGS, type AppSettings, type GpuDevice } from '../../src/shared/types'
 import { CATALOG_MANIFESTS, idleOccupancy } from '../helpers/gpu-fixtures'
+import { bundleOnly } from '../helpers/manifest-sources'
+
+/** The committed catalog as the posture reads it (app-update F-28, T8.1): the bundle, no overlay. */
+const CATALOG_SOURCES = bundleOnly(CATALOG_MANIFESTS)
 
 // B12 (scoped Opus review, step 4-4): `resolveAskCandidateScope` and its one production call
 // site (this ask's `externalArm` wiring) had no test in the diff — a dropped `candidateScope`
@@ -54,9 +58,9 @@ describe('resolveAskCandidateScope (registerRagIpc.ts)', () => {
   it('rerankerAvailable: false -> "capped" even where the same settings resolve the wide scope with a reranker (the B7/B12 danger: a dropped or inverted rerankerAvailable must never widen the pool with no cross-encoder)', () => {
     const occupancy = noOccupancy(COMMITTED_4B)
     // Positive control: with a reranker the measurement machine resolves the wide scope.
-    expect(resolveAskCandidateScope(bigCard(), true, CATALOG_MANIFESTS, occupancy)).toBe(GPU_RERANK_SCOPE)
+    expect(resolveAskCandidateScope(bigCard(), true, CATALOG_SOURCES, occupancy)).toBe(GPU_RERANK_SCOPE)
     for (const s of [bigCard(), bigCard({ ragRerankWideScope: true })]) {
-      expect(resolveAskCandidateScope(s, false, CATALOG_MANIFESTS, occupancy)).toBe('capped')
+      expect(resolveAskCandidateScope(s, false, CATALOG_SOURCES, occupancy)).toBe('capped')
     }
   })
 
@@ -65,14 +69,14 @@ describe('resolveAskCandidateScope (registerRagIpc.ts)', () => {
   // down to "capped" on the fixture that otherwise resolves the wide scope.
   it('a chat start in flight/pending, a translation occupant, or a demoted reranker (#495) forces the scope down to "capped" even on the measurement machine\'s own GPU fixture', () => {
     const neutral = noOccupancy(COMMITTED_4B)
-    expect(resolveAskCandidateScope(bigCard(), true, CATALOG_MANIFESTS, neutral)).toBe(GPU_RERANK_SCOPE) // sanity
+    expect(resolveAskCandidateScope(bigCard(), true, CATALOG_SOURCES, neutral)).toBe(GPU_RERANK_SCOPE) // sanity
     const overrides: Array<[string, Partial<RerankerOccupancySnapshot>]> = [
       ['chatStartBusy', { chatStartBusy: true }],
       ['translationOccupied', { translationOccupied: true }],
       ['rerankerDemoted', { rerankerDemoted: true }]
     ]
     for (const [label, o] of overrides) {
-      expect(resolveAskCandidateScope(bigCard(), true, CATALOG_MANIFESTS, { ...neutral, ...o }), label).toBe('capped')
+      expect(resolveAskCandidateScope(bigCard(), true, CATALOG_SOURCES, { ...neutral, ...o }), label).toBe('capped')
     }
   })
 })
@@ -84,9 +88,9 @@ describe('resolveAskCandidateScope (registerRagIpc.ts)', () => {
 // chat-model input onto the RUNTIME's committed model and added the occupancy inputs -- see
 // `rag/device-posture.ts`'s own doc comment for the full history). `main/index.ts`'s seam is,
 // after Wave 8, `createRerankerCallbacks`'s `devicePosture` closure, built over
-// `resolveRerankerDevicePosture(settings, manifestsDir, occupancy)` (see that factory's own
+// `resolveRerankerDevicePosture(settings, manifestSources, occupancy)` (see that factory's own
 // comment) — so calling the shared helper directly here stands in for that seam, and driving
-// `resolveAskCandidateScope` from the EXACT SAME (settings, manifestsDir, occupancy) fixture
+// `resolveAskCandidateScope` from the EXACT SAME (settings, manifestSources, occupancy) fixture
 // proves the two call sites agree, not just that each one is independently plausible. Real model
 // manifests, the same ones `rerank-profile.test.ts`'s headroom-gate fixtures use — never a
 // hand-duplicated MiB figure — so a manifest edit that silently moves the threshold is caught
@@ -111,19 +115,19 @@ describe('resolveAskCandidateScope and the shared posture helper resolve the sam
     const occupancy = noOccupancy(COMMITTED_4B)
 
     // "Drive main/index.ts's seam" -- the shared helper IS that seam's core logic post-fix.
-    const posture1 = resolveRerankerDevicePosture(bigCard(), CATALOG_MANIFESTS, occupancy)
-    const posture2 = resolveRerankerDevicePosture(smallCard, CATALOG_MANIFESTS, occupancy)
+    const posture1 = resolveRerankerDevicePosture(bigCard(), CATALOG_SOURCES, occupancy)
+    const posture2 = resolveRerankerDevicePosture(smallCard, CATALOG_SOURCES, occupancy)
     expect(posture1).toBe('gpu')
     expect(posture2).toBe('cpu')
 
-    // resolveAskCandidateScope, called with the EXACT SAME (settings, manifestsDir, occupancy),
+    // resolveAskCandidateScope, called with the EXACT SAME (settings, manifestSources, occupancy),
     // must reflect the SAME posture computed above -- both fixtures resolve profile 'gpu' (both
     // cards clear USABLE_VRAM_MB for the profile bump), so the resulting scope is the observable
     // witness of which posture resolveAskCandidateScope used. A future edit that re-derives
     // posture inline instead of delegating to the shared helper (or forgets to wire
-    // manifestsDir/occupancy through) would make one of these two assertions disagree with the
+    // manifestSources/occupancy through) would make one of these two assertions disagree with the
     // posture computed above.
-    expect(resolveAskCandidateScope(bigCard(), true, CATALOG_MANIFESTS, occupancy)).toBe(GPU_RERANK_SCOPE)
-    expect(resolveAskCandidateScope(smallCard, true, CATALOG_MANIFESTS, occupancy)).toBe('capped')
+    expect(resolveAskCandidateScope(bigCard(), true, CATALOG_SOURCES, occupancy)).toBe(GPU_RERANK_SCOPE)
+    expect(resolveAskCandidateScope(smallCard, true, CATALOG_SOURCES, occupancy)).toBe('capped')
   })
 })

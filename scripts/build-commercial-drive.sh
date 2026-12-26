@@ -2,7 +2,7 @@
 # Build a finished, verified, sellable commercial drive (Phase 13, spec section 12.2).
 #
 # The master pipeline that ties Phase 11 + Phase 12 + signing together. Runs, in order:
-#   1. prepare-drive  --force            # commercial policy (encrypted, network denied)
+#   1. prepare-drive  --force --kit      # commercial policy (encrypted, network denied) + the Kit's updates key
 #   2. fetch-models   --bundled          # the bundled set's verified weights (#766)
 #   3. fetch-runtime  --os win|mac|linux # verified llama.cpp sidecar for EVERY shipped OS
 #   4. package + sign + notarize         # MANUAL (secrets never in the repo)
@@ -13,7 +13,22 @@
 #      node on PATH) after a native pre-flight -- exits 1 unless the drive is sellable.
 #      SELLABLE is printed only from the canonical verdict (#233, #234). The gate also
 #      requires the app artifact + launcher for every platform in --platforms and a
-#      recorded, matching hash for every sidecar binary.
+#      recorded, matching hash for every sidecar binary, and (app-update W-33) the Kit's
+#      updates key in policy.json, a release record naming the apps' version, the support
+#      end in the builder's bytes, every engine file recorded in its marker, the macOS
+#      app as its zip and no read-only app; it refuses a drive that was started
+#      (anything in updates/). Since T5.10 it verifies the release's signed envelope
+#      (--release-envelope) with the key set the gate tool embeds, and requires every root
+#      app, start file and the read-me to be the signed release's file (named as the
+#      release names it, its SHA-256 the payload's), the Windows app to carry an RFC
+#      3161 timestamp, and the drive's runtime-sources.yaml and DRIVE-NOTICES.md to be the
+#      gate tool's copies: so build the tool (npm run build) in a checkout of the release tag.
+#
+# Between steps 6 and 7 an un-numbered block writes the build's last two files: the Kit's support end,
+# config/kit-support.txt (from --support-end, written once per Kit), then the drive's release record,
+# config/drive-release.json (the apps, start files and engines now on the drive; docs/app-updates.md §8.4, §8.5).
+# Both are written by node helpers under scripts/lib, so node 22.18 or later must be on PATH; the month, node and an
+# existing support end are checked before step 1.
 #
 # The verdict is assertCommercialDrive's (apps/desktop/src/main/services/commercial-drive.ts,
 # the CANONICAL, unit-tested gate). This script ORCHESTRATES the existing scripts; it does not
@@ -27,14 +42,32 @@
 # delete the old build first (#233). See docs/packaging.md.
 #
 # Usage:
-#   scripts/build-commercial-drive.sh --target /Volumes/HILBERTRAUM --accept-license \
-#       [--app-artifact ./release/HilbertRaum-0.1.0.AppImage]... [--platforms win-x64,mac-arm64,linux-x64] \
-#       [--kiwix-source-dir <archive dir>] [--skip-package] [--verify-only] [--dry-run]
+#   scripts/build-commercial-drive.sh --target /Volumes/HILBERTRAUM --accept-license --support-end 2031-12 \
+#       [--app-artifact ./release/HilbertRaum-0.1.0.AppImage]... [--release-envelope <path>] \
+#       [--platforms win-x64,mac-arm64,linux-x64] [--kiwix-source-dir <archive dir>] [--skip-package] \
+#       [--verify-only] [--dry-run]
+#   --release-envelope  the release's signed envelope, hilbertraum-release.dsse.json, downloaded with
+#                       the release's assets: the final gate verifies it with the key set its tool
+#                       embeds; without it the drive is NOT SELLABLE, by name (this script's own line,
+#                       whatever gate tool it runs), though every other step runs. Given twice, it is
+#                       refused (exit 1). When given, the file must exist: checked before step 1,
+#                       --verify-only and --dry-run included
+#   --support-end       the month this Kit's support period ends, YYYY-MM: written once into
+#                       config/kit-support.txt (W-17). Required on every run but --verify-only, a
+#                       --dry-run included; not before this computer's current month; echoed in words
+#                       before step 1. A drive that holds another month is refused: to re-stamp unsold
+#                       stock, delete config/kit-support.txt on purpose and run again
 #   --platforms         the platforms this kit is sold for (default all three)
 #   --kiwix-source-dir  install the kiwix-tools corresponding-source bundle from this
 #                       maintainer-local archive dir before fetching kiwix_tools binaries
 #                       (#339 P8-4); omitted = this Kit ships no kiwix-tools at all
-#   --verify-only skip steps 1-6, run only the final gate against the drive as it is
+#   --skip-package  copy no app; the support end and a release record without an app version are
+#                   still written: after copying the apps by hand, write the record again
+#                   (docs/packaging.md) before the --verify-only check
+#   --verify-only skip steps 1-6 and the record block, run only the final gate against the drive as
+#                 it is: nothing is written, and --support-end is not needed (given, it is ignored).
+#                 The gate reads config/drive-release.json and config/kit-support.txt as they are,
+#                 so after a change to the apps write the record again first (docs/packaging.md)
 #   --dry-run     download and change nothing; the final gate still runs and prints its verdict
 set -euo pipefail
 
@@ -43,9 +76,22 @@ ACCEPT_LICENSE=0
 APP_ARTIFACTS=()
 PLATFORMS="win-x64,mac-arm64,linux-x64"
 KIWIX_SOURCE_DIR=""
+SUPPORT_END=""
+RELEASE_ENVELOPE=""
+RELEASE_ENVELOPE_GIVEN=0
 SKIP_PACKAGE=0
 VERIFY_ONLY=0
 DRY_RUN=0
+
+# The release envelope's flag once only (T5.10 review m-1), in either spelling: two envelopes would leave open which
+# release the Kit is judged against. The gate tool refuses its flag twice too, and PowerShell the .ps1's parameter.
+release_envelope_once() {
+  if [[ $RELEASE_ENVELOPE_GIVEN -eq 1 ]]; then
+    echo "--release-envelope given more than once: two envelopes would leave open which release the Kit is judged against" >&2
+    exit 1
+  fi
+  RELEASE_ENVELOPE_GIVEN=1
+}
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -58,6 +104,10 @@ while [[ $# -gt 0 ]]; do
     --platforms=*) PLATFORMS="${1#*=}"; shift ;;
     --kiwix-source-dir) KIWIX_SOURCE_DIR="${2:-}"; shift 2 ;;
     --kiwix-source-dir=*) KIWIX_SOURCE_DIR="${1#*=}"; shift ;;
+    --support-end) SUPPORT_END="${2:-}"; shift 2 ;;
+    --support-end=*) SUPPORT_END="${1#*=}"; shift ;;
+    --release-envelope) release_envelope_once; RELEASE_ENVELOPE="${2:-}"; shift 2 ;;
+    --release-envelope=*) release_envelope_once; RELEASE_ENVELOPE="${1#*=}"; shift ;;
     --skip-package) SKIP_PACKAGE=1; shift ;;
     --verify-only) VERIFY_ONLY=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
@@ -91,6 +141,12 @@ for p in "${PLATFORM_LIST[@]}"; do
     exit 2
   fi
 done
+# A Kit's support end (W-17): required on every run that writes, a dry run included, so a rehearsal fails where the run
+# would. Checked as a plain string here; the helper below checks the month itself.
+if [[ $VERIFY_ONLY -eq 0 && -z "$SUPPORT_END" ]]; then
+  echo "--support-end <YYYY-MM> is required: the month this Kit's support ends (config/kit-support.txt)" >&2
+  exit 2
+fi
 # The version the artifacts must carry = the desktop package's (electron-builder and the
 # release workflow name HilbertRaum-<version>-... from apps/desktop/package.json).
 APP_VERSION="$(sed -n 's/^[[:space:]]*"version":[[:space:]]*"\([^"]*\)".*/\1/p' "$REPO_ROOT/apps/desktop/package.json" | head -n1)"
@@ -120,18 +176,68 @@ if [[ ${#APP_ARTIFACTS[@]} -gt 0 && $VERIFY_ONLY -eq 0 ]]; then
     exit 1
   fi
 fi
+# The release's signed envelope (T5.10, W-33): not needed to run (a rehearsal reaches the gate, which refuses the verdict
+# without it), but when given it must exist, checked here before step 1 in every mode, as the artifacts are. It is
+# handed to the gate as given, as the target is (the gate resolves a relative path from this folder); no native
+# pre-flight of its own: the gate is the authority.
+if [[ -n "$RELEASE_ENVELOPE" && ! -f "$RELEASE_ENVELOPE" ]]; then
+  echo "--release-envelope file not found: $RELEASE_ENVELOPE" >&2
+  exit 1
+fi
 
 step() { echo; echo "[$1] $2"; }
+# Runs a node helper of scripts/lib (node --no-warnings: Node's own warnings name local paths) and shows only the lines
+# of its own, each starting with $1; returns its exit code. prepare-drive.sh holds the same function (script-drift.test.ts).
+node_helper() {
+  local prefix="$1" out line code=0
+  shift
+  out="$(node --no-warnings "$@" 2>&1)" || code=$?
+  while IFS= read -r line; do
+    case "$line" in "$prefix"*) echo "  $line" ;; esac
+  done <<< "$out"
+  return "$code"
+}
 
 echo "Build a COMMERCIAL (sellable) drive at: $TARGET"
 echo "  platforms: $PLATFORMS | app version: $APP_VERSION"
 [[ $DRY_RUN -eq 1 ]] && echo "(dry run -- nothing will be changed; the final gate still runs)"
 [[ $VERIFY_ONLY -eq 1 ]] && echo "(verify only -- steps 1-6 skipped)"
 
+# The Kit's support end and the drive's release record (W-17, W-20; docs/app-updates.md §8.4, §8.5) are the build's
+# last writes, by two node helpers. Both are checked here, before any download: node itself, the month (in a dry run
+# too) and whatever config/kit-support.txt holds already (it is written once per Kit), so a build that could not finish
+# stops before step 1, as a missing artifact does (#769). The month is echoed in words for the owner to read.
+KIT_SUPPORT_HELPER="$REPO_ROOT/scripts/lib/write-kit-support.mjs"
+RELEASE_HELPER="$REPO_ROOT/scripts/lib/write-drive-release.mjs"
+if [[ $VERIFY_ONLY -eq 1 ]]; then
+  if [[ -n "$SUPPORT_END" ]]; then echo "(verify only -- --support-end ignored: nothing is written)"; fi
+else
+  if ! command -v node >/dev/null 2>&1; then
+    echo "build-commercial-drive needs node 22.18 or later on PATH: it writes config/kit-support.txt and config/drive-release.json" >&2
+    exit 1
+  fi
+  # The lines node_helper shows are kept, then shown, so the check below can tell whether there was one (node_helper is
+  # prepare-drive.sh's, byte for byte, so it counts nothing itself).
+  check_exit=0
+  check_shown="$(node_helper kit-support.txt "$KIT_SUPPORT_HELPER" --target "$TARGET" --support-end "$SUPPORT_END" --check)" || check_exit=$?
+  if [[ -n "$check_shown" ]]; then printf '%s\n' "$check_shown"; fi
+  if [[ $check_exit -eq 2 ]]; then exit 2; fi
+  # Only the helper's own lines are shown, so a node that ended without one (a helper file missing from the checkout,
+  # whose "Cannot find module" line names a path) would leave no word at all: name the helper and its exit, as the
+  # record block below does (T3.6 B-1). A refusal of the helper's own (another month already on this drive, a stamp
+  # not in the builder's bytes, an old Node) has said why in its line, which then stands alone (P3 exit L-1).
+  if [[ $check_exit -ne 0 ]]; then
+    if [[ -z "$check_shown" ]]; then
+      echo "  write-kit-support.mjs failed (exit $check_exit) before step 1: run it by hand with --check to see why" >&2
+    fi
+    exit 1
+  fi
+fi
+
 if [[ $VERIFY_ONLY -eq 0 ]]; then
 # --- 1. Lay out the drive with the COMMERCIAL policy --------------------------------
 step 1 "Lay out the drive (commercial policy: encryption required, no phone-home)"
-PREP=(--target "$TARGET" --force)
+PREP=(--target "$TARGET" --force --kit)
 [[ $DRY_RUN -eq 1 ]] && PREP+=(--dry-run)
 bash "$SCRIPT_DIR/prepare-drive.sh" "${PREP[@]}"
 
@@ -164,13 +270,19 @@ for os_name in win mac linux; do
     bash "$SCRIPT_DIR/fetch-runtime.sh" "${CPU_NET[@]}"
   fi
 done
-# Second sidecar family (Phase 36): the whisper.cpp transcriber CLI. Upstream ships a
-# prebuilt WINDOWS build only (R-W1); mac/linux whisper builds are a documented manual
-# source-build step (docs/packaging.md) — audio import degrades to a friendly per-file
-# failure on a drive without one.
-WHISPER=(--target "$TARGET" --os win --family whisper_cpp --commercial)
-[[ $DRY_RUN -eq 1 ]] && WHISPER+=(--dry-run)
-bash "$SCRIPT_DIR/fetch-runtime.sh" "${WHISPER[@]}"
+# Second sidecar family (Phase 36): the whisper.cpp transcriber CLI, for every Kit platform
+# (explicit --arch, never inherited from the yaml): upstream's Windows build, and the macOS
+# arm64 and Linux x64 builds HilbertRaum makes from the same pinned source (app-update T5.14;
+# docs/app-updates.md §6.8), all downloaded and checked against the pin like every other
+# engine. The sell gate requires every whisper_cpp build the yaml lists; compiling one is for
+# DIY drives only (docs/packaging.md). script-drift.test.ts holds these entries to the yaml.
+for whisper_entry in "win|x64" "mac|arm64" "linux|x64"; do
+  whisper_os="${whisper_entry%%|*}"
+  whisper_arch="${whisper_entry#*|}"
+  WHISPER=(--target "$TARGET" --os "$whisper_os" --arch "$whisper_arch" --family whisper_cpp --commercial)
+  [[ $DRY_RUN -eq 1 ]] && WHISPER+=(--dry-run)
+  bash "$SCRIPT_DIR/fetch-runtime.sh" "${WHISPER[@]}"
+done
 # OCR language files (Phase 38, D32): the ocr/ asset class — plain sha256-verified
 # traineddata files, OS-independent (one run covers every shipped OS).
 OCR_ASSETS=(--target "$TARGET" --family ocr --commercial)
@@ -248,6 +360,33 @@ if [[ $DRY_RUN -eq 1 ]]; then
 else
   bash "$SCRIPT_DIR/verify-models.sh" --target "$TARGET" --generate
 fi
+
+# --- Record what this drive was built with (W-17, W-20) ------------------------------
+# UN-NUMBERED, like the kiwix bundle: the build's last writes, after step 6 and before the final check, inside the
+# verify-only guard (--verify-only writes neither file). First the Kit's support end, config/kit-support.txt (written
+# once per Kit: the same month is kept, another one refused; docs/app-updates.md §8.4), then the drive's release record,
+# config/drive-release.json (the apps, start files and engines now on the drive, §8.5), which must come last: a change
+# after it leaves a record that no longer says what the drive holds. The stamp is in config/, which the record never
+# lists. A failure of either stops the build here, with the helper's own line.
+echo
+echo "Record what this drive was built with"
+if [[ $DRY_RUN -eq 1 ]]; then
+  echo "  would write config/kit-support.txt: $SUPPORT_END"
+  echo "  would write config/drive-release.json"
+else
+  stamp_exit=0
+  node_helper kit-support.txt "$KIT_SUPPORT_HELPER" --target "$TARGET" --support-end "$SUPPORT_END" || stamp_exit=$?
+  if [[ $stamp_exit -ne 0 ]]; then
+    echo "  write-kit-support.mjs failed (exit $stamp_exit): the build stops here" >&2
+    exit 1
+  fi
+  record_exit=0
+  node_helper drive-release.json "$RELEASE_HELPER" --target "$TARGET" || record_exit=$?
+  if [[ $record_exit -ne 0 ]]; then
+    echo "  write-drive-release.mjs failed (exit $record_exit): the build stops here" >&2
+    exit 1
+  fi
+fi
 fi # end of steps 1-6 (skipped by --verify-only)
 
 # --- 7. Final check: is this drive sellable? ---------------------------------------
@@ -270,7 +409,8 @@ else
 fi
 # No user data on a drive meant to ship empty (spec 12.2, #893). Mirrors assertCommercialDrive's
 # rule (commercial-drive.ts USER_DATA_DIRS / USER_DATA_CONFIG_FILES): every entry directly in these
-# folders is user data -- a file or a link by its own name (a link is never followed), a non-empty
+# folders is user data (updates/: a start on a prepared drive writes updates/update.log, so a Kit
+# that was started before it shipped; app-update W-33) -- a file or a link by its own name (a link is never followed), a non-empty
 # folder as <dir>/<name>/* (an empty one is fine) -- and so is a vault descriptor or a
 # working-copy-lost marker in config/, exact or with a suffix, in any ASCII case (the TS gate's Unicode toLowerCase() also folds rare
 # characters such as the Kelvin sign; a recorded non-goal). Fail closed: a folder
@@ -281,6 +421,7 @@ fi
 USER_DATA_DIRS=(
   workspace
   logs
+  updates
 )
 USER_DATA_CONFIG_FILES=(
   workspace.json
@@ -336,7 +477,8 @@ fi
 eval "$ud_glob_restore"
 # App skills present + user-skills empty (assertCommercialDrive parity, skills plan S9 / §14):
 # a sold drive ships trusted PRODUCT skills under app-skills/ (a folder with a SKILL.md) and an
-# EMPTY user-skills/ (the buyer fills it). Mirrors commercial-drive.ts listSkillFolders.
+# EMPTY user-skills/ (the buyer fills it). Since T8.9 the canonical gate holds app-skills/ to the
+# copy its tool carries, file for file; this only fails early, on a drive with no skill folder.
 app_skill_count=0
 if [[ -d "$TARGET/app-skills" ]]; then
   for sd in "$TARGET/app-skills"/*/; do
@@ -429,7 +571,9 @@ if [[ $DRY_RUN -eq 0 ]]; then
       "llama|runtime/llama.cpp/mac|metal|llama-server" \
       "llama|runtime/llama.cpp/linux|vulkan|llama-server" \
       "llama|runtime/llama.cpp/linux/cpu|cpu|llama-server" \
-      "whisper|runtime/whisper.cpp/win|cpu|whisper-cli.exe"; do
+      "whisper|runtime/whisper.cpp/win|cpu|whisper-cli.exe" \
+      "whisper|runtime/whisper.cpp/mac|cpu|whisper-cli" \
+      "whisper|runtime/whisper.cpp/linux|cpu|whisper-cli"; do
       rt_family="${rt_entry%%|*}"
       rt_rest="${rt_entry#*|}"
       rt_dir="${rt_rest%%|*}"
@@ -477,6 +621,33 @@ if [[ $DRY_RUN -eq 0 ]]; then
       if [[ -e "$TARGET/$swap_left" || -L "$TARGET/$swap_left" ]]; then
         PROBLEMS+=("runtime: $swap_left is left from an interrupted engine install (start the app on this drive once, or delete it)")
       fi
+    done
+  done
+fi
+# T8.9 (docs/app-updates.md 9.5, the engines row (b)): an engine install of the app-update engine half (6.6) works in
+# <os>@<pin>.new and <os>@<pin>.download beside its pin folder, so an interrupted one leaves them in the family dir.
+# Every entry of a family dir named <os>@<x>.new or <os>@<x>.download (any <x>, an empty one too), its letters A-Z
+# folded and nothing else (the ending too), is named, whatever it is: -e || -L sees a dangling link too. A pin folder and
+# any other <os>@ name are the canonical gate's alone (step 7). script-drift.test.ts holds this list to
+# runtime-sources.yaml.
+ENGINE_FAMILY_DIRS=(
+  'runtime/llama.cpp'
+  'runtime/whisper.cpp'
+  'runtime/kiwix-tools'
+)
+if [[ $DRY_RUN -eq 0 ]]; then
+  for fam_dir in "${ENGINE_FAMILY_DIRS[@]}"; do
+    [[ -d "$TARGET/$fam_dir" ]] || continue
+    for fam_entry in "$TARGET/$fam_dir"/*; do
+      [[ -e "$fam_entry" || -L "$fam_entry" ]] || continue
+      fam_name="${fam_entry##*/}"
+      case "$fam_name" in
+        [Ww][Ii][Nn]@*.[Nn][Ee][Ww] | [Ww][Ii][Nn]@*.[Dd][Oo][Ww][Nn][Ll][Oo][Aa][Dd] | \
+        [Mm][Aa][Cc]@*.[Nn][Ee][Ww] | [Mm][Aa][Cc]@*.[Dd][Oo][Ww][Nn][Ll][Oo][Aa][Dd] | \
+        [Ll][Ii][Nn][Uu][Xx]@*.[Nn][Ee][Ww] | [Ll][Ii][Nn][Uu][Xx]@*.[Dd][Oo][Ww][Nn][Ll][Oo][Aa][Dd])
+          PROBLEMS+=("runtime: $fam_dir/$fam_name is left from an interrupted engine install (delete it)")
+          ;;
+      esac
     done
   done
 fi
@@ -531,6 +702,12 @@ if [[ $DRY_RUN -eq 0 ]]; then
   fi
 fi
 [[ $DRY_RUN -eq 1 ]] && echo "  (dry run: weight verification skipped; the canonical gate still runs)"
+# No release envelope, no SELLABLE (T5.10 review M-1): this script's own line, whatever the gate tool answers. A tool built
+# before T5.10 (an out/tools left by an older build, which survives every checkout) knows no envelope and could exit 0;
+# given the flag, it stops at its unknown argument (exit 2).
+if [[ -z "$RELEASE_ENVELOPE" ]]; then
+  PROBLEMS+=("no release envelope given: pass -ReleaseEnvelope / --release-envelope <path>")
+fi
 # Canonical gate (#233, #234): the verdict is assertCommercialDrive()'s, run through the
 # built tool — SELLABLE is printed only when it passes AND the pre-flight found nothing.
 # Reads only the drive (no network). Needs `npm run build` and node on PATH.
@@ -542,7 +719,11 @@ elif ! command -v node >/dev/null 2>&1; then
 else
   echo "  Canonical gate:"
   GATE_EXIT=0
-  node "$GATE_TOOL" --target "$TARGET" --platforms "$PLATFORMS" --app-version "$APP_VERSION" || GATE_EXIT=$?
+  # T5.10: the release envelope, when given. The array always holds the three flags, so it is never empty (Bash 3.2
+  # under set -u refuses an empty one).
+  GATE_ARGS=(--target "$TARGET" --platforms "$PLATFORMS" --app-version "$APP_VERSION")
+  [[ -n "$RELEASE_ENVELOPE" ]] && GATE_ARGS+=(--release-envelope "$RELEASE_ENVELOPE")
+  node "$GATE_TOOL" "${GATE_ARGS[@]}" || GATE_EXIT=$?
   [[ $GATE_EXIT -ne 0 ]] && PROBLEMS+=("canonical gate: not sellable (exit $GATE_EXIT, see above)")
 fi
 if [[ ${#PROBLEMS[@]} -gt 0 ]]; then

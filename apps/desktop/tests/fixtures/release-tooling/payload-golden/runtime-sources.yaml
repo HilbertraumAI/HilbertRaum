@@ -1,0 +1,40 @@
+# The golden release's engine pins (T5.1): copied into the throw-away checkout as model-manifests/runtime-sources.yaml.
+# Made-up versions and URLs (no download is ever made from them); the shape is the app's validator's
+# (apps/desktop/src/shared/runtime-sources.ts). The ocr block is language data, no engine family: the payload names no
+# engine for it.
+llama_cpp:
+  version: b13000
+  builds:
+    - os: win
+      arch: x64
+      backend: vulkan
+      url: https://example.invalid/llama-b13000-bin-win-vulkan-x64.zip
+      sha256: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+      extract_to: runtime/llama.cpp/win
+whisper_cpp:
+  version: v1.9.0
+  builds:
+    - os: win
+      arch: x64
+      backend: cpu
+      url: https://example.invalid/whisper-bin-x64.zip
+      sha256: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
+      extract_to: runtime/whisper.cpp/win
+kiwix_tools:
+  version: '3.9.0'
+  optional: true
+  executables: [kiwix-serve, kiwix-manage, kiwix-search]
+  builds:
+    - os: linux
+      arch: x64
+      backend: cpu
+      url: https://example.invalid/kiwix-tools_linux-x86_64-3.9.0.tar.gz
+      sha256: 'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc'
+      extract_to: runtime/kiwix-tools/linux
+ocr:
+  version: 4.0.0_best_int
+  files:
+    - lang: eng
+      url: https://example.invalid/eng.traineddata.gz
+      sha256: 'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd'
+      dest: ocr/eng.traineddata.gz

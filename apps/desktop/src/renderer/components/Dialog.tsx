@@ -12,20 +12,27 @@ import { englishTranslator, type Translator } from './translator'
  * Focus return for CONTROLLED dialogs: Radix's default close-focus targets its
  * Dialog.Trigger, which controlled dialogs don't render — without this, focus would
  * fall to <body> on close. Captures the focused element when `open` flips true and
- * restores it via onCloseAutoFocus.
+ * restores it via onCloseAutoFocus — or hands it to `returnFocus` when one is given.
  */
-function useReturnFocus(open: boolean): (event: Event) => void {
+function useReturnFocus(
+  open: boolean,
+  returnFocus?: (cameFrom: HTMLElement | null) => void
+): (event: Event) => void {
   const returnTo = useRef<HTMLElement | null>(null)
   useEffect(() => {
     if (open && document.activeElement instanceof HTMLElement) {
       returnTo.current = document.activeElement
     }
   }, [open])
-  return useCallback((event: Event) => {
-    event.preventDefault()
-    returnTo.current?.focus()
-    returnTo.current = null
-  }, [])
+  return useCallback(
+    (event: Event) => {
+      event.preventDefault()
+      if (returnFocus === undefined) returnTo.current?.focus()
+      else returnFocus(returnTo.current)
+      returnTo.current = null
+    },
+    [returnFocus]
+  )
 }
 
 export interface ModalProps {
@@ -107,6 +114,25 @@ export interface ConfirmDialogProps {
   onDismiss?: () => void
   /** Bound translate fn for the built-in Cancel label (i18n record §5 ⑤); English default. */
   t?: Translator
+  /**
+   * The dialog's role (app-update T7.1 part C, rulings Q15): `alertdialog` for a question
+   * that interrupts (the restart dialog, docs/app-updates.md §5.4). Omitted (the default)
+   * keeps Radix's own `dialog`, as every other consumer has it.
+   */
+  role?: 'dialog' | 'alertdialog'
+  /**
+   * Id of the one element inside `children` that describes the dialog, where the whole body
+   * would say too much (the restart dialog: its text, not its help). Omitted (the default)
+   * keeps the whole body as the description (audit L12).
+   */
+  describedBy?: string
+  /**
+   * Where the focus goes when the dialog closes, given the element it came from (null when none had the focus): for a
+   * dialog whose element may be gone or hidden by then (app-update T7.1 part C fix round 1, F3: the restart dialog,
+   * which can open with the unlock screen's sheet). Omitted (the default), the focus goes back to that element, as for
+   * every other consumer.
+   */
+  returnFocus?: (cameFrom: HTMLElement | null) => void
 }
 
 /**
@@ -123,9 +149,12 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
   onDismiss,
-  t = englishTranslator
+  t = englishTranslator,
+  role,
+  describedBy,
+  returnFocus
 }: ConfirmDialogProps): JSX.Element {
-  const onCloseAutoFocus = useReturnFocus(open)
+  const onCloseAutoFocus = useReturnFocus(open, returnFocus)
   // Associate the body via aria-describedby (audit L12): without it a screen reader
   // announces only the title, not the "this permanently deletes…" sentence. When there is
   // no body we keep aria-describedby undefined (the prior value silenced Radix's warning).
@@ -137,7 +166,10 @@ export function ConfirmDialog({
         <RadixDialog.Overlay className="dialog-overlay" />
         <RadixDialog.Content
           className="dialog dialog-confirm"
-          aria-describedby={hasBody ? bodyId : undefined}
+          // Radix spreads these after its own `role="dialog"`: passed only when given, so
+          // the default stays Radix's.
+          {...(role === undefined ? {} : { role })}
+          aria-describedby={describedBy ?? (hasBody ? bodyId : undefined)}
           onCloseAutoFocus={onCloseAutoFocus}
         >
           <RadixDialog.Title className="modal-title">{title}</RadixDialog.Title>

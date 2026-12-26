@@ -1,0 +1,314 @@
+{
+  "contract": "F-20 (P8 adds), a reverse apply's line (record 5.8 \"F-20 (P8 adds)\"; 5.7 `outcome` and `lastAttempt` (P8 adds), `offer` (P8 adds)): status.drive.outcome and lastAttempt for a given last-result.txt and drive, in outcome.json's form (`lines`: last-result.txt's lines oldest first, each LF, the line, LF; `drive`: ../go-back/bases.json's states). The running version is 1.1.0 and this computer's os and boot are {os} and {boot}. An addendum: T8.0g, from the record alone at b41b1f61 (PROVENANCE-p8.md)",
+  "schema": "schema.md",
+  "cases": [
+    {
+      "id": "p8o01-blocked-back",
+      "why": "\"helper-blocked\": mode=back makes the line a reverse apply's: UPD-GO-BACK-BLOCKED by the same computer-and-boot test; params.retry true: this computer and boot and \"Go back\" offered now; to by the folder test",
+      "lines": [
+        "applied 1.1.0 314159265358",
+        "helper-blocked 1.1.0 <token16> os={os} boot={boot} mode=back"
+      ],
+      "drive": "../go-back/bases.json#ready",
+      "outcome": {
+        "code": "UPD-GO-BACK-BLOCKED",
+        "version": "1.1.0",
+        "params": {
+          "to": "1.0.0",
+          "retry": true
+        }
+      },
+      "lastAttempt": {
+        "code": "helper-blocked",
+        "version": "1.1.0",
+        "mode": "back",
+        "to": "1.0.0"
+      }
+    },
+    {
+      "id": "p8o02-blocked-back-not-offered",
+      "why": "retry false when \"Go back\" is not offered now (here: this process's hook has not passed (2b) and the part is not done)",
+      "lines": [
+        "applied 1.1.0 314159265358",
+        "helper-blocked 1.1.0 <token16> os={os} boot={boot} mode=back"
+      ],
+      "drive": {
+        "base": "../go-back/bases.json#ready",
+        "set": {
+          "config/drive-release.json": null
+        }
+      },
+      "given": "this process's hook has not ended (2b)",
+      "outcome": {
+        "code": "UPD-GO-BACK-BLOCKED",
+        "version": "1.1.0",
+        "params": {
+          "to": "1.0.0",
+          "retry": false
+        }
+      }
+    },
+    {
+      "id": "p8o03-blocked-back-no-target",
+      "why": "\"for UPD-GO-BACK-BLOCKED, whose line alone decides it\": a read of updates/previous/ that fails gives to null (its texts then name no target)",
+      "lines": [
+        "applied 1.1.0 314159265358",
+        "helper-blocked 1.1.0 <token16> os={os} boot={boot} mode=back"
+      ],
+      "drive": "../go-back/bases.json#ready",
+      "faults": [
+        {
+          "op": "readdir",
+          "path": "updates/previous",
+          "code": "EIO",
+          "syscall": "scandir"
+        }
+      ],
+      "outcome": {
+        "code": "UPD-GO-BACK-BLOCKED",
+        "version": "1.1.0",
+        "params": {
+          "to": null,
+          "retry": false
+        }
+      },
+      "window": {
+        "keys": [
+          "updates.goBack.blocked.textNoVersion",
+          "updates.goBack.blocked.help"
+        ]
+      }
+    },
+    {
+      "id": "p8o04-mode-forward",
+      "why": "\"only the value back, byte for byte, makes the line a reverse apply's; any other value, or no such field, reads as a forward line\"",
+      "lines": [
+        "applied 1.1.0 314159265358",
+        "helper-blocked 1.1.0 <token16> os={os} boot={boot} mode=forward"
+      ],
+      "drive": "../go-back/bases.json#ready",
+      "outcome": {
+        "code": "UPD-HELPER-BLOCKED",
+        "version": "1.1.0"
+      },
+      "lastAttempt": {
+        "code": "helper-blocked",
+        "version": "1.1.0",
+        "mode": "forward",
+        "to": null
+      }
+    },
+    {
+      "id": "p8o05-mode-upper-case",
+      "why": "as p8o04: BACK is not back byte for byte",
+      "lines": [
+        "applied 1.1.0 314159265358",
+        "helper-blocked 1.1.0 <token16> os={os} boot={boot} mode=BACK"
+      ],
+      "drive": "../go-back/bases.json#ready",
+      "outcome": {
+        "code": "UPD-HELPER-BLOCKED",
+        "version": "1.1.0"
+      }
+    },
+    {
+      "id": "p8o06-first-mode-field-wins",
+      "why": "\"The app reads the first field after the line's first three that starts mode=\"",
+      "lines": [
+        "applied 1.1.0 314159265358",
+        "helper-blocked 1.1.0 <token16> os={os} boot={boot} mode=back mode=forward"
+      ],
+      "drive": "../go-back/bases.json#ready",
+      "outcome": {
+        "code": "UPD-GO-BACK-BLOCKED",
+        "version": "1.1.0",
+        "params": {
+          "to": "1.0.0",
+          "retry": true
+        }
+      }
+    },
+    {
+      "id": "p8o07-first-mode-field-wins-forward",
+      "why": "as p8o06",
+      "lines": [
+        "applied 1.1.0 314159265358",
+        "helper-blocked 1.1.0 <token16> os={os} boot={boot} mode=forward mode=back"
+      ],
+      "drive": "../go-back/bases.json#ready",
+      "outcome": {
+        "code": "UPD-HELPER-BLOCKED",
+        "version": "1.1.0"
+      }
+    },
+    {
+      "id": "p8o08-timeout-back",
+      "why": "\"timeout: shown only while updates/applying/ exists ...; mode back -> UPD-GO-BACK-TIMEOUT, <t> its to line, and the continue offer carries mode and to\"",
+      "lines": [
+        "applied 1.1.0 314159265358",
+        "timeout 1.1.0 271828182845"
+      ],
+      "drive": "../go-back/bases.json#back-folder",
+      "outcome": {
+        "code": "UPD-GO-BACK-TIMEOUT",
+        "version": "1.1.0",
+        "params": {
+          "to": "1.0.0"
+        }
+      },
+      "lastAttempt": {
+        "code": "timeout",
+        "version": "1.1.0",
+        "mode": "back",
+        "to": "1.0.0"
+      },
+      "offer": {
+        "kind": "continue",
+        "version": "1.1.0",
+        "mode": "back",
+        "to": "1.0.0"
+      }
+    },
+    {
+      "id": "p8o09-timeout-back-to-unusable",
+      "why": "to null when the to line is not usable (1.0.0. ends in a dot, 5.3); the texts then name no target",
+      "lines": [
+        "applied 1.1.0 314159265358",
+        "timeout 1.1.0 271828182845"
+      ],
+      "drive": {
+        "base": "../go-back/bases.json#back-folder",
+        "set": {
+          "updates/applying/handoff.txt": {
+            "lines": [
+              "pid {pid.dead}",
+              "version 1.1.0",
+              "budget 30",
+              "os {os}",
+              "boot {boot}",
+              "mode back",
+              "to 1.0.0."
+            ],
+            "eol": "lf"
+          }
+        }
+      },
+      "outcome": {
+        "code": "UPD-GO-BACK-TIMEOUT",
+        "version": "1.1.0",
+        "params": {
+          "to": null
+        }
+      },
+      "offer": {
+        "kind": "continue",
+        "version": "1.1.0",
+        "mode": "back",
+        "to": null
+      },
+      "window": {
+        "keys": [
+          "updates.goBack.timeout.textNoVersion",
+          "updates.goBack.timeout.helpNoVersion"
+        ]
+      }
+    },
+    {
+      "id": "p8o10-io-error-back",
+      "why": "\"io-error ...: a line whose version is the running version, read while updates/previous/ holds a target by \\\"Go back\\\"'s own test of that folder ... UPD-GO-BACK-IO-ERROR\"",
+      "lines": [
+        "applied 1.1.0 314159265358",
+        "io-error 1.1.0 271828182845"
+      ],
+      "drive": "../go-back/bases.json#ready",
+      "outcome": {
+        "code": "UPD-GO-BACK-IO-ERROR",
+        "version": "1.1.0",
+        "params": {
+          "to": "1.0.0"
+        }
+      },
+      "lastAttempt": {
+        "code": "io-error",
+        "version": "1.1.0",
+        "mode": "back",
+        "to": "1.0.0"
+      }
+    },
+    {
+      "id": "p8o11-synced-back",
+      "why": "as p8o10 for synced-folder: UPD-GO-BACK-SYNCED",
+      "lines": [
+        "applied 1.1.0 314159265358",
+        "synced-folder 1.1.0 271828182845"
+      ],
+      "drive": "../go-back/bases.json#ready",
+      "outcome": {
+        "code": "UPD-GO-BACK-SYNCED",
+        "version": "1.1.0",
+        "params": {
+          "to": "1.0.0"
+        }
+      },
+      "lastAttempt": {
+        "code": "synced-folder",
+        "version": "1.1.0",
+        "mode": "back",
+        "to": "1.0.0"
+      }
+    },
+    {
+      "id": "p8o12-io-error-forward",
+      "why": "\"A forward apply's line names the version it did not install\": another version reads as before",
+      "lines": [
+        "applied 1.1.0 314159265358",
+        "io-error 1.2.0 271828182845"
+      ],
+      "drive": "../go-back/bases.json#ready",
+      "outcome": {
+        "code": "UPD-IO-ERROR",
+        "version": "1.2.0"
+      },
+      "lastAttempt": {
+        "code": "io-error",
+        "version": "1.2.0",
+        "mode": "forward",
+        "to": null
+      }
+    },
+    {
+      "id": "p8o13-io-error-no-target",
+      "why": "the running version, but updates/previous/ holds no target (mixed versions): \"its forward text otherwise\"",
+      "lines": [
+        "applied 1.1.0 314159265358",
+        "io-error 1.1.0 271828182845"
+      ],
+      "drive": {
+        "base": "../go-back/bases.json#ready",
+        "set": {
+          "updates/previous/HilbertRaum-1.0.0.AppImage": null,
+          "updates/previous/HilbertRaum-0.9.0.AppImage": {
+            "file": "app-linux-0.9.0"
+          }
+        }
+      },
+      "outcome": {
+        "code": "UPD-IO-ERROR",
+        "version": "1.1.0"
+      }
+    },
+    {
+      "id": "p8o14-went-back",
+      "why": "\"went-back and the other codes read as before\"",
+      "lines": [
+        "applied 1.1.0 314159265358",
+        "went-back 1.1.0 271828182845"
+      ],
+      "drive": "../go-back/bases.json#ready",
+      "outcome": {
+        "code": "UPD-WENT-BACK",
+        "version": "1.1.0"
+      }
+    }
+  ]
+}

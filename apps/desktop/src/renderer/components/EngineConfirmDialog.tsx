@@ -30,6 +30,13 @@ export interface EngineConfirmDialogProps {
   onCancel: () => void
   lang: UiLanguage
   t?: Translator
+  /**
+   * App-update §6.5 "The consent" (T8.5b): the engine offer after an update and its way. The file way shows
+   * `updates.engine.confirm.fileHint` in the hint's place and `.fileHow` under it; either way `updates.engine.confirm.note`
+   * replaces `models.engineConfirm.updateNote` under its condition, and `.perSystem` stands when the root holds an app of
+   * another system (`preview.otherSystems`). Absent: the dialog as #843 built it.
+   */
+  offerWay?: 'download' | 'file'
 }
 
 const FAMILY_NAMES: Record<string, MessageKey> = {
@@ -53,7 +60,8 @@ export function EngineConfirmDialog({
   onConfirm,
   onCancel,
   lang,
-  t = englishTranslator
+  t = englishTranslator,
+  offerWay
 }: EngineConfirmDialogProps): JSX.Element {
   const size = (bytes: number | null): string => (bytes != null ? fmtDiskSize(bytes, lang) : t('packs.tools.sizeUnknown'))
   return (
@@ -109,12 +117,20 @@ export function EngineConfirmDialog({
           <dd>{size(preview.totalBytes)}</dd>
         </dl>
       )}
-      <p className="hint">{t('models.engineConfirm.hint')}</p>
+      {offerWay === 'file' ? (
+        <>
+          <p className="hint">{t('updates.engine.confirm.fileHint')}</p>
+          <p className="hint">{t('updates.engine.confirm.fileHow')}</p>
+        </>
+      ) : (
+        <p className="hint">{t('models.engineConfirm.hint')}</p>
+      )}
       {/* Only the AI engine's update stops the chat model for the swap; a voice-engine-only update
           pauses the transcriber alone (registerEngineIpc `pauseEngineUsers`). */}
       {preview.kind === 'update' && preview.items.some((i) => i.family === 'llama_cpp') && (
-        <p className="hint">{t('models.engineConfirm.updateNote')}</p>
+        <p className="hint">{t(offerWay ? 'updates.engine.confirm.note' : 'models.engineConfirm.updateNote')}</p>
       )}
+      {offerWay && preview.otherSystems === true && <p className="hint">{t('updates.engine.confirm.perSystem')}</p>}
       {blockedReason && <p className="hint">{blockedReason}</p>}
     </ConfirmDialog>
   )

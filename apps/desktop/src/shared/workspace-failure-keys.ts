@@ -1,5 +1,6 @@
-import type { MessageKey } from './i18n'
-import type { BackendStartFailure, StartFailureCause, WorkspaceActionResult } from './types'
+import type { MessageKey, MessageParams } from './i18n'
+import { MIN_PASSWORD_LENGTH, type BackendStartFailure, type StartFailureCause, type WorkspaceActionResult } from './types'
+import { UPDATE_ADDRESS } from './update-address'
 
 // The copy for a failed unlock or create, by `reason` (UI languages wave, UI-languages owner
 // call D-17 (a), 2026-11-11). Before unlock the gate (`renderer/screens/WorkspaceGate.tsx`)
@@ -23,9 +24,27 @@ import type { BackendStartFailure, StartFailureCause, WorkspaceActionResult } fr
 // whose key the gate renders with that floor (`{ min }`). The gate's `canSubmit` holds the same
 // floor before sending, so it shouldn't get that refusal back. That is decided by what the gate
 // knows, never by matching the text (i18n record §3.3 Rule 3).
+//
+// App-update T2.6: `main.workspace.newer` (X01) and `main.workspace.schemaUnreadable` (C01) also
+// name this version's number and the update address. Main and the gate fill every key from
+// `workspaceFailureParams`, so the two texts can only differ by language.
 
 /** Why an unlock or create failed: the `reason` of a failed `WorkspaceActionResult`. */
 export type WorkspaceFailureReason = Extract<WorkspaceActionResult, { ok: false }>['reason']
+
+/**
+ * The parameters every unlock and create failure key is rendered with, by main (`registerWorkspaceIpc.ts`, with the
+ * version `main/index.ts` passes it) and by the gate (with the `appVersion` of main's state): the password floor
+ * (`{min}`), this version's number (`{version}`) and the update address (`{address}`). A key ignores what it doesn't
+ * name. No version (a caller that has none) leaves `{version}` out, so `t()` shows the English text, never a blank.
+ */
+export function workspaceFailureParams(appVersion: string | undefined): MessageParams {
+  return {
+    min: MIN_PASSWORD_LENGTH,
+    address: UPDATE_ADDRESS,
+    ...(appVersion === undefined ? {} : { version: appVersion })
+  }
+}
 
 /** The gate's copy for a failed unlock, by reason (`null`: main never sends it; shows main's `message`). */
 export const UNLOCK_FAILURE_KEYS = {
@@ -38,6 +57,13 @@ export const UNLOCK_FAILURE_KEYS = {
   vault_open_failed: 'main.workspace.vaultOpenFailed',
   vault_recovery_blocked: 'main.workspace.recoveryBlocked',
   workspace_newer: 'main.workspace.newer',
+  // W-68 (app-update wave, T2.14): a schema this version can't parse (copy deck C01). Its `{version}` and `{address}`
+  // come from `workspaceFailureParams` (T2.6), as X01's do.
+  workspace_schema_unreadable: 'main.workspace.schemaUnreadable',
+  // App-update T7.9 part B (rulings Q7): main's check before an unlock attempt found a newer app on the drive. The gate
+  // never shows a text for it: it reads the state again and shows the notice in place of the card. The key is main's
+  // own (`main.workspace.openFailed`), so a gate that ever did show it would show main's text in the gate's language.
+  older_than_drive: 'main.workspace.openFailed',
   // `null`: main never sends these for this call. If it ever does, give the entry a key: a
   // `null` shows main's `message`, in main's language, and the screen is in two languages again.
   workspace_exists: null,
@@ -58,6 +84,12 @@ export const CREATE_FAILURE_KEYS = {
   vault_open_failed: null,
   vault_recovery_blocked: null,
   workspace_newer: 'main.workspace.newer',
+  // W-68: unlock only (copy deck C01: "never on the create form").
+  workspace_schema_unreadable: null,
+  // App-update T7.9 part B, fix round 1 (S-3): main's check before a create attempt found a newer app on the drive, as
+  // before an unlock (record §5.7 "Later in a run"). The gate never shows a text for it: it reads the state again and
+  // shows the notice in place of the form. The key is main's own (`main.workspace.createFailed`), as unlock's is.
+  older_than_drive: 'main.workspace.createFailed',
   workspace_exists: 'main.workspace.exists',
   plaintext_not_allowed: 'main.workspace.plaintextNotAllowed',
   // A password under MIN_PASSWORD_LENGTH, or not a string (A2, #807): rendered with `{ min }`.

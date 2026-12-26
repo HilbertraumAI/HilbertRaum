@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 
 import { promptCacheServerArgs } from '../../src/shared/prompt-cache-rules'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import { mkdirSync, mkdtempSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { stringify } from 'yaml'
@@ -14,7 +14,8 @@ import { stringify } from 'yaml'
 const ipcState = vi.hoisted(() => ({
   handlers: new Map<string, unknown>(),
   clipboardText: null as string | null,
-  clipboardThrows: false
+  clipboardThrows: false,
+  quits: 0
 }))
 const saveDialog = await vi.hoisted(async () => (await import('../helpers/save-dialog')).saveDialogFake())
 vi.mock('electron', () => ({
@@ -22,7 +23,12 @@ vi.mock('electron', () => ({
     handle: (channel: string, fn: unknown) => ipcState.handlers.set(channel, fn),
     removeHandler: (channel: string) => ipcState.handlers.delete(channel)
   },
-  app: { getVersion: () => '0.0.0-test' },
+  app: {
+    getVersion: () => '0.0.0-test',
+    quit: () => {
+      ipcState.quits += 1
+    }
+  },
   BrowserWindow: { getFocusedWindow: () => null },
   dialog: { showSaveDialog: saveDialog.showSaveDialog },
   clipboard: {
@@ -87,6 +93,8 @@ import { decrypt, deserializeBlob } from '../../src/main/services/security/crypt
 import { createLocalApiServer } from '../../src/main/services/local-api/lifecycle'
 import type { MainSettingsKey, RendererSettingsPatch } from '../../src/shared/settings-writers'
 import { benchmarkResult, modelPlacement } from '../helpers/benchmark-records'
+import { manifestsDirWith, rawManifest, writeManifest } from '../helpers/manifest-fixtures'
+import { bundleOnly, NO_MANIFEST_SOURCES } from '../helpers/manifest-sources'
 import { until } from '../helpers/hang-budget'
 import { freePort } from '../helpers/local-api-harness'
 import { workspaceStandIn, type WorkspaceStandIn } from '../helpers/workspace-stand-in'
@@ -105,6 +113,7 @@ beforeEach(() => {
   ipcState.handlers.clear()
   ipcState.clipboardText = null
   ipcState.clipboardThrows = false
+  ipcState.quits = 0
   saveDialog.reset()
 })
 
@@ -267,6 +276,67 @@ describe('registerCoreIpc', () => {
     expect(status.translationDevice).toEqual({ device: 'auto', gpuLayers: 12, totalLayers: 49, live: true })
   })
 
+  // W-70 (app-update plan, T3.11): an active model this version cannot list (one a newer version chose before a "Go
+  // back") is never started, so Home must not say "Getting ready…" for it for ever. The status says so. The shell polls
+  // this handler, so the verdict is read once per unlocked session and model id, never a manifest walk per poll.
+  it('getAppStatus says when the active model is one this version cannot list, read once per session and model (W-70)', async () => {
+    const db = seededDb()
+    const dir = manifestsDirWith(rawManifest())
+    const ws = workspaceStandIn()
+    const ctx = {
+      trustedSenders: ANY_SENDER,
+      paths: { configPath: bogusConfigDir() },
+      db,
+      manifestSources: bundleOnly(dir),
+      workspace: {
+        ...ws,
+        getState: (): WorkspaceStateInfo => ({ state: 'unlocked', mode: 'encrypted', plaintextAllowed: false, encryptionRequired: true })
+      }
+    } as unknown as AppContext
+    registerCoreIpc(ctx)
+    const unavailable = async (): Promise<boolean | undefined> =>
+      ((await invoke(handlers, IPC.getAppStatus)).result as AppStatus).activeModelUnavailable
+
+    updateSettings(db, { activeModelId: 'qwen3-4b-instruct-q4' })
+    expect(await unavailable()).toBe(false)
+    updateSettings(db, { activeModelId: 'qwen9-from-a-newer-version' })
+    expect(await unavailable()).toBe(true)
+    // Read once per session: a definition that appears now is looked for again only after the next unlock.
+    writeManifest(
+      dir,
+      'qwen9.yaml',
+      rawManifest({ id: 'qwen9-from-a-newer-version', display_name: 'Qwen9', local_path: 'models/chat/qwen9.gguf' })
+    )
+    expect(await unavailable()).toBe(true)
+    ws.completeLock()
+    ws.completeUnlock()
+    expect(await unavailable()).toBe(false)
+  })
+
+  // W-70 review R1-4: the status's guard. No definition names an empty id or a value of another type, so without the guard
+  // Home would show "Choose a model" for a stored value that is no model choice at all.
+  it.each<[string, unknown]>([
+    ['an empty id', ''],
+    ['an id of another type (only a later writer could store one)', 42]
+  ])('getAppStatus never flags %s as a model this version cannot list (W-70)', async (_label, stored) => {
+    const db = seededDb()
+    db.prepare("UPDATE settings SET value_json = ? WHERE key = 'activeModelId'").run(JSON.stringify(stored))
+    expect(getSettings(db).activeModelId).toBe(stored)
+    const ctx = {
+      trustedSenders: ANY_SENDER,
+      paths: { configPath: bogusConfigDir() },
+      db,
+      manifestSources: bundleOnly(manifestsDirWith(rawManifest())),
+      workspace: {
+        ...workspaceStandIn(),
+        getState: (): WorkspaceStateInfo => ({ state: 'unlocked', mode: 'encrypted', plaintextAllowed: false, encryptionRequired: true })
+      }
+    } as unknown as AppContext
+    registerCoreIpc(ctx)
+
+    expect(((await invoke(handlers, IPC.getAppStatus)).result as AppStatus).activeModelUnavailable).toBe(false)
+  })
+
   it('writeClipboard writes text via the MAIN clipboard module and reports success', async () => {
     const ctx = {
       trustedSenders: ANY_SENDER,
@@ -278,6 +348,21 @@ describe('registerCoreIpc', () => {
     const { result } = await invoke(handlers, IPC.writeClipboard, 'copy me')
     expect(result).toBe(true)
     expect(ipcState.clipboardText).toBe('copy me')
+  })
+
+  // App-update T7.9 part C (docs/app-updates.md §5.7 "The older-than-drive notice"): "Quit HilbertRaum" in an unlocked
+  // workspace's notice slot starts main's normal quit, once per press. It takes no argument (one sent is ignored) and
+  // answers nothing. The refusal while locked or mid-lock is ipc-lock-coverage.test.ts's. This row proves the call only
+  // (`app.quit()`, counted by the stand-in); that the close guard then saves first, as at every quit (`before-quit`), is
+  // close-guard.test.ts's, and T7.7b walks it in the real app (T7.9 part C fix round 1, lens B T-9: _was_ "so the close
+  // guard saves first", which this row does not show).
+  it('quitApp starts the app\u{2019}s normal quit while the workspace is unlocked', async () => {
+    const ctx = { trustedSenders: ANY_SENDER, paths: {}, workspace: workspaceStandIn() } as unknown as AppContext
+    registerCoreIpc(ctx)
+    expect((await invoke(handlers, IPC.quitApp)).result).toBeUndefined()
+    expect(ipcState.quits).toBe(1)
+    await invoke(handlers, IPC.quitApp, { reason: 'ignored' })
+    expect(ipcState.quits).toBe(2)
   })
 
   it('writeClipboard returns false (never throws) when the clipboard write fails', async () => {
@@ -341,6 +426,8 @@ describe('registerCoreIpc', () => {
       benchmarkHistory: [benchmarkResult()],
       modelPlacements: { qwen: modelPlacement() },
       gpuAutoDisabled: true,
+      // W-70: the engine build the flag was set under (main-owned like the flag).
+      gpuAutoDisabledEngine: { version: 'b9849', backend: 'vulkan' },
       gpuLastError: '2026-11-18T00:00:00.000Z: vk::Device::createBuffer failed',
       gpuProbe: { devices: [CARDS.RTX_3090], probedAt: '2026-11-18T00:00:00.000Z' },
       checksumCache: { 'models/chat/x.gguf': { size: 1, mtimeMs: 2, sha256: 'a'.repeat(64) } }
@@ -702,7 +789,7 @@ describe('registerModelIpc', () => {
   })
 
   it('returns an empty model list when no manifests directory is configured', async () => {
-    const ctx = { db: seededDb(), manifestsDir: null } as unknown as AppContext
+    const ctx = { db: seededDb(), manifestSources: NO_MANIFEST_SOURCES } as unknown as AppContext
     reg(ctx)
     const { result } = await invoke(handlers, IPC.listModels)
     expect(result).toEqual([])
@@ -711,7 +798,7 @@ describe('registerModelIpc', () => {
   it('lists the committed manifests and reports their state', async () => {
     const ctx = {
       db: seededDb(),
-      manifestsDir: CATALOG_MANIFESTS,
+      manifestSources: bundleOnly(CATALOG_MANIFESTS),
       paths: noWeightPaths(),
       isDev: false,
       runtime: { activeModelId: () => null }
@@ -770,7 +857,7 @@ describe('registerModelIpc', () => {
       updateSettings(db, { activeModelId: 'alpha' })
       return {
         db,
-        manifestsDir,
+        manifestSources: bundleOnly(manifestsDir),
         paths: { rootPath: root, configPath: bogusConfigDir() },
         isDev: false,
         runtime: { activeModelId: () => null }
@@ -839,7 +926,7 @@ describe('registerModelIpc', () => {
       }
       return {
         db: seededDb(),
-        manifestsDir,
+        manifestSources: bundleOnly(manifestsDir),
         paths: { rootPath: root, configPath: bogusConfigDir() },
         isDev: false,
         runtime: {
@@ -950,7 +1037,7 @@ describe('registerModelIpc', () => {
       const resetStartFailure = vi.fn()
       const ctx = {
         db: seededDb(),
-        manifestsDir,
+        manifestSources: bundleOnly(manifestsDir),
         paths: { rootPath: root, configPath: bogusConfigDir() },
         isDev: false,
         runtime: { activeModelId: () => null },
@@ -1036,7 +1123,7 @@ describe('registerModelIpc', () => {
       const db = seededDb()
       const paths = { rootPath: d.root, configPath: bogusConfigDir() }
       const checkModel = createModelStartCheck({
-        manifestsDir: d.manifestsDir,
+        manifestSources: bundleOnly(d.manifestsDir),
         paths,
         isDev: false,
         getSettings: () => getSettings(db),
@@ -1059,7 +1146,7 @@ describe('registerModelIpc', () => {
       const rerankerSpawn = fakeSpawn()
       const ctx = {
         db,
-        manifestsDir: d.manifestsDir,
+        manifestSources: bundleOnly(d.manifestsDir),
         paths,
         isDev: false,
         runtime: { activeModelId: () => null },
@@ -1147,7 +1234,7 @@ describe('registerModelIpc', () => {
   it('startRuntime throws on an unknown model id', async () => {
     const ctx = {
       db: seededDb(),
-      manifestsDir: CATALOG_MANIFESTS,
+      manifestSources: bundleOnly(CATALOG_MANIFESTS),
       paths: noWeightPaths(),
       isDev: false,
       runtime: committingRuntime()
@@ -1174,7 +1261,7 @@ describe('registerModelIpc', () => {
     const runtime = committingRuntime() // commits the model `start` is given: nothing committed = never started
     const ctx = {
       db: seededDb(),
-      manifestsDir,
+      manifestSources: bundleOnly(manifestsDir),
       paths: { rootPath: root, configPath: bogusConfigDir() },
       isDev: false,
       runtime
@@ -1195,7 +1282,7 @@ describe('registerModelIpc', () => {
     updateSettings(db, { developerMode: true }) // explicit opt-in (default is now false, M10)
     const ctx = {
       db,
-      manifestsDir: CATALOG_MANIFESTS,
+      manifestSources: bundleOnly(CATALOG_MANIFESTS),
       // A drive whose policy permits unverified models — leniency now needs both a
       // developer AND a permitting policy (M-4 fail-closed neutralizes M-6).
       paths: { rootPath: join(tmpdir(), 'hilbertraum-no-weights'), configPath: devPolicyConfigDir() },
@@ -1223,7 +1310,7 @@ describe('registerModelIpc', () => {
     updateSettings(db, { developerMode: true })
     const ctx = {
       db,
-      manifestsDir: CATALOG_MANIFESTS,
+      manifestSources: bundleOnly(CATALOG_MANIFESTS),
       paths: { rootPath: join(tmpdir(), 'hilbertraum-no-weights'), configPath: devPolicyConfigDir() },
       isDev: false,
       runtime: {
@@ -1280,7 +1367,7 @@ describe('registerModelIpc', () => {
     updateSettings(db, { developerMode: true })
     const ctx = {
       db,
-      manifestsDir,
+      manifestSources: bundleOnly(manifestsDir),
       paths: { rootPath: join(tmpdir(), 'hilbertraum-no-weights'), configPath: devPolicyConfigDir() },
       isDev: false,
       runtime: {
@@ -1312,7 +1399,7 @@ describe('registerModelIpc', () => {
     updateSettings(db, { developerMode: true })
     const ctx = {
       db,
-      manifestsDir: CATALOG_MANIFESTS,
+      manifestSources: bundleOnly(CATALOG_MANIFESTS),
       paths: { rootPath: join(tmpdir(), 'hilbertraum-no-weights'), configPath: devPolicyConfigDir() },
       isDev: false,
       runtime: {
@@ -1340,7 +1427,7 @@ describe('registerModelIpc', () => {
     updateSettings(db, { developerMode: true })
     const ctx = {
       db,
-      manifestsDir: CATALOG_MANIFESTS,
+      manifestSources: bundleOnly(CATALOG_MANIFESTS),
       paths: noWeightPaths(), // missing config dir → no policy.json
       isDev: false,
       runtime: committingRuntime()
@@ -1355,7 +1442,7 @@ describe('registerModelIpc', () => {
     let started = false
     const ctx = {
       db: seededDb(), // developerMode defaults to FALSE (M10)
-      manifestsDir: CATALOG_MANIFESTS,
+      manifestSources: bundleOnly(CATALOG_MANIFESTS),
       paths: noWeightPaths(),
       isDev: true,
       runtime: {
@@ -1375,7 +1462,7 @@ describe('registerModelIpc', () => {
   it('startRuntime refuses a missing model for a non-developer', async () => {
     const ctx = {
       db: seededDb(), // developerMode defaults to false
-      manifestsDir: CATALOG_MANIFESTS,
+      manifestSources: bundleOnly(CATALOG_MANIFESTS),
       paths: noWeightPaths(),
       isDev: false,
       runtime: committingRuntime()
@@ -1401,7 +1488,7 @@ describe('registerModelIpc', () => {
     updateSettings(db, { developerMode: true })
     const ctx = {
       db,
-      manifestsDir: CATALOG_MANIFESTS,
+      manifestSources: bundleOnly(CATALOG_MANIFESTS),
       paths: { rootPath: join(tmpdir(), 'hilbertraum-no-weights'), configPath },
       isDev: true,
       runtime: committingRuntime()
@@ -1415,7 +1502,7 @@ describe('registerModelIpc', () => {
   it('startRuntime rejects an embeddings model (the chat runtime loads chat models only)', async () => {
     const ctx = {
       db: seededDb(),
-      manifestsDir: CATALOG_MANIFESTS,
+      manifestSources: bundleOnly(CATALOG_MANIFESTS),
       paths: noWeightPaths(),
       isDev: true,
       runtime: committingRuntime()
@@ -1440,7 +1527,7 @@ describe('registerModelIpc', () => {
 
     const ctx = {
       db: seededDb(),
-      manifestsDir,
+      manifestSources: bundleOnly(manifestsDir),
       paths: { rootPath: root, configPath: bogusConfigDir() },
       isDev: true,
       runtime: committingRuntime()
@@ -1461,7 +1548,7 @@ describe('registerModelIpc', () => {
     }
     const ctx = {
       db: seededDb(),
-      manifestsDir: CATALOG_MANIFESTS,
+      manifestSources: bundleOnly(CATALOG_MANIFESTS),
       paths: noWeightPaths(),
       isDev: true,
       runtime: { status: () => ({ ...status }), activeModelId: () => status.modelId }
@@ -1477,7 +1564,7 @@ describe('registerModelIpc', () => {
     const stopped = { running: false, modelId: null, port: null, healthy: false, message: 'Stopped' }
     const ctx = {
       db: seededDb(),
-      manifestsDir: CATALOG_MANIFESTS,
+      manifestSources: bundleOnly(CATALOG_MANIFESTS),
       paths: noWeightPaths(),
       isDev: true,
       runtime: { status: () => ({ ...stopped }), activeModelId: () => null }
@@ -1504,7 +1591,7 @@ describe('registerModelIpc', () => {
     updateSettings(db, { gpuAutoDisabled: true })
     const ctx = {
       db,
-      manifestsDir: CATALOG_MANIFESTS,
+      manifestSources: bundleOnly(CATALOG_MANIFESTS),
       paths: noWeightPaths(),
       isDev: true,
       runtime: { status: () => ({ ...running }), activeModelId: () => running.modelId }
@@ -1516,7 +1603,7 @@ describe('registerModelIpc', () => {
     const stopped = { running: false, modelId: null, port: null, healthy: false, message: 'Stopped' }
     const ctx2 = {
       db,
-      manifestsDir: CATALOG_MANIFESTS,
+      manifestSources: bundleOnly(CATALOG_MANIFESTS),
       paths: noWeightPaths(),
       isDev: true,
       runtime: { status: () => ({ ...stopped }), activeModelId: () => null }
@@ -1541,7 +1628,7 @@ describe('registerModelIpc', () => {
     let current = loading(4e9)
     const ctx = {
       db: seededDb(),
-      manifestsDir: CATALOG_MANIFESTS,
+      manifestSources: bundleOnly(CATALOG_MANIFESTS),
       paths: noWeightPaths(),
       isDev: true,
       runtime: { status: () => structuredClone(current), activeModelId: () => null }
@@ -1570,7 +1657,7 @@ describe('registerModelIpc', () => {
   it('verifyModel reports the fresh install state and throws on an unknown id', async () => {
     const ctx = {
       db: seededDb(),
-      manifestsDir: CATALOG_MANIFESTS,
+      manifestSources: bundleOnly(CATALOG_MANIFESTS),
       paths: noWeightPaths(),
       isDev: true,
       runtime: { activeModelId: () => null }
@@ -1584,7 +1671,7 @@ describe('registerModelIpc', () => {
   it('verifyModel re-arms the #372 unloadable-model latch for THAT model only (a re-verified file is a new file)', async () => {
     const ctx = {
       db: seededDb(),
-      manifestsDir: CATALOG_MANIFESTS,
+      manifestSources: bundleOnly(CATALOG_MANIFESTS),
       paths: noWeightPaths(),
       isDev: true,
       runtime: { activeModelId: () => null }
@@ -1648,7 +1735,7 @@ describe('registerModelIpc', () => {
       primeChecksum(shardAbs(root, 3), 'a'.repeat(64))
       const ctx = {
         db: seededDb(),
-        manifestsDir,
+        manifestSources: bundleOnly(manifestsDir),
         paths: { rootPath: root, configPath: bogusConfigDir() },
         isDev: true,
         runtime: { activeModelId: () => null }
@@ -1663,7 +1750,7 @@ describe('registerModelIpc', () => {
       const started: Array<Record<string, unknown>> = []
       const ctx = {
         db: seededDb(),
-        manifestsDir,
+        manifestSources: bundleOnly(manifestsDir),
         paths: { rootPath: root, configPath: bogusConfigDir() },
         isDev: true,
         runtime: {
@@ -1697,7 +1784,7 @@ describe('registerModelIpc', () => {
       const audited: string[] = []
       const ctx = {
         db,
-        manifestsDir: CATALOG_MANIFESTS,
+        manifestSources: bundleOnly(CATALOG_MANIFESTS),
         paths: noWeightPaths(),
         isDev: true, // dev leniency → the missing-weights chat model mock-starts
         audit: (kind: string) => audited.push(kind),
@@ -1723,7 +1810,7 @@ describe('registerModelIpc', () => {
       let aborted = false
       const ctx = {
         db: seededDb(),
-        manifestsDir: CATALOG_MANIFESTS,
+        manifestSources: bundleOnly(CATALOG_MANIFESTS),
         paths: noWeightPaths(),
         isDev: true,
         docTasks: { abortActiveBuild: () => { aborted = true } },
@@ -1742,7 +1829,7 @@ describe('registerModelIpc', () => {
       let started = false
       const ctx = {
         db: seededDb(), // developerMode defaults to false → no mock fallback
-        manifestsDir: CATALOG_MANIFESTS,
+        manifestSources: bundleOnly(CATALOG_MANIFESTS),
         paths: noWeightPaths(),
         isDev: false,
         runtime: { ...START_READS, start: async () => { started = true; return {} }, activeModelId: () => null }
@@ -1764,7 +1851,7 @@ describe('registerModelIpc', () => {
       let started = false
       const ctx = {
         db: seededDb(),
-        manifestsDir,
+        manifestSources: bundleOnly(manifestsDir),
         paths: { rootPath: root, configPath: bogusConfigDir() },
         isDev: true,
         runtime: { ...START_READS, start: async () => { started = true; return {} }, activeModelId: () => null }
@@ -1779,7 +1866,7 @@ describe('registerModelIpc', () => {
       const db = seededDb()
       const ctx = {
         db,
-        manifestsDir: CATALOG_MANIFESTS,
+        manifestSources: bundleOnly(CATALOG_MANIFESTS),
         paths: noWeightPaths(),
         isDev: true,
         runtime: { ...START_READS, start: async () => { started = true; return {} }, activeModelId: () => null }
@@ -1806,7 +1893,7 @@ describe('registerModelIpc', () => {
       const suspend = vi.fn(async () => undefined)
       const ctx = {
         db: seededDb(),
-        manifestsDir: CATALOG_MANIFESTS,
+        manifestSources: bundleOnly(CATALOG_MANIFESTS),
         reranker: { id: 'fake', rerank: async () => [], suspend }
       } as unknown as AppContext
       reg(ctx)
@@ -1820,7 +1907,7 @@ describe('registerModelIpc', () => {
       updateSettings(db, { activeModelId: 'qwen3-4b-instruct-q4' })
       const ctx = {
         db,
-        manifestsDir: CATALOG_MANIFESTS,
+        manifestSources: bundleOnly(CATALOG_MANIFESTS),
         reranker: { id: 'fake', rerank: async () => [], suspend }
       } as unknown as AppContext
       reg(ctx)
@@ -1836,7 +1923,7 @@ describe('registerModelIpc', () => {
       const db = seededDb()
       const ctx = {
         db,
-        manifestsDir: CATALOG_MANIFESTS,
+        manifestSources: bundleOnly(CATALOG_MANIFESTS),
         reranker: { id: 'fake', rerank: async () => [], suspend }
       } as unknown as AppContext
       reg(ctx)
@@ -1850,7 +1937,7 @@ describe('registerModelIpc', () => {
       const suspend = vi.fn(async () => undefined)
       const ctx = {
         db: seededDb(),
-        manifestsDir: CATALOG_MANIFESTS,
+        manifestSources: bundleOnly(CATALOG_MANIFESTS),
         paths: noWeightPaths(),
         isDev: true,
         reranker: { id: 'fake', rerank: async () => [], suspend },
@@ -1874,7 +1961,7 @@ describe('registerModelIpc', () => {
       updateSettings(db, { activeModelId: 'qwen3-4b-instruct-q4' })
       const ctx = {
         db,
-        manifestsDir: CATALOG_MANIFESTS,
+        manifestSources: bundleOnly(CATALOG_MANIFESTS),
         paths: noWeightPaths(),
         isDev: true,
         reranker: { id: 'fake', rerank: async () => [], suspend },
@@ -1956,7 +2043,7 @@ describe('registerModelIpc', () => {
       const devicePosture = vi.fn(() =>
         resolveRerankerDevicePosture(
           getSettings(db),
-          CATALOG_MANIFESTS,
+          bundleOnly(CATALOG_MANIFESTS),
           snapshotRerankerOccupancy(runtime, pendingModelSwitches, () => null)
         )
       )
@@ -1972,7 +2059,7 @@ describe('registerModelIpc', () => {
       })
       const ctx = {
         db,
-        manifestsDir: CATALOG_MANIFESTS,
+        manifestSources: bundleOnly(CATALOG_MANIFESTS),
         reranker,
         runtime,
         pendingModelSwitches,
@@ -2027,7 +2114,7 @@ describe('registerModelIpc', () => {
       updateSettings(db, { developerMode: true })
       const ctx = {
         db,
-        manifestsDir: CATALOG_MANIFESTS,
+        manifestSources: bundleOnly(CATALOG_MANIFESTS),
         // The missing-weights developer start (mock fallback) — no multi-GB hash in a test.
         paths: { rootPath: join(tmpdir(), 'hilbertraum-no-weights'), configPath: devPolicyConfigDir() },
         isDev: false,
@@ -2097,15 +2184,26 @@ describe('maybeAutoStartActiveModel', () => {
     onStart?: () => void
     /** AUD-03: a session-aware workspace stand-in (its `completeLock` / `completeUnlock` drive the session). */
     workspace?: WorkspaceStandIn
+    /** The model definitions this version lists; default the committed catalog. */
+    manifestsDir?: string | null
+    /** W-70: the notice bar (`ctx.runtimeNotice`). */
+    runtimeNotice?: (message: string, target?: 'models') => void
+    /** #599: a start request began (the runtime reads "starting" from here on). */
+    onStartRequest?: () => void
   }): AppContext {
     return {
       db: opts.db,
-      manifestsDir: CATALOG_MANIFESTS,
+      manifestSources: bundleOnly(opts.manifestsDir === undefined ? CATALOG_MANIFESTS : opts.manifestsDir),
       paths: { rootPath: join(tmpdir(), 'hilbertraum-no-weights'), configPath: bogusConfigDir() },
       isDev: true, // developer leniency → the missing-weights model may start (mock fallback)
       workspace: opts.workspace ?? workspaceStandIn({ unlocked: opts.unlocked !== false }),
+      runtimeNotice: opts.runtimeNotice,
       runtime: {
         ...START_READS,
+        beginStartRequest: () => {
+          opts.onStartRequest?.()
+          return START_READS.beginStartRequest()
+        },
         start: async () => {
           opts.onStart?.()
           return { running: true, modelId: 'x', port: null, healthy: true, message: 'ok' }
@@ -2281,5 +2379,183 @@ describe('maybeAutoStartActiveModel', () => {
 
     await sentinelAutoStart()
     expect(started).toBe(true)
+  })
+
+  // W-70 / C09 (app-update plan, T3.11; copy deck part 1): after a "Go back" the workspace keeps the newer version's
+  // choice of model, which release 1 may not list. The auto-start then names it in the notice bar ("Go to AI Model")
+  // instead of failing silently, once per unlocked session, and changes nothing: no start, no other model, no write.
+  describe('an active model this version cannot list (W-70, C09)', () => {
+    const NEWER = 'qwen9-from-a-newer-version'
+    afterEach(() => applyUiLanguageSetting('en'))
+
+    /** One auto-start of `NEWER` (or `modelId`) on a fresh context; what it noticed and how many starts it began. */
+    async function autoStart(
+      db: Db,
+      over: { manifestsDir?: string | null; workspace?: WorkspaceStandIn } = {}
+    ): Promise<{ notices: Array<[string, string | undefined]>; startRequests: number }> {
+      const notices: Array<[string, string | undefined]> = []
+      let startRequests = 0
+      await maybeAutoStartActiveModel(
+        autoStartCtx({
+          db,
+          ...over,
+          runtimeNotice: (message, target) => void notices.push([message, target]),
+          onStartRequest: () => {
+            startRequests += 1
+          }
+        })
+      )
+      return { notices, startRequests }
+    }
+    const settingsRows = (db: Db): unknown =>
+      db.prepare('SELECT key, value_json, updated_at FROM settings ORDER BY key').all()
+
+    it('names the model in the interface language with the AI Model button, starts nothing and changes nothing', async () => {
+      const db = seededDb()
+      updateSettings(db, { activeModelId: NEWER })
+      const before = settingsRows(db)
+
+      applyUiLanguageSetting('en')
+      const en = await autoStart(db)
+      applyUiLanguageSetting('de')
+      const de = await autoStart(db)
+
+      // The deck's text, byte for byte (C09, legal-sensitive and frozen).
+      expect(en.notices).toEqual([
+        [`${NEWER} isn’t available in this version of HilbertRaum, so it wasn’t started. Choose another model on the AI Model screen.`, 'models']
+      ])
+      expect(de.notices).toEqual([
+        [
+          `${NEWER} ist in dieser Version von HilbertRaum nicht verfügbar und wurde deshalb nicht gestartet. Wähle im KI-Modell-Bereich ein anderes Modell.`,
+          'models'
+        ]
+      ])
+      expect(en.startRequests + de.startRequests).toBe(0)
+      // The choice is kept byte for byte (going forward again finds it), and nothing else was written.
+      expect(settingsRows(db)).toEqual(before)
+    })
+
+    it('an id listed only as needing a newer HilbertRaum gets the same notice', async () => {
+      // The usual case after a "Go back": the restored content keeps the newer version's definitions.
+      const dir = manifestsDirWith(rawManifest(), rawManifest({ id: NEWER, local_path: 'models/chat/qwen9.gguf', min_app_version: '999.0.0' }))
+      expect(discoverManifests(dir).unsupported.map((u) => u.manifest.id)).toEqual([NEWER])
+      const db = seededDb()
+      updateSettings(db, { activeModelId: NEWER })
+
+      const { notices, startRequests } = await autoStart(db, { manifestsDir: dir })
+
+      expect(notices).toEqual([[t('en', 'main.models.activeUnavailable', { model: NEWER }), 'models']])
+      expect(startRequests).toBe(0)
+    })
+
+    it('says it once per unlocked session: a failed lock’s restart does not repeat it, the next unlock does', async () => {
+      const db = seededDb()
+      updateSettings(db, { activeModelId: NEWER })
+      const ws = workspaceStandIn()
+
+      expect((await autoStart(db, { workspace: ws })).notices).toHaveLength(1)
+      // registerWorkspaceIpc's failed lock restarts the eager services in the same session (no epoch bump).
+      expect((await autoStart(db, { workspace: ws })).notices).toHaveLength(0)
+      ws.completeLock()
+      ws.completeUnlock()
+      expect((await autoStart(db, { workspace: ws })).notices).toHaveLength(1)
+    })
+
+    it.each<[string, string, () => string | null]>([
+      // The catalog lists it; its weight file is not on this drive (the developer mock fallback starts it here).
+      ['a listed model whose weight file is missing', 'qwen3-4b-instruct-q4', () => CATALOG_MANIFESTS],
+      ['a listed model whose role is not chat', 'multilingual-e5-small-q8', () => CATALOG_MANIFESTS],
+      ['no model definitions folder', NEWER, () => null],
+      ['a definitions folder that cannot be read', NEWER, () => join(tmpdir(), 'hilbertraum-no-such-manifests-dir')]
+    ])('not this case: %s (today’s start path, no notice)', async (_label, modelId, dir) => {
+      const db = seededDb()
+      updateSettings(db, { activeModelId: modelId })
+
+      const { notices, startRequests } = await autoStart(db, { manifestsDir: dir() })
+
+      expect(notices).toEqual([])
+      expect(startRequests).toBe(1)
+    })
+
+    /**
+     * Model definitions where one file cannot be read just now (review R1-3: an antivirus hold on a freshly plugged-in
+     * stick): a folder link named like a definition, which the walk lists as a file and whose read fails (EISDIR) on every
+     * OS. The walk reports it in `errors` and goes on. `junction` needs no privilege on Windows and is a folder symlink elsewhere.
+     */
+    function withHeldDefinition(...readable: Array<Record<string, unknown>>): string {
+      const dir = manifestsDirWith(...readable)
+      symlinkSync(mkdtempSync(join(tmpdir(), 'hilbertraum-held-definition-')), join(dir, 'held.yaml'), 'junction')
+      return dir
+    }
+
+    /** Home's read in the same session: what the status the shell polls says, over the same workspace (one verdict). */
+    async function homeFlagged(db: Db, ws: WorkspaceStandIn, manifestsDir: string = CATALOG_MANIFESTS): Promise<boolean | undefined> {
+      registerCoreIpc({
+        trustedSenders: ANY_SENDER,
+        paths: { configPath: bogusConfigDir() },
+        db,
+        manifestSources: bundleOnly(manifestsDir),
+        workspace: Object.assign(ws, {
+          getState: (): WorkspaceStateInfo => ({ state: 'unlocked', mode: 'encrypted', plaintextAllowed: false, encryptionRequired: true })
+        })
+      } as unknown as AppContext)
+      return ((await invoke(handlers, IPC.getAppStatus)).result as AppStatus).activeModelUnavailable
+    }
+
+    it('one definition that cannot be read just now: no notice, today’s start path, and Home not flagged (R1-3)', async () => {
+      // The held file may be the active model's own: the walk cannot say, so "isn't available in this version" could be
+      // false, and kept for the whole session. A manual start a moment later finds it.
+      const dir = withHeldDefinition(rawManifest({ id: 'another-chat-model', local_path: 'models/chat/another.gguf' }))
+      expect(discoverManifests(dir).errors).toHaveLength(1)
+      const db = seededDb()
+      updateSettings(db, { activeModelId: 'qwen3-4b-instruct-q4' })
+      const ws = workspaceStandIn()
+
+      const { notices, startRequests } = await autoStart(db, { manifestsDir: dir, workspace: ws })
+
+      expect(notices).toEqual([])
+      expect(startRequests).toBe(1)
+      expect(await homeFlagged(db, ws, dir)).toBe(false)
+    })
+
+    it('an id listed as needing a newer HilbertRaum gets the notice even while another definition cannot be read (R1-3)', async () => {
+      const dir = withHeldDefinition(rawManifest({ id: NEWER, local_path: 'models/chat/qwen9.gguf', min_app_version: '999.0.0' }))
+      const walk = discoverManifests(dir)
+      expect([walk.unsupported.map((u) => u.manifest.id), walk.errors.length]).toEqual([[NEWER], 1])
+      const db = seededDb()
+      updateSettings(db, { activeModelId: NEWER })
+      const ws = workspaceStandIn()
+
+      const { notices, startRequests } = await autoStart(db, { manifestsDir: dir, workspace: ws })
+
+      expect(notices).toEqual([[t('en', 'main.models.activeUnavailable', { model: NEWER }), 'models']])
+      expect(startRequests).toBe(0)
+      expect(await homeFlagged(db, ws, dir)).toBe(true)
+    })
+
+    it('an active model id of another type (only a later writer could store one) keeps today’s start path, no notice (R1-4)', async () => {
+      const db = seededDb()
+      db.prepare("UPDATE settings SET value_json = '42' WHERE key = 'activeModelId'").run()
+      expect(getSettings(db).activeModelId).toBe(42)
+
+      const { notices, startRequests } = await autoStart(db)
+
+      expect(notices).toEqual([])
+      expect(startRequests).toBe(1)
+    })
+
+    it('the auto-start switch off: no notice and no start, and Home still shows its no-model state (R1-4)', async () => {
+      const db = seededDb()
+      updateSettings(db, { activeModelId: NEWER, autoStartActiveModel: false })
+      const ws = workspaceStandIn()
+
+      const { notices, startRequests } = await autoStart(db, { workspace: ws })
+
+      expect(notices).toEqual([])
+      expect(startRequests).toBe(0)
+      // The status does not read the switch: Home shows "Almost set up.", "No model selected yet" and "Choose a model"
+      // (ChatHomeNav's W-70 row), which holds, since a manual start cannot run this model either.
+      expect(await homeFlagged(db, ws)).toBe(true)
+    })
   })
 })

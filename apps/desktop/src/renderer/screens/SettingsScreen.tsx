@@ -17,6 +17,7 @@ import { registerBeforeClose } from '../lib/beforeClose'
 import { PrivacyTab } from './settings/PrivacyTab'
 import { DiagnosticsTab } from './settings/DiagnosticsTab'
 import { SkillsTab } from './settings/SkillsTab'
+import { UpdatesTab } from './settings/UpdatesTab'
 import type { SettingsTab } from '../navigation'
 import {
   UI_LANGUAGES,
@@ -30,11 +31,12 @@ import { MIN_PASSWORD_LENGTH, type AppSettings, type ThemeSetting } from '@share
 import { CPU_HI_MIN_THREADS } from '@shared/rerank-rules'
 import type { RendererSettingsPatch } from '@shared/settings-writers'
 
-// Settings (guidelines §2): one utility destination with four tabs.
+// Settings (guidelines §2): one utility destination with five tabs.
 // "General" = the everyday settings; "Privacy & data" and "Diagnostics (advanced)"
 // were once standalone screens and now live here as tabs; "Skills" came back as a tab in
-// the 2026-09-05 rail rework (the composer's skill picker is the everyday entry). The tab
-// switcher reuses SegmentedControl (roving tabindex + arrow keys, guidelines §6).
+// the 2026-09-05 rail rework (the composer's skill picker is the everyday entry); "Updates"
+// (app-update T6.4b) holds this version, the import of an update file and how updates arrive.
+// The tab switcher reuses SegmentedControl (roving tabindex + arrow keys, guidelines §6).
 // The open tab is owned by App.tsx so navigate('settings:privacy') etc. can land on
 // the right tab from anywhere; standalone use (tests) falls back to internal state.
 //
@@ -45,6 +47,7 @@ const TAB_CHOICES: Array<{ value: SettingsTab; labelKey: MessageKey }> = [
   { value: 'general', labelKey: 'settings.tab.general' },
   { value: 'privacy', labelKey: 'settings.tab.privacy' },
   { value: 'skills', labelKey: 'settings.tab.skills' },
+  { value: 'updates', labelKey: 'settings.tab.updates' },
   { value: 'diagnostics', labelKey: 'settings.tab.diagnostics' }
 ]
 
@@ -88,6 +91,7 @@ export function SettingsScreen({ tab, onTabChange }: SettingsScreenProps): JSX.E
       {activeTab === 'general' && <GeneralTab />}
       {activeTab === 'privacy' && <PrivacyTab />}
       {activeTab === 'skills' && <SkillsTab />}
+      {activeTab === 'updates' && <UpdatesTab />}
       {activeTab === 'diagnostics' && <DiagnosticsTab />}
     </div>
   )

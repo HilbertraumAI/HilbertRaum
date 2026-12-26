@@ -10,6 +10,7 @@ import {
   VaultMissingError,
   VaultOpenFailedError,
   VaultRecoveryBlockedError,
+  VaultSchemaUnreadableError,
   WorkspaceExistsError,
   WrongPasswordError,
   isVaultNewerError,
@@ -29,6 +30,9 @@ import { getSettings } from '../services/settings'
 import { purgeResidentVectors } from '../services/embeddings'
 import { log, attachVaultKey, detachVaultKey, usesPlaintextLog, rekeyVaultLog } from '../services/logging'
 import { failureForLog } from '../services/failure-for-log'
+import type { UpdateService } from '../services/updates/service'
+import { writeUnlockLine, type UpdateLogPaths } from '../services/updates/update-log'
+import { workspaceFailureParams } from '../../shared/workspace-failure-keys'
 import { perfMark, perfMs } from '../services/perf'
 import {
   MIN_PASSWORD_LENGTH,
@@ -204,6 +208,18 @@ function logProbeFallbacks(ctx: AppContext): void {
 }
 
 /**
+ * App-update T2.2 (W-9): log each `last_writer` stamp an open could not write; the stamp is best effort, so the workspace
+ * opened as usual. The content-free code only (SQLite's result code and fixed description, a Node error code, or
+ * `no-app-version`), never SQLite's message, which quotes what a planted trigger says and names objects. The controller
+ * keeps the codes until a handler that can log (an unlock, a create, a lock); `main/index.ts` logs the start's.
+ */
+export function logStampFailures(workspace: { takeStampFailures?: () => string[] }): void {
+  for (const code of workspace.takeStampFailures?.() ?? []) {
+    log.warn("The workspace opened, but its database's last-writer stamp could not be written", { code })
+  }
+}
+
+/**
  * #973 (a log line, no audit type, as #911's): what the last unlock did with a staged copy of the database that no rekey
  * journal listed: removed it, because it does not open under this workspace's key (a create cut short by a crash left
  * it, or it came from another workspace), or (#1027) because the workspace file opens under that key too and so holds
@@ -270,11 +286,73 @@ export interface WorkspaceIpcHooks {
    *  never for one that failed or was refused (a step after the open included), nor for an unlock that found it already
    *  open. `index.ts` binds the quit closure's `onWorkspaceUnlocked`. */
   onUnlocked?: () => void
+  /** App-update T2.6: the running app's version (`index.ts` passes `app.getVersion()`; repo-hygiene.test.ts holds the
+   *  call site). It fills the `{version}` of the newer-workspace copy (X01, C01) in main's message, and rides on the
+   *  states the gate is shown (`WorkspaceStateInfo.appVersion`), so the gate fills the same text before any unlock.
+   *  Left out (the test contexts), the copy shows `{version}` as written, in English, and the states carry none. */
+  appVersion?: string
+  /** App-update T3.10 (W-14, F-11): the drive whose `updates/update.log` gets the unlock line (`index.ts` passes the
+   *  start's paths, the startup line's; repo-hygiene.test.ts holds the call site). Left out (the test contexts), no line
+   *  is written and none is counted as skipped. */
+  updateLog?: UpdateLogPaths
+  /** App-update T6.12 (F-21, W-58): this start is a macOS copy run from the start file's cache folder with no drive root
+   *  (`index.ts` passes the value `initBackend` decided; repo-hygiene.test.ts holds the call site). It rides on the
+   *  states the gate is shown (`WorkspaceStateInfo.macCacheCopy`) until this process's workspace is first `unlocked`.
+   *  Left out or false (the test contexts, any other start), no state carries it. */
+  macCacheCopy?: boolean
+  /** App-update T7.9 part B (docs/app-updates.md §5.7 "Older than the drive"; rulings Q7): the process's one update
+   *  service (`index.ts` passes it). Its check runs before each unlock attempt (one of main's three moments), and its
+   *  kept "yes" rides on the states the gate is shown (`WorkspaceStateInfo.olderThanDrive`). Left out (the test
+   *  contexts), nothing is checked and no state carries it. */
+  olderThanDrive?: Pick<UpdateService, 'checkOlderThanDrive' | 'keptOlderThanDrive'>
 }
 
 export function registerWorkspaceIpc(ctx: AppContext, hooks: WorkspaceIpcHooks = {}): void {
   const ipcHandle = guardedHandleFor(ctx)
-  ipcHandle(IPC.getWorkspaceState, (): WorkspaceStateInfo => ctx.workspace.getState())
+  // The parameters of every failure key, the gate's too (`shared/workspace-failure-keys.ts`).
+  const failureParams = workspaceFailureParams(hooks.appVersion)
+  // App-update T6.12 (docs/app-updates.md §3.6 "How it reaches the screen"): the macOS notice's fact, cleared for good at
+  // the first `unlocked` state this registration sees: at the start (a workspace opened before the channels), after
+  // every unlock attempt and create (one that opened the workspace and then failed a step included), when a lock begins,
+  // and on any state handed to the gate. The state is read through `getState()`, a status read.
+  let macCacheCopyNotice = hooks.macCacheCopy === true
+  const noteUnlocked = (): void => {
+    if (macCacheCopyNotice && ctx.workspace.getState().state === 'unlocked') macCacheCopyNotice = false
+  }
+  noteUnlocked()
+  /** App-update T7.9 part B: the update service's kept older-than-drive "yes", or null (none kept, no service, or a read
+   *  that throws: the service's never does). A status read, no check of its own. */
+  const keptOlderThanDrive = (): { version: string } | null => {
+    try {
+      const kept = hooks.olderThanDrive?.keptOlderThanDrive() ?? null
+      return kept === null ? null : { version: kept.version }
+    } catch {
+      return null
+    }
+  }
+  /** A state the gate is shown, with this version on it (T2.6), the macOS notice's fact until the first unlock (T6.12),
+   *  and the update service's kept older-than-drive "yes" while the workspace is not unlocked (T7.9 part B). */
+  const forGate = (state: WorkspaceStateInfo): WorkspaceStateInfo => {
+    if (state.state === 'unlocked') macCacheCopyNotice = false
+    const versioned = hooks.appVersion === undefined ? state : { ...state, appVersion: hooks.appVersion }
+    const older = state.state === 'unlocked' ? null : keptOlderThanDrive()
+    const shown = older === null ? versioned : { ...versioned, olderThanDrive: older }
+    return macCacheCopyNotice ? { ...shown, macCacheCopy: true } : shown
+  }
+  ipcHandle(IPC.getWorkspaceState, (): WorkspaceStateInfo => forGate(ctx.workspace.getState()))
+
+  // App-update T3.10 (the T3.10 sheet's (c)): a start that opened a plaintext workspace (dev builds only: it needs
+  // `isDev`) writes that open's unlock line too, with the same fields: here, the one place that writes the line, once
+  // per start, after the startup line. A newer database left closed is `workspace_newer`. Only with the drive given.
+  if (hooks.updateLog !== undefined) {
+    const startOpen = ctx.workspace.takeOpenFacts?.() ?? null
+    if (startOpen !== null) {
+      const opened = ctx.workspace.getState().state === 'unlocked'
+      if (opened || ctx.workspace.isNewerWorkspace?.() === true) {
+        writeUnlockLine(hooks.updateLog, { result: opened ? 'ok' : 'workspace_newer', open: startOpen, thrown: undefined })
+      }
+    }
+  }
 
   ipcHandle(IPC.unlockWorkspace, (_e, password: string): WorkspaceActionResult => {
     // The renderer is the untrusted boundary in Electron (M-S2): args are TS-typed but
@@ -290,6 +368,42 @@ export function registerWorkspaceIpc(ctx: AppContext, hooks: WorkspaceIpcHooks =
     // diagnostics log into a buffer that already holds it (duplicating it), and restart the model,
     // the local API and the knowledge-pack session.
     if (ctx.workspace.isUnlocked()) return { ok: true, state: ctx.workspace.getState() }
+    // App-update T7.9 part B (docs/app-updates.md §5.7 "Older than the drive", "Later in a run"; rulings Q7): the update
+    // service's older-than-drive check, one of main's three moments, answers before the attempt counts: on a "yes" (this
+    // check's, or one kept earlier in the run) no attempt is made and no `unlock` line is written, and the answer's main
+    // text is one the gate never shows (it reads the state again and shows the notice in place of the card). A check
+    // that throws (the service's never does) is no "yes": the attempt goes on.
+    if (olderThanDriveBeforeAttempt()) return { ok: false, reason: 'older_than_drive', message: tMain('main.workspace.openFailed') }
+    // App-update T3.10 (W-14, F-11; CF-23): one `unlock` line in the drive's update.log per attempt, written once the
+    // answer is decided and from the answer itself, so no arm can forget it or write it twice (a step after the open
+    // that throws answers `error`, one line). The answers above checked no password and write none (a malformed call
+    // would let a renderer flush the log at no key derivation's cost). Nothing else new runs before the password check.
+    let thrown: unknown
+    const result = attemptUnlock(password, (err) => {
+      thrown = err
+    })
+    noteUnlocked() // T6.12: an unlock that opened the workspace, a step after the open failing included
+    writeUnlockLine(hooks.updateLog, {
+      result: result.ok ? 'ok' : result.reason,
+      open: ctx.workspace.takeOpenFacts?.() ?? null,
+      thrown
+    })
+    return result
+  })
+
+  /** T7.9 part B: the update service's check before an unlock attempt (and, since fix round 1, a create attempt): true on
+   *  a "yes"; false without a service, on no "yes", or when the check throws. */
+  function olderThanDriveBeforeAttempt(): boolean {
+    try {
+      return (hooks.olderThanDrive?.checkOlderThanDrive() ?? null) !== null
+    } catch {
+      return false
+    }
+  }
+
+  /** The unlock attempt behind the handler above: the unlock, its post-unlock steps and the mapping of every refusal to
+   *  its answer. `keep` hears what a refused or failed attempt threw (for the update.log line's content-free fields). */
+  function attemptUnlock(password: string, keep: (err: unknown) => void): WorkspaceActionResult {
     try {
       const unlockT0 = performance.now()
       const state = ctx.workspace.unlock(password)
@@ -310,6 +424,7 @@ export function registerWorkspaceIpc(ctx: AppContext, hooks: WorkspaceIpcHooks =
       }
       logStageOutcome(ctx)
       logProbeFallbacks(ctx)
+      logStampFailures(ctx.workspace)
       // Audit: writing this also flushes events buffered while locked —
       // which is how the unlock_failed events below ever reach the log. NEVER the
       // password, in any branch.
@@ -346,10 +461,11 @@ export function registerWorkspaceIpc(ctx: AppContext, hooks: WorkspaceIpcHooks =
       // flag that blamed the GPU, raw loader lines on failed documents) — the auto-start reads it.
       healEngineLoadState(ctx)
       const firstBenchmark = prepareFirstBenchmark(ctx)
-      // #380: the auto-start waits for the session's probe (≈1 s idle; resolved at once with no
-      // binary), so the ladder finds a settled device list instead of racing the weight upload
-      // for the driver. `maybeAutoStartActiveModel` re-checks admission and `startModelRuntime`
-      // the epoch, so a lock landing inside that ≈1 s is handled exactly as before.
+      // #380: the auto-start waits for the session's probe (≈1 s idle, plus the first engine check
+      // before the probe's spawn, #1012: seconds on a slow stick; resolved at once with no binary),
+      // so the ladder finds a settled device list instead of racing the weight upload for the
+      // driver. `maybeAutoStartActiveModel` re-checks admission and `startModelRuntime` the epoch,
+      // so a lock landing inside that wait is handled exactly as before.
       const autoStarted = firstBenchmark.probed.then(() => maybeAutoStartActiveModel(ctx))
       void scheduleFirstBenchmark(ctx, firstBenchmark, autoStarted)
       // Post-unlock seam for the local API (policy ∧ setting gated; D3/D7).
@@ -366,6 +482,7 @@ export function registerWorkspaceIpc(ctx: AppContext, hooks: WorkspaceIpcHooks =
       hooks.onUnlocked?.()
       return { ok: true, state }
     } catch (err) {
+      keep(err)
       logStageOutcome(ctx) // #973 (review round 2 F4): a staged copy removed before a later step failed
       // instanceof PLUS the name: the production rollup bundle can contain a second,
       // tree-shaken copy of workspace-vault (module-id quirk), and the class thrown by
@@ -398,6 +515,23 @@ export function registerWorkspaceIpc(ctx: AppContext, hooks: WorkspaceIpcHooks =
           ok: false,
           reason: 'vault_damaged',
           message: tMain('main.workspace.vaultDamaged')
+        }
+      }
+      // W-68 (app-update wave, T2.14): the password verified, but SQLite cannot parse the database's schema ("malformed
+      // database schema"): most likely a newer version's schema text, possibly damage inside the schema itself. Its own
+      // reason and copy (C01: a newer version can open it; if none was ever used here, keep the files and see the
+      // troubleshooting guide), never `vault_damaged`'s "restore from a backup". The log line and the audit line are
+      // fixed words: SQLite's message quotes the schema, and the error keeps none of it. instanceof PLUS the name, as above.
+      if (
+        err instanceof VaultSchemaUnreadableError ||
+        (err instanceof Error && err.name === 'VaultSchemaUnreadableError')
+      ) {
+        log.warn('Workspace unlock refused: this version could not read the database schema (password verified)')
+        ctx.audit?.('workspace_unlock_failed', 'Workspace unlock failed (database schema unreadable)')
+        return {
+          ok: false,
+          reason: 'workspace_schema_unreadable',
+          message: tMain('main.workspace.schemaUnreadable', failureParams)
         }
       }
       // #844: the password verified and SQLite found a database, but opening it could not finish
@@ -495,25 +629,25 @@ export function registerWorkspaceIpc(ctx: AppContext, hooks: WorkspaceIpcHooks =
       }
       // #845: the vault's own format (its descriptor, KDF, `.enc` frame or rekey journal) was written
       // by a NEWER build: refused before the password was checked and before anything was written. The
-      // same reason + copy as #247 (update the app; nothing was changed), with a log line naming the
-      // artifact and the version found. Name-based like the arms above (bundle-duplication quirk).
+      // same reason + copy as #247 (install the newer version; the workspace is unchanged), with a log line naming
+      // the artifact and the version found. Name-based like the arms above (bundle-duplication quirk).
       if (isVaultNewerError(err)) {
         log.warn('Workspace unlock refused: the vault format was written by a newer build', {
           what: err.what,
           found: err.found
         })
         ctx.audit?.('workspace_unlock_failed', 'Workspace unlock refused (newer workspace)')
-        return { ok: false, reason: 'workspace_newer', message: tMain('main.workspace.newer') }
+        return { ok: false, reason: 'workspace_newer', message: tMain('main.workspace.newer', failureParams) }
       }
       // #247: the password verified but the database was written by a NEWER build. Its own
-      // reason + copy (update the app); the vault is untouched and nothing was written.
+      // reason + copy (install the newer version); the vault is untouched and nothing was written.
       if (isWorkspaceNewerError(err)) {
         log.warn('Workspace unlock refused: the database was written by a newer build', {
           found: err.found,
           supported: err.supported
         })
         ctx.audit?.('workspace_unlock_failed', 'Workspace unlock refused (newer workspace)')
-        return { ok: false, reason: 'workspace_newer', message: tMain('main.workspace.newer') }
+        return { ok: false, reason: 'workspace_newer', message: tMain('main.workspace.newer', failureParams) }
       }
       // #956: a file error (a roll-forward or a rekey recovery that cannot write) logs its code and system call, never
       // its message, which names the drive's paths; any other error keeps its message (`failureForLog`).
@@ -521,7 +655,7 @@ export function registerWorkspaceIpc(ctx: AppContext, hooks: WorkspaceIpcHooks =
       ctx.audit?.('workspace_unlock_failed', 'Workspace unlock failed')
       return { ok: false, reason: 'error', message: tMain('main.workspace.openFailed') }
     }
-  })
+  }
 
   ipcHandle(
     IPC.createWorkspace,
@@ -546,6 +680,10 @@ export function registerWorkspaceIpc(ctx: AppContext, hooks: WorkspaceIpcHooks =
           message: tMain('main.workspace.passwordTooShort', { min: MIN_PASSWORD_LENGTH })
         }
       }
+      // App-update T7.9 part B, fix round 1 (S-3): a create attempt is checked as an unlock attempt is, after the answers
+      // above, which attempt nothing: on a "yes" no workspace is made, and the answer's main text is one the gate never
+      // shows (it reads the state again and shows the notice in place of the form).
+      if (olderThanDriveBeforeAttempt()) return { ok: false, reason: 'older_than_drive', message: tMain('main.workspace.createFailed') }
       try {
         const state = ctx.workspace.create(password, mode)
         // #936 review SF-2, #955 item 4: like an unlock, a create is no moment of a quit (the close guard holds the
@@ -557,6 +695,7 @@ export function registerWorkspaceIpc(ctx: AppContext, hooks: WorkspaceIpcHooks =
         // the plain file (`attachLogKey` dispatches on the workspace mode).
         attachLogKey(ctx)
         log.info('Workspace created', { mode })
+        logStampFailures(ctx.workspace)
         ctx.audit?.('workspace_created', 'Workspace created', { mode })
         // Settings are readable now — main-side emissions follow the user's language.
         refreshUiLanguage(ctx)
@@ -586,7 +725,7 @@ export function registerWorkspaceIpc(ctx: AppContext, hooks: WorkspaceIpcHooks =
             found: err.found,
             supported: err.supported
           })
-          return { ok: false, reason: 'workspace_newer', message: tMain('main.workspace.newer') }
+          return { ok: false, reason: 'workspace_newer', message: tMain('main.workspace.newer', failureParams) }
         }
         // #807: the two expected refusals are typed, each with its own reason, which the gate renders in its own
         // language (D-17). A workspace is already on the drive: a new one would replace the user's data with an empty
@@ -624,6 +763,8 @@ export function registerWorkspaceIpc(ctx: AppContext, hooks: WorkspaceIpcHooks =
         // system call only; any other error keeps its message (#844's open failure adds what failed, its `failure`).
         log.error('Workspace create failed', failureForLog(err))
         return { ok: false, reason: 'error', message: tMain('main.workspace.createFailed') }
+      } finally {
+        noteUnlocked() // T6.12: a create that opened the workspace, a step after the open failing included
       }
     }
   )
@@ -705,7 +846,7 @@ export function registerWorkspaceIpc(ctx: AppContext, hooks: WorkspaceIpcHooks =
         }
         // Everything else, including the #845 refusals (the descriptor on disk is a newer build's, or no
         // longer the one this session unlocked; nothing was written), reads "change failed, your current
-        // password still works": true, and the gate's "update the app to open it" would be wrong on an
+        // password still works": true, and the gate's "install the newer version" would be wrong on an
         // open workspace. #956: a file error (the descriptor's temp, a document sidecar or a stored copy the rekey
         // stages) logs its code and system call, never its message, which names the path; any other error keeps its
         // message (`failureForLog`).
@@ -734,7 +875,9 @@ export function registerWorkspaceIpc(ctx: AppContext, hooks: WorkspaceIpcHooks =
     // invoke RESOLVES, so the refusal is what the user's next click gets either way.
     ctx.workspace.beginLock()
     try {
-      return await runLockTeardown(ctx)
+      noteUnlocked() // T6.12: the workspace this lock closes was unlocked (inside the try: the disarm below covers it)
+      // The locked state is the one the gate shows next (T2.6: with this version on it).
+      return forGate(await runLockTeardown(ctx))
     } catch (err) {
       // AUD-02 — the SINGLE disarm point for every failure path out of the teardown, including
       // the CODE-1a failed re-encrypt below and any throw from a teardown boundary. Arming a
@@ -823,6 +966,13 @@ async function runLockTeardown(ctx: AppContext): Promise<WorkspaceStateInfo> {
   // abort instead of on the killed socket; nothing is persisted (`runBenchmarkAndPersist`).
   try {
     ctx.cancelBenchmark?.()
+  } catch {
+    /* best-effort */
+  }
+  // App-update T8.8 E9: and the names of the user's files an engine file job lists (its wrong and ignored files), so
+  // `engine:getJob` after the lock serves none of them.
+  try {
+    ctx.forgetEngineFileNames?.()
   } catch {
     /* best-effort */
   }
@@ -959,6 +1109,7 @@ async function runLockTeardown(ctx: AppContext): Promise<WorkspaceStateInfo> {
     // (S-5: before, the line named no cause at all). No path, no message of the cause.
     log.error('Workspace lock failed — workspace stays unlocked', failureForLog(err))
     logProbeFallbacks(ctx)
+    logStampFailures(ctx.workspace) // the re-open after a failed lock stamps, often on a full drive
     ctx.audit?.('workspace_lock_failed', 'Workspace lock failed (workspace stays unlocked)')
     throw new Error(tMain('main.workspace.lockFailed'))
   }
@@ -973,6 +1124,7 @@ async function runLockTeardown(ctx: AppContext): Promise<WorkspaceStateInfo> {
     log.warn('Workspace locked at its last saved state: the working file was gone or no longer a database')
   }
   logProbeFallbacks(ctx)
+  logStampFailures(ctx.workspace)
   log.info('Workspace locked (sidecars stopped)')
   return state
 }

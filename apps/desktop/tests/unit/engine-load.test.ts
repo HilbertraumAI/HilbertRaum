@@ -14,6 +14,7 @@ import {
   isEngineCannotRunError,
   onEngineProblemDropped,
   onEngineProblemsChanged,
+  reportDamagedEngineFiles,
   reportEngineProblem,
   resetEngineProblemsForTest
 } from '../../src/main/services/runtime/engine-load'
@@ -366,6 +367,20 @@ describe('the session verdict store', () => {
     clearEngineProblemFor('llama_cpp', KIT_MAIN)
     reportEngineProblem(VC_OUTDATED, KIT_CPU)
     expect(engineProblemFor('llama_cpp')).toEqual(VC_OUTDATED)
+  })
+
+  // T8.8 E13 (C29): an update's pin folder that this session's install put on the drive and that lost a file since (an
+  // antivirus removing a program at its first start from a new folder). The status read reports it as that folder's
+  // damage, which another install does repair: never `afterInstall`, so its notice keeps both reinstalls. The same fresh
+  // program reported without `pinFolder` (a start of the whole copy refused) still says it.
+  it('a damaged pin folder an install just put there is never afterInstall (T8.8 E13)', () => {
+    const PIN_MAIN = 'E:\\runtime\\llama.cpp\\win@b13000\\llama-server.exe'
+    engineInstalled('llama_cpp', [PIN_MAIN])
+    reportDamagedEngineFiles('llama_cpp', PIN_MAIN, 'win32', { pinFolder: true })
+    expect(engineProblemFor('llama_cpp')).toEqual({ family: 'llama_cpp', reason: 'files-damaged', os: 'win', exit: 'not started', pinFolder: true })
+    clearEngineProblem('llama_cpp', 'gone')
+    reportDamagedEngineFiles('llama_cpp', PIN_MAIN, 'win32')
+    expect(engineProblemFor('llama_cpp')).toEqual({ family: 'llama_cpp', reason: 'files-damaged', os: 'win', exit: 'not started', afterInstall: true })
   })
 
   // A clear runs inside LlamaServer.start()'s healthy path (#654): a listener that throws there must not fail it.

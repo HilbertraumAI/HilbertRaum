@@ -1,0 +1,111 @@
+# P11b T11.6 round 5 walk part 7, 2026-12-23T01:05:24.6627557+01:00, 64-bit True
+# env: HILBERTRAUM_UPDATE_WALK=1 HILBERTRAUM_UPDATE_WALK_AV_EXCEPTION=in HILBERTRAUM_UPDATE_WALK_FAT_PROBE=<papers>\fat-lock-probe.cmd HILBERTRAUM_UPDATE_WALK_LAST=8 HILBERTRAUM_UPDATE_WALK_MODEL=<test-drive>\models\chat\qwen3-4b-instruct-q4.gguf HILBERTRAUM_UPDATE_WALK_OLD_ENGINE=<test-drive>\runtime\llama.cpp\win HILBERTRAUM_UPDATE_WALK_PART=7 HILBERTRAUM_UPDATE_WALK_PULL=G:\HR-P11a\T11.8 HILBERTRAUM_UPDATE_WALK_RUN=09f8dd9f00a6 HILBERTRAUM_UPDATE_WALK_SPEECH=E:\HR-P11a\T11.8\sources HILBERTRAUM_UPDATE_WALK_TIMING_E=E:\HR-P11a\T11.8 HILBERTRAUM_UPDATE_WALK_USB_PORT=17 HILBERTRAUM_UPDATE_WALK_USB_SCRIPT=<papers>\usb-port-speed.ps1 HILBERTRAUM_UPDATE_WALK_VHD=V:\HR-P11a\T11.8 HILBERTRAUM_UPDATE_WALK_ZIM=E:\HR-P11a\T11.8\sources\wikipedia_en_physics_mini_2026-07.zim
+# cwd <repo>\apps\desktop; HEAD 5cd1fa3e; status:
+# filter: -t "(G0|D61-11|D61-12|FL-U):"
+# before: 53588393984 bytes free on E: (49,91 GB)
+# vitest output: <papers>\box-s5-rehearsal.txt.vitest.txt
+# after: 53588393984 bytes free on E: (49,91 GB)
+# exit 0 after 1222 s, 2026-12-23T01:25:49.0035845+01:00
+# part 7 G0: passed at 2026-12-23T00:05:44.999Z
+# part 7 R7-W: passed at 2026-12-22T00:36:16.311Z
+# part 7 S5-P2: passed at 2026-12-22T14:32:51.372Z
+# part 7 S5-P3: passed at 2026-12-22T14:34:24.132Z
+# part 7 S5-E1: passed at 2026-12-22T14:36:05.027Z
+# part 7 S5-E2: passed at 2026-12-22T14:37:43.589Z
+# part 7 S5-E3: passed at 2026-12-22T14:39:27.188Z
+# part 7 S5-E4: passed at 2026-12-22T14:41:20.942Z
+# part 7 S5-E5: passed at 2026-12-22T14:44:19.499Z
+# part 7 M2D6: passed at 2026-12-22T23:20:32.194Z
+# part 7 PF-U1: passed at 2026-12-23T00:04:59.307Z
+# part 7 PF-U2: passed at 2026-12-22T23:56:10.152Z
+# part 7 PF-U3: passed at 2026-12-22T23:37:20.688Z
+# part 7 PF-U4: passed at 2026-12-22T23:44:21.224Z
+# part 7 D61-11: passed at 2026-12-23T00:18:34.469Z
+# part 7 D61-12: passed at 2026-12-23T00:22:57.593Z
+# part 7 FL-U: passed at 2026-12-23T00:25:48.340Z
+
+ RUN  v4.1.12 <repo>/apps/desktop
+2026-12-23 00:05:34.775Z F8: the builds' commit 8b1c6d93bec0d4c300fa92108c4f36de731be530, HEAD 5cd1fa3e940ef7d3555779f4e79f82acf1e900fb; changed since in the shipped code, the start files and the build inputs: nothing
+2026-12-23 00:05:35.069Z row G0 begins
+2026-12-23 00:05:43.056Z HF: part 7: HKLM:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2026-12-23 00:05:43.065Z HF: part 7: HKLM:\Software\WOW6432Node\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2026-12-23 00:05:43.090Z HF: part 7: HKCU:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: absent (no key)
+2026-12-23 00:05:43.113Z HF: part 7: cmd.exe file version: 10.0.26100.9818 (product 10.0.26100.9818)
+2026-12-23 00:05:43.123Z HF: part 7: OS: Windows 10 Pro, 26H2, build 26300.10253, AMD64
+2026-12-23 00:05:43.277Z HF: part 7: the walk process 24240 in a job: yes
+2026-12-23 00:05:44.996Z row G0 CLEAN: clean
+2026-12-23 00:05:44.998Z time - row G0: 9932 ms
+2026-12-23 00:05:45.003Z row D61-11 begins
+2026-12-23 00:07:25.996Z D61-11: the engine job 41167afd-d1ec-4235-ac96-da5fc42ebfea: done
+2026-12-23 00:07:26.003Z D61-11: the network window closes (the engine install) after 22431 ms; the drive’s policy closed; the app’s switch off
+2026-12-23 00:07:26.036Z D61-11: runtime\llama.cpp after the setup: win\ (53 files, marker b12110)
+2026-12-23 00:08:40.309Z D61-11: a model start (D61-11: the active model set): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":53884,"healthy":true,"message":"llama-server ready on 127.0.0.1:53884","startRequested":true,"backend":"; running, healthy on gpu after 49780 ms (llama-server ready on 127.0.0.1:53884)
+2026-12-23 00:09:16.644Z D61-11: the owner: pull the stick G: (D61-11, the pull about 2 s after the unlock, try 1 of 3), after 10.9 s
+2026-12-23 00:09:21.940Z D61-11: D61-11, the pull about 2 s after the unlock, try 1 of 3: pulled 8868 ms after the unlock began (the owner’s reaction 10906 ms)
+2026-12-23 00:09:21.941Z HF: part 7 D61-11 try 1: pulled 8868 ms after the unlock began
+2026-12-23 00:10:22.387Z D61-11: D61-11, the pull about 2 s after the unlock, try 1 of 3: one minute on: the runtime {"running":true,"modelId":"qwen3-4b-instruct-q4",…}; the window reads: Chat Documents Translate Images AI Model Performance Settings Lock now Offline Ready to chat. A private, offline AI workspace. Your prompts, d […]
+2026-12-23 00:10:42.584Z D61-11: the owner: plug the stick G: back in, after 11.7 s
+2026-12-23 00:11:22.812Z D61-11: a model start (D61-11 try 1: the start after the re-plug): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":64113,"healthy":true,"message":"llama-server ready on 127.0.0.1:64113","startRequested":true,"backend":"; running, healthy on gpu after 20456 ms (llama-server ready on 127.0.0.1:6411 […]
+2026-12-23 00:11:51.220Z D61-11: the owner: pull the stick G: (D61-11, the pull about 2 s after the unlock, try 2 of 3), after 5.3 s
+2026-12-23 00:11:56.934Z D61-11: D61-11, the pull about 2 s after the unlock, try 2 of 3: pulled -3663 ms after the unlock began (the owner’s reaction 5257 ms)
+2026-12-23 00:11:56.944Z HF: part 7 D61-11 try 2: pulled -3663 ms after the unlock began
+2026-12-23 00:13:55.095Z D61-11: D61-11, the pull about 2 s after the unlock, try 2 of 3: the unlock did not end: Error: page: Error: the gate did not reach the app: clicked Unlock (1) / waiting / clicked Unlock (1)
+2026-12-23 00:14:55.296Z D61-11: D61-11, the pull about 2 s after the unlock, try 2 of 3: one minute on: the runtime {"running":false,"modelId":null,…}; the window reads: HILBERTRAUM LITE Unlock your workspace Enter your password to open this drive's workspace. Everything stays on this drive. ⚠ Could not open the workspace. Unlo […]
+2026-12-23 00:15:07.758Z D61-11: the owner: plug the stick G: back in, after 6.3 s
+2026-12-23 00:15:51.288Z D61-11: a model start (D61-11 try 2: the start after the re-plug): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":64864,"healthy":true,"message":"llama-server ready on 127.0.0.1:64864","startRequested":true,"backend":"; running, healthy on gpu after 20105 ms (llama-server ready on 127.0.0.1:6486 […]
+2026-12-23 00:16:22.362Z D61-11: the owner: pull the stick G: (D61-11, the pull about 2 s after the unlock, try 3 of 3), after 6 s
+2026-12-23 00:16:27.641Z D61-11: D61-11, the pull about 2 s after the unlock, try 3 of 3: pulled 2716 ms after the unlock began (the owner’s reaction 5983 ms)
+2026-12-23 00:16:27.642Z HF: part 7 D61-11 try 3: pulled 2716 ms after the unlock began
+2026-12-23 00:17:27.933Z D61-11: D61-11, the pull about 2 s after the unlock, try 3 of 3: one minute on: the runtime {"running":true,"modelId":"qwen3-4b-instruct-q4",…}; the window reads: Chat Documents Translate Images AI Model Performance Settings Lock now Offline Ready to chat. A private, offline AI workspace. Your prompts, d […]
+2026-12-23 00:17:44.171Z D61-11: the owner: plug the stick G: back in, after 7.9 s
+2026-12-23 00:18:26.453Z D61-11: a model start (D61-11 try 3: the start after the re-plug): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":50479,"healthy":true,"message":"llama-server ready on 127.0.0.1:50479","startRequested":true,"backend":"; running, healthy on gpu after 22968 ms (llama-server ready on 127.0.0.1:5047 […]
+2026-12-23 00:18:33.419Z HF: part 7 row D61-11 root P: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2026-12-23 00:18:34.468Z row D61-11 CLEAN: clean
+2026-12-23 00:18:34.469Z time - row D61-11: 769467 ms
+2026-12-23 00:18:34.473Z row D61-12 begins
+2026-12-23 00:20:02.811Z D61-12: the engine job 26b67db8-8e3d-497f-84d6-116f22c6d39d: done
+2026-12-23 00:20:02.818Z D61-12: the network window closes (the engine install) after 13138 ms; the drive’s policy closed; the app’s switch off
+2026-12-23 00:20:02.843Z D61-12: runtime\llama.cpp after the setup: win\ (53 files, marker b12110)
+2026-12-23 00:21:08.791Z D61-12: a model start (D61-12: the model answering before the pull): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":53946,"healthy":true,"message":"llama-server ready on 127.0.0.1:53946","startRequested":true,"backend":"; running, healthy on gpu after 50671 ms (llama-server ready on 127.0.0.1:53 […]
+2026-12-23 00:21:23.404Z D61-12: the owner: pull the stick G: (D61-12, the pull with the app open, try 1 of 3), after 6.5 s
+2026-12-23 00:22:10.187Z D61-12: the owner: plug the stick G: back in, after 26.3 s
+2026-12-23 00:22:17.292Z D61-12: a model start (D61-12: Use this model again in the same session): refused: Error invoking remote method 'runtime:use': Error: disk I/O error; not running on undefined after 3243 ms (Stopped)
+2026-12-23 00:22:17.298Z D61-12: D61-12: after the re-plug in the same session: the model {"running":false,"modelId":null,…}; the question: "NO ANSWER: Error: page: Error: Error invoking remote method 'chat:createConversation': Error: disk I/O error"; the window reads: Chat Documents Translate Images AI Model Performance Setting […]
+2026-12-23 00:22:17.299Z HF: part 7 D61-12: the same session after the re-plug: the model does not run; no answer
+2026-12-23 00:22:32.071Z D61-12: runtime\llama.cpp at the row’s end: win\ (53 files, marker b12110)
+2026-12-23 00:22:52.485Z D61-12: a model start (the row’s end): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":52405,"healthy":true,"message":"llama-server ready on 127.0.0.1:52405","startRequested":true,"backend":"; running, healthy on gpu after 20410 ms (llama-server ready on 127.0.0.1:52405)
+2026-12-23 00:22:56.727Z HF: part 7 row D61-12 root P: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2026-12-23 00:22:57.591Z row D61-12 CLEAN: clean
+2026-12-23 00:22:57.592Z time - row D61-12: 263121 ms
+2026-12-23 00:22:57.595Z row FL-U begins
+2026-12-23 00:23:00.300Z FL-U: root P on Q: made
+2026-12-23 00:23:00.306Z FL-U: FL-U: the pull stick’s file system: exFAT
+2026-12-23 00:23:00.308Z HF: part 7 FL-U: the pull stick G: reads exFAT
+2026-12-23 00:23:20.619Z FL-U: FL-U B-8 (exFAT): the probe ended 0 after 20283 ms: fat-lock-probe on Q:\fl-probe / --- 1. holder takes the lock for 20 s / while held: LOCKFAIL - excluded, as on NTFS / --- 2. kill the holder tree by its process id, retry / holder ended by its process id: 1 / after taskkill /T /F: ACQUIRED - no st […]
+2026-12-23 00:23:20.620Z FL-U: step 1 done (23 s into the row)
+2026-12-23 00:23:28.716Z FL-U: FL-U, the pull while the probe's holder holds the lock, try 1 of 3: while held: the lock reads LOCKFAIL
+2026-12-23 00:24:21.599Z FL-U: the owner: pull the stick G: (FL-U, the pull while the probe's holder holds the lock, try 1 of 3), after 52.9 s
+2026-12-23 00:24:46.608Z FL-U: the owner: plug the stick G: back in, after 14.3 s
+2026-12-23 00:24:50.487Z FL-U: the stick is back; its bus: USB 3
+2026-12-23 00:24:50.671Z FL-U: after the re-plug: no row process and no profile lockfile (184 ms)
+2026-12-23 00:24:50.671Z FL-U: FL-U, the pull while the probe's holder holds the lock, try 1 of 3: pulled 55950 ms after the holder started; the holder had ended: not reached
+2026-12-23 00:24:58.786Z FL-U: FL-U, the pull while the probe's holder holds the lock, try 2 of 3: while held: the lock reads LOCKFAIL
+2026-12-23 00:25:03.197Z FL-U: the owner: pull the stick G: (FL-U, the pull while the probe's holder holds the lock, try 2 of 3), after 4.4 s
+2026-12-23 00:25:42.596Z FL-U: the owner: plug the stick G: back in, after 28.5 s
+2026-12-23 00:25:46.412Z FL-U: the stick is back; its bus: USB 3
+2026-12-23 00:25:46.578Z FL-U: after the re-plug: no row process and no profile lockfile (165 ms)
+2026-12-23 00:25:46.578Z FL-U: FL-U, the pull while the probe's holder holds the lock, try 2 of 3: pulled 7496 ms after the holder started; the holder still held: the moment is reached
+2026-12-23 00:25:46.630Z FL-U: FL-U, the pull while the probe's holder holds the lock, try 2 of 3: after the re-plug: the lock reads ACQUIRED
+2026-12-23 00:25:46.632Z HF: part 7 FL-U (exFAT): after the unplug the lock reads ACQUIRED
+2026-12-23 00:25:46.632Z FL-U: step 2 done (169 s into the row)
+2026-12-23 00:25:48.339Z row FL-U CLEAN: clean
+2026-12-23 00:25:48.340Z time - row FL-U: 170746 ms
+ ✓ tests/manual/update-walk.test.ts (117 tests | 113 skipped) 1214620ms
+     ✓ G0: the guards, the pull stick and the host facts  9936ms
+     ✓ D61-11: a pull about 2 s after the unlock, three tries  769480ms
+     ✓ D61-12: a pull and re-plug with the app open; the model again in the same session  263124ms
+     ✓ FL-U: the kit’s fat-lock probe on the stick; a pull while its holder holds the lock  170750ms
+ Test Files  1 passed (1)
+      Tests  4 passed | 113 skipped (117)
+   Start at  01:05:30
+   Duration  1217.97s (transform 1.82s, setup 208ms, import 2.19s, tests 1214.62s, environment 0ms)

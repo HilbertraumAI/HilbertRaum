@@ -361,6 +361,10 @@ describe('German render smokes (Phase 40)', () => {
       // best-effort fallback to the CPU wording in German.
       getPerformance: vi.fn(async () => {
         throw new Error('no snapshot')
+      }),
+      // App-update T6.10b: the "Prepared update" row's read fails too (the premise), so the row says "unknown".
+      updatesStatus: vi.fn(async () => {
+        throw new Error('no update status')
       })
     })
     renderInLanguage(<DiagnosticsTab />, 'de')

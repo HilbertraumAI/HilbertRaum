@@ -1,0 +1,603 @@
+{
+  "contract": "\"Go back\" after a confirm with a live token: the line go-back, the teardown and the lock, the drive-release.json write, the content set put back, applying/ (record 6.10 \"The order\", \"Who puts it back, and how\", \"What it logs\", \"After a \\\"Go back\\\" that did not move the apps\"; 8.5 \"When \\\"Go back\\\" writes, and what\", \"How both write\", \"What it logs\"). `justBeforeTheSpawn` is the drive at that moment; `log` the P8 lines in order (the hand-off's own lines, 5.4, follow and are ../handoff/'s; their version the running version, 1.1.0: 6.10 \"What it logs\", T8.0g STOP S2). Written from the record alone (PROVENANCE.md)",
+  "schema": "schema.md",
+  "cases": [
+    {
+      "id": "gr01-whole",
+      "why": "\"The order\": confirm -> go-back -> lock -> drive-release.json -> content set -> applying/; 8.5: app_version <t>, every other field as held; \"Who puts it back\": each saved file whose entry is ours is replaced, a path with no entry written, each path of added.txt still ours removed, then (nothing failed) saved.txt removed; the start files, READ ME FIRST.txt, DRIVE-NOTICES.md and runtime-sources.yaml never; after-update.txt left (6.9); config/kit-support.txt never touched (8.5)",
+      "drive": {
+        "base": "ready"
+      },
+      "event": {
+        "calls": [
+          {
+            "action": "back"
+          },
+          {
+            "action": "confirm",
+            "token": "<the dialog's token>"
+          }
+        ]
+      },
+      "expect": {
+        "log": [
+          "r1-app {os} go-back version=1.1.0 to=1.0.0",
+          "r1-app {os} release-written version=1.0.0 seen=1.1.0 by=go-back result=written",
+          "r1-app {os} content-restored version=1.0.0 restored=5 removed=3 kept=0 failed=0"
+        ],
+        "justBeforeTheSpawn": {
+          "config/drive-release.json": {
+            "text": "{\n  \"format\": 1,\n  \"app_version\": \"1.0.0\",\n  \"systems\": [\n    \"darwin\",\n    \"linux\",\n    \"win32\"\n  ],\n  \"files\": [\n    {\n      \"path\": \"Start HilbertRaum.cmd\",\n      \"sha256\": \"cc284915d6b4ff6b3a100846bd088c4c805d4ce95a43a57108a113c75f75d45b\"\n    }\n  ],\n  \"kit_batch\": \"G7\",\n  \"highest_version_seen\": \"1.1.0\"\n}\n"
+          },
+          "config/drive-release.json.tmp": "absent",
+          "updates/previous/content/saved.txt": "absent",
+          "LICENSE.tmp": "absent",
+          "LICENSE": {
+            "t": "license-1.0.0"
+          },
+          "docs/PRIVACY.md": {
+            "t": "privacy-1.0.0"
+          },
+          "docs/user-guide.md": {
+            "t": "guide-1.0.0"
+          },
+          "model-manifests/chat/g29-a.yaml": {
+            "t": "chat-a-1.0.0"
+          },
+          "model-manifests/chat/g29-old.yaml": {
+            "t": "chat-old-1.0.0"
+          },
+          "docs/troubleshooting.md": "absent",
+          "model-manifests/README.md": "absent",
+          "model-manifests/chat/g29-b.yaml": "absent",
+          "Start HilbertRaum.cmd": "unchanged",
+          "Start HilbertRaum.command": "unchanged",
+          "start-hilbertraum.sh": "unchanged",
+          "READ ME FIRST.txt": "unchanged",
+          "DRIVE-NOTICES.md": "unchanged",
+          "model-manifests/runtime-sources.yaml": "unchanged",
+          "updates/after-update.txt": "unchanged",
+          "config/kit-support.txt": "unchanged",
+          "config/drive.json": "unchanged",
+          "updates/previous/content/files/LICENSE": "unchanged",
+          "updates/previous/content/added.txt": "unchanged"
+        },
+        "lockBefore": [
+          "config/drive-release.json",
+          "LICENSE"
+        ]
+      }
+    },
+    {
+      "id": "gr02-changed-since-the-update",
+      "why": "\"Who puts it back\": \"anything else (another hash, so a file the user changed since the update ...) -> kept and counted in kept=, no failure\"; \"no entry -> the saved bytes are written\"",
+      "drive": {
+        "base": "ready",
+        "set": {
+          "LICENSE": {
+            "t": "license-user"
+          },
+          "docs/user-guide.md": null
+        }
+      },
+      "event": {
+        "calls": [
+          {
+            "action": "back"
+          },
+          {
+            "action": "confirm",
+            "token": "<the dialog's token>"
+          }
+        ]
+      },
+      "expect": {
+        "log": [
+          "r1-app {os} go-back version=1.1.0 to=1.0.0",
+          "r1-app {os} release-written version=1.0.0 seen=1.1.0 by=go-back result=written",
+          "r1-app {os} content-restored version=1.0.0 restored=4 removed=3 kept=1 failed=0"
+        ],
+        "justBeforeTheSpawn": {
+          "LICENSE": "unchanged",
+          "docs/PRIVACY.md": {
+            "t": "privacy-1.0.0"
+          },
+          "docs/user-guide.md": {
+            "t": "guide-1.0.0"
+          },
+          "model-manifests/chat/g29-a.yaml": {
+            "t": "chat-a-1.0.0"
+          },
+          "model-manifests/chat/g29-old.yaml": {
+            "t": "chat-old-1.0.0"
+          },
+          "docs/troubleshooting.md": "absent",
+          "model-manifests/README.md": "absent",
+          "model-manifests/chat/g29-b.yaml": "absent",
+          "updates/previous/content/saved.txt": "absent"
+        }
+      }
+    },
+    {
+      "id": "gr03-saved-file-not-in-the-table",
+      "why": "\"the member a regular file with one name (link count 1) of at most 16 MiB ..., whose sha256 is in the table for P; otherwise that path is skipped and counts in failed=\"; with a failure saved.txt stays",
+      "drive": {
+        "base": "ready",
+        "set": {
+          "updates/previous/content/files/docs/PRIVACY.md": {
+            "text": "privacy changed inside the set\n"
+          }
+        }
+      },
+      "event": {
+        "calls": [
+          {
+            "action": "back"
+          },
+          {
+            "action": "confirm",
+            "token": "<the dialog's token>"
+          }
+        ]
+      },
+      "expect": {
+        "log": [
+          "r1-app {os} go-back version=1.1.0 to=1.0.0",
+          "r1-app {os} release-written version=1.0.0 seen=1.1.0 by=go-back result=written",
+          "r1-app {os} content-restored version=1.0.0 restored=4 removed=3 kept=0 failed=1"
+        ],
+        "justBeforeTheSpawn": {
+          "LICENSE": {
+            "t": "license-1.0.0"
+          },
+          "docs/PRIVACY.md": "unchanged",
+          "docs/user-guide.md": {
+            "t": "guide-1.0.0"
+          },
+          "model-manifests/chat/g29-a.yaml": {
+            "t": "chat-a-1.0.0"
+          },
+          "model-manifests/chat/g29-old.yaml": {
+            "t": "chat-old-1.0.0"
+          },
+          "docs/troubleshooting.md": "absent",
+          "model-manifests/README.md": "absent",
+          "model-manifests/chat/g29-b.yaml": "absent",
+          "updates/previous/content/saved.txt": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "gr04-member-with-two-names",
+      "why": "\"a regular file with one name (link count 1)\"",
+      "host": {
+        "os": [
+          "darwin",
+          "linux"
+        ]
+      },
+      "drive": {
+        "base": "ready",
+        "set": {
+          "updates/previous/content/files/LICENSE": {
+            "hardLinkOf": "workspace/license-copy",
+            "t": "license-1.0.0"
+          },
+          "workspace/license-copy": {
+            "t": "license-1.0.0"
+          }
+        }
+      },
+      "event": {
+        "calls": [
+          {
+            "action": "back"
+          },
+          {
+            "action": "confirm",
+            "token": "<the dialog's token>"
+          }
+        ]
+      },
+      "expect": {
+        "log": [
+          "r1-app {os} go-back version=1.1.0 to=1.0.0",
+          "r1-app {os} release-written version=1.0.0 seen=1.1.0 by=go-back result=written",
+          "r1-app {os} content-restored version=1.0.0 restored=4 removed=3 kept=0 failed=1"
+        ],
+        "justBeforeTheSpawn": {
+          "LICENSE": "unchanged",
+          "updates/previous/content/saved.txt": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "gr05-added-manifest-names-a-present-file",
+      "why": "\"each path it names is removed when its file is still ours ... and is not a manifest naming a file present on the drive (W-25 (d): kept, so the target still lists that model through its overlay)\": the user downloaded g29-b since the update; \"such a path ... is kept and counts in kept=\" (T8.0g STOP S13)",
+      "drive": {
+        "base": "ready",
+        "set": {
+          "models/chat/g29-b.gguf": {
+            "file": "weights-g29-b"
+          }
+        }
+      },
+      "event": {
+        "calls": [
+          {
+            "action": "back"
+          },
+          {
+            "action": "confirm",
+            "token": "<the dialog's token>"
+          }
+        ]
+      },
+      "expect": {
+        "logHead": [
+          "r1-app {os} go-back version=1.1.0 to=1.0.0",
+          "r1-app {os} release-written version=1.0.0 seen=1.1.0 by=go-back result=written"
+        ],
+        "contentRestored": {
+          "restored": 5,
+          "removed": 2,
+          "failed": 0,
+          "kept": 1
+        },
+        "justBeforeTheSpawn": {
+          "LICENSE": {
+            "t": "license-1.0.0"
+          },
+          "docs/PRIVACY.md": {
+            "t": "privacy-1.0.0"
+          },
+          "docs/user-guide.md": {
+            "t": "guide-1.0.0"
+          },
+          "model-manifests/chat/g29-a.yaml": {
+            "t": "chat-a-1.0.0"
+          },
+          "model-manifests/chat/g29-old.yaml": {
+            "t": "chat-old-1.0.0"
+          },
+          "docs/troubleshooting.md": "absent",
+          "model-manifests/README.md": "absent",
+          "model-manifests/chat/g29-b.yaml": "unchanged",
+          "models/chat/g29-b.gguf": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "gr06-added-txt-junk",
+      "why": "\"added.txt is read as after-update.txt is: at most 65,536 bytes, LF, and a line that is not byte for byte an owned path of that list is skipped\": config/drive.json, a start file, models/, a path with ..",
+      "drive": {
+        "base": "ready",
+        "set": {
+          "updates/previous/content/added.txt": {
+            "lines": [
+              "config/drive.json",
+              "docs/troubleshooting.md",
+              "Start HilbertRaum.command",
+              "models/chat/x.gguf",
+              "docs/../LICENSE",
+              "model-manifests/README.md",
+              "model-manifests/chat/g29-b.yaml"
+            ],
+            "eol": "lf"
+          },
+          "models/chat/x.gguf": {
+            "file": "weights-x"
+          }
+        }
+      },
+      "event": {
+        "calls": [
+          {
+            "action": "back"
+          },
+          {
+            "action": "confirm",
+            "token": "<the dialog's token>"
+          }
+        ]
+      },
+      "expect": {
+        "log": [
+          "r1-app {os} go-back version=1.1.0 to=1.0.0",
+          "r1-app {os} release-written version=1.0.0 seen=1.1.0 by=go-back result=written",
+          "r1-app {os} content-restored version=1.0.0 restored=5 removed=3 kept=0 failed=0"
+        ],
+        "justBeforeTheSpawn": {
+          "LICENSE": {
+            "t": "license-1.0.0"
+          },
+          "docs/PRIVACY.md": {
+            "t": "privacy-1.0.0"
+          },
+          "docs/user-guide.md": {
+            "t": "guide-1.0.0"
+          },
+          "model-manifests/chat/g29-a.yaml": {
+            "t": "chat-a-1.0.0"
+          },
+          "model-manifests/chat/g29-old.yaml": {
+            "t": "chat-old-1.0.0"
+          },
+          "docs/troubleshooting.md": "absent",
+          "model-manifests/README.md": "absent",
+          "model-manifests/chat/g29-b.yaml": "absent",
+          "config/drive.json": "unchanged",
+          "Start HilbertRaum.command": "unchanged",
+          "models/chat/x.gguf": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "gr07-saved-txt-of-another-version",
+      "why": "\"only when content/saved.txt names the running version (else it reads nothing under content/)\"",
+      "drive": {
+        "base": "ready",
+        "set": {
+          "updates/previous/content/saved.txt": {
+            "text": "version 1.0.0\n"
+          }
+        }
+      },
+      "event": {
+        "calls": [
+          {
+            "action": "back"
+          },
+          {
+            "action": "confirm",
+            "token": "<the dialog's token>"
+          }
+        ]
+      },
+      "expect": {
+        "logHead": [
+          "r1-app {os} go-back version=1.1.0 to=1.0.0",
+          "r1-app {os} release-written version=1.0.0 seen=1.1.0 by=go-back result=written"
+        ],
+        "contentRestoredLine": "not asserted (the record does not say whether a restore that reads nothing logs a line)",
+        "justBeforeTheSpawn": {
+          "LICENSE": "unchanged",
+          "docs/troubleshooting.md": "unchanged",
+          "updates/previous/content/saved.txt": "unchanged",
+          "config/drive-release.json": {
+            "text": "{\n  \"format\": 1,\n  \"app_version\": \"1.0.0\",\n  \"systems\": [\n    \"darwin\",\n    \"linux\",\n    \"win32\"\n  ],\n  \"files\": [\n    {\n      \"path\": \"Start HilbertRaum.cmd\",\n      \"sha256\": \"cc284915d6b4ff6b3a100846bd088c4c805d4ce95a43a57108a113c75f75d45b\"\n    }\n  ],\n  \"kit_batch\": \"G7\",\n  \"highest_version_seen\": \"1.1.0\"\n}\n"
+          }
+        }
+      }
+    },
+    {
+      "id": "gr08-no-record",
+      "why": "8.5: \"with absent ... nothing is written\"; \"\\\"Go back\\\" logs a line only when it writes or fails\"",
+      "drive": {
+        "base": "ready",
+        "set": {
+          "config/drive-release.json": null
+        }
+      },
+      "event": {
+        "calls": [
+          {
+            "action": "back"
+          },
+          {
+            "action": "confirm",
+            "token": "<the dialog's token>"
+          }
+        ]
+      },
+      "expect": {
+        "log": [
+          "r1-app {os} go-back version=1.1.0 to=1.0.0",
+          "r1-app {os} content-restored version=1.0.0 restored=5 removed=3 kept=0 failed=0"
+        ],
+        "justBeforeTheSpawn": {
+          "config/drive-release.json": "absent",
+          "LICENSE": {
+            "t": "license-1.0.0"
+          },
+          "docs/PRIVACY.md": {
+            "t": "privacy-1.0.0"
+          },
+          "docs/user-guide.md": {
+            "t": "guide-1.0.0"
+          },
+          "model-manifests/chat/g29-a.yaml": {
+            "t": "chat-a-1.0.0"
+          },
+          "model-manifests/chat/g29-old.yaml": {
+            "t": "chat-old-1.0.0"
+          },
+          "docs/troubleshooting.md": "absent",
+          "model-manifests/README.md": "absent",
+          "model-manifests/chat/g29-b.yaml": "absent"
+        }
+      }
+    },
+    {
+      "id": "gr09-record-names-the-target",
+      "why": "8.5: \"only when the reader returns record with a valid app_version other than <t>\"",
+      "drive": {
+        "base": "ready",
+        "set": {
+          "config/drive-release.json": {
+            "text": "{\n  \"format\": 1,\n  \"app_version\": \"1.0.0\",\n  \"systems\": [\n    \"darwin\",\n    \"linux\",\n    \"win32\"\n  ],\n  \"files\": [\n    {\n      \"path\": \"Start HilbertRaum.cmd\",\n      \"sha256\": \"cc284915d6b4ff6b3a100846bd088c4c805d4ce95a43a57108a113c75f75d45b\"\n    }\n  ],\n  \"kit_batch\": \"G7\",\n  \"highest_version_seen\": \"1.1.0\"\n}\n"
+          }
+        }
+      },
+      "event": {
+        "calls": [
+          {
+            "action": "back"
+          },
+          {
+            "action": "confirm",
+            "token": "<the dialog's token>"
+          }
+        ]
+      },
+      "expect": {
+        "log": [
+          "r1-app {os} go-back version=1.1.0 to=1.0.0",
+          "r1-app {os} content-restored version=1.0.0 restored=5 removed=3 kept=0 failed=0"
+        ],
+        "justBeforeTheSpawn": {
+          "config/drive-release.json": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "gr10-record-damaged",
+      "why": "8.5: \"with ... damaged or an invalid app_version nothing constrains release 1 and nothing is written\"",
+      "drive": {
+        "base": "ready",
+        "set": {
+          "config/drive-release.json": {
+            "text": "{\"format\":1,"
+          }
+        }
+      },
+      "event": {
+        "calls": [
+          {
+            "action": "back"
+          },
+          {
+            "action": "confirm",
+            "token": "<the dialog's token>"
+          }
+        ]
+      },
+      "expect": {
+        "log": [
+          "r1-app {os} go-back version=1.1.0 to=1.0.0",
+          "r1-app {os} content-restored version=1.0.0 restored=5 removed=3 kept=0 failed=0"
+        ],
+        "justBeforeTheSpawn": {
+          "config/drive-release.json": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "gr11-app-version-invalid",
+      "why": "8.5: an invalid app_version: nothing written",
+      "drive": {
+        "base": "ready",
+        "set": {
+          "config/drive-release.json": {
+            "text": "{\n  \"format\": 1,\n  \"app_version\": \"1.1\",\n  \"systems\": [\n    \"darwin\",\n    \"linux\",\n    \"win32\"\n  ],\n  \"files\": [\n    {\n      \"path\": \"Start HilbertRaum.cmd\",\n      \"sha256\": \"cc284915d6b4ff6b3a100846bd088c4c805d4ce95a43a57108a113c75f75d45b\"\n    }\n  ],\n  \"kit_batch\": \"G7\",\n  \"highest_version_seen\": \"1.1.0\"\n}\n"
+          }
+        }
+      },
+      "event": {
+        "calls": [
+          {
+            "action": "back"
+          },
+          {
+            "action": "confirm",
+            "token": "<the dialog's token>"
+          }
+        ]
+      },
+      "expect": {
+        "log": [
+          "r1-app {os} go-back version=1.1.0 to=1.0.0",
+          "r1-app {os} content-restored version=1.0.0 restored=5 removed=3 kept=0 failed=0"
+        ],
+        "justBeforeTheSpawn": {
+          "config/drive-release.json": "unchanged"
+        }
+      }
+    },
+    {
+      "id": "gr12-work-name-left",
+      "why": "8.5 \"How both write\": \"to config/drive-release.json.tmp (a file or link at that name removed first)\"",
+      "drive": {
+        "base": "ready",
+        "set": {
+          "config/drive-release.json.tmp": {
+            "text": "{\"half\""
+          }
+        }
+      },
+      "event": {
+        "calls": [
+          {
+            "action": "back"
+          },
+          {
+            "action": "confirm",
+            "token": "<the dialog's token>"
+          }
+        ]
+      },
+      "expect": {
+        "log": [
+          "r1-app {os} go-back version=1.1.0 to=1.0.0",
+          "r1-app {os} release-written version=1.0.0 seen=1.1.0 by=go-back result=written",
+          "r1-app {os} content-restored version=1.0.0 restored=5 removed=3 kept=0 failed=0"
+        ],
+        "justBeforeTheSpawn": {
+          "config/drive-release.json": {
+            "text": "{\n  \"format\": 1,\n  \"app_version\": \"1.0.0\",\n  \"systems\": [\n    \"darwin\",\n    \"linux\",\n    \"win32\"\n  ],\n  \"files\": [\n    {\n      \"path\": \"Start HilbertRaum.cmd\",\n      \"sha256\": \"cc284915d6b4ff6b3a100846bd088c4c805d4ce95a43a57108a113c75f75d45b\"\n    }\n  ],\n  \"kit_batch\": \"G7\",\n  \"highest_version_seen\": \"1.1.0\"\n}\n"
+          },
+          "config/drive-release.json.tmp": "absent"
+        }
+      }
+    },
+    {
+      "id": "gr13-record-write-fails",
+      "why": "8.5 \"What it logs\": result=not-written reason=write-failed and \"err=<E> syscall=<C> on a failed call\" (T8.0g STOP S3); \"A write that fails ends the hand-off as 5.4's failures after the lock do\": no restore, no applying/",
+      "drive": {
+        "base": "ready"
+      },
+      "event": {
+        "calls": [
+          {
+            "action": "back"
+          },
+          {
+            "action": "confirm",
+            "token": "<the dialog's token>"
+          }
+        ],
+        "faults": [
+          {
+            "op": "rename",
+            "path": "config/drive-release.json.tmp",
+            "code": "EPERM",
+            "syscall": "rename"
+          }
+        ]
+      },
+      "expect": {
+        "log": [
+          "r1-app {os} go-back version=1.1.0 to=1.0.0",
+          {
+            "line": "r1-app {os} release-written version=none seen=none by=go-back result=not-written reason=write-failed",
+            "then": [
+              "err=EPERM",
+              "syscall=rename"
+            ]
+          }
+        ],
+        "noLinesOf": [
+          "content-restored"
+        ],
+        "after": {
+          "paths": {
+            "config/drive-release.json": "unchanged",
+            "LICENSE": "unchanged",
+            "updates/applying": "absent"
+          }
+        },
+        "then": "the hand-off ends as ../handoff/after-lock.json's failures after the lock"
+      }
+    }
+  ]
+}

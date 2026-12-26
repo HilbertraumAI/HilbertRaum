@@ -1,0 +1,1177 @@
+{
+  "contract": "F-32, the \"After the update\" card (record 6.4 \"The part\", \"When it shows, and how long\", \"Where its state is kept\", \"What clears it\"; 6.9 \"The \\\"After the update\\\" card\", \"W-32's lines\"; 5.7 \"One notice at a time\" (P8)). Each case: `updated` (status.drive.updated names the running version: the run that newly confirmed), `afterUpdate` (the channel's answer), `stored` (the profile's value under hilbertraum.updates.afterUpdateDismissed, as text, or null), `slot` (what the place's notice slot shows), `gate` (computeDownloadGate: allowed, policy, switch), `place`; expected: `shows`, `parts` in order with their keys (a golden names keys, never a text), `buttons` by key, and what an x does. Running version 1.1.0. Written from the record alone (PROVENANCE.md)",
+  "schema": "schema.md",
+  "storage": {
+    "key": "hilbertraum.updates.afterUpdateDismissed",
+    "value": "JSON.stringify({ version: \"<running>\" })",
+    "where": "this computer's profile (renderer storage); the key joins PRODUCT_KEYS, repo-hygiene.test.ts's LOCAL_STORAGE_KEYS and security-model.md's localStorage paragraph (CF-78)"
+  },
+  "places": {
+    "why": "6.9 \"The \\\"After the update\\\" card\": on Home directly below the notice slot, and at the top of the AI Model screen above the engine banner; Settings keeps P7's notice UPD-UPDATED as built (Home's slot no longer chooses it)",
+    "card": [
+      "Home",
+      "AI Model"
+    ],
+    "settings": "P7's UPD-UPDATED notice in its slot, as built"
+  },
+  "cases": [
+    {
+      "id": "cd01-newly-confirmed-with-news-home",
+      "why": "parts in order (1), (3), (4); part (1)'s help helpWithNews (part 3 or a repointed line shows); part (3) heading .other for two, items sorted by name, then how and needsInternet always; part (4) group (a) repointed sorted by name with redownload {name} {size}, the hint once under the group, then (b) withdrawn, then (c) shadowed {id}; on Home \"Go to AI Model\", which opens Browse models since part (3) shows; the x",
+      "updated": true,
+      "afterUpdate": {
+        "version": "1.1.0",
+        "newModels": [
+          {
+            "id": "g32-vis",
+            "name": "Golden g32-vis",
+            "sizeBytes": 2500
+          },
+          {
+            "id": "g32-new",
+            "name": "Golden g32-new",
+            "sizeBytes": 100
+          }
+        ],
+        "changes": [
+          {
+            "kind": "shadowed",
+            "id": "g32-own",
+            "name": "g32-own",
+            "sizeBytes": null
+          },
+          {
+            "kind": "withdrawn",
+            "id": "g32-gone",
+            "name": "Golden g32-gone",
+            "sizeBytes": null
+          },
+          {
+            "kind": "repointed",
+            "id": "g32-rep2",
+            "name": "Golden g32-rep2",
+            "sizeBytes": 400
+          },
+          {
+            "kind": "repointed",
+            "id": "g32-rep",
+            "name": "Golden g32-rep",
+            "sizeBytes": 300
+          }
+        ]
+      },
+      "stored": null,
+      "slot": "none",
+      "gate": "allowed",
+      "place": "Home",
+      "expect": {
+        "shows": true,
+        "parts": [
+          {
+            "part": 1,
+            "keys": [
+              "updates.outcome.updated.text",
+              "updates.staged.summaryTitle"
+            ],
+            "reference": "UPD-UPDATED",
+            "copyButton": false,
+            "help": "updates.outcome.updated.helpWithNews"
+          },
+          {
+            "part": 3,
+            "title": "updates.after.newModels.title.other",
+            "items": [
+              {
+                "key": "updates.after.newModels.item",
+                "name": "Golden g32-new",
+                "sizeBytes": 100
+              },
+              {
+                "key": "updates.after.newModels.item",
+                "name": "Golden g32-vis",
+                "sizeBytes": 2500
+              }
+            ],
+            "then": [
+              "updates.after.newModels.how",
+              "updates.after.newModels.needsInternet"
+            ]
+          },
+          {
+            "part": 4,
+            "title": "updates.after.models.title",
+            "lines": [
+              {
+                "key": "updates.after.models.redownload",
+                "name": "Golden g32-rep",
+                "sizeBytes": 300
+              },
+              {
+                "key": "updates.after.models.redownload",
+                "name": "Golden g32-rep2",
+                "sizeBytes": 400
+              },
+              {
+                "key": "updates.after.models.redownloadHint"
+              },
+              {
+                "key": "updates.after.models.withdrawn",
+                "name": "Golden g32-gone"
+              },
+              {
+                "key": "updates.after.models.shadowed",
+                "id": "g32-own"
+              }
+            ]
+          }
+        ],
+        "buttons": [
+          {
+            "key": "app.noticeGoToModels",
+            "opens": "the AI Model screen's Browse models"
+          },
+          {
+            "key": "common.dismiss"
+          }
+        ]
+      }
+    },
+    {
+      "id": "cd02-ai-model-screen",
+      "why": "the same card at the top of the AI Model screen; \"Go to AI Model\" stands on Home only",
+      "updated": true,
+      "afterUpdate": {
+        "version": "1.1.0",
+        "newModels": [
+          {
+            "id": "g32-vis",
+            "name": "Golden g32-vis",
+            "sizeBytes": 2500
+          },
+          {
+            "id": "g32-new",
+            "name": "Golden g32-new",
+            "sizeBytes": 100
+          }
+        ],
+        "changes": [
+          {
+            "kind": "shadowed",
+            "id": "g32-own",
+            "name": "g32-own",
+            "sizeBytes": null
+          },
+          {
+            "kind": "withdrawn",
+            "id": "g32-gone",
+            "name": "Golden g32-gone",
+            "sizeBytes": null
+          },
+          {
+            "kind": "repointed",
+            "id": "g32-rep2",
+            "name": "Golden g32-rep2",
+            "sizeBytes": 400
+          },
+          {
+            "kind": "repointed",
+            "id": "g32-rep",
+            "name": "Golden g32-rep",
+            "sizeBytes": 300
+          }
+        ]
+      },
+      "stored": null,
+      "slot": "none",
+      "gate": "allowed",
+      "place": "AI Model",
+      "expect": {
+        "shows": true,
+        "parts": [
+          {
+            "part": 1,
+            "keys": [
+              "updates.outcome.updated.text",
+              "updates.staged.summaryTitle"
+            ],
+            "reference": "UPD-UPDATED",
+            "copyButton": false,
+            "help": "updates.outcome.updated.helpWithNews"
+          },
+          {
+            "part": 3,
+            "title": "updates.after.newModels.title.other",
+            "items": [
+              {
+                "key": "updates.after.newModels.item",
+                "name": "Golden g32-new",
+                "sizeBytes": 100
+              },
+              {
+                "key": "updates.after.newModels.item",
+                "name": "Golden g32-vis",
+                "sizeBytes": 2500
+              }
+            ],
+            "then": [
+              "updates.after.newModels.how",
+              "updates.after.newModels.needsInternet"
+            ]
+          },
+          {
+            "part": 4,
+            "title": "updates.after.models.title",
+            "lines": [
+              {
+                "key": "updates.after.models.redownload",
+                "name": "Golden g32-rep",
+                "sizeBytes": 300
+              },
+              {
+                "key": "updates.after.models.redownload",
+                "name": "Golden g32-rep2",
+                "sizeBytes": 400
+              },
+              {
+                "key": "updates.after.models.redownloadHint"
+              },
+              {
+                "key": "updates.after.models.withdrawn",
+                "name": "Golden g32-gone"
+              },
+              {
+                "key": "updates.after.models.shadowed",
+                "id": "g32-own"
+              }
+            ]
+          }
+        ],
+        "buttons": [
+          {
+            "key": "common.dismiss"
+          }
+        ]
+      }
+    },
+    {
+      "id": "cd03-later-start",
+      "why": "6.4 \"When it shows\": at every start until dismissed; part (1) shows only in the run that newly confirmed (\"Part (1) keeps UPD-UPDATED's frozen rule\"); \"At a later start the card begins with the first of parts (2) to (4) that shows, each under its own heading\"",
+      "updated": false,
+      "afterUpdate": {
+        "version": "1.1.0",
+        "newModels": [
+          {
+            "id": "g32-vis",
+            "name": "Golden g32-vis",
+            "sizeBytes": 2500
+          },
+          {
+            "id": "g32-new",
+            "name": "Golden g32-new",
+            "sizeBytes": 100
+          }
+        ],
+        "changes": [
+          {
+            "kind": "shadowed",
+            "id": "g32-own",
+            "name": "g32-own",
+            "sizeBytes": null
+          },
+          {
+            "kind": "withdrawn",
+            "id": "g32-gone",
+            "name": "Golden g32-gone",
+            "sizeBytes": null
+          },
+          {
+            "kind": "repointed",
+            "id": "g32-rep2",
+            "name": "Golden g32-rep2",
+            "sizeBytes": 400
+          },
+          {
+            "kind": "repointed",
+            "id": "g32-rep",
+            "name": "Golden g32-rep",
+            "sizeBytes": 300
+          }
+        ]
+      },
+      "stored": null,
+      "slot": "none",
+      "gate": "allowed",
+      "place": "Home",
+      "expect": {
+        "shows": true,
+        "parts": [
+          {
+            "part": 3,
+            "title": "updates.after.newModels.title.other",
+            "items": [
+              {
+                "key": "updates.after.newModels.item",
+                "name": "Golden g32-new",
+                "sizeBytes": 100
+              },
+              {
+                "key": "updates.after.newModels.item",
+                "name": "Golden g32-vis",
+                "sizeBytes": 2500
+              }
+            ],
+            "then": [
+              "updates.after.newModels.how",
+              "updates.after.newModels.needsInternet"
+            ]
+          },
+          {
+            "part": 4,
+            "title": "updates.after.models.title",
+            "lines": [
+              {
+                "key": "updates.after.models.redownload",
+                "name": "Golden g32-rep",
+                "sizeBytes": 300
+              },
+              {
+                "key": "updates.after.models.redownload",
+                "name": "Golden g32-rep2",
+                "sizeBytes": 400
+              },
+              {
+                "key": "updates.after.models.redownloadHint"
+              },
+              {
+                "key": "updates.after.models.withdrawn",
+                "name": "Golden g32-gone"
+              },
+              {
+                "key": "updates.after.models.shadowed",
+                "id": "g32-own"
+              }
+            ]
+          }
+        ],
+        "buttons": [
+          {
+            "key": "app.noticeGoToModels",
+            "opens": "the AI Model screen's Browse models"
+          },
+          {
+            "key": "common.dismiss"
+          }
+        ]
+      }
+    },
+    {
+      "id": "cd04-dismissed",
+      "why": "6.4 \"Where its state is kept\": a stored value that reads as a plain object whose version is the running version is a dismissal: the card does not show (part (1) does not stand: not the confirming run)",
+      "updated": false,
+      "afterUpdate": {
+        "version": "1.1.0",
+        "newModels": [
+          {
+            "id": "g32-vis",
+            "name": "Golden g32-vis",
+            "sizeBytes": 2500
+          },
+          {
+            "id": "g32-new",
+            "name": "Golden g32-new",
+            "sizeBytes": 100
+          }
+        ],
+        "changes": [
+          {
+            "kind": "shadowed",
+            "id": "g32-own",
+            "name": "g32-own",
+            "sizeBytes": null
+          },
+          {
+            "kind": "withdrawn",
+            "id": "g32-gone",
+            "name": "Golden g32-gone",
+            "sizeBytes": null
+          },
+          {
+            "kind": "repointed",
+            "id": "g32-rep2",
+            "name": "Golden g32-rep2",
+            "sizeBytes": 400
+          },
+          {
+            "kind": "repointed",
+            "id": "g32-rep",
+            "name": "Golden g32-rep",
+            "sizeBytes": 300
+          }
+        ]
+      },
+      "stored": "{\"version\":\"1.1.0\"}",
+      "slot": "none",
+      "gate": "allowed",
+      "place": "Home",
+      "expect": {
+        "shows": false
+      }
+    },
+    {
+      "id": "cd05-dismissed-other-version",
+      "why": "6.4 \"Where its state is kept\": a dismissal of another version is none",
+      "updated": false,
+      "afterUpdate": {
+        "version": "1.1.0",
+        "newModels": [
+          {
+            "id": "g32-vis",
+            "name": "Golden g32-vis",
+            "sizeBytes": 2500
+          },
+          {
+            "id": "g32-new",
+            "name": "Golden g32-new",
+            "sizeBytes": 100
+          }
+        ],
+        "changes": [
+          {
+            "kind": "shadowed",
+            "id": "g32-own",
+            "name": "g32-own",
+            "sizeBytes": null
+          },
+          {
+            "kind": "withdrawn",
+            "id": "g32-gone",
+            "name": "Golden g32-gone",
+            "sizeBytes": null
+          },
+          {
+            "kind": "repointed",
+            "id": "g32-rep2",
+            "name": "Golden g32-rep2",
+            "sizeBytes": 400
+          },
+          {
+            "kind": "repointed",
+            "id": "g32-rep",
+            "name": "Golden g32-rep",
+            "sizeBytes": 300
+          }
+        ]
+      },
+      "stored": "{\"version\":\"1.0.0\"}",
+      "slot": "none",
+      "gate": "allowed",
+      "place": "Home",
+      "expect": {
+        "shows": true,
+        "partsInOrder": [
+          3,
+          4
+        ]
+      }
+    },
+    {
+      "id": "cd06-stored-value-not-a-dismissal",
+      "why": "6.4 \"Where its state is kept\": \"A value that does not read as a plain object whose version is the running version counts as no dismissal\"",
+      "updated": false,
+      "afterUpdate": {
+        "version": "1.1.0",
+        "newModels": [
+          {
+            "id": "g32-vis",
+            "name": "Golden g32-vis",
+            "sizeBytes": 2500
+          },
+          {
+            "id": "g32-new",
+            "name": "Golden g32-new",
+            "sizeBytes": 100
+          }
+        ],
+        "changes": [
+          {
+            "kind": "shadowed",
+            "id": "g32-own",
+            "name": "g32-own",
+            "sizeBytes": null
+          },
+          {
+            "kind": "withdrawn",
+            "id": "g32-gone",
+            "name": "Golden g32-gone",
+            "sizeBytes": null
+          },
+          {
+            "kind": "repointed",
+            "id": "g32-rep2",
+            "name": "Golden g32-rep2",
+            "sizeBytes": 400
+          },
+          {
+            "kind": "repointed",
+            "id": "g32-rep",
+            "name": "Golden g32-rep",
+            "sizeBytes": 300
+          }
+        ]
+      },
+      "stored": [
+        "\"1.1.0\"",
+        "[\"1.1.0\"]",
+        "null",
+        "{\"version\":1}",
+        "{\"version\":\"1.1.0 \"}",
+        "not json"
+      ],
+      "slot": "none",
+      "gate": "allowed",
+      "place": "Home",
+      "expect": {
+        "shows": true,
+        "partsInOrder": [
+          3,
+          4
+        ]
+      }
+    },
+    {
+      "id": "cd07-cleared-by-the-confirming-run",
+      "why": "6.4 \"What clears it\": \"the window removes a stored dismissal of the running version once, when it first reads a drive.updated that names the running version\"; then the card shows (the same version updated again after a \"Go back\")",
+      "updated": true,
+      "afterUpdate": {
+        "version": "1.1.0",
+        "newModels": [
+          {
+            "id": "g32-vis",
+            "name": "Golden g32-vis",
+            "sizeBytes": 2500
+          },
+          {
+            "id": "g32-new",
+            "name": "Golden g32-new",
+            "sizeBytes": 100
+          }
+        ],
+        "changes": [
+          {
+            "kind": "shadowed",
+            "id": "g32-own",
+            "name": "g32-own",
+            "sizeBytes": null
+          },
+          {
+            "kind": "withdrawn",
+            "id": "g32-gone",
+            "name": "Golden g32-gone",
+            "sizeBytes": null
+          },
+          {
+            "kind": "repointed",
+            "id": "g32-rep2",
+            "name": "Golden g32-rep2",
+            "sizeBytes": 400
+          },
+          {
+            "kind": "repointed",
+            "id": "g32-rep",
+            "name": "Golden g32-rep",
+            "sizeBytes": 300
+          }
+        ]
+      },
+      "stored": "{\"version\":\"1.1.0\"}",
+      "slot": "none",
+      "gate": "allowed",
+      "place": "Home",
+      "expect": {
+        "shows": true,
+        "partsInOrder": [
+          1,
+          3,
+          4
+        ],
+        "storedAfter": null
+      }
+    },
+    {
+      "id": "cd08-part-one-alone",
+      "why": "6.9: the card shows when part (1) shows; with no part (2) to (4) part (1)'s help is updates.outcome.updated.help, and Home has no \"Go to AI Model\"",
+      "updated": true,
+      "afterUpdate": {
+        "version": "1.1.0",
+        "newModels": [],
+        "changes": []
+      },
+      "stored": null,
+      "slot": "none",
+      "gate": "allowed",
+      "place": "Home",
+      "expect": {
+        "shows": true,
+        "parts": [
+          {
+            "part": 1,
+            "keys": [
+              "updates.outcome.updated.text",
+              "updates.staged.summaryTitle"
+            ],
+            "reference": "UPD-UPDATED",
+            "copyButton": false,
+            "help": "updates.outcome.updated.help"
+          }
+        ],
+        "buttons": [
+          {
+            "key": "common.dismiss"
+          }
+        ]
+      }
+    },
+    {
+      "id": "cd09-only-a-withdrawn-line",
+      "why": "6.9 part (1)'s help: helpWithNews only when the card names something to download or install: part (2), part (3) or a repointed line of part (4); a withdrawn line alone is none",
+      "updated": true,
+      "afterUpdate": {
+        "version": "1.1.0",
+        "newModels": [],
+        "changes": [
+          {
+            "kind": "withdrawn",
+            "id": "g32-gone",
+            "name": "Golden g32-gone",
+            "sizeBytes": null
+          }
+        ]
+      },
+      "stored": null,
+      "slot": "none",
+      "gate": "allowed",
+      "place": "Home",
+      "expect": {
+        "shows": true,
+        "parts": [
+          {
+            "part": 1,
+            "keys": [
+              "updates.outcome.updated.text",
+              "updates.staged.summaryTitle"
+            ],
+            "reference": "UPD-UPDATED",
+            "copyButton": false,
+            "help": "updates.outcome.updated.help"
+          },
+          {
+            "part": 4,
+            "title": "updates.after.models.title",
+            "lines": [
+              {
+                "key": "updates.after.models.withdrawn",
+                "name": "Golden g32-gone"
+              }
+            ]
+          }
+        ],
+        "buttons": [
+          {
+            "key": "app.noticeGoToModels",
+            "opens": "the AI Model screen"
+          },
+          {
+            "key": "common.dismiss"
+          }
+        ]
+      }
+    },
+    {
+      "id": "cd10-x-before-the-facts",
+      "why": "6.4 \"When it shows\" and 6.9: \"An x pressed while models:afterUpdate answers null reports closed for UPD-UPDATED and hides part (1) for this run; it stores no dismissal\"; O-1: an x pressed before the lines appear does not hide them",
+      "updated": true,
+      "afterUpdate": null,
+      "stored": null,
+      "slot": "none",
+      "gate": "allowed",
+      "place": "Home",
+      "event": "the x (common.dismiss)",
+      "expect": {
+        "shows": true,
+        "parts": [
+          {
+            "part": 1,
+            "keys": [
+              "updates.outcome.updated.text",
+              "updates.staged.summaryTitle"
+            ],
+            "reference": "UPD-UPDATED",
+            "copyButton": false,
+            "help": "updates.outcome.updated.help"
+          }
+        ],
+        "afterX": {
+          "noticeCall": {
+            "event": "closed",
+            "code": "UPD-UPDATED"
+          },
+          "stored": null,
+          "partOneHiddenForThisRun": true
+        },
+        "then": "models:afterUpdateChanged, and the channel answers the facts: the card shows parts (3) and (4)"
+      }
+    },
+    {
+      "id": "cd11-x-with-the-facts",
+      "why": "6.4 \"When it shows\": the x closes the whole card on this computer; while part (1) shows it reports closed for UPD-UPDATED (so Settings' notice closes with it); a dismissal in one place hides it in the other; 6.4 \"Where its state is kept\": the value",
+      "updated": true,
+      "afterUpdate": {
+        "version": "1.1.0",
+        "newModels": [
+          {
+            "id": "g32-vis",
+            "name": "Golden g32-vis",
+            "sizeBytes": 2500
+          },
+          {
+            "id": "g32-new",
+            "name": "Golden g32-new",
+            "sizeBytes": 100
+          }
+        ],
+        "changes": [
+          {
+            "kind": "shadowed",
+            "id": "g32-own",
+            "name": "g32-own",
+            "sizeBytes": null
+          },
+          {
+            "kind": "withdrawn",
+            "id": "g32-gone",
+            "name": "Golden g32-gone",
+            "sizeBytes": null
+          },
+          {
+            "kind": "repointed",
+            "id": "g32-rep2",
+            "name": "Golden g32-rep2",
+            "sizeBytes": 400
+          },
+          {
+            "kind": "repointed",
+            "id": "g32-rep",
+            "name": "Golden g32-rep",
+            "sizeBytes": 300
+          }
+        ]
+      },
+      "stored": null,
+      "slot": "none",
+      "gate": "allowed",
+      "place": "Home",
+      "event": "the x (common.dismiss)",
+      "expect": {
+        "afterX": {
+          "noticeCall": {
+            "event": "closed",
+            "code": "UPD-UPDATED"
+          },
+          "stored": "{\"version\":\"1.1.0\"}",
+          "hiddenOn": [
+            "Home",
+            "AI Model"
+          ]
+        },
+        "then": "at the next start the card does not show (cd04)"
+      }
+    },
+    {
+      "id": "cd12-x-write-fails",
+      "why": "6.4 \"Where its state is kept\": \"a write that fails hides the card for this window only\"",
+      "updated": false,
+      "afterUpdate": {
+        "version": "1.1.0",
+        "newModels": [
+          {
+            "id": "g32-vis",
+            "name": "Golden g32-vis",
+            "sizeBytes": 2500
+          },
+          {
+            "id": "g32-new",
+            "name": "Golden g32-new",
+            "sizeBytes": 100
+          }
+        ],
+        "changes": [
+          {
+            "kind": "shadowed",
+            "id": "g32-own",
+            "name": "g32-own",
+            "sizeBytes": null
+          },
+          {
+            "kind": "withdrawn",
+            "id": "g32-gone",
+            "name": "Golden g32-gone",
+            "sizeBytes": null
+          },
+          {
+            "kind": "repointed",
+            "id": "g32-rep2",
+            "name": "Golden g32-rep2",
+            "sizeBytes": 400
+          },
+          {
+            "kind": "repointed",
+            "id": "g32-rep",
+            "name": "Golden g32-rep",
+            "sizeBytes": 300
+          }
+        ]
+      },
+      "stored": null,
+      "slot": "none",
+      "gate": "allowed",
+      "place": "Home",
+      "event": "the x, and the storage write throws",
+      "expect": {
+        "afterX": {
+          "hiddenForThisWindow": true,
+          "stored": null
+        },
+        "then": "the next window (or start) shows the card again"
+      }
+    },
+    {
+      "id": "cd13-slot-shows-a-failure",
+      "why": "6.9: part (1) \"is hidden in a place whose notice slot shows a failure, an outcome or UPD-APP-DAMAGED\"; the card still shows its other parts there",
+      "updated": true,
+      "afterUpdate": {
+        "version": "1.1.0",
+        "newModels": [
+          {
+            "id": "g32-vis",
+            "name": "Golden g32-vis",
+            "sizeBytes": 2500
+          },
+          {
+            "id": "g32-new",
+            "name": "Golden g32-new",
+            "sizeBytes": 100
+          }
+        ],
+        "changes": [
+          {
+            "kind": "shadowed",
+            "id": "g32-own",
+            "name": "g32-own",
+            "sizeBytes": null
+          },
+          {
+            "kind": "withdrawn",
+            "id": "g32-gone",
+            "name": "Golden g32-gone",
+            "sizeBytes": null
+          },
+          {
+            "kind": "repointed",
+            "id": "g32-rep2",
+            "name": "Golden g32-rep2",
+            "sizeBytes": 400
+          },
+          {
+            "kind": "repointed",
+            "id": "g32-rep",
+            "name": "Golden g32-rep",
+            "sizeBytes": 300
+          }
+        ]
+      },
+      "stored": null,
+      "slot": [
+        "UPD-IO-ERROR",
+        "UPD-FALLBACK",
+        "UPD-APP-DAMAGED"
+      ],
+      "gate": "allowed",
+      "place": "Home",
+      "expect": {
+        "shows": true,
+        "partsInOrder": [
+          3,
+          4
+        ]
+      }
+    },
+    {
+      "id": "cd14-downloads-blocked-by-policy",
+      "why": "6.4 \"The part\": then, when downloads are blocked, the line computeDownloadGate gives: models.downloads.blockedByPolicy when the drive's policy forbids downloads",
+      "updated": false,
+      "afterUpdate": {
+        "version": "1.1.0",
+        "newModels": [
+          {
+            "id": "g32-vis",
+            "name": "Golden g32-vis",
+            "sizeBytes": 2500
+          },
+          {
+            "id": "g32-new",
+            "name": "Golden g32-new",
+            "sizeBytes": 100
+          }
+        ],
+        "changes": [
+          {
+            "kind": "shadowed",
+            "id": "g32-own",
+            "name": "g32-own",
+            "sizeBytes": null
+          },
+          {
+            "kind": "withdrawn",
+            "id": "g32-gone",
+            "name": "Golden g32-gone",
+            "sizeBytes": null
+          },
+          {
+            "kind": "repointed",
+            "id": "g32-rep2",
+            "name": "Golden g32-rep2",
+            "sizeBytes": 400
+          },
+          {
+            "kind": "repointed",
+            "id": "g32-rep",
+            "name": "Golden g32-rep",
+            "sizeBytes": 300
+          }
+        ]
+      },
+      "stored": null,
+      "slot": "none",
+      "gate": "policy",
+      "place": "Home",
+      "expect": {
+        "shows": true,
+        "part3Then": [
+          "updates.after.newModels.how",
+          "updates.after.newModels.needsInternet",
+          "models.downloads.blockedByPolicy"
+        ]
+      }
+    },
+    {
+      "id": "cd15-internet-switch-off",
+      "why": "6.4 \"The part\": else models.downloads.enableInSettings while the internet switch is off",
+      "updated": false,
+      "afterUpdate": {
+        "version": "1.1.0",
+        "newModels": [
+          {
+            "id": "g32-vis",
+            "name": "Golden g32-vis",
+            "sizeBytes": 2500
+          },
+          {
+            "id": "g32-new",
+            "name": "Golden g32-new",
+            "sizeBytes": 100
+          }
+        ],
+        "changes": [
+          {
+            "kind": "shadowed",
+            "id": "g32-own",
+            "name": "g32-own",
+            "sizeBytes": null
+          },
+          {
+            "kind": "withdrawn",
+            "id": "g32-gone",
+            "name": "Golden g32-gone",
+            "sizeBytes": null
+          },
+          {
+            "kind": "repointed",
+            "id": "g32-rep2",
+            "name": "Golden g32-rep2",
+            "sizeBytes": 400
+          },
+          {
+            "kind": "repointed",
+            "id": "g32-rep",
+            "name": "Golden g32-rep",
+            "sizeBytes": 300
+          }
+        ]
+      },
+      "stored": null,
+      "slot": "none",
+      "gate": "switch",
+      "place": "Home",
+      "expect": {
+        "shows": true,
+        "part3Then": [
+          "updates.after.newModels.how",
+          "updates.after.newModels.needsInternet",
+          "models.downloads.enableInSettings"
+        ]
+      }
+    },
+    {
+      "id": "cd16-one-new-model",
+      "why": "6.4 \"The part\": the heading .one for 1",
+      "updated": false,
+      "afterUpdate": {
+        "version": "1.1.0",
+        "newModels": [
+          {
+            "id": "g32-new",
+            "name": "Golden g32-new",
+            "sizeBytes": 100
+          }
+        ],
+        "changes": []
+      },
+      "stored": null,
+      "slot": "none",
+      "gate": "allowed",
+      "place": "Home",
+      "expect": {
+        "shows": true,
+        "parts": [
+          {
+            "part": 3,
+            "title": "updates.after.newModels.title.one",
+            "items": [
+              {
+                "key": "updates.after.newModels.item",
+                "name": "Golden g32-new",
+                "sizeBytes": 100
+              }
+            ],
+            "then": [
+              "updates.after.newModels.how",
+              "updates.after.newModels.needsInternet"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cd17-repointed-size-zero",
+      "why": "6.9 \"W-32's lines\": when the sum is 0 the line is updates.after.models.redownloadNoSize, never a size of 0",
+      "updated": false,
+      "afterUpdate": {
+        "version": "1.1.0",
+        "newModels": [],
+        "changes": [
+          {
+            "kind": "repointed",
+            "id": "g32-rep",
+            "name": "Golden g32-rep",
+            "sizeBytes": 0
+          }
+        ]
+      },
+      "stored": null,
+      "slot": "none",
+      "gate": "allowed",
+      "place": "Home",
+      "expect": {
+        "shows": true,
+        "parts": [
+          {
+            "part": 4,
+            "title": "updates.after.models.title",
+            "lines": [
+              {
+                "key": "updates.after.models.redownloadNoSize",
+                "name": "Golden g32-rep"
+              },
+              {
+                "key": "updates.after.models.redownloadHint"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cd18-no-facts-for-this-version",
+      "why": "6.9: \"a start of another version (after a \\\"Go back\\\") shows no card, since the file names another version\"; part (1) does not stand",
+      "updated": false,
+      "afterUpdate": null,
+      "stored": null,
+      "slot": "none",
+      "gate": "allowed",
+      "place": "Home",
+      "expect": {
+        "shows": false
+      }
+    },
+    {
+      "id": "cd19-settings",
+      "why": "5.7 (P8) and 6.9: Settings keeps P7's UPD-UPDATED notice as built; Home's notice slot never chooses UPD-UPDATED",
+      "updated": true,
+      "afterUpdate": {
+        "version": "1.1.0",
+        "newModels": [
+          {
+            "id": "g32-vis",
+            "name": "Golden g32-vis",
+            "sizeBytes": 2500
+          },
+          {
+            "id": "g32-new",
+            "name": "Golden g32-new",
+            "sizeBytes": 100
+          }
+        ],
+        "changes": [
+          {
+            "kind": "shadowed",
+            "id": "g32-own",
+            "name": "g32-own",
+            "sizeBytes": null
+          },
+          {
+            "kind": "withdrawn",
+            "id": "g32-gone",
+            "name": "Golden g32-gone",
+            "sizeBytes": null
+          },
+          {
+            "kind": "repointed",
+            "id": "g32-rep2",
+            "name": "Golden g32-rep2",
+            "sizeBytes": 400
+          },
+          {
+            "kind": "repointed",
+            "id": "g32-rep",
+            "name": "Golden g32-rep",
+            "sizeBytes": 300
+          }
+        ]
+      },
+      "stored": null,
+      "slot": "none",
+      "gate": "allowed",
+      "place": "Settings > Updates",
+      "expect": {
+        "card": false,
+        "slotShows": "UPD-UPDATED"
+      }
+    }
+  ],
+  "notAsserted": [
+    "the size's text (6.4: \"shown as the AI Model screen shows sizes (decimal)\")",
+    "the order of names where ICU versions could differ (6.4: tests compare an order only for names where every ICU agrees; the names here are ASCII letters, digits and `-`)",
+    "the parameters of updates.after.models.withdrawn (the record names none)",
+    "part (2): left empty by PR-8a (6.9); PR-8b's engine part has no heading of its own (c57dbdcc)"
+  ]
+}

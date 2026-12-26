@@ -1,0 +1,164 @@
+# GitHub Actions run 51905092833 on macOS 15.8.3: the mac visit's helper, driven by a program; cut to result lines (00-protocol.md)
+the builds: part 0 done: run 4a2920ba8d11, commit 519f2e9dd88375ac5d1e0474cf49053bc79ad510, darwin arm64
+
+== the steps
+old-settings OK (1 s)
+           refused as it should: STOP: this user already has a settings folder of HilbertRaum test builds (<runner home>/Library/Application Support/@hilbertraum/desktop-walk), from an earlier test. The visit needs a first start without it. Change nothing. Tel […]
+check        OK (8 s)
+first        OK (49 s)
+normal       OK (40 s)
+box          OK (147 s)
+           the helper's search for the park files finds only: /bin/sh <runner home>/hr-park/bin/uname -s
+           the helper's search for the park files finds only: /bin/sh <runner home>/hr-park/bin/uname -s
+resume       OK (58 s)
+           the helper's search for the park files finds only: /bin/sh <runner home>/hr-park/bin/mv -f /Volumes/HRKIT/runs/resume/updates/staging/0.1.67-e2e/files/HilbertRaum-0.1.67-e2e-mac-arm64.app.zip /Volumes/HRKIT/runs
+marked       OK (89 s)
+           Gatekeeper on this runner: assessments enabled
+           version 0.1.66-e2e did not open: macOS refused it
+           version 0.1.66-e2e opened by a double-click on the start file; macOS's messages since the click: 0
+           the update of the marked copy opened the new version by itself; macOS's messages during it: 0
+           macOS asked: CoreServicesUIAgent: “Start HilbertRaum.command” Not Opened Apple could not verify “Start HilbertRaum.command” is free of malware that may harm your Mac or compromise your privacy. [missing value] [Done] [Move to Trash] -> pressed Done
+apfs         OK (87 s)
+travel       OK (49 s)
+pulls        OK (114 s)
+dock         OK (39 s)
+           HilbertRaum was gone 0.2 s after the press of »HilbertRaum beenden«
+after        OK (52 s)
+finish       OK (8 s)
+           no record holds the computer's name
+other-stick  OK (3 s)
+           refused as it should: STOP: the stick HRKIT at /Volumes/HRKIT is not the one that the step first has seen. If it is another stick: eject it and plug in the test stick. If you erased the test stick again: do part 3 of the sheet and run bash go first. […]
+           the other stick is as empty as before
+finish-other OK (4 s)
+           NOTED: finish: the stick HRKIT at /Volumes/HRKIT is not the one that the step first has seen, so I copy nothing to it
+           refused as it should: STOP: the stick HRKIT at /Volumes/HRKIT is not the one that the step first has seen, so I copy nothing to it. Your results are safe in your home folder: HR-MAC-results.zip. Bring me that file on another stick.
+           the other stick is as empty as before
+cut-copy     OK (7 s)
+           refused as it should: STOP: the copy on the stick is not whole: READ ME FIRST.txt is missing. Press Cmd-Q in HilbertRaum. In Finder drag everything from HR-MAC -> stick onto HRKIT once more, choose »Ersetzen« and wait until it is copied. Then run: b […]
+           the helper's look at the copy: whole: nothing; app file cut off: »HilbertRaum-0.1.66-e2e-mac-arm64.app.zip is cut off«
+Stand-ins:
+  marked: no right-click -> »Öffnen« on a runner; the answer is whether HilbertRaum runs
+  marked: »Dennoch öffnen« (System Settings, an administrator) is the approved bit 0040 set in the test files' own download marks
+  pulls: the pull is `hdiutil detach -force` on the disk image
+  dock: »Im Dock behalten« skipped; a click in the Dock is `open` on the unpacked app
+  dock: »Bei der Anmeldung öffnen« skipped
+  after: no restart of the Mac and no sign-in
+  finish: the photo of »Dateien & Ordner« skipped
+
+== the helper's own log of the visit (what it measured and what was answered)
+05:59:40    88 test files checked
+05:59:42  # armed journal
+05:59:42  # 05:59:42 parked at journal: <runner home>/HR-MAC/try/updates/applying/journal.tmp
+05:59:42  # released
+05:59:43    version A is 0.1.66-e2e, version B is 0.1.67-e2e
+05:59:43  CHECK OK
+05:59:52    the program started 7.2 s after the start file (with the time a question of macOS stood open)
+05:59:52  # first-question = no (Did macOS ask or say something before the window opened?)
+06:00:19  # first-card = yes (Do you see the button »Neu starten und aktualisieren«?)
+06:00:19  # first-desktop = no (Did macOS ask about the files on your Desktop (»Schreibtisch«)?)
+06:00:33  FIRST OK
+06:00:38    the update runs ...
+06:00:40    installed; waiting for the new version ...
+06:00:47    the new version runs 9.1 s after the update began
+06:00:47  # normal-window = yes (Did a new Terminal window open by itself?)
+06:00:47  # normal-question = no (Did macOS ask something during the update?)
+06:00:48    unlocked
+06:00:48  # normal notices: UPD-UPDATED
+06:00:48    the update is reported as installed
+06:00:49  # normal-doc = yes (Does »Dokumente« list mac.txt?)
+06:01:13  NORMAL OK
+06:01:18  # armed started
+06:01:23  # 06:01:23 parked at started: /Volumes/HRKIT/runs/box-late/updates/applying
+06:01:33    HilbertRaum shows it now, 10 s after the update was held
+06:01:43  # released
+06:01:44    it closed by itself 0.2 s after the update went on
+06:01:45    installed; waiting for the new version ...
+06:01:48    unlocked
+06:01:49  # box-late notices: UPD-UPDATED
+06:01:49    the update is reported as installed
+06:01:49  # box-late-doc = yes (Does »Dokumente« list mac.txt?)
+06:02:07  # armed started
+06:02:15  # 06:02:14 parked at started: /Volumes/HRKIT/runs/box-never/updates/applying
+06:02:25    HilbertRaum shows it now, 10 s after the update was held
+06:03:25    it closed by itself after 60.2 s
+06:03:25  # released
+06:03:27    installed; waiting for the new version ...
+06:03:30    unlocked
+06:03:30  # box-never notices: UPD-UPDATED
+06:03:31    the update is reported as installed
+06:03:31  # box-never-doc = yes (Does »Dokumente« list mac.txt?)
+06:03:40  BOX OK
+06:03:44  # armed journal
+06:03:53  # 06:03:52 parked at journal: /Volumes/HRKIT/runs/resume/updates/applying/journal.tmp
+06:03:54    the update is cut off, as planned
+06:03:55  # armed in-mac
+06:03:56  # 06:03:56 parked at in-mac: /Volumes/HRKIT/runs/resume/updates/staging/0.1.67-e2e/files/HilbertRaum-0.1.67-e2e-mac-arm64.app.zip
+06:04:07  # resume-asked = no (Did Terminal ask whether to end running processes?)
+06:04:08  # resume-closed = yes (Is that window gone now?)
+06:04:18    the update script lives on without its window
+06:04:18  # released
+06:04:20    installed; waiting for the new version ...
+06:04:23    unlocked
+06:04:23  # resume notices: UPD-UPDATED
+06:04:23    the update is reported as installed
+06:04:24  # resume-doc = yes (Does »Dokumente« list mac.txt?)
+06:04:38  RESUME OK
+06:05:08  # marked-direct = no (Did HilbertRaum open without any trouble?)
+06:05:08  # marked-blocked-1 = Start HilbertRaum.command
+06:05:08  # marked-rightclick = no (Is HilbertRaum open now?)
+06:05:37  # marked-anyway-1 = yes (Is HilbertRaum open now?)
+06:05:37  # marked-second = no (Was there a second message, about HilbertRaum itself?)
+06:05:42    installed; waiting for the new version ...
+06:05:52    unlocked
+06:05:53  # marked notices: UPD-UPDATED
+06:05:53    the update is reported as installed
+06:05:53  # marked-doc = yes (Does »Dokumente« list mac.txt?)
+06:06:05  MARKED OK
+06:06:30    it runs from the test volume
+06:06:57  # apfs-question = no (Did macOS ask whether HilbertRaum may use files on a removable volume?)
+06:07:07    installed; waiting for the new version ...
+06:07:10    unlocked
+06:07:10  # apfs notices: UPD-UPDATED
+06:07:10    the update is reported as installed
+06:07:10  # apfs-doc = yes (Does »Dokumente« list mac.txt?)
+06:07:34  APFS OK
+06:07:37  # volume HRTRAVEL at /Volumes/HRTRAVEL
+06:07:45    the new version runs 7.7 s after the start
+06:08:22  TRAVEL OK
+06:08:28  # armed journal
+06:08:40  # 06:08:40 parked at journal: /Volumes/HRKIT/runs/pull-1/updates/applying/journal.tmp
+06:08:40    the update is held. Wait 15 seconds, I tell you when ...
+06:08:55    it is out, 0.3 s after the green line
+06:09:03  # volume HRKIT at /Volumes/HRKIT
+06:09:08  # armed in-mac
+06:09:14  # 06:09:14 parked at in-mac: /Volumes/HRKIT/runs/pull-2/updates/staging/0.1.67-e2e/files/HilbertRaum-0.1.67-e2e-mac-arm64.app.zip
+06:09:14    the update is held. Wait 15 seconds, I tell you when ...
+06:09:31    it is out, 1.5 s after the green line
+06:09:38  # volume HRKIT at /Volumes/HRKIT
+06:10:08    it is out, 0.6 s after the green line
+06:10:16  # volume HRKIT at /Volumes/HRKIT
+06:10:17  PULLS OK
+06:10:36    it closed
+06:10:36  # dock-quit-fast = yes (Was HilbertRaum gone within about 5 seconds of your click (no dot under its Dock icon)?)
+06:10:38    it closed
+06:10:55  DOCK OK
+06:10:56  # after-login = no (Did HilbertRaum open by itself after you signed in?)
+06:10:58  # volume HRKIT at /Volumes/HRKIT
+06:11:01    the new version runs 2.6 s after start number 1
+06:11:03    unlocked
+06:11:04  # pull-1 notices: UPD-UPDATED
+06:11:04    the update is reported as installed
+06:11:05  # pull-1-doc = yes (Does »Dokumente« list mac.txt?)
+06:11:17    the new version runs 2.2 s after start number 1
+06:11:19    unlocked
+06:11:19  # pull-2 notices: UPD-UPDATED
+06:11:19    the update is reported as installed
+06:11:20  # pull-2-doc = yes (Does »Dokumente« list mac.txt?)
+06:11:34    the new version runs 0.6 s after start number 1
+06:11:36    unlocked
+06:11:36  # pull-3 notices: UPD-UPDATED
+06:11:36    the update is reported as installed
+06:11:37  # pull-3-doc = yes (Does »Dokumente« list mac.txt?)
+06:11:47  AFTER OK
+06:12:07    the program started 0.3 s after the start file (with the time a question of macOS stood open)
+06:12:07  # first-question = no (Did macOS ask or say something before the window opened?)

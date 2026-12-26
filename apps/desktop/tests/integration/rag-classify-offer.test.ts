@@ -50,6 +50,7 @@ import { runningManager } from '../helpers/chat-runtime-stub'
 import { seedEmbeddedDoc } from '../helpers/doc-fixtures'
 import { ANY_SENDER, invoke, type IpcHandlers } from '../helpers/ipc'
 import { workspaceStandIn } from '../helpers/workspace-stand-in'
+import { NO_MANIFEST_SOURCES } from '../helpers/manifest-sources'
 
 const handlers = ipcState.handlers as unknown as IpcHandlers
 const tr = (key: MessageKey, params?: MessageParams): string => t('en', key, params)
@@ -136,6 +137,8 @@ function makeCtx(
     reranker: null,
     ocrEngine: undefined,
     skills: { ...skillsDirs, appVersion: '0.1.55' },
+    // The ask's reranker posture reads the model list (F-28): none here, so the processor.
+    manifestSources: NO_MANIFEST_SOURCES,
     // #477: pendingModelSwitches is required — the ask path's occupancy snapshot reads it
     // unconditionally now (no more `??` fallback).
     pendingModelSwitches: createPendingModelSwitchCounter()

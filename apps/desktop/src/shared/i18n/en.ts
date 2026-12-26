@@ -510,7 +510,7 @@ export const en = {
   // speech model, the voice engine, both — or an engine this system has no build of), and its
   // own button names the action and opens the AI Model screen on the speech model.
   'chat.dictation.unavailable': 'Voice dictation is not installed on this drive',
-  'chat.dictation.unavailableSystem': 'Voice dictation is not available on this operating system',
+  'chat.dictation.unavailableSystem': 'Voice dictation is not available on this computer',
   'chat.dictation.needsModel':
     'Dictating a message needs the speech model, which is not installed on this drive. You can add it on the AI Model screen.',
   'chat.dictation.needsEngine':
@@ -518,7 +518,7 @@ export const en = {
   'chat.dictation.needsModelAndEngine':
     'Dictating a message needs the speech model and the voice engine, which are not on this drive yet. You can add both on the AI Model screen.',
   'chat.dictation.engineUnsupported':
-    'Voice dictation is not available on this operating system yet: the app cannot install the voice engine it needs here.',
+    'Voice dictation is not available on this computer yet: the app cannot install the voice engine it needs here.',
   'chat.dictation.getModel': 'Get the speech model',
   'chat.dictation.getEngine': 'Get the voice engine',
   'chat.dictation.setUp': 'Set up voice dictation',
@@ -908,6 +908,9 @@ export const en = {
   'analysis.wholeDocBeginningOnly':
     '**Heads-up:** this document was too long to read in full, so this answer covers only its ' +
     'beginning. To check something later in the document, ask about that detail directly.',
+  'analysis.newerExtractorNote':
+    '_These figures were read by a newer version of HilbertRaum and are shown as that version read ' +
+    'them._',
 
   // ---- Bank-statement analysis answer (full-doc-skills plan §3.1, Phase 2) ----
   // The deterministic, whole-document answer the bank-statement analysis handler synthesises
@@ -1240,7 +1243,8 @@ export const en = {
   'models.newerApp.heading': 'Needs a newer HilbertRaum',
   'models.newerApp.badge': 'Needs newer app',
   'models.newerApp.hint':
-    'This model is for a newer version of HilbertRaum. Update the app on this computer to use it.',
+    'This model needs a newer version of HilbertRaum. To use it, install the update in Settings → ' +
+    'Updates.',
   'models.library.memory': 'Minimum memory: {size}',
   'models.library.clear': 'Clear filters',
   'models.library.showVariants': 'Show all variants ({count})',
@@ -1342,6 +1346,10 @@ export const en = {
   'models.engineProblem.filesDamaged': 'Some of its files on this drive are missing or damaged. The troubleshooting guide explains how to set it up again.',
   // #532: the same case where this screen can install the engine again (the drive allows the download).
   'models.engineProblem.filesDamagedReinstall': 'Some of its files on this drive are missing or damaged. Install it again to replace them.',
+  'models.engineProblem.pinTitle': 'The new AI engine\'s files are damaged',
+  'models.engineProblem.pinVoiceTitle': 'The new voice engine\'s files are damaged.',
+  'models.engineProblem.pinKeepsWorking':
+    'Until then, HilbertRaum keeps working with the current engine.',
   // #532: a fresh, SHA-256-checked copy still does not load — so no second reinstall is suggested.
   'models.engineProblem.filesDamagedAfterInstall': "It was just installed and still can't start, so its files are probably not the cause. The troubleshooting guide explains what else to check.",
   'models.engineProblem.filesDamagedAfterInstallWin': "It was just installed and still can't start, so its files are probably not the cause. An outdated Microsoft Visual C++ Redistributable (x64) can cause this too: install the current one, then choose Check again.",
@@ -1442,11 +1450,11 @@ export const en = {
   'models.badge.ramNeeded': 'Needs ≥{min} GB RAM',
   'models.automatic.installed': 'Installed — used automatically. There is nothing to start.',
   'models.automatic.notInstalled': 'Used automatically once installed — no setup needed.',
-  // #527: on the speech-model card when the voice engine has no build for this system — the
-  // download stays offered (a drive builder can compile the engine), but it is no longer
-  // presented as if it enabled dictation on its own.
+  // #527: on the speech-model card when the voice engine has no build for this computer — the
+  // download stays offered (a DIY user can still place a copy of the engine by hand), but it is no
+  // longer presented as if it enabled dictation on its own.
   'models.transcriber.engineUnsupported':
-    'On this operating system the app cannot install the voice engine yet, so this model does not enable voice dictation or audio import here.',
+    'On this computer the app cannot install the voice engine yet, so this model does not enable voice dictation or audio import here.',
   // #539: these "where it is used" lines show on the card itself, not in Technical details.
   'models.vision.installed':
     'Installed — the Images screen picks its vision model automatically. Nothing to start here.',
@@ -1544,6 +1552,7 @@ export const en = {
   'settings.tab.privacy': 'Privacy & data',
   'settings.tab.skills': 'Skills',
   'settings.tab.diagnostics': 'Diagnostics (advanced)',
+  'settings.tab.updates': 'Updates',
   'settings.loading': 'Loading settings…',
   'settings.saved': 'Saved',
   // CODE-7 (full-audit 2026-07-11): a refused save must never be silent — the toast pairs
@@ -1698,6 +1707,12 @@ export const en = {
     '{count} skill folder could not be read and is skipped. Its SKILL.md is missing, invalid, or unreadable.',
   'skills.reconcile.folderErrors.other':
     '{count} skill folders could not be read and are skipped. Each folder needs a valid SKILL.md.',
+  'skills.reconcile.needsNewerApp.one':
+    '{count} skill on this drive was made for a newer version of HilbertRaum and is skipped. To use ' +
+    'it, install the update in Settings → Updates.',
+  'skills.reconcile.needsNewerApp.other':
+    '{count} skills on this drive were made for a newer version of HilbertRaum and are skipped. To ' +
+    'use them, install the update in Settings → Updates.',
   'skills.empty.title': 'No skills yet',
   'skills.empty.line': 'Skills teach the assistant how to do a specific task. Add one to get started.',
   // Trust chip (icon + word, never colour-only — guidelines §9).
@@ -1719,7 +1734,9 @@ export const en = {
   'skills.unavailable.chip': 'Files missing',
   'skills.unavailable.title': 'This skill’s files are no longer on the drive.',
   'skills.incompatible.chip': 'Needs newer app',
-  'skills.incompatible.title': 'This skill needs a newer version of the app; update to enable it.',
+  'skills.incompatible.title':
+    'This skill needs a newer version of HilbertRaum. To use it, install the update in Settings → ' +
+    'Updates.',
   // DS7 — review chip + the calm acknowledge banner in the detail view.
   'skills.review.chip': 'Review',
   'skills.warn.title': 'Review what this skill can do',
@@ -1746,7 +1763,8 @@ export const en = {
   'skills.kind.instruction': 'Guidance',
   'skills.kind.tool': 'Uses tools',
   // §13/§22-D1 — a tool-reserved skill adds guidance only in v1.
-  'skills.tool.note': 'For now this adds guidance only. The tools it describes arrive in a later version.',
+  'skills.tool.note':
+    'This skill adds guidance only. This version of HilbertRaum doesn’t run the tools it describes.',
   // S11c — a kind:'tool' skill names its real, app-orchestrated tools. Honest about auto-run (U5 /
   // ux-16): read-only tools may run automatically to answer a question; writes/exports always confirm.
   'skills.tool.note.active':
@@ -1813,7 +1831,9 @@ export const en = {
   'skills.import.note.listItemsTooLong': 'Some entries in "{field}" are too long and are ignored.',
   'skills.import.note.listTruncated': '"{field}" has more entries than allowed; only the first {max} are kept.',
   'skills.import.note.languageInvalid': 'The "language" field is not a valid language tag; "en" is used.',
-  'skills.import.note.allowedToolsIgnored': 'The declared tools are ignored for an instruction skill (tools come with a later version).',
+  'skills.import.note.allowedToolsIgnored':
+    'The declared tools are ignored for an instruction skill (this version of HilbertRaum doesn’t ' +
+    'run them).',
   'skills.import.note.analysisInvalid': 'The "analysis" field has an unknown value and is ignored.',
   'skills.import.note.analysisIgnoredForTool': 'The "analysis" field is ignored for a tool skill (the app decides its whole-document behaviour).',
   'skills.import.note.triggersInvalid': 'The "triggers" block is invalid and is ignored.',
@@ -2004,6 +2024,7 @@ export const en = {
   'diag.audit.engine_install_started': 'Engine or tools download started',
   'diag.audit.engine_install_finished': 'Engine or tools installed',
   'diag.audit.engine_install_failed': 'Engine or tools install failed',
+  'diag.audit.engine_install_file_started': 'Engine install from a file started',
   'diag.audit.ocr_install_started': 'OCR file download started',
   'diag.audit.ocr_install_finished': 'OCR files installed',
   'diag.audit.ocr_install_failed': 'OCR file install failed',
@@ -2050,6 +2071,9 @@ export const en = {
   'diag.audit.knowledge_pack_added': 'Knowledge pack added',
   'diag.audit.knowledge_pack_removed': 'Knowledge pack removed',
   'diag.audit.knowledge_pack_article_saved': 'Knowledge-pack article saved as a document',
+  'diag.audit.update_staged': 'Update prepared',
+  'diag.audit.update_applied': 'Update installed',
+  'diag.audit.update_rolled_back': 'Previous version restored',
   'diag.accel.gpuFallbackName': 'Graphics card',
   'diag.accel.gpu': '{name} (GPU)',
   'diag.accel.mock': 'Built-in demo mode',
@@ -2067,6 +2091,12 @@ export const en = {
   'diag.accel.gpuAvailable': '{name} (GPU available)',
   'diag.app.title': 'App & runtime',
   'diag.app.version': 'App version',
+  'diag.app.driveVersion': 'Version recorded on the drive',
+  'diag.app.driveVersionNone': 'not recorded',
+  'diag.app.stagedUpdate': 'Prepared update',
+  'diag.app.stagedUpdateNone': 'none',
+  'diag.app.stagedUpdateInProgress': 'update in progress',
+  'diag.app.lastUpdate': 'Last update attempt',
   'diag.app.unknown': 'unknown',
   'diag.app.selectedModel': 'Selected model',
   'diag.app.noneSelected': 'none selected',
@@ -2410,7 +2440,7 @@ export const en = {
   'diag.system.imagesSize': 'Image history size',
   'diag.system.loadFailed': 'System details could not be loaded yet. Try reopening this tab.',
   'diag.paths.title': 'Paths',
-  'diag.paths.prepared': 'Prepared drive',
+  'diag.paths.prepared': 'Drive set up for HilbertRaum',
   'diag.paths.yes': 'Yes',
   'diag.paths.noFallback': 'No (app-data fallback)',
   'diag.paths.writable': 'Writable',
@@ -2456,6 +2486,8 @@ export const en = {
   'common.apply': 'Apply',
   'common.labelValue': '{label}: {value}',
   'common.percent': '{pct}%',
+  'common.newerVersionText':
+    'This text comes from a newer version of HilbertRaum, and this version can’t show it.',
   'indicator.offline': 'Local · Offline',
   'indicator.online': 'Local · Downloads allowed',
   'indicator.offlineDetail': 'Everything stays on this drive. No internet connection is used.',
@@ -2562,6 +2594,761 @@ export const en = {
   'gate.startFailed.code': 'Error code: {code}',
   // Copies the session's log lines as Diagnostics' Copy does (redacted); the status line reuses diag.copied/copyFailed.
   'gate.startFailed.copyDetails': 'Copy details for support',
+  'gate.updates.link': 'Updates and help…',
+  'gate.updates.title': 'Updates and help',
+  'gate.updates.intro': 'You can install an update here without unlocking your workspace.',
+  'updates.version.title': 'This version',
+  'updates.version.number': 'Version',
+  'updates.version.date': 'Date of this version',
+  'updates.version.supportUntil': 'Security updates until at least the end of {supportEnd}.',
+  'updates.install.title': 'Install an update',
+  'updates.install.hint':
+    'This version doesn’t look for updates on the internet. You install them from a file.',
+  'updates.import.button': 'Install update from a file…',
+  'updates.run.checking': 'Checking whether an update can be installed here…',
+  'updates.run.choosing': 'Choose the update file in the window that opened.',
+  'updates.run.copying': 'Copying the update to this drive and checking it… {pct}%',
+  'updates.run.keepWorking': 'You can keep working while this runs.',
+  'updates.run.stopping': 'Stopping…',
+  'updates.run.committing': 'Finishing…',
+  'updates.run.cancelled': 'Cancelled. Nothing was installed.',
+  'updates.run.busy':
+    'HilbertRaum is still busy with the update files on this drive. Try again in a moment.',
+  'updates.run.expired':
+    'This confirmation is no longer valid, so nothing was installed. To start again, choose Install ' +
+    'update from a file…',
+  'updates.run.failed':
+    'Installing an update from a file isn’t possible right now. Start HilbertRaum again, then try ' +
+    'once more.',
+  'updates.drive.sweeping':
+    'HilbertRaum is checking the update files on this drive. Until that is finished, an update can’t ' +
+    'be installed or removed.',
+  'updates.drive.folderNotReal':
+    'The updates folder on this drive is not a normal folder (it is a link or a file), so updates ' +
+    'can’t be installed here. To change that, rename it in your file manager.',
+  'updates.policy.maxVersion':
+    'Your organization allows updates on this drive up to version {maxVersion}.',
+  'updates.staged.title': 'Prepared update',
+  'updates.staged.version': 'Version {version} of HilbertRaum',
+  'updates.staged.issued': 'Date of this update: {date}',
+  'updates.staged.summaryTitle': 'About this update',
+  'updates.staged.discard': 'Don’t install this update',
+  'updates.staged.discardHint':
+    'This removes the prepared update from this drive. Your update file isn’t changed.',
+  'updates.staged.discarded': 'The prepared update was removed from this drive.',
+  'updates.offer.ready.text':
+    'Version {version} of HilbertRaum is prepared on this drive. To install it, choose Restart and ' +
+    'update.',
+  'updates.offer.ready.help':
+    'Before anything is installed, HilbertRaum checks the prepared update and tells you what happens ' +
+    'next. If you don’t want this update, choose Don’t install this update: the prepared update is ' +
+    'then removed from this drive, and your update file isn’t changed.',
+  'updates.offer.ready.helpNoDiscard':
+    'Before anything is installed, HilbertRaum checks the prepared update and tells you what happens ' +
+    'next. If you don’t want this update, you can remove it in Settings → Updates (or, before you ' +
+    'unlock, under Updates and help): choose Don’t install this update there.',
+  'updates.offer.ready.button': 'Restart and update',
+  'updates.offer.olderThanDrive.title': 'This drive has a newer version of HilbertRaum',
+  'updates.offer.olderThanDrive.text':
+    'This drive already has version {version} of HilbertRaum. This copy is the older version ' +
+    '{runningVersion}, so it shouldn’t be used with this drive.',
+  'updates.offer.olderThanDrive.help':
+    'Quit HilbertRaum, then double-click Start HilbertRaum on the drive.',
+  'updates.offer.continue.text':
+    'An update of this drive was started and isn’t finished yet. To finish it, choose Continue the ' +
+    'update.',
+  'updates.offer.continue.help':
+    'HilbertRaum then closes to finish the update, and opens again by itself. You can also quit ' +
+    'HilbertRaum and double-click Start HilbertRaum on the drive: that continues the update too.',
+  'updates.offer.continue.button': 'Continue the update',
+  'updates.offer.continue.stillFinish':
+    'An update was already started on this drive. You can still finish it.',
+  'updates.arrive.title': 'How you get updates',
+  'updates.arrive.listed':
+    'New versions are listed at {address}. If that page can’t be reached, use {releasesAddress}.',
+  'updates.arrive.announce':
+    'We announce important updates by email. If you didn’t buy this drive directly from us, register ' +
+    'at {registration} to be told about security updates. Only an email address is needed.',
+  'updates.notice.help': 'What you can do',
+  'updates.notice.details': 'Details for support',
+  'updates.reminder.dismiss': 'Hide for 6 months',
+  'updates.import.notAvailable.text': 'This copy of HilbertRaum can’t install update files.',
+  'updates.import.notAvailable.help':
+    'To get a newer version, download it from where you got this copy, and use the new download in ' +
+    'place of this one.',
+  'updates.import.tooNew.text':
+    'This update file is too new for version {runningVersion} of HilbertRaum, so it can’t be ' +
+    'installed directly.',
+  'updates.import.tooNew.help':
+    'Install an in-between update first. You can find the right update file for your version at ' +
+    '{address}/from/{runningVersion}.',
+  'updates.import.damaged.text':
+    'This update file is damaged or wasn’t downloaded completely, so nothing was installed. Your ' +
+    'workspace is unchanged.',
+  'updates.import.damaged.help':
+    'Download the update file again. If you copied it from a USB stick or a network folder, copy it ' +
+    'again. Then choose Install update from a file…',
+  'updates.import.notGenuine.text':
+    'This file’s signature is not valid, so HilbertRaum can’t confirm that it is a genuine ' +
+    'HilbertRaum update. Nothing was installed. Your workspace is unchanged.',
+  'updates.import.notGenuine.help': 'Delete this file, and download the update file from {address}.',
+  'updates.import.unknownSigner.text':
+    'Version {runningVersion} of HilbertRaum doesn’t recognize the signature of this update file, so ' +
+    'the file can’t be installed directly. It may be made for a newer version of HilbertRaum.',
+  'updates.import.unknownSigner.help':
+    'Install the in-between update first: download the right update file for your version from ' +
+    '{address}/from/{runningVersion}. If you’re not sure where this file came from, don’t use it.',
+  'updates.import.forNewerHilbertRaum.text':
+    'This is a HilbertRaum file, but version {runningVersion} of HilbertRaum can’t use it. A newer ' +
+    'version may be able to.',
+  'updates.import.forNewerHilbertRaum.help':
+    'To get a newer version, look for the right update file for your version at ' +
+    '{address}/from/{runningVersion}.',
+  'updates.import.notAnUpdate.text':
+    'This file is not a HilbertRaum update file, so nothing was installed.',
+  'updates.import.notAnUpdate.help':
+    'Choose the HilbertRaum update file: its name normally starts with HilbertRaum_Update. To try ' +
+    'again, choose Install update from a file…',
+  'updates.import.wrongChannel.text':
+    'This update file isn’t one of the regular HilbertRaum updates (it may be a test version), so it ' +
+    'can’t be installed here.',
+  'updates.import.wrongChannel.help':
+    'Download the regular update file from {address} and install that one.',
+  'updates.import.needsInBetween.text':
+    'This update can’t be installed directly on version {runningVersion} of HilbertRaum. It needs ' +
+    'version {minUpgradeFrom} or newer.',
+  'updates.import.needsInBetween.help':
+    'Install the in-between update first, then this one. You can find the right update file for your ' +
+    'version at {address}/from/{runningVersion}.',
+  'updates.import.sameOrOlder.text':
+    'This update file contains version {version} of HilbertRaum. That is not newer than what this ' +
+    'drive already has, so there is nothing to install. You are using version {runningVersion}.',
+  'updates.import.sameOrOlder.help':
+    'If you’re looking for a version newer than {runningVersion}, see {address}.',
+  'updates.import.aboveMaxVersion.text':
+    'Your organization allows updates on this drive only up to version {maxVersion}. This update ' +
+    'file contains version {version}, so it can’t be installed.',
+  'updates.import.aboveMaxVersion.help':
+    'If you need version {version}, ask your IT administrator. Otherwise, install an update up to ' +
+    'version {maxVersion}.',
+  'updates.import.cantCheckLinuxFloor.text':
+    'HilbertRaum couldn’t check what this update needs on Linux, so nothing was installed.',
+  'updates.import.cantCheckLinuxFloor.help':
+    'Start HilbertRaum again and try once more. If that doesn’t help, look for the right update file ' +
+    'for your version at {address}/from/{runningVersion}.',
+  'updates.import.osTooOld.text':
+    'This update needs {required} or newer. This computer has {installed}, so the update can’t be ' +
+    'installed on this computer.',
+  'updates.import.osTooOld.help':
+    'You can keep using version {runningVersion} of HilbertRaum on this computer. To install the ' +
+    'update, this computer’s system has to be updated first. More at {address}/from/{runningVersion}.',
+  'updates.import.otherSystemFloor.text':
+    'After this update, HilbertRaum on this drive needs at least: {systems}. A computer with an ' +
+    'older system can’t start the new version from this drive.',
+  'updates.import.otherSystemFloor.help':
+    'If you also use this drive on a computer with an older system, update that computer’s system ' +
+    'first. If that isn’t possible, it is better not to install this update.',
+  'updates.system.win32': 'Windows version {version}',
+  'updates.system.darwin': 'macOS {version}',
+  'updates.system.linux': 'Linux with glibc {version}',
+  'updates.import.issuedInFuture.text':
+    'This update file is dated {date}. According to this computer’s date, that is in the future.',
+  'updates.import.issuedInFuture.help':
+    'Check this computer’s date and time, and correct them in this computer’s settings if they are ' +
+    'wrong. The update isn’t refused because of this.',
+  'updates.import.oldFile.text':
+    'This update file is from {date}. According to this computer’s date, that is more than a year ' +
+    'ago, so a newer update may exist.',
+  'updates.import.oldFile.help':
+    'Look for a newer update file at {address} first. If this is the file you want, choose Use this ' +
+    'file anyway. If this computer’s date is wrong, correct it in this computer’s settings.',
+  'updates.import.oldFile.confirm': 'Use this file anyway',
+  'updates.import.downloadIncomplete.text':
+    'This update file is incomplete: the download or the copy stopped before the end. Nothing was ' +
+    'installed. Your workspace is unchanged.',
+  'updates.import.downloadIncomplete.help':
+    'Download the update file again and wait until the download has finished. If you copied it from ' +
+    'a USB stick or a network folder, copy it again. Then choose Install update from a file…',
+  'updates.import.noHelper.text':
+    'This update file doesn’t contain what is needed to install it on this computer’s system, so ' +
+    'nothing was installed. It may be the file for another system.',
+  'updates.import.noHelper.help':
+    'Download the update file for all systems from {address} and choose that one.',
+  'updates.import.pathTooLong.text':
+    'The HilbertRaum folder is too deep inside other folders on this drive for Windows to install ' +
+    'this update. Nothing was installed. Your workspace is unchanged.',
+  'updates.import.pathTooLong.help':
+    'Quit HilbertRaum. Move the whole HilbertRaum folder, with everything in it, closer to the top ' +
+    'of the drive (directly onto the drive is best). Then start HilbertRaum from there and try again.',
+  'updates.drive.readOnly.text':
+    'HilbertRaum can’t write to this drive, so the update can’t be installed. Your workspace is ' +
+    'unchanged.',
+  'updates.drive.readOnly.help':
+    'Check that the drive isn’t write-protected (some USB sticks and SD cards have a small lock ' +
+    'switch) and that you’re allowed to create folders on it, then try again. If this computer ' +
+    'doesn’t allow writing to USB drives, use another computer or ask your IT administrator.',
+  'updates.import.fileTooBigForDrive.text':
+    'This drive can’t store a file as large as this update contains, so the update can’t be ' +
+    'installed on it. Nothing was installed. Your workspace is unchanged.',
+  'updates.import.fileTooBigForDrive.help':
+    'This happens on drives formatted as FAT32, which can’t hold a single file of 4 GB or more. ' +
+    'HilbertRaum would have to be set up on a drive formatted as exFAT. Don’t reformat this drive ' +
+    'without a copy of everything on it: formatting erases the drive.',
+  'updates.import.cantReadFile.text':
+    'The update file couldn’t be read, so nothing was installed. Your workspace is unchanged.',
+  'updates.import.cantReadFile.help':
+    'If the file is on a USB stick or in a network folder, check that it is still connected. If ' +
+    'another program may be using the file, close that program. Copying the update file to a folder ' +
+    'on this computer first can help. Then choose Install update from a file…',
+  'updates.import.cantWriteDrive.text':
+    'HilbertRaum couldn’t make changes in the updates folder on this drive. Your workspace is ' +
+    'unchanged.',
+  'updates.import.cantWriteDrive.help':
+    'Check that the drive is still connected and isn’t write-protected, then try again. If this ' +
+    'keeps happening, a security program on this computer (an antivirus program, for example) may be ' +
+    'blocking changes on the drive: try another computer, or ask your IT administrator.',
+  'updates.import.inProgress.text':
+    'An update of this drive was started and isn’t finished yet. It has to be finished first.',
+  'updates.import.inProgress.help':
+    'Choose Continue the update. You can also quit HilbertRaum and double-click Start HilbertRaum on ' +
+    'the drive: that continues the update too.',
+  'updates.policy.managed.text': 'Updates for this drive are managed by your organization.',
+  'updates.policy.managed.help': 'For updates on this drive, ask your IT administrator.',
+  'updates.policy.invalid.text':
+    'This drive’s policy has an invalid value for updates, so updates can’t be installed here.',
+  'updates.policy.invalid.help':
+    'Ask your IT administrator to correct the policy. If you manage this drive yourself, correct the ' +
+    'updates entry in the file config/policy.json on the drive.',
+  'updates.drive.full.text':
+    'There isn’t enough free space on this drive for the update. Your workspace is unchanged.',
+  'updates.drive.full.sizes':
+    'The update needs at least {required} of free space. This drive has {free} free.',
+  'updates.drive.full.help':
+    'Free up some space on this drive, then try again. Don’t delete the workspace folder: it holds ' +
+    'your documents and chats.',
+  'updates.drive.syncedFolder.text':
+    'The HilbertRaum folder is kept in sync with an online storage service (OneDrive, iCloud or ' +
+    'Dropbox, for example), so updates can’t be installed here. Nothing was installed. Your ' +
+    'workspace is unchanged.',
+  'updates.drive.syncedFolder.help':
+    'Quit HilbertRaum. Move the whole HilbertRaum folder, with everything in it, to a USB drive or ' +
+    'to a folder on this computer that isn’t synced. Then start HilbertRaum from there and try again.',
+  'updates.import.notADrive.text':
+    'This copy of HilbertRaum isn’t running from a drive that was set up for HilbertRaum, so it ' +
+    'can’t install update files.',
+  'updates.import.notADrive.help':
+    'If you have such a drive, quit this copy and double-click Start HilbertRaum on the drive, then ' +
+    'install the update there. Otherwise, download the new version from ' +
+    '{address}/from/{runningVersion} and use it in place of this copy.',
+  'updates.import.macCacheCopy.title': 'Start HilbertRaum on the drive',
+  'updates.import.macCacheCopy.text':
+    'This copy of HilbertRaum was started from this computer, not from your drive, so it can’t open ' +
+    'the workspace on your drive. This happens, for example, when HilbertRaum is opened from the ' +
+    'Dock instead of from the drive.',
+  'updates.import.macCacheCopy.help':
+    'Quit HilbertRaum, then double-click Start HilbertRaum on the drive. If you choose a workspace ' +
+    'on this computer instead, it is separate from the one on your drive, and nothing on the drive ' +
+    'is changed.',
+  'updates.import.macCacheCopy.quit': 'Quit HilbertRaum',
+  'updates.import.macCacheCopy.useComputer': 'Use a workspace on this computer instead',
+  'updates.restart.damagedOnDrive.text':
+    'The update that was prepared on this drive is damaged or incomplete, so it can’t be installed. ' +
+    'Your workspace is unchanged.',
+  'updates.restart.damagedOnDrive.help':
+    'If you no longer have the update file, you can download it from {address}. If this keeps ' +
+    'happening, a security program on this computer (an antivirus program, for example) may be ' +
+    'changing files on the drive: try another computer, or ask your IT administrator. To install the ' +
+    'update, use the update file once more: in Settings → Updates, choose Install update from a file…',
+  'updates.restart.taskRunning.text.ocr':
+    'If you update now, reading the scan stops, and the pages read so far are lost.',
+  'updates.restart.taskRunning.text.translation':
+    'If you update now, the translation stops, and the part translated so far is lost.',
+  'updates.restart.taskRunning.text.several':
+    'If you update now, the document tasks that are running or waiting stop, and their work so far ' +
+    'is lost.',
+  'updates.restart.taskRunning.help':
+    'To keep that work, choose Let it finish first. Nothing is changed, and you can start the update ' +
+    'again when the task is done.',
+  'updates.restart.taskRunning.wait': 'Let it finish first',
+  'updates.restart.taskRunning.proceed': 'Update anyway',
+  'updates.restart.unsaved.text': 'If you update now, these changes are lost.',
+  'updates.restart.unsaved.help':
+    'Check that the drive is still connected and has free space, then choose Try again. If you ' +
+    'choose Cancel the update, HilbertRaum stays open and nothing is changed; you can start the ' +
+    'update again later.',
+  'updates.restart.unsaved.cancel': 'Cancel the update',
+  'updates.restart.unsaved.proceed': 'Update anyway',
+  'updates.restart.checking': 'Checking the prepared update… {pct}%',
+  'updates.restart.expired':
+    'This confirmation is no longer valid, so nothing was changed. Start the update again.',
+  'updates.restart.failed':
+    'The update can’t be started right now. Start HilbertRaum again, then try once more.',
+  'updates.restart.recheckLead':
+    'The prepared update can’t be installed on this computer right now. It stays prepared on this ' +
+    'drive.',
+  'updates.restart.dialog.title': 'Restart HilbertRaum now?',
+  'updates.restart.dialog.text':
+    'HilbertRaum closes now to install the update, and then opens again by itself. This can take a ' +
+    'few minutes. During that time no HilbertRaum window is open, and nothing on the screen shows ' +
+    'that the update is running; that is normal. Don’t unplug the drive until HilbertRaum is open ' +
+    'again.',
+  'updates.restart.dialog.help':
+    'If HilbertRaum hasn’t opened again after that time, double-click Start HilbertRaum on the drive.',
+  'updates.restart.dialog.mac':
+    'On a Mac, a Terminal window opens the first time the new version starts, and unpacks it. Leave ' +
+    'that window open.',
+  'updates.restart.dialog.notNow': 'Not now',
+  'updates.restart.notDriveApp.text':
+    'This copy of HilbertRaum isn’t the one that Start HilbertRaum on this drive opens, so it can’t ' +
+    'install the update. Nothing was changed.',
+  'updates.restart.notDriveApp.help':
+    'Quit this copy, then double-click Start HilbertRaum on the drive and install the update there.',
+  'updates.goBack.title': 'Previous version',
+  'updates.goBack.text':
+    'Version {version} of HilbertRaum is still on this drive. If version {runningVersion} doesn’t ' +
+    'work as it should, you can go back to version {version}.',
+  'updates.goBack.button': 'Go back to version {version}',
+  'updates.goBack.checking': 'Checking whether HilbertRaum can go back here…',
+  'updates.goBack.busy': 'HilbertRaum is still busy with files on this drive. Try again in a moment.',
+  'updates.goBack.expired':
+    'This confirmation is no longer valid, so nothing was changed. Start going back again.',
+  'updates.goBack.failed':
+    'HilbertRaum can’t go back right now. Start HilbertRaum again, then try once more.',
+  'updates.goBack.dialog.title': 'Go back to version {version}?',
+  'updates.goBack.dialog.text':
+    'HilbertRaum closes now to go back to the previous version, and then opens again by itself. This ' +
+    'can take a few minutes. During that time no HilbertRaum window is open, and nothing on the ' +
+    'screen shows that this is running; that is normal. Don’t unplug the drive until HilbertRaum is ' +
+    'open again.',
+  'updates.goBack.dialog.kept':
+    'Only HilbertRaum itself and its own files on the drive (its guides and its list of models, for ' +
+    'example) go back to version {version}. If you changed one of those files, it stays as it is. ' +
+    'Your workspace with your documents and chats stays on the drive unchanged, and so do your ' +
+    'models and the AI engine.',
+  'updates.goBack.dialog.cost':
+    'Going back applies to the whole drive: every system on it (Windows, Mac, Linux) then has ' +
+    'version {version}. The new features of version {runningVersion} are then no longer there. Your ' +
+    'models stay on the drive, but a model that only version {runningVersion} can use can’t be used. ' +
+    'To install version {runningVersion} again later, you need its update file.',
+  'updates.goBack.dialog.mac':
+    'On a Mac, a Terminal window may open the first time the previous version starts again, and ' +
+    'unpack it. Leave that window open.',
+  'updates.goBack.taskRunning.text.ocr':
+    'If you go back to version {version} now, reading the scan stops, and the pages read so far are ' +
+    'lost.',
+  'updates.goBack.taskRunning.text.translation':
+    'If you go back to version {version} now, the translation stops, and the part translated so far ' +
+    'is lost.',
+  'updates.goBack.taskRunning.text.several':
+    'If you go back to version {version} now, the document tasks that are running or waiting stop, ' +
+    'and their work so far is lost.',
+  'updates.goBack.taskRunning.help':
+    'To keep that work, choose Let it finish first. Nothing is changed, and you can go back to the ' +
+    'previous version when the task is done.',
+  'updates.goBack.proceed': 'Go back anyway',
+  'updates.goBack.unsaved.text': 'If you go back to version {version} now, these changes are lost.',
+  'updates.goBack.unsaved.help':
+    'Check that the drive is still connected and has free space, then choose Try again. If you ' +
+    'choose Not now, HilbertRaum stays open and nothing is changed; you can go back to the previous ' +
+    'version later.',
+  'updates.goBack.refusedLead':
+    'HilbertRaum can’t go back to version {version} right now. You keep using version ' +
+    '{runningVersion}.',
+  'updates.goBack.notDriveApp.text':
+    'This copy of HilbertRaum isn’t the one that Start HilbertRaum on this drive opens, so it can’t ' +
+    'go back to version {version}. Nothing was changed.',
+  'updates.goBack.notDriveApp.help':
+    'Quit this copy, then double-click Start HilbertRaum on the drive and go back to the previous ' +
+    'version from there.',
+  'updates.goBack.blocked.text':
+    'Going back to version {version} couldn’t start on this computer. A security program on this ' +
+    'computer (an antivirus program, for example) may be blocking it. Your workspace is unchanged.',
+  'updates.goBack.blocked.help':
+    'You can try again on this computer, up to three times in all. After that, restart this computer ' +
+    'and start HilbertRaum from the drive to try once more. If going back still can’t start, use ' +
+    'this drive on another computer: start HilbertRaum from the drive there and go back to the ' +
+    'previous version there. Or ask your IT administrator.',
+  'updates.goBack.ioError.text':
+    'Going back to version {version} couldn’t be finished, because files on this drive couldn’t be ' +
+    'changed. You are using version {runningVersion}. Your workspace is unchanged.',
+  'updates.goBack.ioError.help':
+    'Check that the drive is still connected, isn’t write-protected and has free space. If this ' +
+    'keeps happening, a security program on this computer (an antivirus program, for example) may be ' +
+    'blocking changes on the drive: try another computer, or ask your IT administrator. To try ' +
+    'again, go back to version {version} once more: in Settings → Updates (or, before you unlock, ' +
+    'under Updates and help).',
+  'updates.goBack.timeout.text':
+    'Going back to version {version} isn’t finished yet, because HilbertRaum didn’t close in time. ' +
+    'Your workspace is unchanged.',
+  'updates.goBack.timeout.help':
+    'To finish going back, choose Continue going back to version {version}. If you can’t see that ' +
+    'button, close this message first. If that doesn’t help, restart this computer, then ' +
+    'double-click Start HilbertRaum on the drive: that continues it too.',
+  'updates.goBack.synced.text':
+    'The HilbertRaum folder is kept in sync with an online storage service (OneDrive, iCloud or ' +
+    'Dropbox, for example), so HilbertRaum can’t go back to version {version} here. You are using ' +
+    'version {runningVersion}. Your workspace is unchanged.',
+  'updates.goBack.synced.help':
+    'Quit HilbertRaum. Move the whole HilbertRaum folder, with everything in it, to a USB drive or ' +
+    'to a folder on this computer that isn’t synced. Then start HilbertRaum from there and try again.',
+  'updates.goBack.continue.text':
+    'Going back to version {version} was started on this drive and isn’t finished yet. To finish it, ' +
+    'choose Continue going back to version {version}.',
+  'updates.goBack.continue.help':
+    'HilbertRaum then closes to finish going back, and opens again by itself. You can also quit ' +
+    'HilbertRaum and double-click Start HilbertRaum on the drive: that continues it too.',
+  'updates.goBack.continue.button': 'Continue going back to version {version}',
+  'updates.goBack.continue.dialog.title': 'Continue going back now?',
+  'updates.goBack.blocked.textNoVersion':
+    'Going back to the previous version couldn’t start on this computer. A security program on this ' +
+    'computer (an antivirus program, for example) may be blocking it. Your workspace is unchanged.',
+  'updates.goBack.timeout.textNoVersion':
+    'Going back to the previous version isn’t finished yet, because HilbertRaum didn’t close in ' +
+    'time. Your workspace is unchanged.',
+  'updates.goBack.timeout.helpNoVersion':
+    'To finish going back, choose Continue going back. If you can’t see that button, close this ' +
+    'message first. If that doesn’t help, restart this computer, then double-click Start HilbertRaum ' +
+    'on the drive: that continues it too.',
+  'updates.goBack.continue.textNoVersion':
+    'Going back to the previous version was started on this drive and isn’t finished yet. To finish ' +
+    'it, choose Continue going back.',
+  'updates.goBack.continue.buttonNoVersion': 'Continue going back',
+  'updates.goBack.inProgress.helpNoVersion':
+    'Choose Continue going back. You can also quit HilbertRaum and double-click Start HilbertRaum on ' +
+    'the drive: that continues it too.',
+  'updates.goBack.inProgress.text':
+    'Going back to the previous version was started on this drive and isn’t finished yet. It has to ' +
+    'be finished first.',
+  'updates.goBack.inProgress.help':
+    'Choose Continue going back to version {version}. You can also quit HilbertRaum and double-click ' +
+    'Start HilbertRaum on the drive: that continues it too.',
+  'updates.goBack.continue.stillFinish':
+    'Going back to the previous version was already started on this drive. You can still finish it.',
+  'updates.outcome.helperBlocked.text':
+    'The update couldn’t start on this computer. A security program on this computer (an antivirus ' +
+    'program, for example) may be blocking it. Your workspace is unchanged.',
+  'updates.outcome.helperBlocked.help':
+    'You can try again on this computer, up to three times in all. After that, restart this computer ' +
+    'and start HilbertRaum from the drive to try once more. If the update still can’t start, use ' +
+    'this drive on another computer: start HilbertRaum from the drive there and finish the update. ' +
+    'Or ask your IT administrator to allow HilbertRaum to install its updates on this computer.',
+  'updates.outcome.helperBlocked.retry': 'Try again on this computer',
+  'updates.outcome.ioError.text':
+    'The update couldn’t be finished, because files on this drive couldn’t be changed during the ' +
+    'update. You are using version {runningVersion}. Your workspace is unchanged.',
+  'updates.outcome.ioError.help':
+    'Check that the drive is still connected, isn’t write-protected and has free space. If this ' +
+    'keeps happening, a security program on this computer (an antivirus program, for example) may be ' +
+    'blocking changes on the drive: try another computer, or ask your IT administrator. To try ' +
+    'again, use the update file once more: in Settings → Updates (or, before you unlock, under ' +
+    'Updates and help), choose Install update from a file…',
+  'updates.outcome.timeout.text':
+    'The update isn’t finished yet, because HilbertRaum didn’t close in time. Your workspace is ' +
+    'unchanged.',
+  'updates.outcome.timeout.help':
+    'To finish the update, choose Continue the update. If you can’t see that button, close this ' +
+    'message first. If that doesn’t help, restart this computer, then double-click Start HilbertRaum ' +
+    'on the drive: that continues the update too.',
+  'updates.outcome.fallback.text':
+    'Version {version} of HilbertRaum didn’t start properly, so HilbertRaum is back on version ' +
+    '{runningVersion}. Your workspace is unchanged.',
+  'updates.outcome.fallback.help':
+    'You can try again: choose Try again and pick the update file once more. If the new version ' +
+    'doesn’t start then either, the computer’s security settings may be stopping it: try another ' +
+    'computer, or ask your IT administrator.',
+  'updates.outcome.fallback.retry': 'Try again',
+  'updates.outcome.fallbackAgain.text':
+    'Once more, version {version} of HilbertRaum didn’t start properly, so HilbertRaum is back on ' +
+    'version {runningVersion}. Your workspace is unchanged.',
+  'updates.outcome.fallbackAgain.help':
+    'The computer’s security settings may be stopping the new version. Ask your IT administrator to ' +
+    'allow HilbertRaum on the computer, or install the update from its update file on another ' +
+    'computer. Keep in mind: after the update, HilbertRaum starts from this drive only on computers ' +
+    'that allow the new version.',
+  'updates.outcome.blocked.text':
+    'The security settings of the computer stopped version {version} of HilbertRaum from starting. ' +
+    'You are using version {runningVersion}. Your workspace is unchanged.',
+  'updates.outcome.blocked.help':
+    'Ask your IT administrator to allow HilbertRaum on the computer, or install the update from its ' +
+    'update file on another computer. Keep in mind: after the update, HilbertRaum starts from this ' +
+    'drive only on computers that allow the new version.',
+  'updates.outcome.restored.text':
+    'The files of version {version} of HilbertRaum were missing from this drive, so version ' +
+    '{runningVersion} was started instead.',
+  'updates.outcome.restored.help':
+    'A security program on a computer (an antivirus program, for example) may have removed the ' +
+    'files. If you no longer have the update file, you can download it from {address}. To install ' +
+    'version {version} again, use the update file once more: in Settings → Updates (or, before you ' +
+    'unlock, under Updates and help), choose Install update from a file…',
+  'updates.outcome.incomplete.text':
+    'Version {version} of HilbertRaum wasn’t installed, because the prepared update was incomplete: ' +
+    'it didn’t contain HilbertRaum for every system on this drive (Windows, Mac, Linux), or one of ' +
+    'its files was missing or damaged on the drive. Your workspace is unchanged.',
+  'updates.outcome.incomplete.help':
+    'Install the update from its update file once more. Use the update file for all systems: if ' +
+    'yours is for one system only, download the right one from {address} first. Then, in Settings → ' +
+    'Updates (or, before you unlock, under Updates and help), choose Install update from a file…',
+  'updates.outcome.wentBack.text': 'HilbertRaum is back on version {runningVersion}, as you chose.',
+  'updates.outcome.wentBack.help':
+    'To install version {version} again later, use its update file: in Settings → Updates (or, ' +
+    'before you unlock, under Updates and help), choose Install update from a file…',
+  'updates.outcome.unknownResult.text':
+    'The last update attempt on this drive ended in a way this version of HilbertRaum doesn’t know ' +
+    '({code}).',
+  'updates.outcome.unknownResult.help':
+    'This result was probably written by a newer version of HilbertRaum, and version ' +
+    '{runningVersion} can’t explain it. To install a newer version, use its update file: in Settings ' +
+    '→ Updates (or, before you unlock, under Updates and help), choose Install update from a file…',
+  'updates.outcome.updated.text': 'HilbertRaum was updated to version {version}.',
+  'updates.outcome.updated.help':
+    'You don’t need to do anything. The update applies to the whole drive: every system on it ' +
+    '(Windows, Mac, Linux) now has version {version}. The first start on a computer can take a ' +
+    'little longer than usual.',
+  'updates.outcome.updated.helpWithNews':
+    'The update applies to the whole drive: every system on it (Windows, Mac, Linux) now has version ' +
+    '{version}. The first start on a computer can take a little longer than usual. After you dismiss ' +
+    'this message, you can still start the downloads named here on the AI Model screen.',
+  'updates.engine.text': 'This update also brings a new AI engine.',
+  'updates.engine.how':
+    'HilbertRaum can download it once, which needs internet access, or you can install it from a ' +
+    'file. Until then, HilbertRaum keeps working with the current engine.',
+  'updates.engine.interrupted':
+    'Installing the new AI engine wasn’t finished last time. HilbertRaum removed the unfinished copy ' +
+    'and keeps working with the current engine. You can start the installation again.',
+  'updates.engine.download': 'Download AI engine',
+  'updates.engine.fromFile': 'Install AI engine from a file…',
+  'updates.engine.installing': 'Installing the new AI engine… You can keep working.',
+  'updates.engine.confirm.note':
+    'Your model keeps answering while the new engine is installed. It pauses for a few seconds only ' +
+    'when HilbertRaum switches to it.',
+  'updates.engine.confirm.perSystem':
+    'The engine is installed for the system of this computer only. If this drive also carries ' +
+    'HilbertRaum for another system (Windows, Mac, Linux), HilbertRaum offers the engine for that ' +
+    'system when you use the drive on such a computer.',
+  'updates.engine.confirm.fileHint':
+    'Each file you choose is copied onto the drive and checked against its expected checksum before ' +
+    'it is used. Your own files are not changed, and no internet access is needed.',
+  'updates.engine.confirm.fileHow':
+    'On another computer, download the files listed here from the addresses shown, and bring them to ' +
+    'this computer as they are. Then choose all of them at once in the window that opens next.',
+  'updates.engine.file.copying': 'Copying the AI engine files onto the drive… {pct}%',
+  'updates.engine.file.cancel': 'Cancel installation',
+  'updates.engine.file.wrongFile.text':
+    '{file} is not one of the AI engine files this version of HilbertRaum needs, so nothing was ' +
+    'installed. Your files were not changed.',
+  'updates.engine.file.wrongFile.textMany':
+    'These files are not among the AI engine files this version of HilbertRaum needs, so nothing was ' +
+    'installed: {files}. Your files were not changed.',
+  'updates.engine.file.wrongFile.help':
+    'Download the files again on another computer, from the addresses HilbertRaum lists for the AI ' +
+    'engine, and don’t change or unpack them. A file for another version of HilbertRaum or for ' +
+    'another system (Windows, Mac, Linux) doesn’t fit. Then choose all of the files at once again.',
+  'updates.engine.file.missing':
+    'The AI engine wasn’t installed, because these files were missing from your choice: {files}',
+  'updates.engine.file.missing.help':
+    'Nothing was kept from this try. Choose all of the files listed for the AI engine at once, in ' +
+    'the same window.',
+  'updates.engine.file.ignored':
+    'These files were not used, because they are not among the AI engine files this version of ' +
+    'HilbertRaum needs: {files}. Your files were not changed.',
+  'updates.engine.file.locked':
+    'The AI engine wasn’t installed, because the workspace was locked. Unlock it and try again.',
+  'updates.engine.file.alreadyRunning':
+    'The AI engine is already being installed. Wait until that has finished.',
+  'updates.engine.file.notOffered':
+    'There is no AI engine to install right now, so nothing was changed.',
+  'updates.engine.file.placeholderHash':
+    'This version of HilbertRaum has no checksum for the AI engine files, so a file can’t be checked ' +
+    'and the engine can’t be installed from a file.',
+  'updates.engine.file.incomplete':
+    'The AI engine files were checked, but the engine couldn’t be unpacked from them, so it wasn’t ' +
+    'installed. Please try again.',
+  'updates.engine.file.fileMissing':
+    'A copied AI engine file was no longer on the drive when HilbertRaum went to check it, so the ' +
+    'engine wasn’t installed. Check that the drive is still connected, then try again. If this keeps ' +
+    'happening, a security program on this computer (an antivirus program, for example) may be ' +
+    'removing the file.',
+  'updates.engine.file.copy':
+    'A file you chose couldn’t be read or couldn’t be copied onto the drive, so the engine wasn’t ' +
+    'installed. Your files were not changed. Check that the files can be opened and that the drive ' +
+    'is still connected and isn’t write-protected, then try again.',
+  'updates.engine.file.install':
+    'The AI engine couldn’t be installed, because files on this drive couldn’t be changed. Check ' +
+    'that the drive is still connected and isn’t write-protected, then try again.',
+  'updates.engine.file.internal':
+    'Something went wrong while the AI engine was being installed, so it wasn’t installed. Please ' +
+    'try again.',
+  // #1118: the same texts for an install of the voice engine alone. An install of both engines keeps the ones above.
+  // `alreadyRunning` names no engine: the installation that runs may be another engine's.
+  'updates.engine.file.voice.wrongFile.text':
+    '{file} is not one of the voice engine files this version of HilbertRaum needs, so nothing was ' +
+    'installed. Your files were not changed.',
+  'updates.engine.file.voice.wrongFile.textMany':
+    'These files are not among the voice engine files this version of HilbertRaum needs, so nothing ' +
+    'was installed: {files}. Your files were not changed.',
+  'updates.engine.file.voice.wrongFile.help':
+    'Download the files again on another computer, from the addresses HilbertRaum lists for the ' +
+    'voice engine, and don’t change or unpack them. A file for another version of HilbertRaum or for ' +
+    'another system (Windows, Mac, Linux) doesn’t fit. Then choose all of the files at once again.',
+  'updates.engine.file.voice.missing':
+    'The voice engine wasn’t installed, because these files were missing from your choice: {files}',
+  'updates.engine.file.voice.missing.help':
+    'Nothing was kept from this try. Choose all of the files listed for the voice engine at once, in ' +
+    'the same window.',
+  'updates.engine.file.voice.ignored':
+    'These files were not used, because they are not among the voice engine files this version of ' +
+    'HilbertRaum needs: {files}. Your files were not changed.',
+  'updates.engine.file.voice.locked':
+    'The voice engine wasn’t installed, because the workspace was locked. Unlock it and try again.',
+  'updates.engine.file.voice.alreadyRunning':
+    'An installation is already running. Wait until it has finished, then try again.',
+  'updates.engine.file.voice.busy':
+    'The voice engine is in use right now (for an import or a dictation, for example). Try the ' +
+    'installation again when it has finished.',
+  'updates.engine.file.voice.notOffered':
+    'There is no voice engine to install right now, so nothing was changed.',
+  'updates.engine.file.voice.placeholderHash':
+    'This version of HilbertRaum has no checksum for the voice engine files, so a file can’t be ' +
+    'checked and the engine can’t be installed from a file.',
+  'updates.engine.file.voice.incomplete':
+    'The voice engine files were checked, but the engine couldn’t be unpacked from them, so it ' +
+    'wasn’t installed. Please try again.',
+  'updates.engine.file.voice.fileMissing':
+    'A copied voice engine file was no longer on the drive when HilbertRaum went to check it, so the ' +
+    'engine wasn’t installed. Check that the drive is still connected, then try again. If this keeps ' +
+    'happening, a security program on this computer (an antivirus program, for example) may be ' +
+    'removing the file.',
+  'updates.engine.file.voice.install':
+    'The voice engine couldn’t be installed, because files on this drive couldn’t be changed. Check ' +
+    'that the drive is still connected and isn’t write-protected, then try again.',
+  'updates.engine.file.voice.internal':
+    'Something went wrong while the voice engine was being installed, so it wasn’t installed. Please ' +
+    'try again.',
+  // #1118: the running lines and the button for the voice engine alone. Not under `updates.engine.file.voice`, whose
+  // texts are the lawyer's to read (SECURITY_TEXT, tests/helpers/i18n-review-export.ts).
+  'updates.engine.voice.installing': 'Installing the new voice engine… You can keep working.',
+  'updates.engine.voice.copying': 'Copying the voice engine files onto the drive… {pct}%',
+  'updates.engine.voice.fromFile': 'Install voice engine from a file…',
+  'updates.after.newModels.title.one': '{count} new model is available',
+  'updates.after.newModels.title.other': '{count} new models are available',
+  'updates.after.newModels.item': '{name} ({size})',
+  'updates.after.newModels.how':
+    'You’ll find them on the AI Model screen under Browse models, where you can download them.',
+  'updates.after.newModels.needsInternet': 'Downloading a model needs internet access.',
+  'updates.after.models.title': 'Changes to your models',
+  'updates.after.models.redownload':
+    '{name} must be downloaded again after the update ({size}, needs internet access).',
+  'updates.after.models.redownloadNoSize':
+    '{name} must be downloaded again after the update (needs internet access).',
+  'updates.after.models.redownloadHint':
+    'A model that must be downloaded again needs other files in this version of HilbertRaum than the ' +
+    'ones on this drive, and can’t be used until they are downloaded. You can download them on the ' +
+    'AI Model screen: at the model under On this drive or, if it isn’t listed there, under Browse ' +
+    'models.',
+  'updates.after.models.withdrawn':
+    '{name} is no longer available for download. The copy on this drive keeps working.',
+  'updates.after.models.shadowed':
+    'HilbertRaum now includes a model with the same ID as your own model definition {id}, and uses ' +
+    'its own. To keep using yours, save it under a different ID.',
+  'updates.outcome.appDamaged.text':
+    'HilbertRaum for {systems} on this drive is damaged or incomplete.',
+  'updates.outcome.appDamaged.help':
+    'To repair it, go back to version {version} in Settings → Updates, then install version ' +
+    '{runningVersion} again from its update file. If you no longer have that file, you can download ' +
+    'it from {address}.',
+  'updates.outcome.appDamaged.helpNoGoBack':
+    'HilbertRaum can’t repair this from here. A security program on this computer (an antivirus ' +
+    'program, for example) may be changing files on the drive: try another computer, or ask your IT ' +
+    'administrator.',
+  'updates.lastAttempt.label': 'Last update attempt',
+  'updates.lastAttempt.applied': 'Version {version} was installed.',
+  'updates.lastAttempt.fallback': 'Version {version} didn’t start properly.',
+  'updates.lastAttempt.wentBack':
+    'HilbertRaum went back from version {version} to the previous version.',
+  'updates.lastAttempt.incomplete':
+    'Version {version} wasn’t installed: the prepared update was incomplete.',
+  'updates.lastAttempt.timeout': 'The update (version {version}) isn’t finished yet.',
+  'updates.lastAttempt.ioError':
+    'The update (version {version}) couldn’t be finished: files on the drive couldn’t be changed.',
+  'updates.lastAttempt.syncedFolder':
+    'Version {version} wasn’t installed: the HilbertRaum folder was kept in sync with an online ' +
+    'storage service.',
+  'updates.lastAttempt.helperBlocked': 'The update (version {version}) couldn’t start.',
+  'updates.lastAttempt.blocked':
+    'A computer’s security settings stopped version {version} from starting.',
+  'updates.lastAttempt.restored':
+    'The files of version {version} were missing from the drive, and the previous version was ' +
+    'started.',
+  'updates.lastAttempt.unknown':
+    'Version {version}: a result this version of HilbertRaum doesn’t know ({code}).',
+  'updates.lastAttempt.goBackBlocked':
+    'Going back from version {runningVersion} to the previous version couldn’t start.',
+  'updates.lastAttempt.goBackIoError':
+    'Going back from version {runningVersion} to the previous version couldn’t be finished: files on ' +
+    'the drive couldn’t be changed.',
+  'updates.lastAttempt.goBackTimeout':
+    'Going back from version {runningVersion} to the previous version isn’t finished yet.',
+  'updates.lastAttempt.goBackSynced':
+    'HilbertRaum didn’t go back from version {runningVersion} to the previous version: the ' +
+    'HilbertRaum folder was kept in sync with an online storage service.',
+  'updates.lastAttempt.none': 'None',
+  'updates.reminder.age.text.one':
+    'According to this computer’s date, this version of HilbertRaum is {count} month old. Newer ' +
+    'versions, if there are any, are listed at {address}/from/{runningVersion}.',
+  'updates.reminder.age.text.other':
+    'According to this computer’s date, this version of HilbertRaum is {count} months old. Newer ' +
+    'versions, if there are any, are listed at {address}/from/{runningVersion}.',
+  'updates.reminder.age.help':
+    'Open that address in a browser, on any device, and look for a version newer than yours ' +
+    '({runningVersion}). If there is one, follow the steps on that page. If this computer’s date is ' +
+    'wrong, correct it in this computer’s settings.',
+  'updates.reminder.supportEnded.text':
+    'According to this computer’s date, the support period stated at purchase has ended: it ran ' +
+    'until the end of {supportEnd}. HilbertRaum keeps working as it is. Newer versions, if there are ' +
+    'any, are listed at {address}/from/{runningVersion}.',
+  'updates.reminder.supportEnded.help':
+    'Open that address in a browser, on any device, and look for a version newer than yours ' +
+    '({runningVersion}). If this computer’s date is wrong, correct it in this computer’s settings. ' +
+    'If there is a newer version, download its update file, then in Settings → Updates choose ' +
+    'Install update from a file…',
+  'updates.reminder.supportEndedLongAgo.text.one':
+    'According to this computer’s date ({today}), this version of HilbertRaum is {count} year old, ' +
+    'and the support period stated at purchase has ended: it ran until the end of {supportEnd}. If ' +
+    'the date is wrong, correct it in this computer’s settings. HilbertRaum keeps working as it is. ' +
+    'Newer versions, if there are any, are listed at {address}/from/{runningVersion}.',
+  'updates.reminder.supportEndedLongAgo.text.other':
+    'According to this computer’s date ({today}), this version of HilbertRaum is {count} years old, ' +
+    'and the support period stated at purchase has ended: it ran until the end of {supportEnd}. If ' +
+    'the date is wrong, correct it in this computer’s settings. HilbertRaum keeps working as it is. ' +
+    'Newer versions, if there are any, are listed at {address}/from/{runningVersion}.',
+  'updates.reminder.supportEndedLongAgo.help':
+    'Open that address in a browser, on any device, and look for a version newer than yours ' +
+    '({runningVersion}). If there is one, download its update file. Then, in Settings → Updates, ' +
+    'choose Install update from a file…',
+  'updates.policy.unreadable.text':
+    'This drive’s policy file (config/policy.json) is missing or can’t be read. Updates can still be ' +
+    'installed.',
+  'updates.policy.unreadable.help':
+    'If your organization manages this drive, tell your IT administrator: a rule that limits updates ' +
+    'may no longer apply. If nobody manages this drive for you, you can keep using it as it is.',
+  'updates.notice.reference': 'Reference: {code}',
+  'updates.notice.moreHelp':
+    'More help: {address}. If that page can’t be reached, use {releasesAddress}.',
+  'updates.support.copy': 'Copy update details for support',
+  'updates.support.what':
+    'The details are plain text in English: the reference of the message you copy them from, if any; ' +
+    'the versions of HilbertRaum and of this computer’s system; the HilbertRaum versions on this ' +
+    'drive and the state of its Start HilbertRaum files; the end of this drive’s support period and ' +
+    'its policy for updates; whether an update is prepared or unfinished, and how the last update ' +
+    'attempts ended; this drive’s free space and whether it can be written to; and the last lines of ' +
+    'the update log (starts, unlock attempts and update steps, with their times). The log lines and ' +
+    'the results come from files on this drive. What this version of HilbertRaum itself writes, ' +
+    'there and in the rest of the details, contains no file paths, no user or computer name, and ' +
+    'none of your documents, chats or passwords. Another program or a person may have written into ' +
+    'those files too: HilbertRaum removes the user names and folders of this computer that it ' +
+    'recognizes from their lines, as well as it can, but parts of a path, a file name or a name can ' +
+    'remain.',
+  'updates.support.contact': 'Paste them into a message to support: {contact}',
 
   // ---- Main-process strings (Phase 41, i18n record §3.3 two-rule boundary) --------------
   //
@@ -2742,6 +3529,12 @@ export const en = {
     'Your password is correct, but the workspace data on the drive is damaged and could ' +
     'not be opened. Retyping the password will not help. Do not create a new workspace — ' +
     'keep the files as they are and restore the workspace folder from a backup.',
+  'main.workspace.schemaUnreadable':
+    'Your password is correct, but this version of HilbertRaum can’t read the workspace. It was ' +
+    'probably last used with a newer version. Your workspace is unchanged. To open it, install the ' +
+    'newer version: choose Install update from a file… If you don’t have an update file for it, you ' +
+    'can download one from {address}/from/{version}. If no newer version was ever used on this ' +
+    'drive, keep the files as they are and see the troubleshooting guide in the drive’s docs folder.',
   // #911: the password verified, but `.enc` is missing and no copy was left to restore it from. A new workspace would
   // replace the data key the stored documents need, so the copy warns against it.
   'main.workspace.vaultMissing':
@@ -2778,8 +3571,14 @@ export const en = {
     'a file window on the workspace folder), wait a moment, then try again. Nothing is lost.',
   // #247: the database was written by a newer build (its schema stamp is above this build's).
   'main.workspace.newer':
-    'This workspace was written by a newer HilbertRaum — update the app to open it. Nothing ' +
-    'was changed.',
+    'This workspace was last used with a newer version of HilbertRaum, so this version can’t open ' +
+    'it. Your workspace is unchanged. To open it, install the newer version: choose Install update ' +
+    'from a file… If you don’t have an update file for it, you can download one from ' +
+    '{address}/from/{version}.',
+  'main.workspace.newerInProgress':
+    'This workspace was last used with a newer version of HilbertRaum, so this version can’t open ' +
+    'it. Your workspace is unchanged. To open it, first finish the update that was started on this ' +
+    'drive: choose Continue the update.',
   'main.workspace.createFailed': 'Could not create the workspace.',
   'main.workspace.passwordTooShort': 'Password must be at least {min} characters.',
   // #807: create's two refusals, each its own `reason`. A workspace appeared on the drive after the lock screen read it
@@ -3092,6 +3891,9 @@ export const en = {
   'main.models.noManifests':
     'No model list was found on this drive — the model-manifests folder is missing.',
   'main.models.unknown': 'This model is no longer in this drive’s model list.',
+  'main.models.activeUnavailable':
+    '{model} isn’t available in this version of HilbertRaum, so it wasn’t started. Choose another ' +
+    'model on the AI Model screen.',
   'main.models.notChat': '“{name}” is not a chat model, so it can’t be started here.',
   'main.models.startDamaged':
     '“{name}” failed its file check, so it wasn’t started. Download it again on the AI Model screen.',
@@ -3162,6 +3964,23 @@ export const en = {
   'main.dialog.exportLog': 'Save diagnostic logs',
   'main.dialog.filterDocuments': 'Documents',
   'main.dialog.filterAll': 'All files',
+  'main.dialog.importUpdate': 'Install update from a file',
+  'main.dialog.filterUpdate': 'Update file',
+  'main.dialog.importEngine': 'Install AI engine from a file',
+  'main.dialog.filterEngine': 'AI engine files',
+  'main.dialog.helperBlocked.title': 'The update couldn’t start.',
+  'main.dialog.helperBlocked.text':
+    'The update couldn’t start on this computer. A security program on this computer (an antivirus ' +
+    'program, for example) may be blocking it. Your workspace is unchanged. HilbertRaum closes now. ' +
+    'When you start it again from the drive, it shows what you can do. If the update does start ' +
+    'after all, this message closes by itself.',
+  'main.dialog.helperBlocked.ok': 'OK',
+  'main.dialog.goBackBlocked.title': 'Going back couldn’t start.',
+  'main.dialog.goBackBlocked.text':
+    'Going back couldn’t start on this computer. A security program on this computer (an antivirus ' +
+    'program, for example) may be blocking it. Your workspace is unchanged. HilbertRaum closes now. ' +
+    'When you start it again from the drive, it shows what you can do. If going back does start ' +
+    'after all, this message closes by itself.',
   'main.zim.unavailable': 'Knowledge packs are not available in this session.',
   // #340 Tier-2: the save-as-document path's two friendly failures.
   'main.zim.articleUnavailable': 'This article is not available right now, so it could not be saved. The pack may be disabled, removed, or its drive unplugged.',
@@ -3195,7 +4014,9 @@ export const en = {
   'main.collections.builtinUndeletable': 'The built-in Library and Temporary cannot be deleted.',
   'main.skills.locked': 'Workspace is locked. Unlock it to manage skills.',
   'main.skills.notPicked': 'Choose the skill package with the file picker first.',
-  'main.skills.incompatible': 'This skill needs a newer version of the app. Update to use it.',
+  'main.skills.incompatible':
+    'This skill needs a newer version of HilbertRaum. To use it, install the update in Settings → ' +
+    'Updates.',
   // Tier-2 tool runs (skills plan §12.2, S11b) — friendly, content-free.
   'main.skills.run.unavailable': "This skill's tool isn't available right now.",
   'main.skills.run.noDocument': 'Add a document to this chat first, then try again.',
@@ -3334,6 +4155,7 @@ export const en = {
   'chat.packs.outcome.disabled': 'not searched: pack disabled',
   'chat.packs.outcome.file-missing': 'not searched: file missing',
   'chat.packs.outcome.identity-mismatch': 'not searched: different archive at this location',
+  'chat.packs.outcome.newer-format': 'not searched: newer ZIM format',
   'chat.packs.outcome.not-served': 'not searched: name collision with another pack',
   'chat.packs.outcome.not-searchable': 'not searched: no full-text index',
   'chat.packs.outcome.tools-missing': 'not searched: kiwix-tools not installed',
@@ -3397,7 +4219,7 @@ export const en = {
   'packs.tools.confirm.title': 'Install the knowledge-pack tools?',
   'packs.tools.confirm.explain':
     'kiwix-tools {version} — the programs that serve knowledge packs (ZIM archives) — will be ' +
-    'downloaded from the Kiwix project’s server and verified before use. They are optional: ' +
+    'downloaded from the address shown below and verified before use. They are optional: ' +
     'chat and documents work without them.',
   'packs.tools.confirm.hint':
     'The download is verified before it is used, and nothing about you or your documents is ' +
@@ -3425,6 +4247,9 @@ export const en = {
   // one exists from its own folder, so what is left is the file name, or a folder outside the
   // app's own. Names the cause and the workaround — never the raw path.
   'packs.addFailed.pathUnsupported': 'On Windows, kiwix-manage cannot read this archive because its file name or folder contains an umlaut, an accent or another non-ASCII character. Copy the file into the drive’s zim/ folder under a name without such characters and add it again.',
+  'packs.addFailed.newerFormat':
+    'This archive uses a newer ZIM format than this version of HilbertRaum can read, so it wasn’t ' +
+    'added. A newer version of HilbertRaum may be able to add it.',
   'packs.addFailed.other': 'The archive could not be added.',
   'packs.removedToast': 'Knowledge pack removed',
   'packs.articleCount.one': '{count} article',
@@ -3435,6 +4260,10 @@ export const en = {
   'packs.state.missingTitle': 'The archive file could not be found — is the drive plugged in?',
   'packs.state.identityMismatch': 'Different archive',
   'packs.state.identityMismatchTitle': 'The file at this pack’s location is a different archive — remove this pack and add the file again',
+  'packs.state.newerFormat': 'Newer format',
+  'packs.state.newerFormatTitle':
+    'This archive uses a newer ZIM format than this version of HilbertRaum can read, so it isn’t ' +
+    'used. A newer version of HilbertRaum may be able to use it.',
   // #301 P6 (plan §9.23 (a) row 5, (c)5): confirmed by the `/suggest` probe at a reconcile's
   // end (P4 M7) — the pack stays enabled/readable, just skipped by the ask.
   'packs.state.notSearchable': 'No full-text index',

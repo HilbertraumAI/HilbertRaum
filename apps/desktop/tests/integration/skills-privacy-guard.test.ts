@@ -62,7 +62,8 @@ const tempDir = (): string => tempRoot('skill-guard')
 
 const freshDb = (): Db => openFreshDb('skill-guard')
 
-function makeDeps(): SkillInstallerDeps {
+/** The installer deps with the app folder always set (F-25 lets production pass null when it finds none). */
+function makeDeps(): SkillInstallerDeps & { appSkillsDir: string } {
   const root = tempDir()
   return {
     appSkillsDir: join(root, 'app-skills'),

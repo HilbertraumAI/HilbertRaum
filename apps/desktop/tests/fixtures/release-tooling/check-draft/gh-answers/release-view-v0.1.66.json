@@ -1,0 +1,44 @@
+{
+  "tagName": "v0.1.66",
+  "isDraft": false,
+  "isPrerelease": false,
+  "publishedAt": "2026-11-21T21:51:50Z",
+  "assets": [
+    {
+      "name": "HilbertRaum-0.1.66-mac-arm64.app.zip",
+      "size": 160997095,
+      "digest": "sha256:b380ac13c037493eea378b56f32d0ca617264167a7f0889175e262ae9f509122",
+      "state": "uploaded"
+    },
+    {
+      "name": "HilbertRaum-0.1.66-portable.exe",
+      "size": 115529805,
+      "digest": "sha256:2fabd3a19b9dc10dea3d746bac3591b9ffb28e51fa8d2d9dde5e142582e385b1",
+      "state": "uploaded"
+    },
+    {
+      "name": "HilbertRaum-0.1.66.AppImage",
+      "size": 167329545,
+      "digest": "sha256:a8b66f5ec4b8c6f24d4070651528d1275f6b2487f75f889e38ba51330d860671",
+      "state": "uploaded"
+    },
+    {
+      "name": "llama-runtime-mac-arm64.zip",
+      "size": 26142355,
+      "digest": "sha256:c25f20fc5ef03d28966580d057f9b85f6639d121b561b63ea8f8093656e106f2",
+      "state": "uploaded"
+    },
+    {
+      "name": "llama-runtime-win-x64.zip",
+      "size": 34517264,
+      "digest": "sha256:1d9124d5ca6ef5f59bc871bd8c761f847f04b84f27b5cd4bcca83f82ed0e86bd",
+      "state": "uploaded"
+    },
+    {
+      "name": "SHA256SUMS.txt",
+      "size": 481,
+      "digest": "sha256:f1fe093f312a0354cdc3a19ec6975ed852c5ecad843d414cfa3a4c52a946e1a2",
+      "state": "uploaded"
+    }
+  ]
+}

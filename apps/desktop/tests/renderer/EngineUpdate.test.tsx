@@ -16,7 +16,7 @@ import {
 import { engineJob, enginePreview, enginePreviewItem, stubModelsApi } from '../helpers/model-fixtures'
 import { stubApi, assertNoUnexpectedApiCalls } from '../helpers/renderer'
 import { hangBudgetMs } from '../helpers/hang-budget'
-import { STOPPED_RUNTIME, appStatus, driveStatus, performanceSnapshot } from '../helpers/status'
+import { STOPPED_RUNTIME, appStatus, driveStatus, performanceSnapshot, updatesStatus } from '../helpers/status'
 
 // #516: an engine on the drive OLDER than this app's pin gets a quiet "update available" notice on
 // the AI Model screen (one Update for every outdated engine, the shared engine-job controls), and
@@ -154,6 +154,8 @@ describe('Settings → Diagnostics — engine versions (#516)', () => {
       getPerformance: vi.fn(async () => performanceSnapshot()),
       onEngineProblemsChanged: vi.fn(() => () => {}),
       getLogTail: vi.fn(async () => []),
+      // App-update T6.10b: the "Prepared update" row's read, calm.
+      updatesStatus: vi.fn(async () => updatesStatus()),
       copyToClipboard: vi.fn(async (text: string) => {
         lastCopied = text
         return true

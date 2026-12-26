@@ -17,8 +17,10 @@ manifests under `model-manifests/`.
 This file is GENERATED — do not edit by hand. It is derived from the committed
 model manifests (`model-manifests/**/*.yaml`), the runtime pin file
 (`model-manifests/runtime-sources.yaml`), and the license texts pinned under
-`licenses/` (the upstream binary release archives ship no license file — see
-`licenses/README.md`). Regenerate with:
+`licenses/` (the Windows llama.cpp and whisper.cpp release archives ship no llama.cpp
+or whisper.cpp license file; the macOS and Linux llama.cpp archives and HilbertRaum's
+voice-engine archives carry their project's `LICENSE`, the same text as the pinned copy
+— see `licenses/README.md`). Regenerate with:
 
 ```
 node scripts/generate-drive-notices.mjs
@@ -75,13 +77,14 @@ model: whisper-small-multilingual mit
 The `llama-server` binaries under `runtime/llama.cpp/<os>/` are prebuilt release
 assets of the MIT-licensed `ggml-org/llama.cpp` project
 (https://github.com/ggml-org/llama.cpp), pinned at release b12110
-(license review: `docs/model-policy.md`). The upstream archives ship no license
-file, so the MIT text was pinned in-repo at review time (`licenses/llama.cpp-MIT.txt`):
+(license review: `docs/model-policy.md`). The Windows archives ship no llama.cpp license
+file, so the MIT text is pinned in-repo (`licenses/llama.cpp-MIT.txt`); the macOS and
+Linux archives carry the same text as their `LICENSE`:
 
 ```
 MIT License
 
-Copyright (c) 2023-2024 The ggml authors
+Copyright (c) 2023-2026 The ggml authors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -475,17 +478,19 @@ PARTICULAR PURPOSE.
 
 ### whisper.cpp v1.8.6 — MIT
 
-The `whisper-cli` transcriber binaries under `runtime/whisper.cpp/<os>/` are built
-from the MIT-licensed `ggml-org/whisper.cpp` project
-(https://github.com/ggml-org/whisper.cpp), pinned at release v1.8.6
-(Windows: the upstream prebuilt archive; macOS/Linux: compiled from the same pinned
-source — license review: `docs/model-policy.md`). The pinned MIT text
-(`licenses/whisper.cpp-MIT.txt`):
+The `whisper-cli` transcriber binaries under `runtime/whisper.cpp/<os>/` come from the
+MIT-licensed `ggml-org/whisper.cpp` project (https://github.com/ggml-org/whisper.cpp),
+pinned at release v1.8.6. Windows: the upstream prebuilt archive. macOS (Apple Silicon)
+and Linux (x64): programs built by HilbertRaum from whisper.cpp v1.8.6, the same pinned
+source, published on HilbertRaum's `engines-1` release
+(https://github.com/HilbertraumAI/HilbertRaum/releases/tag/engines-1) with the source
+archive they were built from (license review: `docs/model-policy.md`). The pinned MIT
+text (`licenses/whisper.cpp-MIT.txt`):
 
 ```
 MIT License
 
-Copyright (c) 2023-2024 The ggml authors
+Copyright (c) 2023-2026 The ggml authors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -537,11 +542,12 @@ freely, subject to the following restrictions:
 
 The `kiwix-serve`, `kiwix-manage` and `kiwix-search` programs under
 `runtime/kiwix-tools/<os>/` are prebuilt release artifacts of the kiwix-tools project
-(https://github.com/kiwix/kiwix-tools), pinned at release
-3.8.1 and published at
-https://download.kiwix.org/release/kiwix-tools/ (license review:
-`docs/model-policy.md`). They power the optional knowledge-pack feature; a drive may
-ship without them.
+(https://github.com/kiwix/kiwix-tools), pinned at release 3.8.1. The Windows
+programs are published at https://download.kiwix.org/release/kiwix-tools/; the macOS and
+Linux archives are the same upstream files, byte for byte, hosted on HilbertRaum's
+`engines-1` release (https://github.com/HilbertraumAI/HilbertRaum/releases/tag/engines-1)
+beside the five source archives listed below (license review: `docs/model-policy.md`).
+They power the optional knowledge-pack feature; a drive may ship without them.
 
 kiwix-tools is licensed **GPL-3.0-or-later**. The full GNU General Public License v3
 text ships as `LICENSE` at this drive's root — the same text that licenses HilbertRaum
@@ -2097,12 +2103,14 @@ app then shows the panel's tools-missing hint and the user installs the family i
 (their download, their consent).
 
 If you obtained these programs by installing them from inside HilbertRaum instead,
-they were downloaded from the Kiwix project's own server at the URLs pinned in
-`model-manifests/runtime-sources.yaml`, and the same source archives are published by
-their upstream projects at the addresses recorded in `docs/model-policy.md` ("Sidecar
-binaries — kiwix-tools"), which also records the kiwix-build recipe the
-3.8.1 binaries were produced from. This record applies to the
-binaries as pinned above; nothing here requires network access to read.
+they were downloaded from the addresses pinned in `model-manifests/runtime-sources.yaml`:
+the Windows programs from the Kiwix project's own server, the macOS and Linux programs
+from HilbertRaum's `engines-1` release, which holds the five source archives above
+beside them. The same source archives are also published by their upstream projects at
+the addresses recorded in `docs/model-policy.md` ("Sidecar binaries — kiwix-tools"),
+which also records the kiwix-build recipe the 3.8.1 binaries were produced from.
+This record applies to the binaries as pinned above; nothing here requires network
+access to read.
 
 ### OCR language data 4.0.0_best_int — Apache-2.0
 

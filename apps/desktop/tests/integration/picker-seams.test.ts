@@ -63,6 +63,7 @@ import {
   stubChatRuntime,
   withLlamaBinary
 } from '../helpers/performance-fixture'
+import { bundleOnly } from '../helpers/manifest-sources'
 
 const handlers = ipcState.handlers as unknown as IpcHandlers
 
@@ -130,7 +131,7 @@ function fixture(opts: {
   const running = opts.active ?? null
   const ctx = ctxWith(root, db, {
     paths: { rootPath: root, workspacePath: join(root, 'workspace'), configPath: join(root, 'no-such-config') },
-    manifestsDir: CATALOG_MANIFESTS,
+    manifestSources: bundleOnly(CATALOG_MANIFESTS),
     probeGpu,
     runtime: { occupancy: new ModelOccupancy(), active: () => running, activeModelId: () => null, status: stoppedStatus },
     isDev: false
@@ -502,8 +503,8 @@ describe('picker seams: the runtime installed after a benchmark refreshes the GP
     extract: ExtractFn = dropBinary,
     request?: { families: string[] }
   ): Promise<EngineDownloadJob> {
-    const ctx = f.ctx as unknown as { manifestsDir: string; bundledManifestsDir: string }
-    ctx.manifestsDir = manifests
+    const ctx = f.ctx as unknown as { manifestSources: AppContext['manifestSources']; bundledManifestsDir: string }
+    ctx.manifestSources = bundleOnly(manifests) // F-28: the copy is the bundle, no drive overlay
     ctx.bundledManifestsDir = manifests // the engine pins are the app's own copy (#842)
     ipcState.handlers.clear()
     const manager = new EngineDownloadManager({ fetchImpl: bodyFetch(ARCHIVE), extractImpl: extract })

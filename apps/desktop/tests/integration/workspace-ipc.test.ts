@@ -5,6 +5,7 @@ import {
   existsSync,
   mkdirSync,
   openSync,
+  readdirSync,
   readFileSync,
   rmSync,
   statSync,
@@ -69,9 +70,14 @@ import {
 import { basename, dirname, join } from 'node:path'
 import { applyUiLanguageSetting, mainUiLanguage, tMain } from '../../src/main/services/i18n'
 import { log, readLogTail } from '../../src/main/services/logging'
+import { SCHEMA_VERSION, openDatabase, setStampAppVersion } from '../../src/main/services/db'
+import { resolvePaths, type ResolvedPaths } from '../../src/main/services/workspace'
+import { tempRoot } from '../helpers/db-fixtures'
+import { DESKTOP_ROOT } from '../helpers/repo-files'
 import { createAuditRecorder, listAuditEvents } from '../../src/main/services/audit'
 import * as settingsModule from '../../src/main/services/settings'
 import { UI_LANGUAGE_CODES, t, type MessageKey } from '../../src/shared/i18n'
+import { UPDATE_ADDRESS } from '../../src/shared/update-address'
 import {
   CREATE_FAILURE_KEYS,
   UNLOCK_FAILURE_KEYS,
@@ -92,6 +98,7 @@ import {
   newerPlaintext,
   plantProbeTrap,
   newerVault,
+  schemaUnreadableVault,
   setFrameMagic,
   staleDatabaseStage,
   storeCopy,
@@ -112,6 +119,9 @@ import { docTaskManager, docTaskRuntime, docTaskWorld, importWords, waitTerminal
 
 const handlers = ipcState.handlers as unknown as IpcHandlers
 const PW = 'right-password'
+/** The version a row passes the workspace IPC, as `main/index.ts` passes `app.getVersion()` (app-update T2.6): any
+ *  value other than the package's own, so a text that shows the real version by another route cannot pass. */
+const APP_VERSION = '9.8.7'
 
 /** A controller that ran `init()` over `vp`: its state is whatever the disk holds (and, given, the free space the drive
  *  reports, #892). */
@@ -138,6 +148,30 @@ function encRemoved(): VaultPaths {
   rmSync(vp.encPath)
   return vp
 }
+
+/** App-update T3.10: a scratch prepared drive (`config/drive.json` = `{}`) for the unlock line, resolved as the start
+ *  resolves it (`main/index.ts` passes the same paths to the workspace IPC); `root` makes an existing folder the drive. */
+function lineDrive(root = tempRoot('wsipc-drive')): ResolvedPaths {
+  mkdirSync(join(root, 'config'), { recursive: true })
+  writeFileSync(join(root, 'config', 'drive.json'), '{}')
+  return resolvePaths({ envRoot: root, fallbackRoot: root })
+}
+
+/** The lines in the drive's `updates/update.log`, each checked for its trailing UTC time and returned without it. */
+function unlockLines(drive: { rootPath: string }): string[] {
+  const file = join(drive.rootPath, 'updates', 'update.log')
+  if (!existsSync(file)) return []
+  return readFileSync(file, 'latin1')
+    .split('\n')
+    .filter((line) => line !== '')
+    .map((line) => {
+      expect(line).toMatch(/ t=\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/)
+      return line.replace(/ t=\S+$/, '')
+    })
+}
+
+/** An unlock line of this machine, without its time. */
+const unlockLine = (fields: string): string => `r1-app ${process.platform} unlock ${fields}`
 
 beforeEach(() => ipcState.handlers.clear())
 
@@ -207,7 +241,8 @@ describe('registerWorkspaceIpc', () => {
   })
 
   // #845: a change refused because the descriptor on disk is a newer build's says the change failed and the current
-  // password still works; the gate's "update the app to open it" would be wrong on a workspace that is open.
+  // password still works; the gate's newer-workspace copy ("install the newer version") would be wrong on a workspace
+  // that is open.
   it('change password over a descriptor a newer build rewrote mid-session answers "change failed", the descriptor untouched', async () => {
     const vp = lockedVault('wsipc', PW)
     const ctrl = unlockedController(vp, PW)
@@ -394,6 +429,202 @@ describe('registerWorkspaceIpc', () => {
     } finally {
       ctrl.shutdown()
     }
+  })
+
+  // App-update T2.6: the gate fills the `{version}` of X01 (`main.workspace.newer`) and C01 (`.schemaUnreadable`) from
+  // the state main hands it, so the version must be on a locked workspace's state before any unlock was tried, and on
+  // the state a lock answers (the gate shows that one next). `main/index.ts` passes `app.getVersion()`
+  // (repo-hygiene.test.ts holds the call site).
+  it('answers the app version it was given on a locked workspace, before any unlock attempt (T2.6)', async () => {
+    const ctrl = startedOn(lockedVault('wsipc', PW))
+    try {
+      registerWorkspaceIpc(workspaceIpcCtx(ctrl), { appVersion: APP_VERSION })
+      const { result } = await invoke(handlers, IPC.getWorkspaceState)
+      expect(result).toEqual({
+        state: 'locked',
+        mode: 'encrypted',
+        plaintextAllowed: false,
+        encryptionRequired: true,
+        appVersion: APP_VERSION
+      })
+    } finally {
+      ctrl.shutdown()
+    }
+  })
+
+  it('a lock answers the locked state with the app version, the state the gate shows next (T2.6)', async () => {
+    const ctrl = unlockedVault()
+    try {
+      registerWorkspaceIpc(workspaceIpcCtx(ctrl), { appVersion: APP_VERSION })
+      const { result } = await invoke(handlers, IPC.lockWorkspace)
+      expect(result).toEqual({ ...ctrl.getState(), appVersion: APP_VERSION })
+      expect(ctrl.getState().state).toBe('locked')
+    } finally {
+      ctrl.shutdown()
+    }
+  })
+
+  // App-update T6.12 (F-21, W-58; docs/app-updates.md §3.6 "How it reaches the screen", "What the gate shows"): on a Mac
+  // start of the cached copy with no drive root (`index.ts` hands the fact in its hooks; repo-hygiene.test.ts holds the
+  // call site), the states the gate is shown carry `macCacheCopy: true`, so the gate shows the notice in place of the
+  // unlock or the create screen. Never once a workspace is unlocked (orchestrator's ruling Q2): from the first moment
+  // this process's workspace reads `unlocked`, whichever way, main adds it to no state again. Absent otherwise: no own
+  // key at all (`toStrictEqual` and `Object.hasOwn`; `toEqual` would pass an `undefined` one).
+  describe('the macOS cache-copy notice on the states the gate is shown (app-update T6.12)', () => {
+    const read = async (): Promise<WorkspaceStateInfo> => (await invoke(handlers, IPC.getWorkspaceState)).result as WorkspaceStateInfo
+
+    it.each<[string, () => WorkspaceController, WorkspaceStateInfo]>([
+      [
+        'a locked vault, the unlock screen',
+        () => startedOn(lockedVault('wsipc', PW)),
+        { state: 'locked', mode: 'encrypted', plaintextAllowed: false, encryptionRequired: true }
+      ],
+      [
+        'no workspace yet, the create screen',
+        () => startedOn(freshVaultPaths('wsipc')),
+        { state: 'uninitialized', mode: null, plaintextAllowed: false, encryptionRequired: true }
+      ]
+    ])('with the fact, getWorkspaceState carries macCacheCopy: true beside the version: %s', async (_case, open, expected) => {
+      const ctrl = open()
+      try {
+        registerWorkspaceIpc(workspaceIpcCtx(ctrl), { appVersion: APP_VERSION, macCacheCopy: true })
+        expect(await read()).toStrictEqual({ ...expected, appVersion: APP_VERSION, macCacheCopy: true })
+        expect(await read()).toStrictEqual({ ...expected, appVersion: APP_VERSION, macCacheCopy: true }) // every read
+      } finally {
+        ctrl.shutdown()
+      }
+    })
+
+    it.each<[string, { macCacheCopy?: boolean }]>([
+      ['left out (every start that is no such start, the test contexts)', {}],
+      ['false', { macCacheCopy: false }]
+    ])('without the fact (%s) no state has the key: getWorkspaceState, an unlock’s answer, a lock’s answer', async (_case, hook) => {
+      const ctrl = startedOn(lockedVault('wsipc', PW))
+      try {
+        registerWorkspaceIpc(workspaceIpcCtx(ctrl), hook)
+        expect(Object.hasOwn(await read(), 'macCacheCopy')).toBe(false)
+        const unlocked = (await invoke(handlers, IPC.unlockWorkspace, PW)).result as WorkspaceActionResult
+        expect(unlocked.ok && Object.hasOwn(unlocked.state, 'macCacheCopy')).toBe(false)
+        const locked = (await invoke(handlers, IPC.lockWorkspace)).result as WorkspaceStateInfo
+        expect(locked.state).toBe('locked')
+        expect(Object.hasOwn(locked, 'macCacheCopy')).toBe(false)
+      } finally {
+        ctrl.shutdown()
+      }
+    })
+
+    it('a refused unlock opens nothing: the locked state still carries it', async () => {
+      const ctrl = startedOn(lockedVault('wsipc', PW))
+      try {
+        registerWorkspaceIpc(workspaceIpcCtx(ctrl), { macCacheCopy: true })
+        const wrong = (await invoke(handlers, IPC.unlockWorkspace, 'not-the-password')).result as WorkspaceActionResult
+        expect(wrong).toMatchObject({ ok: false, reason: 'wrong_password' })
+        expect(await read()).toMatchObject({ state: 'locked', macCacheCopy: true })
+      } finally {
+        ctrl.shutdown()
+      }
+    })
+
+    // Each case opens the workspace one way, and nothing else main sees on the way back to a closed workspace: the
+    // controller's own lock stands for a lock main made without the lock channel (a session end's, #1002, after which a
+    // Dock click shows the unlock screen), and the last case locks through the channel. Each case is one place where main
+    // must notice the open; the step that fails after the open is #1002's (a stale quit hold whose release throws).
+    const failingStep: WorkspaceIpcCtxOptions = {
+      extra: {
+        docTasks: {
+          releaseQueueHold: () => {
+            throw new Error('a post-unlock step failed')
+          }
+        }
+      }
+    }
+    const locked = (): WorkspaceController => startedOn(lockedVault('wsipc', PW))
+    it.each<[string, () => WorkspaceController, WorkspaceIpcCtxOptions, (ctrl: WorkspaceController) => Promise<WorkspaceStateInfo>]>([
+      [
+        'an unlock through the channel, then a lock main made on its own',
+        locked,
+        {},
+        async (ctrl) => {
+          const opened = (await invoke(handlers, IPC.unlockWorkspace, PW)).result as WorkspaceActionResult
+          expect(opened.ok && !Object.hasOwn(opened.state, 'macCacheCopy')).toBe(true)
+          ctrl.lock()
+          return read()
+        }
+      ],
+      [
+        'an unlock answered an error by a step after the open, the workspace open, then such a lock',
+        locked,
+        failingStep,
+        async (ctrl) => {
+          expect(((await invoke(handlers, IPC.unlockWorkspace, PW)).result as WorkspaceActionResult).ok).toBe(false)
+          expect(ctrl.getState().state).toBe('unlocked')
+          ctrl.lock()
+          return read()
+        }
+      ],
+      [
+        'a create through the channel, then such a lock',
+        () => startedOn(freshVaultPaths('wsipc')),
+        {},
+        async (ctrl) => {
+          const created = (await invoke(handlers, IPC.createWorkspace, 'brand-new-pw', 'encrypted')).result as WorkspaceActionResult
+          expect(created.ok && !Object.hasOwn(created.state, 'macCacheCopy')).toBe(true)
+          ctrl.lock()
+          return read()
+        }
+      ],
+      [
+        'a create answered an error by a step after the open, the workspace open, then such a lock',
+        () => startedOn(freshVaultPaths('wsipc')),
+        failingStep,
+        async (ctrl) => {
+          expect(((await invoke(handlers, IPC.createWorkspace, 'brand-new-pw', 'encrypted')).result as WorkspaceActionResult).ok).toBe(false)
+          expect(ctrl.getState().state).toBe('unlocked')
+          ctrl.lock()
+          return read()
+        }
+      ],
+      [
+        'a workspace already open when the channels were registered, then such a lock',
+        unlockedVault,
+        {},
+        async (ctrl) => {
+          ctrl.lock()
+          return read()
+        }
+      ],
+      [
+        'a workspace opened past the channels, read while open, then such a lock',
+        locked,
+        {},
+        async (ctrl) => {
+          ctrl.unlock(PW)
+          expect(Object.hasOwn(await read(), 'macCacheCopy')).toBe(false)
+          ctrl.lock()
+          return read()
+        }
+      ],
+      [
+        'a workspace opened past the channels, then locked through the lock channel',
+        locked,
+        {},
+        async (ctrl) => {
+          ctrl.unlock(PW)
+          return (await invoke(handlers, IPC.lockWorkspace)).result as WorkspaceStateInfo
+        }
+      ]
+    ])('from the first unlocked state on, no state carries it: %s', async (_case, open, ctxOptions, openThenClose) => {
+      const ctrl = open()
+      try {
+        registerWorkspaceIpc(workspaceIpcCtx(ctrl, ctxOptions), { appVersion: APP_VERSION, macCacheCopy: true })
+        const after = await openThenClose(ctrl)
+        expect(after.state).toBe('locked')
+        expect(after).toStrictEqual({ ...ctrl.getState(), appVersion: APP_VERSION })
+        expect(Object.hasOwn(await read(), 'macCacheCopy')).toBe(false)
+      } finally {
+        ctrl.shutdown()
+      }
+    })
   })
 
   // "Lock now" must leave nothing user-derived running: each boundary is torn down ONCE and while the DB is still
@@ -830,6 +1061,18 @@ describe('registerWorkspaceIpc', () => {
       ctrl.lock()
     }
   })
+
+  // App-update T8.8 E9: the lock drops the names of the user's files the engine file jobs list (what the call does is
+  // engine-file-way-golden.test.ts's row); this row is the teardown making it.
+  it('lockWorkspace drops the names of the user\u{2019}s files the engine file jobs list (T8.8 E9)', async () => {
+    const forget = vi.fn()
+    const ctrl = startedOn(lockedVault('wsipc', PW))
+    ctrl.unlock(PW)
+    registerWorkspaceIpc(workspaceIpcCtx(ctrl, { extra: { forgetEngineFileNames: forget } }))
+    const { result } = await invoke(handlers, IPC.lockWorkspace)
+    expect(result).toMatchObject({ state: 'locked' })
+    expect(forget).toHaveBeenCalledOnce()
+  })
 })
 
 describe('a workspace put back under the create form (#954)', () => {
@@ -876,8 +1119,10 @@ describe('main’s unlock/create failure copy is the copy the gate’s tables pi
   }
   /** The call never answers this reason: nothing to drive (the gate's table holds `null`). */
   const NEVER_SENT = 'never sent'
-  /** Typecheck makes every reason either driven (at least once) or declared never sent. */
-  type Provocations = Record<WorkspaceFailureReason, readonly [Provocation, ...Provocation[]] | typeof NEVER_SENT>
+  /** Sent, with no copy of the gate's: the gate reads the workspace state again instead (app-update T7.9 Q7). */
+  const GATE_READS_STATE = 'the gate reads the state again'
+  /** Typecheck makes every reason either driven (at least once) or declared never sent, or read again by the gate. */
+  type Provocations = Record<WorkspaceFailureReason, readonly [Provocation, ...Provocation[]] | typeof NEVER_SENT | typeof GATE_READS_STATE>
 
   const UNLOCK: Provocations = {
     wrong_password: [
@@ -990,10 +1235,22 @@ describe('main’s unlock/create failure copy is the copy the gate’s tables pi
         }
       }
     ],
+    // W-68 (T2.14): the password verified, and SQLite cannot parse the database's schema ("malformed database schema",
+    // what a newer version's schema text does here): its own copy (C01), not the damaged one.
+    workspace_schema_unreadable: [
+      {
+        how: 'a database whose schema this SQLite cannot parse, under this build’s stamp',
+        arrange: () => ({ workspace: startedOn(schemaUnreadableVault(lockedVault('wsipc', PW), PW)), args: [PW] })
+      }
+    ],
     workspace_exists: NEVER_SENT,
     plaintext_not_allowed: NEVER_SENT,
     refused: NEVER_SENT,
-    error: [{ how: 'no vault to unlock', arrange: () => ({ workspace: startedOn(freshVaultPaths('wsipc')), args: [PW] }) }]
+    error: [{ how: 'no vault to unlock', arrange: () => ({ workspace: startedOn(freshVaultPaths('wsipc')), args: [PW] }) }],
+    // App-update T7.9 part B (rulings Q7): sent, but the gate shows no text for it: it reads the state again and shows
+    // the older-than-drive notice in place of the unlock screen (the describe "an unlock or a create attempt the
+    // older-than-drive check stops" below; WorkspaceGate.test.tsx).
+    older_than_drive: GATE_READS_STATE
   }
 
   const CREATE: Provocations = {
@@ -1015,6 +1272,8 @@ describe('main’s unlock/create failure copy is the copy the gate’s tables pi
     ],
     vault_open_failed: NEVER_SENT,
     vault_recovery_blocked: NEVER_SENT,
+    // W-68: unlock only (the copy deck: "never on the create form").
+    workspace_schema_unreadable: NEVER_SENT,
     workspace_newer: [
       {
         how: 'a plaintext database a newer build stamped',
@@ -1095,13 +1354,16 @@ describe('main’s unlock/create failure copy is the copy the gate’s tables pi
         how: 'a workspace already open',
         arrange: () => ({ workspace: startedOn(freshVaultPaths('wsipc'), DEFAULT_POLICY, true), args: ['', 'plaintext_dev'] })
       }
-    ]
+    ],
+    // App-update T7.9 part B, fix round 1 (S-3): sent, as for unlock: the check comes before a create attempt too, and the
+    // gate reads the state again (the describe "an unlock or a create attempt the older-than-drive check stops" below).
+    older_than_drive: GATE_READS_STATE
   }
 
   type Row = [Call, WorkspaceFailureReason, string, Provocation]
   const rows = (call: Call, provocations: Provocations): Row[] =>
     Object.entries(provocations).flatMap(([reason, list]) =>
-      list === NEVER_SENT ? [] : list.map((p): Row => [call, reason as WorkspaceFailureReason, p.how, p])
+      list === NEVER_SENT || list === GATE_READS_STATE ? [] : list.map((p): Row => [call, reason as WorkspaceFailureReason, p.how, p])
     )
   const TABLES: Record<Call, Record<WorkspaceFailureReason, MessageKey | null>> = {
     unlock: UNLOCK_FAILURE_KEYS,
@@ -1116,7 +1378,7 @@ describe('main’s unlock/create failure copy is the copy the gate’s tables pi
       const key = TABLES[call][reason]
       expect(key, `${call} sends ${reason}, so its table needs a key`).not.toBeNull()
       const { workspace, args } = provocation.arrange()
-      registerWorkspaceIpc(workspaceIpcCtx(workspace))
+      registerWorkspaceIpc(workspaceIpcCtx(workspace), { appVersion: APP_VERSION })
       // The stand-ins (recovery blocked, the create belt) have no state of their own to keep.
       const stateBefore = workspace instanceof WorkspaceController ? workspace.getState() : null
       const before = mainUiLanguage()
@@ -1126,8 +1388,10 @@ describe('main’s unlock/create failure copy is the copy the gate’s tables pi
           const { result } = await invoke(handlers, CHANNELS[call], ...args)
           expect(result).toMatchObject({ ok: false, reason })
           const { message } = result as Extract<WorkspaceActionResult, { ok: false }>
-          // The gate renders every key with the password floor; keys without `{min}` ignore it.
-          expect(message, code).toBe(tMain(key!, { min: MIN_PASSWORD_LENGTH }))
+          // The gate renders every key with the password floor, this version's number and the update address (T2.6:
+          // X01 and C01 name the last two); a key without one of these placeholders ignores it. Nothing stays unfilled.
+          expect(message, code).toBe(tMain(key!, { min: MIN_PASSWORD_LENGTH, version: APP_VERSION, address: UPDATE_ADDRESS }))
+          expect(message, code).not.toContain('{')
         }
         if (stateBefore !== null) expect(workspace.getState()).toEqual(stateBefore)
       } finally {
@@ -1136,6 +1400,46 @@ describe('main’s unlock/create failure copy is the copy the gate’s tables pi
       }
     }
   )
+
+  // App-update T3.10 (W-14, F-11): the same provocations through a handler given the drive's update.log (the hook
+  // main/index.ts passes): one `unlock` line per attempt with the fields of its outcome (the golden's per-result fields,
+  // tests/unit/update-log-unlock.test.ts), written by hand here; none for a password that is not a string (a malformed
+  // call: it checks nothing and costs no key derivation). The vaults are this build's, so the header says SCHEMA_VERSION,
+  // and the tests set no stamp version, so no stamp was ever written (`writer=none` where the open got that far).
+  const UNLOCK_LINES: Record<string, string | null> = {
+    'a wrong password': 'result=wrong_password',
+    'a password that is not a string': null,
+    'a wrong password on a damaged vault': 'result=wrong_password',
+    'a wrong password on a vault whose .enc was removed': 'result=wrong_password',
+    'a vault that decrypts to noise': 'result=vault_damaged damage=not-a-database',
+    'an .enc whose tag fails after the password verified': 'result=vault_damaged damage=failed-authentication',
+    'an .enc removed with nothing left to keep': 'result=vault_missing',
+    'an .enc whose config/workspace.json was removed': 'result=vault_descriptor_missing',
+    'an .enc beside a config/workspace.json that is not JSON': 'result=vault_descriptor_missing',
+    'a config/workspace.json that is not JSON, with no .enc beside it': 'result=vault_descriptor_unreadable',
+    // SQLITE_CONSTRAINT_TRIGGER: the fixture's trigger aborts the open's backfill, before the stamp (so no writer).
+    'a database whose upgrade step cannot finish': `result=vault_open_failed user_version=${SCHEMA_VERSION} err=SQLITE_1811`,
+    'a recovery file another program holds': 'result=vault_recovery_blocked',
+    'a database a newer build stamped': `result=workspace_newer user_version=${SCHEMA_VERSION + 1} what=database found=${SCHEMA_VERSION + 1}`,
+    'a vault descriptor a newer build wrote': 'result=workspace_newer what=descriptor found=3',
+    'an .enc frame a newer build wrote': 'result=workspace_newer what=frame found=2',
+    'a database whose schema this SQLite cannot parse, under this build’s stamp': `result=workspace_schema_unreadable user_version=${SCHEMA_VERSION}`,
+    'no vault to unlock': 'result=error'
+  }
+
+  it.each(rows('unlock', UNLOCK))('%s %s (%s): one update.log line with that outcome’s fields (app-update T3.10)', async (_call, _reason, how, provocation) => {
+    expect(Object.keys(UNLOCK_LINES), 'each provocation has its line written down').toContain(how)
+    const expected = UNLOCK_LINES[how]
+    const drive = lineDrive()
+    const { workspace, args } = provocation.arrange()
+    registerWorkspaceIpc(workspaceIpcCtx(workspace), { appVersion: APP_VERSION, updateLog: drive })
+    try {
+      await invoke(handlers, IPC.unlockWorkspace, ...args)
+      expect(unlockLines(drive)).toEqual(expected === null ? [] : [unlockLine(expected)])
+    } finally {
+      if (workspace instanceof WorkspaceController) workspace.shutdown()
+    }
+  })
 })
 
 // #875: a lock at quit that finished at the last snapshot can be recorded only once there is a database again. The
@@ -1313,6 +1617,432 @@ describe('a lock whose probe fell back to the header (#876)', () => {
   })
 })
 
+// App-update T2.2 (W-9, F-10): every open stamps `last_writer`, best effort, so a stamp that cannot be written never fails
+// the unlock; support learns of it from one log line with a content-free code. Never SQLite's message: a trigger a later
+// or foreign build planted on the table quotes its own text there.
+describe('an unlock whose last-writer stamp could not be written (app-update T2.2)', () => {
+  it('opens, and logs exactly one line with the content-free code and none of the message text', async () => {
+    const quote = 'the quoted text of a planted trigger'
+    const version = (JSON.parse(readFileSync(join(DESKTOP_ROOT, 'package.json'), 'utf8')) as { version: string }).version
+    setStampAppVersion(version)
+    const vp = lockedVault('wsipc', PW)
+    const { db, key } = unlockEncryptedVault(vp, PW)
+    db.exec(`CREATE TRIGGER block_stamp BEFORE INSERT ON schema_meta BEGIN SELECT RAISE(ABORT, '${quote}'); END;`)
+    lockEncryptedVault(vp, db, key)
+    const ctrl = startedOn(vp)
+    registerWorkspaceIpc(workspaceIpcCtx(ctrl))
+    const marker = `T2.2 stamp marker ${randomUUID()}`
+    log.info(marker)
+    try {
+      expect((await invoke(handlers, IPC.unlockWorkspace, PW)).result).toMatchObject({ ok: true })
+      const all = readLogTail(100_000)
+      const lines = all.slice(all.findIndex((l) => l.includes(marker)) + 1)
+      const logged = lines.filter((l) => l.includes('last-writer stamp'))
+      expect(logged).toHaveLength(1)
+      expect(logged[0]).toMatch(/"code":"sqlite \d+: [A-Za-z ]+"/)
+      expect(lines.join('\n')).not.toContain(quote)
+    } finally {
+      ctrl.shutdown()
+      setStampAppVersion('')
+    }
+  })
+})
+
+// App-update T3.10 (W-14, F-11, CF-23): the unlock line on a real drive, through the handler. One line per attempt,
+// written once the answer is decided and from the answer, so no arm can forget it or write it twice; none for an unlock
+// that checked nothing. It lands in the drive's `updates/` only, so a refusal still changes nothing in the workspace's
+// own files. Without the hook (every other context in the suites) nothing is written and nothing is skipped. Each
+// outcome's line: the D-17 table above.
+describe('the update.log unlock line (app-update T3.10)', () => {
+  /** The writer's skip lines in app.log after `marker`, parsed. */
+  function skipsAfter(marker: string): Array<Record<string, unknown>> {
+    const all = readLogTail(100_000)
+    return all
+      .slice(all.findIndex((l) => l.includes(marker)) + 1)
+      .filter((l) => l.includes('Update log: line skipped'))
+      .map((l) => JSON.parse(l.slice(l.indexOf('{'))) as Record<string, unknown>)
+  }
+
+  it('a wrong password, the right one, then an unlock of the open workspace: two lines, in order, the third checked nothing', async () => {
+    const drive = lineDrive()
+    const ctrl = startedOn(lockedVault('wsipc', PW))
+    registerWorkspaceIpc(workspaceIpcCtx(ctrl), { updateLog: drive })
+    try {
+      expect((await invoke(handlers, IPC.unlockWorkspace, 'not-the-password')).result).toMatchObject({ reason: 'wrong_password' })
+      expect((await invoke(handlers, IPC.unlockWorkspace, PW)).result).toMatchObject({ ok: true })
+      expect((await invoke(handlers, IPC.unlockWorkspace, PW)).result).toEqual({ ok: true, state: ctrl.getState() })
+      expect(unlockLines(drive)).toEqual([
+        unlockLine('result=wrong_password'),
+        unlockLine(`result=ok user_version=${SCHEMA_VERSION} writer=none`)
+      ])
+    } finally {
+      ctrl.lock()
+    }
+  })
+
+  // The case of #1002's row above: the workspace opened, then a step after the open threw, and the gate shows the
+  // failure. One line, `error`, with what the open found; never `ok` and then `error`.
+  it('an unlock whose post-open step throws writes one error line with what the open found', async () => {
+    const drive = lineDrive()
+    const failingStep = {
+      releaseQueueHold: () => {
+        throw new Error('a post-unlock step failed')
+      }
+    }
+    const ctrl = startedOn(lockedVault('wsipc', PW))
+    registerWorkspaceIpc(workspaceIpcCtx(ctrl, { extra: { docTasks: failingStep } }), { updateLog: drive })
+    try {
+      expect((await invoke(handlers, IPC.unlockWorkspace, PW)).result).toMatchObject({ ok: false, reason: 'error' })
+      expect(unlockLines(drive)).toEqual([unlockLine(`result=error user_version=${SCHEMA_VERSION} writer=none`)])
+    } finally {
+      ctrl.lock()
+    }
+  })
+
+  // CF-23: the stamp the last open wrote, found before this open overwrites it, through F-10's reader.
+  it('the stamp a release-1 open left names its version and applied-through token in the next unlock’s line', async () => {
+    const drive = lineDrive()
+    setStampAppVersion('0.1.66')
+    try {
+      const ctrl = startedOn(lockedVault('wsipc', PW)) // the create's open stamps `0.1.66;interim`
+      registerWorkspaceIpc(workspaceIpcCtx(ctrl), { updateLog: drive })
+      try {
+        expect((await invoke(handlers, IPC.unlockWorkspace, PW)).result).toMatchObject({ ok: true })
+        expect(unlockLines(drive)).toEqual([unlockLine(`result=ok user_version=${SCHEMA_VERSION} writer=0.1.66 applied=interim`)])
+      } finally {
+        ctrl.lock()
+      }
+    } finally {
+      setStampAppVersion('')
+    }
+  })
+
+  // T3.10 review 1, M-1: the open got past the stamp and the unlock's own settings write failed (here a full drive at
+  // `seedSettings`, #844's recipe), so the line still names the stamp the open found. Without `writer` it would read
+  // "the open never got as far as the stamp" (the golden's writer rule), and the next unlock overwrites that stamp.
+  it('a settings write that fails after the stamp: the vault_open_failed line still names the stamp found', async () => {
+    const drive = lineDrive()
+    setStampAppVersion('0.1.66')
+    const full = Object.assign(new Error('database or disk is full'), {
+      code: 'ERR_SQLITE_ERROR',
+      errcode: 13,
+      errstr: 'database or disk is full'
+    })
+    let seed: { mockRestore: () => void } | undefined
+    try {
+      const ctrl = startedOn(lockedVault('wsipc', PW)) // the create's open stamps `0.1.66;interim`
+      registerWorkspaceIpc(workspaceIpcCtx(ctrl), { updateLog: drive })
+      seed = vi.spyOn(settingsModule, 'seedSettings').mockImplementationOnce(() => {
+        throw full
+      })
+      try {
+        expect((await invoke(handlers, IPC.unlockWorkspace, PW)).result).toMatchObject({ ok: false, reason: 'vault_open_failed' })
+        expect(unlockLines(drive)).toEqual([
+          unlockLine(`result=vault_open_failed user_version=${SCHEMA_VERSION} writer=0.1.66 applied=interim err=SQLITE_13`)
+        ])
+      } finally {
+        ctrl.shutdown()
+      }
+    } finally {
+      seed?.mockRestore()
+      setStampAppVersion('')
+    }
+  })
+
+  // Finding 1 of the T3.10 sheet: the contexts register without a drive for the line. They must stay quiet: no line
+  // anywhere, and no "line skipped" notice in app.log for every unlock of the suites.
+  it('without the hook nothing is written and nothing is skipped', async () => {
+    const vp = lockedVault('wsipc', PW)
+    lineDrive(vp.root) // a prepared drive the handler is never told about
+    const ctrl = startedOn(vp)
+    registerWorkspaceIpc(workspaceIpcCtx(ctrl), { appVersion: APP_VERSION })
+    const marker = `T3.10 no-hook marker ${randomUUID()}`
+    log.info(marker)
+    try {
+      expect((await invoke(handlers, IPC.unlockWorkspace, 'not-the-password')).result).toMatchObject({ reason: 'wrong_password' })
+      expect((await invoke(handlers, IPC.unlockWorkspace, PW)).result).toMatchObject({ ok: true })
+      expect(existsSync(join(vp.root, 'updates'))).toBe(false)
+      expect(skipsAfter(marker)).toEqual([])
+    } finally {
+      ctrl.lock()
+    }
+  })
+
+  // F-9 and the sheet's C4: "nothing was changed" keeps meaning the workspace's files. The line is the only write.
+  it('a refused unlock writes its line to updates/ only: workspace/ and config/ stay byte for byte', async () => {
+    const vp = editDescriptor(lockedVault('wsipc', PW), (d) => {
+      d.version = 3
+    })
+    const drive = lineDrive(vp.root)
+    const filesUnder = (dir: string): Record<string, string> => {
+      const out: Record<string, string> = {}
+      for (const rel of readdirSync(dir, { recursive: true }) as string[]) {
+        const path = join(dir, rel)
+        if (statSync(path).isFile()) out[rel] = readFileSync(path).toString('base64')
+      }
+      return out
+    }
+    const ctrl = startedOn(vp)
+    const before = { workspace: filesUnder(dirname(vp.dbPath)), config: filesUnder(dirname(vp.descriptorPath)) }
+    registerWorkspaceIpc(workspaceIpcCtx(ctrl), { updateLog: drive })
+    try {
+      expect((await invoke(handlers, IPC.unlockWorkspace, PW)).result).toMatchObject({ reason: 'workspace_newer' })
+      expect(unlockLines(drive)).toEqual([unlockLine('result=workspace_newer what=descriptor found=3')])
+      expect({ workspace: filesUnder(dirname(vp.dbPath)), config: filesUnder(dirname(vp.descriptorPath)) }).toEqual(before)
+      expect(readFileSync(join(vp.root, 'updates', 'update.log'), 'latin1')).not.toContain(basename(vp.root))
+    } finally {
+      ctrl.shutdown()
+    }
+  })
+
+  // The sheet's E4: the line is best effort. A drive that refuses it (here `updates` is a file) changes no answer.
+  it('a drive that refuses the line: the same answers, one skip in app.log per attempt, no throw', async () => {
+    const drive = lineDrive()
+    writeFileSync(join(drive.rootPath, 'updates'), 'not a folder')
+    const ctrl = startedOn(lockedVault('wsipc', PW))
+    registerWorkspaceIpc(workspaceIpcCtx(ctrl), { updateLog: drive })
+    const marker = `T3.10 refusing-drive marker ${randomUUID()}`
+    log.info(marker)
+    try {
+      expect((await invoke(handlers, IPC.unlockWorkspace, 'not-the-password')).result).toMatchObject({ reason: 'wrong_password' })
+      expect((await invoke(handlers, IPC.unlockWorkspace, PW)).result).toMatchObject({ ok: true })
+      expect(skipsAfter(marker).map((s) => [s.event, s.reason])).toEqual([
+        ['unlock', 'not-a-folder'],
+        ['unlock', 'not-a-folder']
+      ])
+      expect(readFileSync(join(drive.rootPath, 'updates'), 'utf8')).toBe('not a folder')
+    } finally {
+      ctrl.lock()
+    }
+  })
+
+  // The sheet's A6: a create's open is not an unlock (its `previous` would be the stamp the create wrote a moment before).
+  it('a create writes no unlock line', async () => {
+    const drive = lineDrive()
+    const ctrl = startedOn(freshVaultPaths('wsipc'))
+    registerWorkspaceIpc(workspaceIpcCtx(ctrl), { updateLog: drive })
+    try {
+      expect((await invoke(handlers, IPC.createWorkspace, 'a'.repeat(MIN_PASSWORD_LENGTH), 'encrypted')).result).toMatchObject({ ok: true })
+      expect(unlockLines(drive)).toEqual([])
+    } finally {
+      ctrl.lock()
+    }
+  })
+
+  // The sheet's (c): only a dev build opens a plaintext workspace, at the start, before the workspace IPC is registered;
+  // the registration that is handed the drive writes that open's line, with the same fields.
+  it('the start’s plaintext open writes its line once the IPC is registered with the drive; a newer one too (dev builds only)', async () => {
+    const vp = freshVaultPaths('wsipc')
+    startedOn(vp, DEFAULT_POLICY, true).shutdown() // the first start creates the file
+    const drive = lineDrive()
+    const ctrl = startedOn(vp, DEFAULT_POLICY, true)
+    try {
+      registerWorkspaceIpc(workspaceIpcCtx(ctrl), { updateLog: drive })
+      expect(unlockLines(drive)).toEqual([unlockLine(`result=ok user_version=${SCHEMA_VERSION} writer=none`)])
+    } finally {
+      ctrl.shutdown()
+    }
+    ipcState.handlers.clear()
+    const newerDrive = lineDrive()
+    const newer = startedOn(newerPlaintext(freshVaultPaths('wsipc')), DEFAULT_POLICY, true)
+    registerWorkspaceIpc(workspaceIpcCtx(newer), { updateLog: newerDrive })
+    expect(unlockLines(newerDrive)).toEqual([unlockLine(`result=workspace_newer user_version=${SCHEMA_VERSION + 1} what=database`)])
+  })
+})
+
+// App-update T7.9 part B (docs/app-updates.md §5.7 "Older than the drive", "Later in a run": "The check before an unlock
+// attempt answers before the attempt counts: the attempt is not made and no `unlock` line is written"; rulings Q7; the
+// golden's otd-later-before-an-unlock-attempt). index.ts hands the workspace IPC the one update service
+// (backend-start-wiring.test.ts holds the line); here a stand-in of its two methods, whose answers are the service's own
+// rows' (updates-handoff.test.ts). The states the gate is shown carry a kept "yes" as the macOS notice's fact rides
+// (§3.6's model): `olderThanDrive: { version }`, from the service, at every such state. Fix round 1 (S-3): a create
+// attempt is checked as an unlock attempt is, after the answers that attempt nothing.
+describe('an unlock or a create attempt the older-than-drive check stops, and the states the gate is shown (app-update T7.9 part B)', () => {
+  const read = async (): Promise<WorkspaceStateInfo> => (await invoke(handlers, IPC.getWorkspaceState)).result as WorkspaceStateInfo
+  /** The service's two methods the workspace IPC calls: the check (main's moment before an unlock) and the kept answer. */
+  function serviceOf(answer: { version: string } | null) {
+    const calls: string[] = []
+    let kept: { version: string } | null = null
+    return {
+      calls,
+      service: {
+        checkOlderThanDrive: () => {
+          calls.push('check')
+          if (answer !== null) kept = answer
+          return kept
+        },
+        keptOlderThanDrive: () => kept
+      }
+    }
+  }
+
+  it('a yes before the attempt: older_than_drive, no attempt (the right password opens nothing), no unlock line; the state carries it', async () => {
+    const drive = lineDrive()
+    const ctrl = startedOn(lockedVault('wsipc', PW))
+    const { calls, service } = serviceOf({ version: '1.2.0' })
+    registerWorkspaceIpc(workspaceIpcCtx(ctrl), { appVersion: APP_VERSION, updateLog: drive, olderThanDrive: service })
+    try {
+      expect(Object.hasOwn(await read(), 'olderThanDrive'), 'no yes kept before the attempt').toBe(false)
+      const answer = (await invoke(handlers, IPC.unlockWorkspace, PW)).result as WorkspaceActionResult
+      // Q7's `message`: an existing main text the gate never shows (part B's question names the one chosen), the key the
+      // gate's table holds for it (fix round 1, B-8: a key changed on either side alone turns this red).
+      expect(answer).toEqual({ ok: false, reason: 'older_than_drive', message: tMain(UNLOCK_FAILURE_KEYS.older_than_drive) })
+      expect(calls).toEqual(['check'])
+      expect(ctrl.getState().state).toBe('locked')
+      expect(unlockLines(drive)).toEqual([])
+      expect(await read()).toStrictEqual({ ...ctrl.getState(), appVersion: APP_VERSION, olderThanDrive: { version: '1.2.0' } })
+      // Every later attempt answers the same, with no attempt and no line.
+      expect(((await invoke(handlers, IPC.unlockWorkspace, PW)).result as WorkspaceActionResult).ok).toBe(false)
+      expect(ctrl.getState().state).toBe('locked')
+      expect(unlockLines(drive)).toEqual([])
+    } finally {
+      ctrl.shutdown()
+    }
+  })
+
+  it('no yes: the check comes first, then the attempt as before (its line written)', async () => {
+    const drive = lineDrive()
+    const ctrl = startedOn(lockedVault('wsipc', PW))
+    const { calls, service } = serviceOf(null)
+    const seen: string[] = []
+    registerWorkspaceIpc(workspaceIpcCtx(ctrl), {
+      updateLog: drive,
+      olderThanDrive: {
+        checkOlderThanDrive: () => {
+          seen.push(ctrl.getState().state)
+          return service.checkOlderThanDrive()
+        },
+        keptOlderThanDrive: service.keptOlderThanDrive
+      }
+    })
+    try {
+      expect((await invoke(handlers, IPC.unlockWorkspace, PW)).result).toMatchObject({ ok: true })
+      expect(calls).toEqual(['check'])
+      expect(seen, 'asked before the attempt').toEqual(['locked'])
+      expect(unlockLines(drive)).toEqual([unlockLine(`result=ok user_version=${SCHEMA_VERSION} writer=none`)])
+      expect(Object.hasOwn(await read(), 'olderThanDrive')).toBe(false)
+    } finally {
+      ctrl.lock()
+    }
+  })
+
+  // Fix round 1 (S-3; disposition A-3, B-2): the create twins. A "yes" before the attempt makes no workspace: no
+  // descriptor, no `.enc`, the state still `uninitialized`, and it carries the "yes".
+  it('create: a yes before the attempt answers older_than_drive; no workspace is made; the state carries it', async () => {
+    const vp = freshVaultPaths('wsipc')
+    const ctrl = startedOn(vp)
+    const { calls, service } = serviceOf({ version: '1.2.0' })
+    registerWorkspaceIpc(workspaceIpcCtx(ctrl), { appVersion: APP_VERSION, olderThanDrive: service })
+    try {
+      expect(ctrl.getState().state).toBe('uninitialized')
+      const answer = (await invoke(handlers, IPC.createWorkspace, 'brand-new-pw', 'encrypted')).result as WorkspaceActionResult
+      expect(answer).toEqual({ ok: false, reason: 'older_than_drive', message: tMain(CREATE_FAILURE_KEYS.older_than_drive) })
+      expect(calls).toEqual(['check'])
+      expect({ state: ctrl.getState().state, descriptor: existsSync(vp.descriptorPath), enc: existsSync(vp.encPath), db: existsSync(vp.dbPath) }).toEqual({
+        state: 'uninitialized',
+        descriptor: false,
+        enc: false,
+        db: false
+      })
+      expect(await read()).toStrictEqual({ ...ctrl.getState(), appVersion: APP_VERSION, olderThanDrive: { version: '1.2.0' } })
+    } finally {
+      ctrl.shutdown()
+    }
+  })
+
+  it('create: no yes: the check comes first, then the create as before', async () => {
+    const vp = freshVaultPaths('wsipc')
+    const ctrl = startedOn(vp)
+    const { calls, service } = serviceOf(null)
+    const seen: string[] = []
+    registerWorkspaceIpc(workspaceIpcCtx(ctrl), {
+      olderThanDrive: {
+        checkOlderThanDrive: () => {
+          seen.push(ctrl.getState().state)
+          return service.checkOlderThanDrive()
+        },
+        keptOlderThanDrive: service.keptOlderThanDrive
+      }
+    })
+    try {
+      expect((await invoke(handlers, IPC.createWorkspace, 'brand-new-pw', 'encrypted')).result).toMatchObject({ ok: true })
+      expect(calls).toEqual(['check'])
+      expect(seen, 'asked before the attempt').toEqual(['uninitialized'])
+      expect({ state: ctrl.getState().state, descriptor: existsSync(vp.descriptorPath) }).toEqual({ state: 'unlocked', descriptor: true })
+    } finally {
+      ctrl.lock()
+    }
+  })
+
+  it('create: a call that attempts nothing asks nothing: an unknown mode, a password that is not a string, one too short', async () => {
+    const ctrl = startedOn(freshVaultPaths('wsipc'))
+    const { calls, service } = serviceOf({ version: '1.2.0' })
+    registerWorkspaceIpc(workspaceIpcCtx(ctrl), { olderThanDrive: service })
+    try {
+      expect((await invoke(handlers, IPC.createWorkspace, 'brand-new-pw', 'bogus')).result).toMatchObject({ ok: false, reason: 'error' })
+      expect((await invoke(handlers, IPC.createWorkspace, 12345 as unknown as string, 'encrypted')).result).toMatchObject({ ok: false, reason: 'refused' })
+      expect((await invoke(handlers, IPC.createWorkspace, 'a'.repeat(MIN_PASSWORD_LENGTH - 1), 'encrypted')).result).toMatchObject({ ok: false, reason: 'refused' })
+      expect(calls).toEqual([])
+    } finally {
+      ctrl.shutdown()
+    }
+  })
+
+  it('a call that attempts nothing asks nothing: a password that is not a string, an unlock of an open workspace', async () => {
+    const ctrl = startedOn(lockedVault('wsipc', PW))
+    const { calls, service } = serviceOf({ version: '1.2.0' })
+    registerWorkspaceIpc(workspaceIpcCtx(ctrl), { olderThanDrive: service })
+    try {
+      expect((await invoke(handlers, IPC.unlockWorkspace, { evil: true })).result).toMatchObject({ ok: false, reason: 'wrong_password' })
+      expect(calls).toEqual([])
+      ctrl.unlock(PW)
+      expect((await invoke(handlers, IPC.unlockWorkspace, PW)).result).toMatchObject({ ok: true })
+      expect(calls).toEqual([])
+    } finally {
+      ctrl.lock()
+    }
+  })
+
+  it('a yes kept elsewhere (a status call, second-instance, activate) rides on getWorkspaceState and on the lock\u{2019}s answer', async () => {
+    const ctrl = startedOn(lockedVault('wsipc', PW))
+    const { service } = serviceOf({ version: '1.2.0' })
+    registerWorkspaceIpc(workspaceIpcCtx(ctrl), { appVersion: APP_VERSION, olderThanDrive: service })
+    try {
+      expect(Object.hasOwn(await read(), 'olderThanDrive')).toBe(false)
+      service.checkOlderThanDrive()
+      expect(await read()).toStrictEqual({ ...ctrl.getState(), appVersion: APP_VERSION, olderThanDrive: { version: '1.2.0' } })
+      // The lock's answer: a lock of an open workspace (the stand-in kept its "yes" across the unlock made here).
+      ctrl.unlock(PW)
+      // An unlocked state carries no kept "yes" (the gate is not shown; part C's slot reads `status.drive.olderThanDrive`).
+      expect(Object.hasOwn(await read(), 'olderThanDrive'), 'an unlocked state carries none').toBe(false)
+      const locked = (await invoke(handlers, IPC.lockWorkspace)).result as WorkspaceStateInfo
+      expect(locked).toMatchObject({ state: 'locked', olderThanDrive: { version: '1.2.0' } })
+    } finally {
+      ctrl.shutdown()
+    }
+  })
+
+  it('a kept answer that cannot be read: the state carries nothing, the unlock goes on (the check never throws; its stand-in here does)', async () => {
+    const ctrl = startedOn(lockedVault('wsipc', PW))
+    registerWorkspaceIpc(workspaceIpcCtx(ctrl), {
+      olderThanDrive: {
+        checkOlderThanDrive: () => {
+          throw new Error('a fault')
+        },
+        keptOlderThanDrive: () => {
+          throw new Error('a fault')
+        }
+      }
+    })
+    try {
+      expect(Object.hasOwn(await read(), 'olderThanDrive')).toBe(false)
+      expect((await invoke(handlers, IPC.unlockWorkspace, PW)).result).toMatchObject({ ok: true })
+    } finally {
+      ctrl.lock()
+    }
+  })
+})
+
 // #845: the user copy is the same for a newer database and a newer vault format; only the log tells support which
 // artifact a newer build wrote, and which version it found.
 describe('an unlock refused for a newer vault format (#845)', () => {
@@ -1352,6 +2082,40 @@ describe('an unlock refused for a newer vault format (#845)', () => {
       const logged = all.slice(all.findIndex((l) => l.includes(marker)) + 1).filter((l) => l.includes('vault damaged'))
       expect(logged).toHaveLength(1)
       expect(logged[0]).toContain('{"damage":"failed-authentication"}')
+    } finally {
+      workspace.shutdown()
+    }
+  })
+
+  // W-68 (T2.14): an unlock whose open fails because SQLite cannot parse the schema answers its own reason, never
+  // `vault_damaged` ("restore from a backup"). Its log line and audit line are fixed words: SQLite's message quotes a
+  // schema object's name and its SQL, and neither reaches the log, the audit or the answer. Nothing on the drive changes.
+  it('an unlock whose schema this SQLite cannot parse answers workspace_schema_unreadable with fixed log and audit words (W-68)', async () => {
+    const vp = schemaUnreadableVault(lockedVault('wsipc', PW), PW)
+    const enc = readFileSync(vp.encPath)
+    const descriptor = readFileSync(vp.descriptorPath)
+    const audit = vi.fn()
+    const workspace = startedOn(vp)
+    registerWorkspaceIpc(workspaceIpcCtx(workspace, { extra: { audit } }), { appVersion: APP_VERSION })
+    const marker = `W-68 marker ${randomUUID()}`
+    log.info(marker)
+    try {
+      const { result } = await invoke(handlers, IPC.unlockWorkspace, PW)
+      expect(result).toEqual({
+        ok: false,
+        reason: 'workspace_schema_unreadable',
+        message: tMain('main.workspace.schemaUnreadable', { version: APP_VERSION, address: UPDATE_ADDRESS })
+      })
+      const all = readLogTail(100_000)
+      const lines = all.slice(all.findIndex((l) => l.includes(marker)) + 1)
+      expect(lines.filter((l) => l.includes('could not read the database schema'))).toHaveLength(1)
+      expect(lines.filter((l) => l.includes('vault damaged'))).toEqual([])
+      for (const quoted of ['w985_future', 'INDEZ', 'malformed']) expect(lines.join('\n')).not.toContain(quoted)
+      expect(audit.mock.calls).toEqual([['workspace_unlock_failed', 'Workspace unlock failed (database schema unreadable)']])
+      expect(workspace.getState().state).toBe('locked')
+      expect(readFileSync(vp.encPath).equals(enc)).toBe(true)
+      expect(readFileSync(vp.descriptorPath).equals(descriptor)).toBe(true)
+      expect(existsSync(vp.dbPath)).toBe(false) // the decrypted copy is shredded, as after any failed open
     } finally {
       workspace.shutdown()
     }
@@ -1471,6 +2235,62 @@ describe('the log line of a create that failed for another reason than a file er
   })
 })
 
+// T2.7 security fix round (L-4; W-68's rule): a failure line keeps the message of an error that is no file error, so text
+// read from the drive reached app.log through two messages. The KDF's errors quoted a descriptor value (a crafted `algo`
+// array or `keyLen` string of any length: one line of about 2 MB empties the size-capped log, and the user's history with
+// it), and the create's open of a working file it found quoted that file's schema. The KDF's messages now name the
+// value's type only, and the create's open is wrapped as the unlock's is (`VaultOpenFailedError`: kind and codes only).
+describe('a workspace failure line carries no text read from the drive (T2.7, L-4)', () => {
+  const ATTACKER = 'ATTACKER-TEXT-'
+  const linesAfter = (marker: string): string => {
+    const all = readLogTail(100_000)
+    return all.slice(all.findIndex((l) => l.includes(marker)) + 1).join('\n')
+  }
+
+  it.each<[string, (kdf: Record<string, unknown>) => void]>([
+    ['an `algo` that is an array of text', (kdf) => void (kdf.algo = [ATTACKER.repeat(2000)])],
+    ['a `keyLen` that is text', (kdf) => void (kdf.keyLen = ATTACKER.repeat(2000))]
+  ])('an unlock over a descriptor with %s logs none of it', async (_case, edit) => {
+    const vp = editDescriptor(lockedVault('wsipc', PW), (d) => edit(d.kdf as Record<string, unknown>))
+    const ctrl = startedOn(vp)
+    registerWorkspaceIpc(workspaceIpcCtx(ctrl))
+    const marker = `L-4 marker ${randomUUID()}`
+    log.info(marker)
+    try {
+      expect((await invoke(handlers, IPC.unlockWorkspace, PW)).result).toMatchObject({ ok: false, reason: 'error' })
+      const lines = linesAfter(marker)
+      expect(lines).toContain('Workspace unlock failed')
+      expect(lines).not.toContain(ATTACKER)
+    } finally {
+      ctrl.shutdown()
+    }
+  })
+
+  // Where a plaintext workspace is allowed (a dev build), the create still opens a working file it finds (F-3 keeps that
+  // path); one whose schema this SQLite cannot parse fails the open with SQLITE_CORRUPT, whose message quotes the schema.
+  // The controller is not started: a dev start would open that file as the plaintext workspace itself.
+  it('a create over a working file whose schema cannot be parsed logs SQLite’s codes, not the schema', async () => {
+    const vp = freshVaultPaths('wsipc')
+    openDatabase(vp.dbPath).close() // the app's schema, then an index text `CREATE INDEZ w985_future …` under this
+    writeNewerSchema(vp.dbPath, { userVersion: SCHEMA_VERSION }) // build's own stamp: not newer
+    const ctrl = new WorkspaceController(vp, DEFAULT_POLICY, true)
+    registerWorkspaceIpc(workspaceIpcCtx(ctrl))
+    const marker = `L-4 create marker ${randomUUID()}`
+    log.info(marker)
+    try {
+      const { result } = await invoke(handlers, IPC.createWorkspace, 'longenough', 'encrypted')
+      expect(result).toEqual({ ok: false, reason: 'error', message: tMain('main.workspace.createFailed') })
+      const lines = linesAfter(marker)
+      expect(lines).toContain('Workspace create failed')
+      expect(lines).toContain('"sqliteCode":11') // SQLITE_CORRUPT, as the open reported it
+      expect(lines).not.toContain('w985_future')
+      expect(lines).not.toContain('INDEZ')
+    } finally {
+      ctrl.shutdown()
+    }
+  })
+})
+
 // #956: the unlock, password-change and lock arms logged `String(err)`, and a Node file error's text names the drive's
 // or the profile's absolute paths, which Diagnostics → Copy and Save log hand out. Each arm now logs `failureForLog`
 // (its rule is failure-for-log.test.ts's): these rows hold the wiring, each with a real file error (a directory where a
@@ -1499,14 +2319,16 @@ describe('a workspace failure line names no path (#956)', () => {
     const vp = lockedVault('wsipc', PW)
     failedLockState(vp, 7171, PW) // a working file newer than `.enc`: the start keeps it, the unlock re-encrypts it
     const ctrl = startedOn(vp)
-    mkdirSync(`${vp.encPath}.tmp`) // encryptFile's temp: EISDIR, Node's error naming the path
+    // encryptFile's temp: Node's error naming the path (EEXIST since T2.7's F-2, which creates the temp with 'wx' and
+    // leaves a folder at its name; EISDIR with 'w')
+    mkdirSync(`${vp.encPath}.tmp`)
     registerWorkspaceIpc(workspaceIpcCtx(ctrl))
     const marker = mark()
     try {
       expect((await invoke(handlers, IPC.unlockWorkspace, PW)).result).toMatchObject({ ok: false, reason: 'error' })
       const lines = linesAfter(marker, 'Workspace unlock failed')
       expect(lines).toHaveLength(1)
-      expect(lines[0]).toContain('EISDIR')
+      expect(lines[0]).toContain('EEXIST')
       expect(namesNoPath(lines[0], vp.root)).toBe(true)
     } finally {
       ctrl.shutdown()
@@ -1680,7 +2502,7 @@ describe('a workspace failure line names no path (#956)', () => {
   it('a password change whose key file write meets a file error logs its code, not the path', async () => {
     const vp = lockedVault('wsipc', PW)
     const ctrl = unlockedController(vp, PW)
-    mkdirSync(`${vp.descriptorPath}.tmp`) // writeVaultDescriptor's temp: EISDIR
+    mkdirSync(`${vp.descriptorPath}.tmp`) // writeVaultDescriptor's temp: EEXIST since T2.7's F-2 ('wx'; EISDIR with 'w')
     registerWorkspaceIpc(workspaceIpcCtx(ctrl))
     const marker = mark()
     try {
@@ -1688,7 +2510,7 @@ describe('a workspace failure line names no path (#956)', () => {
       expect(result).toEqual({ ok: false, reason: 'error', message: tMain('main.workspace.changeFailed') })
       const lines = linesAfter(marker, 'Workspace password change failed')
       expect(lines).toHaveLength(1)
-      expect(lines[0]).toContain('EISDIR')
+      expect(lines[0]).toContain('EEXIST')
       expect(namesNoPath(lines[0], vp.root)).toBe(true)
     } finally {
       ctrl.lock()

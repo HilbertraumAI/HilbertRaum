@@ -1,0 +1,698 @@
+{
+  "contract": "F-31, pin-folder mode (record 6.6 \"Pin-folder mode: an install after an update, told from an ordinary one\"; 1.6 F-31). Written from the record alone (docs/app-updates.md at d2d2241b). Each case starts one engine job (`event.job`) for the chat engine on the base's running version and says whether it is in pin-folder mode and which folder it writes",
+  "schema": "schema.md",
+  "cases": [
+    {
+      "id": "md01-previous-holds-an-app",
+      "why": "6.6 \"Pin-folder mode: an install after an update, told from an ordinary one\": \"`updates/previous/` is a real folder holding at least one app by the root globs\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ]
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {}
+      },
+      "event": {
+        "job": {
+          "families": [
+            "llama_cpp"
+          ],
+          "kind": "update",
+          "way": "download"
+        }
+      },
+      "expect": {
+        "mode": "pinFolder",
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "runtime/llama.cpp/{rt}@b13000": {
+              "installedOf": "the running version's pin"
+            }
+          },
+          "unstated": [
+            "updates/update.log",
+            "model-manifests/runtime-sources.yaml",
+            "DRIVE-NOTICES.md"
+          ]
+        }
+      }
+    },
+    {
+      "id": "md02-kit-never-updated",
+      "why": "6.6 \"Pin-folder mode: an install after an update, told from an ordinary one\": \"Otherwise the job is release 1's own, as built\"; \"So a Kit never updated ... [installs] into `<os>/` as today, while no entry stands at `<os>@<P>`\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ]
+      },
+      "drive": {
+        "base": "kit-1.0.0",
+        "set": {}
+      },
+      "event": {
+        "job": {
+          "families": [
+            "llama_cpp"
+          ],
+          "kind": "reinstall",
+          "way": "download"
+        }
+      },
+      "expect": {
+        "mode": "release1",
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b12110": "absent",
+            "runtime/llama.cpp/{rt}@b12110.new": "absent",
+            "runtime/llama.cpp/{rt}@b12110.download": "absent"
+          },
+          "unstated": [
+            "runtime/llama.cpp/{rt}",
+            "updates/update.log"
+          ]
+        }
+      }
+    },
+    {
+      "id": "md03-previous-app-of-any-version",
+      "why": "6.6 \"Pin-folder mode: an install after an update, told from an ordinary one\": \"(`rootArtifactOf`, whatever its version ...)\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ]
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "updates/previous/HilbertRaum-1.0.0-portable.exe": null,
+          "updates/previous/HilbertRaum-1.0.0-mac-arm64.app.zip": null,
+          "updates/previous/HilbertRaum-1.0.0.AppImage": null,
+          "updates/previous/HilbertRaum-1.1.0.AppImage": {
+            "file": "app-linux-1.1.0"
+          }
+        }
+      },
+      "event": {
+        "job": {
+          "families": [
+            "llama_cpp"
+          ],
+          "kind": "update",
+          "way": "download"
+        }
+      },
+      "expect": {
+        "mode": "pinFolder",
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "runtime/llama.cpp/{rt}@b13000": {
+              "installedOf": "the running version's pin"
+            }
+          },
+          "unstated": [
+            "updates/update.log",
+            "model-manifests/runtime-sources.yaml",
+            "DRIVE-NOTICES.md"
+          ]
+        }
+      }
+    },
+    {
+      "id": "md04-previous-without-an-app",
+      "why": "6.6 \"Pin-folder mode: an install after an update, told from an ordinary one\": an app \"by the root globs\"; nothing else in `previous/` counts",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ]
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "updates/previous/HilbertRaum-1.0.0-portable.exe": null,
+          "updates/previous/HilbertRaum-1.0.0-mac-arm64.app.zip": null,
+          "updates/previous/HilbertRaum-1.0.0.AppImage": null,
+          "updates/previous/content/saved.txt": {
+            "text": "version 1.0.0\n"
+          }
+        }
+      },
+      "event": {
+        "job": {
+          "families": [
+            "llama_cpp"
+          ],
+          "kind": "update",
+          "way": "download"
+        }
+      },
+      "expect": {
+        "mode": "release1",
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000": "absent",
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000.download": "absent"
+          },
+          "unstated": [
+            "runtime/llama.cpp/{rt}",
+            "updates/update.log"
+          ]
+        },
+        "note": "release 1's own install, as built (6.7: the W-67 swap into `<os>/`)"
+      }
+    },
+    {
+      "id": "md05-previous-holds-an-app-folder",
+      "why": "6.6 \"Pin-folder mode: an install after an update, told from an ordinary one\": \"a `*.app` folder counts\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ]
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "updates/previous/HilbertRaum-1.0.0-portable.exe": null,
+          "updates/previous/HilbertRaum-1.0.0-mac-arm64.app.zip": null,
+          "updates/previous/HilbertRaum-1.0.0.AppImage": null,
+          "updates/previous/HilbertRaum.app/Contents/Info.plist": {
+            "file": "plist"
+          }
+        }
+      },
+      "event": {
+        "job": {
+          "families": [
+            "llama_cpp"
+          ],
+          "kind": "update",
+          "way": "download"
+        }
+      },
+      "expect": {
+        "mode": "pinFolder",
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "runtime/llama.cpp/{rt}@b13000": {
+              "installedOf": "the running version's pin"
+            }
+          },
+          "unstated": [
+            "updates/update.log",
+            "model-manifests/runtime-sources.yaml",
+            "DRIVE-NOTICES.md"
+          ]
+        }
+      }
+    },
+    {
+      "id": "md06-previous-is-a-link",
+      "why": "6.6 \"Pin-folder mode: an install after an update, told from an ordinary one\": \"`updates/previous/` is a real folder\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ]
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "updates/previous/HilbertRaum-1.0.0-portable.exe": null,
+          "updates/previous/HilbertRaum-1.0.0-mac-arm64.app.zip": null,
+          "updates/previous/HilbertRaum-1.0.0.AppImage": null,
+          "updates/previous": {
+            "linkTo": "elsewhere/prev"
+          },
+          "elsewhere/prev/HilbertRaum-1.0.0-portable.exe": {
+            "file": "app-win32-1.0.0"
+          },
+          "elsewhere/prev/HilbertRaum-1.0.0-mac-arm64.app.zip": {
+            "file": "app-darwin-1.0.0"
+          },
+          "elsewhere/prev/HilbertRaum-1.0.0.AppImage": {
+            "file": "app-linux-1.0.0"
+          }
+        }
+      },
+      "event": {
+        "job": {
+          "families": [
+            "llama_cpp"
+          ],
+          "kind": "update",
+          "way": "download"
+        }
+      },
+      "expect": {
+        "mode": "release1",
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000": "absent",
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000.download": "absent"
+          },
+          "unstated": [
+            "runtime/llama.cpp/{rt}",
+            "updates/update.log"
+          ]
+        },
+        "note": "release 1's own install, as built (6.7: the W-67 swap into `<os>/`)"
+      }
+    },
+    {
+      "id": "md07-previous-is-a-file",
+      "why": "6.6 \"Pin-folder mode: an install after an update, told from an ordinary one\": \"a real folder\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ]
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "updates/previous/HilbertRaum-1.0.0-portable.exe": null,
+          "updates/previous/HilbertRaum-1.0.0-mac-arm64.app.zip": null,
+          "updates/previous/HilbertRaum-1.0.0.AppImage": null,
+          "updates/previous": {
+            "file": "not-a-folder"
+          }
+        }
+      },
+      "event": {
+        "job": {
+          "families": [
+            "llama_cpp"
+          ],
+          "kind": "update",
+          "way": "download"
+        }
+      },
+      "expect": {
+        "mode": "release1",
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000": "absent",
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000.download": "absent"
+          },
+          "unstated": [
+            "runtime/llama.cpp/{rt}",
+            "updates/update.log"
+          ]
+        },
+        "note": "release 1's own install, as built (6.7: the W-67 swap into `<os>/`)"
+      }
+    },
+    {
+      "id": "md08-previous-empty",
+      "why": "6.6 \"Pin-folder mode: an install after an update, told from an ordinary one\": \"holding at least one app\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ]
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "updates/previous/HilbertRaum-1.0.0-portable.exe": null,
+          "updates/previous/HilbertRaum-1.0.0-mac-arm64.app.zip": null,
+          "updates/previous/HilbertRaum-1.0.0.AppImage": null,
+          "updates/previous": {
+            "dir": true
+          }
+        }
+      },
+      "event": {
+        "job": {
+          "families": [
+            "llama_cpp"
+          ],
+          "kind": "update",
+          "way": "download"
+        }
+      },
+      "expect": {
+        "mode": "release1",
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b13000": "absent",
+            "runtime/llama.cpp/{rt}@b13000.new": "absent",
+            "runtime/llama.cpp/{rt}@b13000.download": "absent"
+          },
+          "unstated": [
+            "runtime/llama.cpp/{rt}",
+            "updates/update.log"
+          ]
+        },
+        "note": "release 1's own install, as built (6.7: the W-67 swap into `<os>/`)"
+      }
+    },
+    {
+      "id": "md09-an-empty-folder-at-the-pin",
+      "why": "6.6 \"Pin-folder mode: an install after an update, told from an ordinary one\": \"or when any entry stands at `runtime/<family dir>/<os>@<P>` (`lstat`, whatever it is): a job always writes the folder its lookup reads\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ]
+      },
+      "drive": {
+        "base": "kit-1.0.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b12110": {
+            "dir": true
+          }
+        }
+      },
+      "event": {
+        "job": {
+          "families": [
+            "llama_cpp"
+          ],
+          "kind": "reinstall",
+          "way": "download"
+        }
+      },
+      "expect": {
+        "mode": "pinFolder",
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "runtime/llama.cpp/{rt}@b12110": {
+              "installedOf": "the running version's pin"
+            }
+          },
+          "unstated": [
+            "updates/update.log",
+            "model-manifests/runtime-sources.yaml",
+            "DRIVE-NOTICES.md"
+          ]
+        }
+      }
+    },
+    {
+      "id": "md10-a-file-at-the-pin",
+      "why": "6.6 \"Pin-folder mode: an install after an update, told from an ordinary one\": \"(`lstat`, whatever it is)\"; the switch (c) removes it (install.json)",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ]
+      },
+      "drive": {
+        "base": "kit-1.0.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b12110": {
+            "file": "not-a-folder"
+          }
+        }
+      },
+      "event": {
+        "job": {
+          "families": [
+            "llama_cpp"
+          ],
+          "kind": "reinstall",
+          "way": "download"
+        }
+      },
+      "expect": {
+        "mode": "pinFolder",
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "runtime/llama.cpp/{rt}@b12110": {
+              "installedOf": "the running version's pin"
+            }
+          },
+          "unstated": [
+            "updates/update.log",
+            "model-manifests/runtime-sources.yaml",
+            "DRIVE-NOTICES.md"
+          ]
+        }
+      }
+    },
+    {
+      "id": "md11-a-dangling-link-at-the-pin",
+      "why": "6.6 \"Pin-folder mode: an install after an update, told from an ordinary one\": \"(`lstat`, whatever it is)\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ]
+      },
+      "drive": {
+        "base": "kit-1.0.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b12110": {
+            "linkTo": "runtime/llama.cpp/nowhere"
+          }
+        }
+      },
+      "event": {
+        "job": {
+          "families": [
+            "llama_cpp"
+          ],
+          "kind": "reinstall",
+          "way": "download"
+        }
+      },
+      "expect": {
+        "mode": "pinFolder",
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "runtime/llama.cpp/{rt}@b12110": {
+              "installedOf": "the running version's pin"
+            }
+          },
+          "unstated": [
+            "updates/update.log",
+            "model-manifests/runtime-sources.yaml",
+            "DRIVE-NOTICES.md"
+          ]
+        }
+      }
+    },
+    {
+      "id": "md12-an-entry-at-another-pin",
+      "why": "6.6 \"Pin-folder mode: an install after an update, told from an ordinary one\": the entry \"at `runtime/<family dir>/<os>@<P>`\" of the running version's own `<P>` only",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ]
+      },
+      "drive": {
+        "base": "kit-1.0.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000": {
+            "copy": "llama-{rt}-b13000"
+          },
+          "runtime/llama.cpp/{rt}@b13000/cpu": {
+            "copy": "llama-{rt}-cpu-b13000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          }
+        }
+      },
+      "event": {
+        "job": {
+          "families": [
+            "llama_cpp"
+          ],
+          "kind": "reinstall",
+          "way": "download"
+        }
+      },
+      "expect": {
+        "mode": "release1",
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}@b12110": "absent",
+            "runtime/llama.cpp/{rt}@b13000": "unchanged",
+            "runtime/llama.cpp/{rt}@b13000/cpu": "unchanged"
+          },
+          "unstated": [
+            "runtime/llama.cpp/{rt}",
+            "updates/update.log"
+          ]
+        }
+      }
+    },
+    {
+      "id": "md13-read-once-per-job",
+      "why": "6.6 \"Pin-folder mode: an install after an update, told from an ordinary one\": \"The mode is read once per job\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ]
+      },
+      "drive": {
+        "base": "updated-1.1.0"
+      },
+      "event": {
+        "job": {
+          "families": [
+            "llama_cpp"
+          ],
+          "kind": "update",
+          "way": "download"
+        },
+        "during": {
+          "after": "the job started",
+          "set": {
+            "updates/previous/HilbertRaum-1.0.0-portable.exe": null,
+            "updates/previous/HilbertRaum-1.0.0-mac-arm64.app.zip": null,
+            "updates/previous/HilbertRaum-1.0.0.AppImage": null
+          }
+        }
+      },
+      "expect": {
+        "mode": "pinFolder",
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "runtime/llama.cpp/{rt}@b13000": {
+              "installedOf": "the running version's pin"
+            }
+          },
+          "unstated": [
+            "updates/update.log",
+            "model-manifests/runtime-sources.yaml",
+            "DRIVE-NOTICES.md"
+          ]
+        }
+      }
+    },
+    {
+      "id": "md14-never-writes-release-1s-folder-or-the-four-names",
+      "why": "6.6 \"Pin-folder mode: an install after an update, told from an ordinary one\": \"A job in pin-folder mode never writes, moves or deletes anything under `<os>/` or at F-24's four leftover names\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ]
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}.old/llama-server{exe}": {
+            "t": "junk"
+          },
+          "runtime/llama.cpp/{rt}/cpu.new/llama-server{exe}": {
+            "t": "junk"
+          }
+        }
+      },
+      "event": {
+        "job": {
+          "families": [
+            "llama_cpp"
+          ],
+          "kind": "update",
+          "way": "download"
+        }
+      },
+      "expect": {
+        "mode": "pinFolder",
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "runtime/llama.cpp/{rt}.old": "unchanged",
+            "runtime/llama.cpp/{rt}/cpu.new": "unchanged",
+            "runtime/llama.cpp/{rt}.new": "absent",
+            "runtime/llama.cpp/{rt}/cpu.old": "absent",
+            "runtime/llama.cpp/{rt}@b13000": {
+              "installedOf": "the running version's pin"
+            }
+          },
+          "unstated": [
+            "updates/update.log",
+            "model-manifests/runtime-sources.yaml",
+            "DRIVE-NOTICES.md"
+          ]
+        }
+      }
+    },
+    {
+      "id": "md15-release-1-after-go-back",
+      "why": "6.6 \"Pin-folder mode: an install after an update, told from an ordinary one\": \"release 1 after a 'Go back' (the version left is in `previous/`) installs into its own pin folder\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ]
+      },
+      "drive": {
+        "base": "went-back-1.0.0",
+        "set": {}
+      },
+      "event": {
+        "job": {
+          "families": [
+            "llama_cpp"
+          ],
+          "kind": "reinstall",
+          "way": "download"
+        }
+      },
+      "expect": {
+        "mode": "pinFolder",
+        "after": {
+          "paths": {
+            "runtime/llama.cpp/{rt}": "unchanged",
+            "runtime/llama.cpp/{rt}@b12110": {
+              "installedOf": "the running version's pin"
+            },
+            "runtime/llama.cpp/{rt}@b13000": "unchanged",
+            "runtime/llama.cpp/{rt}@b13000/cpu": "unchanged"
+          },
+          "unstated": [
+            "updates/update.log",
+            "model-manifests/runtime-sources.yaml",
+            "DRIVE-NOTICES.md"
+          ]
+        }
+      }
+    }
+  ],
+  "how": "`installedOf: \"the running version's pin\"`: the pin folder of the running version's `<P>` holds that pin's copy as install.json's `installed` says (with its net on win and linux). A case in mode `release1` asserts only that no pin folder or work folder of the running pin is made; what release 1's own install writes into `<os>/` is F-24's, as built. The download way serves each archive of the bundled yaml (schema.md \"The download way\")",
+  "notAsserted": [
+    "the bytes release 1's own install leaves under `<os>/` (F-24, as built)",
+    "the offer for these drives: offer.json in ../engine-offer/ (the offer tests `updates/previous/` alone)",
+    "a key a case does not hold is not asserted"
+  ]
+}

@@ -14,6 +14,7 @@ import { llamaServerBinaryName, llamaServerDir } from '../../src/main/services/r
 import type { AppContext } from '../../src/main/services/context'
 import { sha256, validManifest } from '../helpers/manifest-fixtures'
 import { workspaceStandIn } from '../helpers/workspace-stand-in'
+import { bundleOnly } from '../helpers/manifest-sources'
 
 // Vision availability detection (image-understanding plan §10/§17). All cases run with ZERO
 // real weights (the green-gate posture): the binary + manifest + files are synthesized in a
@@ -77,7 +78,7 @@ function ctxFor(rootPath: string, manifestsDir: string | null): AppContext {
   return {
     // #913: the developer leniency reads the drive policy from configPath (none there: the dev defaults).
     paths: { rootPath, configPath: join(rootPath, 'config') },
-    manifestsDir,
+    manifestSources: bundleOnly(manifestsDir),
     isDev: true,
     // Locked → status stays workspace-agnostic and never touches the DB (PROD-2).
     workspace: workspaceStandIn({ unlocked: false })
@@ -253,7 +254,7 @@ describe('VisionService on a drive with two vision models (#913 code review)', (
     writeDriveFile(rootPath, 'models/vision/b-vision-mmproj.gguf', 'b-vision projector')
     const ctx = ctxFor(rootPath, manifestsDir)
     const checkModel = createModelStartCheck({
-      manifestsDir,
+      manifestSources: bundleOnly(manifestsDir),
       paths: ctx.paths,
       isDev: false,
       getSettings: () => null,

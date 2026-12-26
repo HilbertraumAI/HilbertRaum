@@ -1,0 +1,16 @@
+# P11b baseline walk part 0, 2026-12-21T14:56:24.0479165+01:00, 64-bit True
+# env: HILBERTRAUM_UPDATE_WALK=1 HILBERTRAUM_UPDATE_WALK_PART=0
+# cwd <repo>\apps\desktop; HEAD b3b23152; status:
+# before: 55613718528 bytes free on E: (51,79 GB)
+# vitest output: <papers>\part0.txt.vitest.txt
+# after: 55613718528 bytes free on E: (51,79 GB)
+# exit 0 after 559 s, 2026-12-21T15:05:44.6806182+01:00
+# the new run: cac8b2b7dad2
+
+ RUN  v4.1.12 <repo>/apps/desktop
+ ✓ tests/manual/update-walk.test.ts (79 tests | 78 skipped) 553544ms
+     ✓ builds vA, vB and the stub, signs the seven update files (macOS and Linux: two, U-B and U-S) and keeps them  553441ms
+ Test Files  1 passed (1)
+      Tests  1 passed | 78 skipped (79)
+   Start at  14:56:27
+   Duration  556.70s (transform 1.70s, setup 531ms, import 2.08s, tests 553.54s, environment 0ms)

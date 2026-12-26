@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { t } from '../../shared/i18n'
+import { persistedMessageKey } from '../../shared/persisted-messages'
 import { type Db, prepareCached } from './db'
 import {
   SEARCH_MARK_END,
@@ -22,7 +23,7 @@ import { parseDocumentScope } from './collections'
 import { buildFtsMatchQuery } from './fts'
 import { approxTokenCount } from './ingestion/chunker'
 import { getSettings } from './settings'
-import { findManifestById, launchContextTokens } from './models'
+import { findManifestById, launchContextTokens, type ManifestSources } from './models'
 import {
   approxPromptTokens,
   buildSkillFence,
@@ -392,7 +393,9 @@ const PACK_OUTCOME_REASONS = new Set<string>([
   'read-failed',
   'timeout',
   'deadline',
-  'server-restarted'
+  'server-restarted',
+  // W-71 (app-update wave, T2.14): a selected pack whose archive is in a newer ZIM format.
+  'newer-format'
 ])
 
 /** Coerce a stored count defensively: a finite, non-negative INTEGER, else 0. A hand-edited
@@ -1411,7 +1414,8 @@ export function searchMessages(
  */
 export function maybeSetTitleFromFirstMessage(db: Db, conversationId: string, content: string): void {
   const conv = getConversation(db, conversationId)
-  if (!conv || conv.title !== DEFAULT_TITLE) return
+  // The default title by its key: the English, an alias, or a newer version's code (F-26).
+  if (!conv || persistedMessageKey(conv.title) !== 'main.chat.defaultTitle') return
   // Code-point-safe cut (the truncateSnippet idiom, rag/index.ts — RAG-2; full-audit 2026-07-11
   // CODE-17): a raw `.slice(0, 60)` counts UTF-16 units and can cut inside a surrogate pair
   // (emoji, CJK ext-B), persisting a title that forever ends in `�` in the sidebar. Spreading
@@ -1585,10 +1589,10 @@ export function effectiveContextWindow(
 export function contextWindowOrNextLaunch(
   runtime: Pick<ModelRuntime, 'contextWindow'> | null,
   settings: { contextTokens: number; contextTokensOverride?: number | null; activeModelId: string | null },
-  manifestsDir: string | null
+  manifestSources: ManifestSources
 ): number {
   if (runtime) return effectiveContextWindow(runtime, settings)
-  return launchContextTokens(settings, findManifestById(manifestsDir, settings.activeModelId))
+  return launchContextTokens(settings, findManifestById(manifestSources, settings.activeModelId))
 }
 
 /**
@@ -1597,7 +1601,7 @@ export function contextWindowOrNextLaunch(
  * which honours the compaction toggle + any checkpoint) over the real launched `window`, then sums
  * the per-message ESTIMATE. `usedTokens` is therefore the same over-counting estimate the budget
  * uses (labelled approximate in the UI). `runtime` may be null (no model running) — the window is
- * then the one the next start launches with (`contextWindowOrNextLaunch` over `manifestsDir`,
+ * then the one the next start launches with (`contextWindowOrNextLaunch` over the model sources,
  * #779), so the resting meter fills against the window the next turn will really have. The skill
  * fence is intentionally omitted: at rest there is no pending turn/skill, and the meter is
  * approximate.
@@ -1605,11 +1609,11 @@ export function contextWindowOrNextLaunch(
 export function getConversationContextUsage(
   db: Db,
   runtime: Pick<ModelRuntime, 'contextWindow'> | null,
-  manifestsDir: string | null,
+  manifestSources: ManifestSources,
   conversationId: string
 ): ContextUsage {
   const settings = getSettings(db)
-  const window = contextWindowOrNextLaunch(runtime, settings, manifestsDir)
+  const window = contextWindowOrNextLaunch(runtime, settings, manifestSources)
   const messages = buildChatMessages(db, conversationId, window)
   const usedTokens = messages.reduce((sum, m) => sum + messageTokens(m), 0)
   return { usedTokens, window }

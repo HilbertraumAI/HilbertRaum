@@ -43,6 +43,7 @@ import {
 } from '../helpers/performance-fixture'
 import { runtimeStatus } from '../helpers/status'
 import { manifestsDirWith, rawManifest, writeDriveFile } from '../helpers/manifest-fixtures'
+import { bundleOnly } from '../helpers/manifest-sources'
 import { resolveModelByRole } from '../../src/main/services/resolve-model'
 import { getVisionStatus } from '../../src/main/services/vision/status'
 
@@ -220,7 +221,7 @@ describe('buildPerformanceSnapshot', () => {
     const db = seededDb(root)
     updateSettings(db, { lastBenchmark: hereResult(), activeModelId: 'qwen3.5-9b-ud-q4kxl' })
     const ctx = ctxWith(root, db, {
-      manifestsDir: CATALOG_MANIFESTS,
+      manifestSources: bundleOnly(CATALOG_MANIFESTS),
       runtime: stubChatRuntime({ modelId: 'qwen3.5-9b-ud-q4kxl', status: () => runningStatus('qwen3.5-9b-ud-q4kxl') }),
       translator: { deviceStatus: () => ({ device: 'auto', gpuLayers: 20, totalLayers: 49, live: true }) },
       vision: { isLoaded: () => false },
@@ -256,7 +257,7 @@ describe('buildPerformanceSnapshot', () => {
       if (files === 'chat') withCatalogFiles(root, { chat: 'qwen3.5-9b-ud-q4kxl' })
       const db = seededDb(root)
       updateSettings(db, { lastBenchmark: hereResult(), activeModelId: 'qwen3.5-9b-ud-q4kxl' })
-      return buildPerformanceSnapshot(ctxWith(root, db, { manifestsDir: CATALOG_MANIFESTS })).placement
+      return buildPerformanceSnapshot(ctxWith(root, db, { manifestSources: bundleOnly(CATALOG_MANIFESTS) })).placement
     }
     const chatOnly = placementOn('chat')
     expect(chatOnly.memoryClass).toBe('cpu')
@@ -287,7 +288,7 @@ describe('buildPerformanceSnapshot', () => {
     updateSettings(db, { lastBenchmark: hereResult(), activeModelId: 'qwen3.5-9b-ud-q4kxl' })
     const p = buildPerformanceSnapshot(
       ctxWith(root, db, {
-        manifestsDir: CATALOG_MANIFESTS,
+        manifestSources: bundleOnly(CATALOG_MANIFESTS),
         runtime: stubChatRuntime({ modelId: 'qwen3.5-9b-ud-q4kxl', status: () => runningStatus('qwen3.5-9b-ud-q4kxl') })
       })
     ).placement
@@ -307,7 +308,7 @@ describe('buildPerformanceSnapshot', () => {
     updateSettings(db, { lastBenchmark: hereResult(), activeModelId: 'qwen3.5-9b-ud-q4kxl' })
     const reranker = pickManifestForRole(discoverManifests(CATALOG_MANIFESTS).manifests.map((d) => d.manifest), 'reranker')
     if (!reranker) throw new Error('the catalog has no reranker')
-    return { root, db, ctx: ctxWith(root, db, { manifestsDir: CATALOG_MANIFESTS }), rerankerFile: manifestFiles(root, reranker)[0].path }
+    return { root, db, ctx: ctxWith(root, db, { manifestSources: bundleOnly(CATALOG_MANIFESTS) }), rerankerFile: manifestFiles(root, reranker)[0].path }
   }
   /** "Everything loaded at once" for these rows on the `cpu` class: the plain sum (`loadedAtOnceMb`). */
   const sumMb = (rows: ResidentModelRow[]): number => Math.round(rows.reduce((s, r) => s + (r.sizeOnDiskGb ?? 0) * 1024, 0))
@@ -365,7 +366,7 @@ describe('buildPerformanceSnapshot', () => {
     const dir = manifestsDirWith(rawManifest({ id: 'ph', local_path: 'models/chat/ph.gguf' })) // the fixture's hash is the placeholder
     const db = seededDb(root)
     updateSettings(db, { lastBenchmark: hereResult(), activeModelId: 'ph' })
-    const p = buildPerformanceSnapshot(ctxWith(root, db, { manifestsDir: dir, isDev })).placement
+    const p = buildPerformanceSnapshot(ctxWith(root, db, { manifestSources: bundleOnly(dir), isDev })).placement
     expect(p.models[0]).toMatchObject({ role: 'chat', modelId: 'ph', onDrive: true, fileCheck: verdict })
     expect(p.model).toMatchObject({ id: 'ph', onDrive: true, fileCheck: verdict })
     expect(p.totals.ramAllMb).toBe(verdict === 'ok' ? sumMb([p.models[0]]) : null)
@@ -393,7 +394,7 @@ describe('buildPerformanceSnapshot', () => {
     }
     const dir = manifestsDirWith(vision('a-vision', true), vision('b-vision', false))
     primeChecksum(join(root, 'models', 'vision', 'a-vision.gguf'), 'f'.repeat(64)) // the preferred one: damaged
-    const ctx = ctxWith(root, db, { manifestsDir: dir, vision: { isLoaded: () => false } })
+    const ctx = ctxWith(root, db, { manifestSources: bundleOnly(dir), vision: { isLoaded: () => false } })
     const row = buildPerformanceSnapshot(ctx).placement.models.find((r) => r.role === 'vision')
     expect(row).toMatchObject({ modelId: 'b-vision', fileCheck: 'ok' })
     expect((await getVisionStatus(ctx)).modelId).toBe('b-vision')
@@ -426,7 +427,7 @@ describe('buildPerformanceSnapshot', () => {
     }
     const dir = manifestsDirWith(vision('a-vision', 3.3, true), vision('b-vision', 2.2, false))
     primeChecksum(join(root, 'models', 'vision', 'a-vision.gguf'), 'f'.repeat(64)) // the pick: damaged
-    const ctx = ctxWith(root, db, { manifestsDir: dir, vision: { isLoaded: () => true, loadedModelId: () => loadedId } })
+    const ctx = ctxWith(root, db, { manifestSources: bundleOnly(dir), vision: { isLoaded: () => true, loadedModelId: () => loadedId } })
     const p = buildPerformanceSnapshot(ctx).placement
     const row = p.models.find((r) => r.role === 'vision')
     expect(row).toMatchObject({ ...expected, loaded: true, sizeOnDiskGb: loadedId === 'a-vision' ? 3.1 : 2.0 })
@@ -460,7 +461,7 @@ describe('buildPerformanceSnapshot', () => {
     const damagedFile = which === 'projector' ? 'models/vision/vl-mmproj.gguf' : 'models/chat/split-00002-of-00002.gguf'
     primeChecksum(join(root, ...damagedFile.split('/')), 'f'.repeat(64))
     updateSettings(db, { lastBenchmark: hereResult(), ...(which === 'shard' ? { activeModelId: 'split' } : {}) })
-    const rows = buildPerformanceSnapshot(ctxWith(root, db, { manifestsDir: manifestsDirWith(manifest), vision: { isLoaded: () => false } }))
+    const rows = buildPerformanceSnapshot(ctxWith(root, db, { manifestSources: bundleOnly(manifestsDirWith(manifest)), vision: { isLoaded: () => false } }))
       .placement.models
     expect(rows.find((r) => r.role === (which === 'projector' ? 'vision' : 'chat'))).toMatchObject({ onDrive: true, fileCheck: 'damaged' })
   })
@@ -475,7 +476,7 @@ describe('buildPerformanceSnapshot', () => {
     const dir = manifestsDirWith(rawManifest({ id: 'ph', local_path: 'models/chat/ph.gguf' })) // the fixture's hash is the placeholder
     const db = seededDb(root)
     updateSettings(db, { lastBenchmark: hereResult(), activeModelId: 'ph', developerMode: true })
-    const p = buildPerformanceSnapshot(ctxWith(root, db, { manifestsDir: dir, isDev: true })).placement
+    const p = buildPerformanceSnapshot(ctxWith(root, db, { manifestSources: bundleOnly(dir), isDev: true })).placement
     expect(p.models[0]).toMatchObject({ role: 'chat', modelId: 'ph', fileCheck: 'unverified' })
     expect(p.totals.ramAllMb).toBeNull()
   })
@@ -492,10 +493,10 @@ describe('buildPerformanceSnapshot', () => {
       rawManifest({ id: 'a-second', role: 'embeddings', local_path: 'models/embeddings/a-second.gguf' }),
       rawManifest({ id: 'z-default', role: 'embeddings', local_path: 'models/embeddings/z-default.gguf', default_for_role: true })
     )
-    const rows = buildPerformanceSnapshot(ctxWith(root, db, { manifestsDir: dir, embedder: { isLoaded: () => false } })).placement.models
+    const rows = buildPerformanceSnapshot(ctxWith(root, db, { manifestSources: bundleOnly(dir), embedder: { isLoaded: () => false } })).placement.models
     const row = rows.find((r) => r.role === 'embeddings')
     expect(row?.modelId).toBe('z-default')
-    expect(row?.modelId).toBe(resolveModelByRole(dir, root, 'embeddings')?.id)
+    expect(row?.modelId).toBe(resolveModelByRole(bundleOnly(dir), root, 'embeddings')?.id)
   })
 
   // #890 (G-8 (ii-a)): the vision row names the model the images service runs. Both take one pick, the flagged vision
@@ -528,7 +529,7 @@ describe('buildPerformanceSnapshot', () => {
         })
       })
     )
-    const ctx = ctxWith(root, db, { manifestsDir: dir, vision: { isLoaded: () => false } })
+    const ctx = ctxWith(root, db, { manifestSources: bundleOnly(dir), vision: { isLoaded: () => false } })
     const row = buildPerformanceSnapshot(ctx).placement.models.find((r) => r.role === 'vision')
     const status = await getVisionStatus(ctx)
     expect(status.modelId).toBe(expected)

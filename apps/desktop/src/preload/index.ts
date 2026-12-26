@@ -9,6 +9,7 @@ import {
 } from '../shared/ipc'
 import type {
   ActiveStreamSnapshot,
+  AfterUpdateInfo,
   AppSettings,
   AppStatus,
   AuditEvent,
@@ -36,6 +37,7 @@ import type {
   EngineDownloadJob,
   EngineDownloadPreview,
   EngineDownloadRequest,
+  EngineFilesAnswer,
   EngineRecheckResult,
   EngineStatus,
   EvidenceExportRecord,
@@ -97,6 +99,20 @@ import type {
   WorkspaceStateInfo
 } from '../shared/types'
 import type { RendererSettingsPatch } from '../shared/settings-writers'
+import type {
+  CancelAnswer,
+  DiscardStagedAnswer,
+  DiscardStagedArgument,
+  HandoffAnswer,
+  HandoffArgument,
+  ImportFileAnswer,
+  ImportFileArgument,
+  NoticeAnswer,
+  NoticeArgument,
+  SupportDetailsAnswer,
+  SupportDetailsArgument,
+  UpdatesStatus
+} from '../shared/updates/import-types'
 
 // The single, typed bridge between renderer and main. The renderer has no
 // direct Node or network access — it can only call what is exposed here.
@@ -123,6 +139,9 @@ const api = {
     ipcRenderer.on(EVENTS.saveBeforeClose, handler)
     return () => ipcRenderer.removeListener(EVENTS.saveBeforeClose, handler)
   },
+  /** App-update T7.9 part C: "Quit HilbertRaum" in an unlocked workspace's notice slot, main's normal quit (no argument;
+   *  refused while the workspace is locked). */
+  quitApp: (): Promise<void> => ipcRenderer.invoke(IPC.quitApp),
   getDriveStatus: (): Promise<DriveStatus> => ipcRenderer.invoke(IPC.getDriveStatus),
   getSettings: (): Promise<AppSettings> => ipcRenderer.invoke(IPC.getSettings),
   /** Renderer-owned keys only (#868): main drops any other key from the patch, and this type makes a
@@ -166,6 +185,31 @@ const api = {
   ): Promise<WorkspaceActionResult> =>
     ipcRenderer.invoke(IPC.changeWorkspacePassword, currentPassword, nextPassword),
 
+  // ---- App-update F-14 (T6.3; docs/app-updates.md §3.5): the update channels, callable while the workspace is locked
+  // and on the start-failure card. Each hands its argument on untouched; none takes a path (main opens the file dialog).
+  /** Run one update file's import: with no argument main's file dialog opens; `{ confirmToken }` answers the old-file
+   *  question of an earlier `confirm` answer. One answer per call, when the run ends. */
+  updatesImportFile: (argument?: ImportFileArgument): Promise<ImportFileAnswer> =>
+    ipcRenderer.invoke(IPC.updatesImportFile, argument),
+  /** The update state (the running version, the run's state, the drive part); poll it at most every 250 ms. */
+  updatesStatus: (): Promise<UpdatesStatus> => ipcRenderer.invoke(IPC.updatesStatus),
+  /** Stop the run at its next check point. */
+  updatesCancel: (): Promise<CancelAnswer> => ipcRenderer.invoke(IPC.updatesCancel),
+  /** "Don't install this update": remove the merely staged update of that version. */
+  updatesDiscardStaged: (argument: DiscardStagedArgument): Promise<DiscardStagedAnswer> =>
+    ipcRenderer.invoke(IPC.updatesDiscardStaged, argument),
+  /** "Copy details for support": the block as text (main builds it; the renderer writes it to the clipboard). With no
+   *  argument, or a `reference` that is not one of the support codes, the block's `Reference` is `none`. */
+  updatesSupportDetails: (argument?: SupportDetailsArgument): Promise<SupportDetailsAnswer> =>
+    ipcRenderer.invoke(IPC.updatesSupportDetails, argument),
+  /** "Restart and update" and "Continue the update" (T7.1; docs/app-updates.md §5.4 "The hand-off channel"):
+   *  `{ action: 'restart', version }`, `{ action: 'continue' }`, and `{ action, confirmToken }` for `confirm` and
+   *  `abort`. One answer per call, codes and parameters only. */
+  updatesHandoff: (argument: HandoffArgument): Promise<HandoffAnswer> => ipcRenderer.invoke(IPC.updatesHandoff, argument),
+  /** A notice of the channel's list became visible in a place (`shown`) or its close button was pressed (`closed`) (T7.9;
+   *  docs/app-updates.md §5.7 "The notice channel"): `{ event, code }`. Answers `noted` or `ignored`, never a refusal. */
+  updatesNotice: (argument: NoticeArgument): Promise<NoticeAnswer> => ipcRenderer.invoke(IPC.updatesNotice, argument),
+
   // ---- Models + runtime ----
   // `lazyVerify` (RT-3): every routine caller passes true so only the active model is hashed
   // on a cold cache — the workspace gate, the Performance screen and (since #382) an ordinary
@@ -188,6 +232,14 @@ const api = {
    *  `true` when a pass was aborted, `false` when nothing was running under that id. */
   cancelModelVerify: (verifyRunId: string): Promise<boolean> =>
     ipcRenderer.invoke(IPC.cancelModelVerify, verifyRunId),
+  /** App-update T8.10 (docs/app-updates.md §6.9): the "After the update" card's facts for the running version, or null. */
+  afterUpdate: (): Promise<AfterUpdateInfo | null> => ipcRenderer.invoke(IPC.afterUpdate),
+  /** App-update T8.10: subscribe to the payload-free "the card's facts changed" push; returns an unsubscribe fn. */
+  onAfterUpdateChanged: (cb: () => void): (() => void) => {
+    const handler = () => cb()
+    ipcRenderer.on(EVENTS.afterUpdateChanged, handler)
+    return () => ipcRenderer.removeListener(EVENTS.afterUpdateChanged, handler)
+  },
   startRuntime: (modelId: string): Promise<RuntimeStatus> =>
     ipcRenderer.invoke(IPC.startRuntime, modelId),
   /** Beta #27 (D70): select this model AND start its runtime in one MAIN-side action. */
@@ -242,6 +294,13 @@ const api = {
     request === undefined
       ? ipcRenderer.invoke(IPC.downloadEngine)
       : ipcRenderer.invoke(IPC.downloadEngine, request),
+  /**
+   * App-update §6.5 "The file way" (T8.5b): after the consent, main opens the system's file window and
+   * installs `families` from the files chosen there. `started` (the job), `cancelled` (no file chosen) or
+   * `refused` with its word; no network.
+   */
+  installEngineFromFiles: (request: { families: string[] }): Promise<EngineFilesAnswer> =>
+    ipcRenderer.invoke(IPC.installEngineFromFiles, request),
   /** Poll the engine-download job's progress/status. */
   getEngineJob: (jobId: string): Promise<EngineDownloadJob> =>
     ipcRenderer.invoke(IPC.getEngineJob, jobId),
@@ -834,7 +893,8 @@ const api = {
   /** Acknowledge a user skill's import warning (DS7). */
   acknowledgeSkillWarning: (installId: string): Promise<SkillInfo> =>
     ipcRenderer.invoke(IPC.acknowledgeSkillWarning, installId),
-  /** Counts + fixed reason codes of skill folders the last reconcile could not read (SKA-32). */
+  /** Counts + fixed reason codes of skill folders the last reconcile could not read (SKA-32), and (W-65) the count of
+   *  folders made for a newer version. */
   getSkillReconcileStatus: (): Promise<SkillReconcileStatus> =>
     ipcRenderer.invoke(IPC.skillReconcileStatus),
 

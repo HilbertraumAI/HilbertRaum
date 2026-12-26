@@ -1,0 +1,363 @@
+{
+  "contract": "The journal states of the apply scripts (docs/app-updates.md 5.5, table B.5; W-21) and the files the frozen side writes for them (F-6: handoff.txt, the applying/ layout, last-result.txt's lines): the shared vocabulary of the case files beside this one. Written by app-update task T7.0b from the design record alone, before any apply script existed. schema.md says how to read every field",
+  "schema": "schema.md",
+  "twins": {
+    "cmd": {
+      "os": "win32",
+      "script": "apply.cmd",
+      "eol": "crlf",
+      "time": "d",
+      "wait": "attempts"
+    },
+    "sh": {
+      "os": "linux",
+      "script": "apply.sh",
+      "eol": "lf",
+      "time": "t",
+      "wait": "s"
+    },
+    "command": {
+      "os": "darwin",
+      "script": "apply.sh",
+      "eol": "lf",
+      "time": "t",
+      "wait": "s"
+    },
+    "sh-on-another-system": {
+      "os": null,
+      "script": "apply.sh",
+      "note": "apply.sh run by a shell on a system whose uname -s is neither Darwin nor Linux (Git Bash on win32: MINGW...); only the case args-other-system names it"
+    }
+  },
+  "names": {
+    "artifact": {
+      "win32": "HilbertRaum-<v>-portable.exe",
+      "darwin": "HilbertRaum-<v>-mac-arm64.app.zip",
+      "linux": "HilbertRaum-<v>.AppImage"
+    },
+    "startFiles": [
+      {"member":"start-hilbertraum.cmd","root":"Start HilbertRaum.cmd"},
+      {"member":"start-hilbertraum.command","root":"Start HilbertRaum.command"},
+      {"member":"start-hilbertraum.sh","root":"start-hilbertraum.sh"},
+      {"member":"read-me-first.txt","root":"READ ME FIRST.txt"}
+    ],
+    "moveOrder": [
+      "win32",
+      "darwin",
+      "linux"
+    ]
+  },
+  "startedEnv": {
+    "why": "5.5 The new app's start: cmd, the final line sets HILBERTRAUM_DRIVE_ROOT=<root>\\ and HILBERTRAUM_MANIFESTS_DIR=<root>\\model-manifests; bash, the final step, on Linux and on macOS alike: the two variables set as the bash start files set them, <root> with no trailing / and <root>/model-manifests (T7.0b O-13; 5.6 The order). 5.5 Arguments: the root is the script's own folder's grandparent (cmd %~dp0..\\..\\; bash what cd \"$(dirname \"$0\")/../..\" && pwd prints)",
+    "root": "the drive root with no separator at its end. sh and command: exactly what cd \"$(dirname \"$0\")/../..\" && pwd prints. cmd: the root as the script names it from %~dp0..\\..\\; the record does not say that its .. parts are resolved, so the harness resolves them before it compares, and requires the one trailing backslash on HILBERTRAUM_DRIVE_ROOT",
+    "cmd": {
+      "HILBERTRAUM_DRIVE_ROOT": "{root}\\",
+      "HILBERTRAUM_MANIFESTS_DIR": "{root}\\model-manifests"
+    },
+    "sh": {
+      "HILBERTRAUM_DRIVE_ROOT": "{root}",
+      "HILBERTRAUM_MANIFESTS_DIR": "{root}/model-manifests"
+    },
+    "command": {
+      "HILBERTRAUM_DRIVE_ROOT": "{root}",
+      "HILBERTRAUM_MANIFESTS_DIR": "{root}/model-manifests"
+    }
+  },
+  "stands": {
+    "app-win32-0.9.0": {
+      "kind": "app",
+      "os": "win32",
+      "version": "0.9.0"
+    },
+    "app-win32-1.0.0": {
+      "kind": "app",
+      "os": "win32",
+      "version": "1.0.0"
+    },
+    "app-win32-1.1.0": {
+      "kind": "app",
+      "os": "win32",
+      "version": "1.1.0"
+    },
+    "app-win32-1.1.0-stale": {
+      "kind": "app",
+      "os": "win32",
+      "version": "1.1.0"
+    },
+    "app-darwin-1.0.0": {
+      "kind": "app",
+      "os": "darwin",
+      "version": "1.0.0"
+    },
+    "app-darwin-1.1.0": {
+      "kind": "app",
+      "os": "darwin",
+      "version": "1.1.0"
+    },
+    "app-linux-0.9.0": {
+      "kind": "app",
+      "os": "linux",
+      "version": "0.9.0"
+    },
+    "app-linux-1.0.0": {
+      "kind": "app",
+      "os": "linux",
+      "version": "1.0.0"
+    },
+    "app-linux-1.1.0": {
+      "kind": "app",
+      "os": "linux",
+      "version": "1.1.0"
+    },
+    "app-second": {
+      "kind": "app",
+      "os": "{os}",
+      "version": "0.9.0"
+    },
+    "app-own-odd": {
+      "kind": "app",
+      "os": "{os}",
+      "version": null
+    },
+    "app-win32-odd": {
+      "kind": "app",
+      "os": "win32",
+      "version": null
+    },
+    "app-linux-odd": {
+      "kind": "app",
+      "os": "linux",
+      "version": null
+    },
+    "app-darwin-folder": {
+      "kind": "app-folder",
+      "os": "darwin",
+      "version": null
+    },
+    "app-darwin-folder-stale": {
+      "kind": "app-folder",
+      "os": "darwin",
+      "version": null
+    },
+    "old-start-cmd": {
+      "kind": "file"
+    },
+    "old-start-command": {
+      "kind": "file"
+    },
+    "old-start-sh": {
+      "kind": "file"
+    },
+    "old-readme": {
+      "kind": "file"
+    },
+    "older-start-cmd": {
+      "kind": "file"
+    },
+    "cut-old-start-cmd": {
+      "kind": "file"
+    },
+    "new-start-cmd": {
+      "kind": "file"
+    },
+    "new-start-command": {
+      "kind": "file"
+    },
+    "new-start-sh": {
+      "kind": "file"
+    },
+    "new-readme": {
+      "kind": "file"
+    },
+    "cut-new-start-command": {
+      "kind": "file"
+    },
+    "envelope-1.1.0": {
+      "kind": "file"
+    },
+    "envelope-1.1.0-earlier": {
+      "kind": "file"
+    },
+    "staged-json-1.1.0": {
+      "kind": "file"
+    },
+    "not-an-artifact": {
+      "kind": "file"
+    },
+    "path-trap": {
+      "kind": "program"
+    }
+  },
+  "bases": {
+    "kit": {
+      "entries": {
+        "config/drive.json": {"text":"{}"},
+        "HilbertRaum-1.0.0-portable.exe": {"stand":"app-win32-1.0.0"},
+        "HilbertRaum-1.0.0-mac-arm64.app.zip": {"stand":"app-darwin-1.0.0"},
+        "HilbertRaum-1.0.0.AppImage": {"stand":"app-linux-1.0.0"},
+        "Start HilbertRaum.cmd": {"stand":"old-start-cmd"},
+        "Start HilbertRaum.command": {"stand":"old-start-command"},
+        "start-hilbertraum.sh": {"stand":"old-start-sh"},
+        "READ ME FIRST.txt": {"stand":"old-readme"}
+      }
+    },
+    "staged": {
+      "extends": "kit",
+      "entries": {
+        "updates/staging/1.1.0/files/apply.cmd": {"script":"apply.cmd"},
+        "updates/staging/1.1.0/files/apply.sh": {"script":"apply.sh"},
+        "updates/staging/1.1.0/files/HilbertRaum-1.1.0-portable.exe": {"stand":"app-win32-1.1.0"},
+        "updates/staging/1.1.0/files/HilbertRaum-1.1.0-mac-arm64.app.zip": {"stand":"app-darwin-1.1.0"},
+        "updates/staging/1.1.0/files/HilbertRaum-1.1.0.AppImage": {"stand":"app-linux-1.1.0"},
+        "updates/staging/1.1.0/files/start-hilbertraum.cmd": {"stand":"new-start-cmd"},
+        "updates/staging/1.1.0/files/start-hilbertraum.command": {"stand":"new-start-command"},
+        "updates/staging/1.1.0/files/start-hilbertraum.sh": {"stand":"new-start-sh"},
+        "updates/staging/1.1.0/files/read-me-first.txt": {"stand":"new-readme"},
+        "updates/staging/1.1.0/hilbertraum-release.dsse.json": {"stand":"envelope-1.1.0"},
+        "updates/staging/1.1.0/staged.txt": {
+          "staged": [
+            "apply.cmd",
+            "apply.sh",
+            "HilbertRaum-1.1.0-portable.exe",
+            "HilbertRaum-1.1.0-mac-arm64.app.zip",
+            "HilbertRaum-1.1.0.AppImage",
+            "start-hilbertraum.cmd",
+            "start-hilbertraum.command",
+            "start-hilbertraum.sh",
+            "read-me-first.txt"
+          ]
+        },
+        "updates/staging/1.1.0/staged.json": {"stand":"staged-json-1.1.0"}
+      }
+    },
+    "j0": {
+      "extends": "staged",
+      "entries": {
+        "updates/applying/handoff.txt": {"lines":["pid {pid}","version 1.1.0","budget 30","os {host.os}","boot {host.boot}"],"eol":"lf"},
+        "updates/applying/apply.cmd": {"script":"apply.cmd"},
+        "updates/applying/apply.sh": {"script":"apply.sh"},
+        "updates/applying/finish-1": {"empty":true},
+        "updates/update.log": {"text":"\nr1-app {host.os} handoff-spawned version=1.1.0 t=2026-11-30T10:00:00Z\n"}
+      }
+    },
+    "j1": {
+      "extends": "j0",
+      "entries": {"updates/applying/started":{"empty":true}}
+    },
+    "j2": {
+      "extends": "j1",
+      "entries": {
+        "updates/applying/finish-1": null,
+        "updates/applying/journal.txt": {"lines":["journal 1","version 1.1.0","mode forward","to 1.1.0","from-win32 1.0.0","from-darwin 1.0.0","from-linux 1.0.0"],"eol":"own"}
+      }
+    },
+    "j3": {
+      "extends": "j1",
+      "entries": {
+        "updates/applying/journal.txt": {"lines":["journal 1","version 1.1.0","mode forward","to 1.1.0","from-win32 1.0.0","from-darwin 1.0.0","from-linux 1.0.0"],"eol":"own"},
+        "updates/applying/started": {"empty":true},
+        "updates/applying/finish-1": null,
+        "updates/unconfirmed.txt": {"lines":["1.1.0 271828182845"],"eol":"own"},
+        "HilbertRaum-1.0.0-portable.exe": null,
+        "HilbertRaum-1.1.0-portable.exe": {"stand":"app-win32-1.1.0"},
+        "updates/staging/1.1.0/files/HilbertRaum-1.1.0-portable.exe": null,
+        "updates/previous/HilbertRaum-1.0.0-portable.exe": {"stand":"app-win32-1.0.0"},
+        "HilbertRaum-1.0.0-mac-arm64.app.zip": null,
+        "updates/previous/HilbertRaum-1.0.0-mac-arm64.app.zip": {"stand":"app-darwin-1.0.0"}
+      }
+    },
+    "j4": {
+      "extends": "j3",
+      "entries": {
+        "HilbertRaum-1.1.0-mac-arm64.app.zip": {"stand":"app-darwin-1.1.0"},
+        "updates/staging/1.1.0/files/HilbertRaum-1.1.0-mac-arm64.app.zip": null,
+        "HilbertRaum-1.0.0.AppImage": null,
+        "HilbertRaum-1.1.0.AppImage": {"stand":"app-linux-1.1.0"},
+        "updates/staging/1.1.0/files/HilbertRaum-1.1.0.AppImage": null,
+        "updates/previous/HilbertRaum-1.0.0.AppImage": {"stand":"app-linux-1.0.0"}
+      }
+    },
+    "j4s": {
+      "extends": "j4",
+      "entries": {
+        "updates/applying/step-saved": {"empty":true},
+        "updates/previous/Start HilbertRaum.cmd": {"stand":"old-start-cmd"},
+        "updates/previous/Start HilbertRaum.command": {"stand":"old-start-command"},
+        "updates/previous/start-hilbertraum.sh": {"stand":"old-start-sh"},
+        "updates/previous/READ ME FIRST.txt": {"stand":"old-readme"},
+        "Start HilbertRaum.cmd": {"stand":"new-start-cmd"},
+        "Start HilbertRaum.command.new": {"stand":"cut-new-start-command"}
+      }
+    },
+    "j5": {
+      "extends": "j4",
+      "entries": {
+        "updates/applying/step-saved": {"empty":true},
+        "updates/applying/step-launchers": {"empty":true},
+        "updates/previous/Start HilbertRaum.cmd": {"stand":"old-start-cmd"},
+        "updates/previous/Start HilbertRaum.command": {"stand":"old-start-command"},
+        "updates/previous/start-hilbertraum.sh": {"stand":"old-start-sh"},
+        "updates/previous/READ ME FIRST.txt": {"stand":"old-readme"},
+        "Start HilbertRaum.cmd": {"stand":"new-start-cmd"},
+        "Start HilbertRaum.command": {"stand":"new-start-command"},
+        "start-hilbertraum.sh": {"stand":"new-start-sh"},
+        "READ ME FIRST.txt": {"stand":"new-readme"}
+      }
+    },
+    "j6": {
+      "extends": "j5",
+      "entries": {
+        "updates/applying/step-result": {"empty":true},
+        "updates/applied/1.1.0.json": {"lines":["{\"format\":1,\"version\":\"1.1.0\",\"from\":{\"win32\":\"1.0.0\",\"darwin\":\"1.0.0\",\"linux\":\"1.0.0\"}}"],"eol":"own"},
+        "updates/applied/1.1.0.dsse.json": {"stand":"envelope-1.1.0"},
+        "updates/last-result.txt": {"lines":["","applied 1.1.0 314159265358"],"eol":"own"}
+      }
+    },
+    "kit11": {
+      "entries": {
+        "config/drive.json": {"text":"{}"},
+        "HilbertRaum-1.1.0-portable.exe": {"stand":"app-win32-1.1.0"},
+        "HilbertRaum-1.1.0-mac-arm64.app.zip": {"stand":"app-darwin-1.1.0"},
+        "HilbertRaum-1.1.0.AppImage": {"stand":"app-linux-1.1.0"},
+        "Start HilbertRaum.cmd": {"stand":"new-start-cmd"},
+        "Start HilbertRaum.command": {"stand":"new-start-command"},
+        "start-hilbertraum.sh": {"stand":"new-start-sh"},
+        "READ ME FIRST.txt": {"stand":"new-readme"},
+        "updates/previous/HilbertRaum-1.0.0-portable.exe": {"stand":"app-win32-1.0.0"},
+        "updates/previous/HilbertRaum-1.0.0-mac-arm64.app.zip": {"stand":"app-darwin-1.0.0"},
+        "updates/previous/HilbertRaum-1.0.0.AppImage": {"stand":"app-linux-1.0.0"},
+        "updates/previous/Start HilbertRaum.cmd": {"stand":"old-start-cmd"},
+        "updates/previous/Start HilbertRaum.command": {"stand":"old-start-command"},
+        "updates/previous/start-hilbertraum.sh": {"stand":"old-start-sh"},
+        "updates/previous/READ ME FIRST.txt": {"stand":"old-readme"},
+        "updates/applied/1.1.0.json": {"lines":["{\"format\":1,\"version\":\"1.1.0\",\"from\":{\"win32\":\"1.0.0\",\"darwin\":\"1.0.0\",\"linux\":\"1.0.0\"}}"],"eol":"lf"},
+        "updates/applied/1.1.0.dsse.json": {"stand":"envelope-1.1.0"},
+        "updates/confirmed/1.1.0_win32": {"empty":true},
+        "updates/unconfirmed.txt": {"lines":["1.1.0 271828182845"],"eol":"lf"},
+        "updates/launch-count.txt": {"lines":["1 1.1.0"],"eol":"lf"},
+        "updates/last-result.txt": {"lines":["","applied 1.1.0 314159265358"],"eol":"lf"},
+        "updates/update.log": {"text":"\nr1-app {host.os} handoff-spawned version=1.1.0 t=2026-11-30T10:00:00Z\n"}
+      }
+    },
+    "back0": {
+      "extends": "kit11",
+      "entries": {
+        "updates/applying/handoff.txt": {"lines":["pid {pid}","version 1.1.0","budget 30","os {host.os}","boot {host.boot}","mode back","to 1.0.0"],"eol":"lf"},
+        "updates/applying/apply.cmd": {"script":"apply.cmd"},
+        "updates/applying/apply.sh": {"script":"apply.sh"},
+        "updates/applying/finish-1": {"empty":true}
+      }
+    },
+    "fallback0": {
+      "extends": "kit11",
+      "entries": {
+        "updates/confirmed/1.1.0_win32": null,
+        "updates/launch-count.txt": {"lines":["3 1.1.0"],"eol":"lf"},
+        "updates/applying/handoff.txt": {"lines":["pid {pid}","version 1.1.0","budget 30","os {host.os}","boot {host.boot}","mode fallback","to 1.0.0"],"eol":"lf"},
+        "updates/applying/apply.cmd": {"script":"apply.cmd"},
+        "updates/applying/apply.sh": {"script":"apply.sh"},
+        "updates/applying/finish-1": {"empty":true}
+      }
+    }
+  }
+}

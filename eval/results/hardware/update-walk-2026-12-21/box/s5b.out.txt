@@ -1,0 +1,163 @@
+# P11b T11.6 round 5 walk part 7, 2026-12-23T01:35:19.4240973+01:00, 64-bit True
+# env: HILBERTRAUM_UPDATE_WALK=1 HILBERTRAUM_UPDATE_WALK_AV_EXCEPTION=in HILBERTRAUM_UPDATE_WALK_FAT_PROBE=<papers>\fat-lock-probe.cmd HILBERTRAUM_UPDATE_WALK_LAST=8 HILBERTRAUM_UPDATE_WALK_MODEL=<test-drive>\models\chat\qwen3-4b-instruct-q4.gguf HILBERTRAUM_UPDATE_WALK_OLD_ENGINE=<test-drive>\runtime\llama.cpp\win HILBERTRAUM_UPDATE_WALK_PART=7 HILBERTRAUM_UPDATE_WALK_PULL=G:\HR-P11a\T11.8 HILBERTRAUM_UPDATE_WALK_RUN=09f8dd9f00a6 HILBERTRAUM_UPDATE_WALK_SPEECH=E:\HR-P11a\T11.8\sources HILBERTRAUM_UPDATE_WALK_TIMING_E=E:\HR-P11a\T11.8 HILBERTRAUM_UPDATE_WALK_USB_PORT=17 HILBERTRAUM_UPDATE_WALK_USB_SCRIPT=<papers>\usb-port-speed.ps1 HILBERTRAUM_UPDATE_WALK_VHD=V:\HR-P11a\T11.8 HILBERTRAUM_UPDATE_WALK_ZIM=E:\HR-P11a\T11.8\sources\wikipedia_en_physics_mini_2026-07.zim
+# cwd <repo>\apps\desktop; HEAD 5cd1fa3e; status:
+# filter: -t "(G0|VF|RO):"
+# before: 53588393984 bytes free on E: (49,91 GB)
+# vitest output: <papers>\box-s5.txt.vitest.txt
+# after: 53588393984 bytes free on E: (49,91 GB)
+# exit 0 after 508 s, 2026-12-23T01:43:48.1795902+01:00
+# part 7 G0: passed at 2026-12-23T00:35:38.475Z
+# part 7 R7-W: passed at 2026-12-22T00:36:16.311Z
+# part 7 S5-P2: passed at 2026-12-22T14:32:51.372Z
+# part 7 S5-P3: passed at 2026-12-22T14:34:24.132Z
+# part 7 S5-E1: passed at 2026-12-22T14:36:05.027Z
+# part 7 S5-E2: passed at 2026-12-22T14:37:43.589Z
+# part 7 S5-E3: passed at 2026-12-22T14:39:27.188Z
+# part 7 S5-E4: passed at 2026-12-22T14:41:20.942Z
+# part 7 S5-E5: passed at 2026-12-22T14:44:19.499Z
+# part 7 M2D6: passed at 2026-12-22T23:20:32.194Z
+# part 7 PF-U1: passed at 2026-12-23T00:04:59.307Z
+# part 7 PF-U2: passed at 2026-12-22T23:56:10.152Z
+# part 7 PF-U3: passed at 2026-12-22T23:37:20.688Z
+# part 7 PF-U4: passed at 2026-12-22T23:44:21.224Z
+# part 7 D61-11: passed at 2026-12-23T00:18:34.469Z
+# part 7 D61-12: passed at 2026-12-23T00:22:57.593Z
+# part 7 FL-U: passed at 2026-12-23T00:25:48.340Z
+# part 7 VF: passed at 2026-12-23T00:38:55.682Z
+# part 7 RO: passed at 2026-12-23T00:43:47.544Z
+
+ RUN  v4.1.12 <repo>/apps/desktop
+2026-12-23 00:35:28.699Z F8: the builds' commit 8b1c6d93bec0d4c300fa92108c4f36de731be530, HEAD 5cd1fa3e940ef7d3555779f4e79f82acf1e900fb; changed since in the shipped code, the start files and the build inputs: nothing
+2026-12-23 00:35:28.980Z row G0 begins
+2026-12-23 00:35:36.689Z HF: part 7: HKLM:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2026-12-23 00:35:36.697Z HF: part 7: HKLM:\Software\WOW6432Node\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2026-12-23 00:35:36.724Z HF: part 7: HKCU:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: absent (no key)
+2026-12-23 00:35:36.763Z HF: part 7: cmd.exe file version: 10.0.26100.9818 (product 10.0.26100.9818)
+2026-12-23 00:35:36.775Z HF: part 7: OS: Windows 10 Pro, 26H2, build 26300.10253, AMD64
+2026-12-23 00:35:36.934Z HF: part 7: the walk process 29428 in a job: yes
+2026-12-23 00:35:38.473Z row G0 CLEAN: clean
+2026-12-23 00:35:38.474Z time - row G0: 9498 ms
+2026-12-23 00:35:38.479Z row VF begins
+2026-12-23 00:35:44.863Z VF: the model file <test-drive>\models\chat\qwen3-4b-instruct-q4.gguf (read only): 2497280256 bytes, its manifest’s sha256, read in 6381 ms
+2026-12-23 00:35:57.725Z VF: the owner: answer admin prompt 1, after 7.6 s
+2026-12-23 00:35:57.938Z VF: VF: admin prompt 1 (make a FAT32 disk and attach it): diskpart ended 0
+2026-12-23 00:35:57.945Z VF: VF: V: reads the volume label HRWALKVF
+2026-12-23 00:35:57.950Z VF: VF B-5: V: reads FAT32
+2026-12-23 00:35:57.952Z VF: step 1 done (19 s into the row)
+2026-12-23 00:35:58.123Z VF: root V on Q: made
+2026-12-23 00:36:18.226Z VF: VF B-6/B-7 (FAT32): the probe ended 0 after 20092 ms: fat-lock-probe on Q:\fl-probe / --- 1. holder takes the lock for 20 s / while held: LOCKFAIL - excluded, as on NTFS / --- 2. kill the holder tree by its process id, retry / holder ended by its process id: 1 / after taskkill /T /F: ACQUIRED - no st […]
+2026-12-23 00:36:18.227Z VF: VF B-9: run-hold.ps1 NOT WALKED (it refuses while the walk’s decoy HilbertRaum.exe runs; a ruling is asked)
+2026-12-23 00:36:18.228Z VF: step 2 done (40 s into the row)
+2026-12-23 00:36:18.994Z VF: root V on R: made
+2026-12-23 00:36:31.580Z VF: BX HilbertRaum-0.1.66-e2e-portable.exe: stub 33684, main 24332, window "HilbertRaum" after 12496 ms; unpacked in %TEMP%\hr-walk-09f8dd9f00a6\t\nsqF8D1.tmp\app
+2026-12-23 00:36:35.327Z VF: gate: clicked Get started (1) / clicked Create workspace (1) / clicked Skip — take me to the app (1) / shell
+2026-12-23 00:36:42.568Z VF: U-B imported and staged
+2026-12-23 00:36:42.568Z VF: VF B-11: the prepared update stands on FAT32
+2026-12-23 00:36:45.005Z VF: step 3 done (67 s into the row)
+2026-12-23 00:36:45.419Z VF: root V on S: made
+2026-12-23 00:36:47.574Z VF: the older engine copied from <test-drive>\runtime\llama.cpp\win (read only): marker b9849
+2026-12-23 00:37:00.312Z VF: BX HilbertRaum-0.1.66-e2e-portable.exe: stub 32372, main 32180, window "HilbertRaum" after 12687 ms; unpacked in %TEMP%\hr-walk-09f8dd9f00a6\t\nsz67F6.tmp\app
+2026-12-23 00:37:01.577Z VF: gate: clicked Get started (1) / clicked Create workspace (1) / clicked Skip — take me to the app (1) / shell
+2026-12-23 00:37:04.102Z VF: runtime\llama.cpp after the setup: win\ (53 files, marker b9849)
+2026-12-23 00:37:05.142Z VF: the siblings win@b99999 and win@b99999.new made: 71 files
+2026-12-23 00:37:05.156Z VF: the job: a true update, b9849 to b12110
+2026-12-23 00:37:05.356Z VF: the network window opens: 1a try 1
+2026-12-23 00:37:06.031Z VF: the engine job {"families":["llama_cpp"],"update":true}: fd8d0dec-8bcd-4661-bf0d-60c8f901f57f queued
+2026-12-23 00:37:09.996Z VF: 1a: the watcher seen 4035 ms after the job’s start
+2026-12-23 00:37:12.559Z VF: 1a try 1: the try settled (0 row processes left)
+2026-12-23 00:37:12.764Z VF: the network window closes (1a try 1) after 7408 ms; the drive’s policy closed; the app’s switch not read as off (null; the app ended)
+2026-12-23 00:37:12.766Z VF: 1a try 1: the watcher fired; killed; the job queued
+2026-12-23 00:37:12.783Z VF: runtime\llama.cpp after the moment 1a (1a-try1): win\ (53 files, marker b9849); win.new\ (52 files, no marker); win@b99999\ (53 files, marker b9849); win@b99999.new\ (18 files, no marker)
+2026-12-23 00:37:12.784Z VF: 1a (1a-try1): the layout win whole b9849, win.new unmarked, win.old absent: the moment is reached
+2026-12-23 00:37:25.673Z VF: BX HilbertRaum-0.1.66-e2e-portable.exe: stub 29812, main 1816, window "HilbertRaum" after 12834 ms; unpacked in %TEMP%\hr-walk-09f8dd9f00a6\t\nsdCA98.tmp\app
+2026-12-23 00:37:26.113Z VF: gate: clicked Unlock (1) / shell
+2026-12-23 00:37:28.645Z VF: 1a (1a-try1): after the next start win whole b9849, win.new absent, win.old absent (expected b9849)
+2026-12-23 00:37:28.645Z VF: step 1 done (110 s into the row)
+2026-12-23 00:37:29.028Z VF: runtime\llama.cpp at the row’s end: win\ (53 files, marker b9849); win@b99999\ (53 files, marker b9849); win@b99999.new\ (18 files, no marker)
+2026-12-23 00:38:19.265Z VF: a model start (the older engine at the row’s end (to health only)): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":59933,"healthy":true,"message":"llama-server ready on 127.0.0.1:59933","startRequested":true,"backend":"; running, healthy on gpu after 50233 ms (llama-server ready on 127.0.0.1 […]
+2026-12-23 00:38:19.266Z VF: the older engine starts (health on gpu; no chat answer asked of it)
+2026-12-23 00:38:21.026Z VF: step 4 done (163 s into the row)
+2026-12-23 00:38:53.852Z VF: the owner: answer admin prompt 2, after 27.4 s
+2026-12-23 00:38:54.027Z VF: VF: admin prompt 2 (detach the disk): diskpart ended 0
+2026-12-23 00:38:54.029Z VF: VF: the virtual disk detached and its file removed
+2026-12-23 00:38:54.030Z VF: VF B-18: after the detach V: is gone, the disk file removed
+2026-12-23 00:38:55.680Z row VF CLEAN: clean
+2026-12-23 00:38:55.681Z time - row VF: 197204 ms
+2026-12-23 00:38:55.686Z row RO begins
+2026-12-23 00:39:07.718Z RO: the owner: answer admin prompt 1, after 7 s
+2026-12-23 00:39:07.919Z RO: RO: admin prompt 1 (make and attach the disk): diskpart ended 0
+2026-12-23 00:39:07.922Z RO: RO: V: reads the volume label HRWALKRO
+2026-12-23 00:39:08.391Z RO: root V on Q: made
+2026-12-23 00:39:21.081Z RO: BX HilbertRaum-0.1.66-e2e-portable.exe: stub 6452, main 6120, window "HilbertRaum" after 12641 ms; unpacked in %TEMP%\hr-walk-09f8dd9f00a6\t\nsb8E70.tmp\app
+2026-12-23 00:39:22.310Z RO: gate: clicked Get started (1) / clicked Create workspace (1) / clicked Skip — take me to the app (1) / shell
+2026-12-23 00:39:27.270Z RO: the document was added
+2026-12-23 00:39:29.593Z RO: step 1 done (34 s into the row)
+2026-12-23 00:39:40.564Z RO: the owner: answer admin prompt 2, after 5.8 s
+2026-12-23 00:39:40.748Z RO: RO: admin prompt 2 (S0: attach it read-only): diskpart ended 0
+2026-12-23 00:39:53.436Z RO: BX HilbertRaum-0.1.66-e2e-portable.exe: stub 28760, main 8492, window "HilbertRaum" after 12601 ms; unpacked in %TEMP%\hr-walk-09f8dd9f00a6\t\nsaC79.tmp\app
+2026-12-23 00:39:53.969Z RO: RO S0 protected: the unlock try: clicked Unlock (1); the gate’s state after it: locked; no app shell; the failed unlock’s text shown: "Could not open the workspace." (a text 2 reasons share, so no reason is named); the window reads: HILBERTRAUM LITE Unlock your workspace Enter your password to open t […]
+2026-12-23 00:39:53.999Z RO: RO S0 3.3: the import: clicked Updates and help… (1)
+2026-12-23 00:39:54.009Z RO: RO S0 3.3: the import: clicked Install update from a file… (1)
+2026-12-23 00:39:54.642Z RO: RO S0 3.3: the import: the window says "HilbertRaum can’t write to this drive, so the update can’t b"; the restart dialog not opened; file windows none; it reads: HILBERTRAUM LITE Unlock your workspace Enter your password to open this drive's workspace. Everything stays on this drive. ⚠ Could not ope […]
+2026-12-23 00:39:54.644Z RO: RO S0 3.3: the import: references Reference: UPD-DRIVE-READ-ONLY
+2026-12-23 00:39:56.083Z RO: start file /check ended with 0 after 100 ms (cmd 28200); it said: HilbertRaum launcher check Drive root : Q:\ Manifests : Q:\model-manifests App : Q:\HilbertRaum-0.1.66-e2e-portable.exe Update log : r1-app win32 startup version=0.1.66-e2e llama=b12110 whisper=v1.8.6 kiwix=3.8.1 release=absent drive_f […]
+2026-12-23 00:39:56.085Z RO: step 2 done (60 s into the row)
+2026-12-23 00:40:08.640Z RO: the owner: answer admin prompt 3, after 7.3 s
+2026-12-23 00:40:08.823Z RO: RO: admin prompt 3 (S2: attach it writable): diskpart ended 0
+2026-12-23 00:40:21.390Z RO: BX HilbertRaum-0.1.66-e2e-portable.exe: stub 30288, main 33132, window "HilbertRaum" after 12486 ms; unpacked in %TEMP%\hr-walk-09f8dd9f00a6\t\nsj7A18.tmp\app
+2026-12-23 00:40:21.813Z RO: gate: clicked Unlock (1) / shell
+2026-12-23 00:40:26.326Z RO: U-B imported and staged
+2026-12-23 00:40:39.615Z RO: the owner: answer admin prompt 4, after 6.6 s
+2026-12-23 00:40:39.803Z RO: RO: admin prompt 4 (S2: attach it read-only): diskpart ended 0
+2026-12-23 00:40:52.505Z RO: BX HilbertRaum-0.1.66-e2e-portable.exe: stub 13644, main 21156, window "HilbertRaum" after 12613 ms; unpacked in %TEMP%\hr-walk-09f8dd9f00a6\t\nswF34F.tmp\app
+2026-12-23 00:40:52.537Z RO: RO S2 4.4: Restart and update: clicked Updates and help… (1)
+2026-12-23 00:40:52.549Z RO: RO S2 4.4: Restart and update: clicked Restart and update (1)
+2026-12-23 00:40:53.217Z RO: RO S2 4.4: Restart and update: the window says "HilbertRaum can’t write to this drive, so the update can’t b"; the restart dialog not opened; file windows none; it reads: HILBERTRAUM LITE Unlock your workspace Enter your password to open this drive's workspace. Everything stays on this drive. ℹ Versi […]
+2026-12-23 00:40:53.219Z RO: RO S2 4.4: Restart and update: references Reference: UPD-READY Reference: UPD-DRIVE-READ-ONLY Reference: UPD-READY
+2026-12-23 00:40:54.514Z RO: step 3 done (119 s into the row)
+2026-12-23 00:41:13.030Z RO: the owner: answer admin prompt 5, after 13.3 s
+2026-12-23 00:41:13.558Z RO: RO: admin prompt 5 (S4: attach it writable): diskpart ended 0
+2026-12-23 00:41:30.373Z RO: BX HilbertRaum-0.1.66-e2e-portable.exe: stub 29300, main 7372, window "HilbertRaum" after 16434 ms; unpacked in %TEMP%\hr-walk-09f8dd9f00a6\t\nsu7AFD.tmp\app
+2026-12-23 00:41:30.818Z RO: gate: clicked Unlock (1) / shell
+2026-12-23 00:41:32.972Z RO: holding <root>\HilbertRaum-0.1.66-e2e-portable.exe with FileShare.Read
+2026-12-23 00:41:33.760Z RO: "Restart and update" button found 2988 ms after the window (the press waited 0 ms)
+2026-12-23 00:41:33.761Z RO: pressed "Restart and update"; the restart dialog's buttons: Not now | Restart and update
+2026-12-23 00:41:34.591Z RO: the old app at the hand-off: main 7372 ended 249 ms after the press, its stub 29300 585 ms after main (20 ms polls)
+2026-12-23 00:41:35.730Z RO: RO S4 4.6: applying\ [apply.cmd, apply.lock, apply.sh, handoff.txt, started] at the park
+2026-12-23 00:41:35.732Z RO: step 4 done (160 s into the row)
+2026-12-23 00:41:46.480Z RO: the owner: answer admin prompt 6, after 5.5 s
+2026-12-23 00:41:46.681Z RO: RO: admin prompt 6 (S4: attach it read-only): diskpart ended 0
+2026-12-23 00:41:47.369Z RO: start file ended with 0 after 603 ms (cmd 33260); it said: The update in progress could not continue from here. Your workspace is unchanged. See READ ME FIRST.txt on the drive.
+2026-12-23 00:41:59.390Z RO: SF HilbertRaum-0.1.66-e2e-portable.exe: stub 31044, main 21268, window "HilbertRaum" after 12504 ms; unpacked in %TEMP%\hr-walk-09f8dd9f00a6\t\nsoF7FD.tmp\app
+2026-12-23 00:42:13.450Z RO: BX HilbertRaum-0.1.66-e2e-portable.exe: stub 30632, main 31048, window "HilbertRaum" after 12663 ms; unpacked in %TEMP%\hr-walk-09f8dd9f00a6\t\nsl2F3A.tmp\app
+2026-12-23 00:42:13.478Z RO: RO S4 4.8b: Continue the update: clicked Updates and help… (1)
+2026-12-23 00:42:13.489Z RO: RO S4 4.8b: Continue the update: clicked Continue the update (1)
+2026-12-23 00:42:14.117Z RO: RO S4 4.8b: Continue the update: the window says "HilbertRaum can’t write to this drive, so the update can’t b"; the restart dialog not opened; file windows none; it reads: HILBERTRAUM LITE Unlock your workspace Enter your password to open this drive's workspace. Everything stays on this drive. ℹ An  […]
+2026-12-23 00:42:14.119Z RO: RO S4 4.8b: Continue the update: references Reference: UPD-CONTINUE Reference: UPD-IN-PROGRESS Reference: UPD-DRIVE-READ-ONLY
+2026-12-23 00:42:15.999Z RO: start file ended with 0 after 616 ms (cmd 27636); it said: The update in progress could not continue from here. Your workspace is unchanged. See READ ME FIRST.txt on the drive.
+2026-12-23 00:42:28.033Z RO: SF HilbertRaum-0.1.66-e2e-portable.exe: stub 30644, main 7780, window "HilbertRaum" after 12535 ms; unpacked in %TEMP%\hr-walk-09f8dd9f00a6\t\nsn67CE.tmp\app
+2026-12-23 00:42:29.915Z RO: start file ended with 0 after 609 ms (cmd 11416); it said: The update in progress could not continue from here. Your workspace is unchanged. See READ ME FIRST.txt on the drive.
+2026-12-23 00:42:41.867Z RO: SF HilbertRaum-0.1.66-e2e-portable.exe: stub 29256, main 3124, window "HilbertRaum" after 12446 ms; unpacked in %TEMP%\hr-walk-09f8dd9f00a6\t\nsz9E30.tmp\app
+2026-12-23 00:42:43.253Z RO: start file /check ended with 0 after 93 ms (cmd 1772); it said: HilbertRaum launcher check Drive root : Q:\ Manifests : Q:\model-manifests App : Q:\HilbertRaum-0.1.66-e2e-portable.exe Update log : r1-app win32 startup version=0.1.66-e2e llama=b12110 whisper=v1.8.6 kiwix=3.8.1 release=absent drive_for […]
+2026-12-23 00:42:43.257Z RO: step 5 done (228 s into the row)
+2026-12-23 00:42:54.522Z RO: the owner: answer admin prompt 7, after 6 s
+2026-12-23 00:42:54.904Z RO: RO: admin prompt 7 (S4: attach it writable): diskpart ended 0
+2026-12-23 00:42:55.207Z RO: start file ended with 0 after 136 ms (cmd 31920)
+2026-12-23 00:43:16.469Z RO: AP HilbertRaum-0.1.67-e2e-portable.exe: stub 19280, main 6448, window "HilbertRaum" after 13600 ms; unpacked in %TEMP%\hr-walk-09f8dd9f00a6\t\nsl210C.tmp\app
+2026-12-23 00:43:17.548Z RO: AP: confirmed/0.1.67-e2e_win32 made -168 ms after the window (its creation time; negative: before)
+2026-12-23 00:43:32.336Z RO: BX HilbertRaum-0.1.67-e2e-portable.exe: stub 26580, main 28100, window "HilbertRaum" after 12548 ms; unpacked in %TEMP%\hr-walk-09f8dd9f00a6\t\nss63B3.tmp\app
+2026-12-23 00:43:32.750Z RO: gate: clicked Unlock (1) / shell
+2026-12-23 00:43:34.089Z RO: step 6 done (278 s into the row)
+2026-12-23 00:43:45.628Z RO: the owner: answer admin prompt 8, after 6.3 s
+2026-12-23 00:43:45.822Z RO: RO: admin prompt 8 (detach the disk): diskpart ended 0
+2026-12-23 00:43:45.826Z RO: RO: the virtual disk detached and its file removed
+2026-12-23 00:43:47.542Z row RO CLEAN: clean
+2026-12-23 00:43:47.543Z time - row RO: 291859 ms
+ ✓ tests/manual/update-walk.test.ts (117 tests | 114 skipped) 499809ms
+     ✓ G0: the guards, the pull stick and the host facts  9501ms
+     ✓ VF: a FAT32 virtual disk: the probe, an import, a kill while tar writes (two admin prompts)  197208ms
+     ✓ RO: a read-only virtual disk at S0, S2 and S4 (eight admin prompts)  291864ms
+ Test Files  1 passed (1)
+      Tests  3 passed | 114 skipped (117)
+   Start at  01:35:25
+   Duration  502.92s (transform 1.63s, setup 451ms, import 2.14s, tests 499.81s, environment 0ms)

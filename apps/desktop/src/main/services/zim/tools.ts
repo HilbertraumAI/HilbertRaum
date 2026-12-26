@@ -2,10 +2,10 @@ import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { log } from '../logging'
 import { verifyBinaryBeforeSpawn } from '../binary-verifier'
+import { engineLookup } from '../engine-pins'
 import { KIWIX_MANAGE_BINARY_BASE, KIWIX_SERVE_BINARY_BASE } from '../assets'
 import {
   errnoCode,
-  llamaOsDir,
   registerSidecarChild,
   unregisterSidecarChild,
   type ChildProcessLike,
@@ -40,9 +40,10 @@ export function kiwixManageBinaryName(platform: NodeJS.Platform = process.platfo
   return platform === 'win32' ? `${KIWIX_MANAGE_BINARY_BASE}.exe` : KIWIX_MANAGE_BINARY_BASE
 }
 
-/** Directory that holds the kiwix sidecar family: `runtime/kiwix-tools/<os>/`. */
+/** Directory that holds the kiwix sidecar family, by the lookup (app-update F-31, record §6.6 "The lookup"; T8.5a), read
+ *  anew at every call: the pin folder `runtime/kiwix-tools/<os>@<P>/` when complete, else `runtime/kiwix-tools/<os>/`. */
 export function kiwixToolsDir(rootPath: string, platform: NodeJS.Platform = process.platform): string {
-  return join(rootPath, 'runtime', 'kiwix-tools', llamaOsDir(platform))
+  return engineLookup(rootPath, 'kiwix_tools', { platform }).dir
 }
 
 /**

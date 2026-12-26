@@ -1,0 +1,26 @@
+Windows                                      Microsoft Windows 11 Education 10.0.26300 build 26300.10253 26H2 64-Bit language 1031 locale 0407
+UI language                                  German
+PowerShell                                   5.1.26100.10248 edition Desktop 64-bit process True host ConsoleHost
+shell check                                  ok (Windows PowerShell 5.1, 64-bit, not administrator)
+HKLM:\Command Processor LockBatchFilesWhenInUse 0
+HKCU:\Command Processor LockBatchFilesWhenInUse <absent>
+HKLM:\WOW6432Node\Command Processor LockBatchFilesWhenInUse 0
+LongPathsEnabled                             0
+fast startup (HiberbootEnabled)              1
+code pages ACP / OEMCP                       1252 / 850
+Smart App Control                            0 (off)
+antivirus product                            Windows Defender (productState 0x061100)
+Defender AMRunningMode                       Normal
+Defender AMProductVersion                    4.18.26110.10
+Defender AMEngineVersion                     1.1.26110.10
+Defender AntivirusSignatureVersion           1.467.168.0
+Defender AntivirusEnabled                    True
+Defender RealTimeProtectionEnabled           True
+attack surface reduction rules (counted)     0
+kit files against MANIFEST.txt               13 of 13 match
+test drive exe (vA)                          HilbertRaum-0.1.66-e2e-portable.exe 116381253 bytes sha256 91702fefa9e99d797a8cf45cf59b95e15149c46aac366d1481c4a6531f7a002d mark-of-the-web False
+test drive start file                        Start HilbertRaum.cmd 13394 bytes sha256 bda0978187b50ba56063656359d5fbda2189c0bfb9e2f3aebbbb8b35df2e046d mark-of-the-web False
+update file (vB)                             HilbertRaum_Update_0.1.67-e2e.hrupdate 116576256 bytes sha256 922f3a11807e6cce6c164dd7ff0dc4df8bed71c023eb7eb2e62497aa6d370ed3 mark-of-the-web False
+never-seen exe                               HilbertRaum-0.1.65-e2e-portable.exe 116374738 bytes sha256 6a781e1d46da58c7ba891aefac54148d12bed2550c24e55c386aeb35c7164f71 mark-of-the-web False
+seen on this PC (by this kit)                none yet
+HOST FACTS OK

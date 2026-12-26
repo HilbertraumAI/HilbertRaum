@@ -1,0 +1,7 @@
+{
+  "release1": null,
+  "candidate": {
+    "sqlite": "3.54.1",
+    "electron": "43.10.1"
+  }
+}

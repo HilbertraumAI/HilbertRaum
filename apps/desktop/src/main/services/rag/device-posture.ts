@@ -5,6 +5,7 @@ import { primaryUsefulDevice } from '../../../shared/gpu-rules'
 import { eligibleDevicesFor, machineKey } from '../performance'
 import { detectSystem } from '../benchmark'
 import { chatGraphicsShareMib, estimateGraphicsNeedMib, findManifestById, graphicsBudgetMib } from '../models'
+import type { ManifestSources } from '../models'
 import { latestModelPlacement } from '../runtime/placement'
 import { defaultThreadCount } from '../runtime/sidecar'
 import { totalCandidateCapFor } from '../zim/arm'
@@ -58,12 +59,12 @@ import {
  * `node:`/`electron` imports for the renderer boundary (see that module's `CPU_HI_MIN_THREADS`
  * doc comment). Both callers are already main-process/Electron modules.
  *
- * `settings: null` (a locked workspace) and a `null`/unresolvable `manifestsDir` both mean
- * `'cpu'` — the existing "not provable ⇒ CPU" semantics, unchanged.
+ * `settings: null` (a locked workspace) and manifest sources that cannot resolve the model (none
+ * at all, or no such id) both mean `'cpu'` — the existing "not provable ⇒ CPU" semantics, unchanged.
  */
 export function resolveRerankerDevicePosture(
   settings: AppSettings | null,
-  manifestsDir: string | null,
+  manifestSources: ManifestSources,
   occupancy: RerankerOccupancySnapshot
 ): RerankerDevice {
   const here = machineKey(detectSystem())
@@ -79,7 +80,7 @@ export function resolveRerankerDevicePosture(
   // scope (`registerRagIpc.ts`'s `resolveAskCandidateScope`, the one caller that can see this
   // field) agrees with the sidecar instead of asking for a GPU-sized scope G would refuse.
   if (occupancy.chatStartBusy || occupancy.translationOccupied || occupancy.rerankerDemoted) return 'cpu'
-  return rerankerDeviceFor({ probeDevices, budgetMib, chatModelNeedMib: committedChatShareMib(manifestsDir, occupancy) })
+  return rerankerDeviceFor({ probeDevices, budgetMib, chatModelNeedMib: committedChatShareMib(manifestSources, occupancy) })
 }
 
 /**
@@ -88,8 +89,8 @@ export function resolveRerankerDevicePosture(
  * (`chatGraphicsShareMib`); 0 when it runs on the processor, which holds nothing there. Null when
  * no model is committed or its manifest cannot be resolved — each gate decides what that means.
  */
-function committedChatShareMib(manifestsDir: string | null, occupancy: RerankerOccupancySnapshot): number | null {
-  const manifest = findManifestById(manifestsDir, occupancy.committedModelId)
+function committedChatShareMib(manifestSources: ManifestSources, occupancy: RerankerOccupancySnapshot): number | null {
+  const manifest = findManifestById(manifestSources, occupancy.committedModelId)
   if (!manifest) return null
   if (occupancy.committedBackend === 'cpu') return 0
   return chatGraphicsShareMib(manifest, occupancy.committedContextTokens, latestModelPlacement())
@@ -118,19 +119,19 @@ function committedChatShareMib(manifestsDir: string | null, occupancy: RerankerO
  */
 export function resolveTranslationDevicePosture(
   settings: AppSettings | null,
-  manifestsDir: string | null,
+  manifestSources: ManifestSources,
   occupancy: RerankerOccupancySnapshot,
   translationModelId: string
 ): TranslationHeadroomVerdict {
   if (settings == null) return 'auto'
   const budgetMib = graphicsBudgetMib(primaryUsefulDevice(eligibleDevicesFor(settings, machineKey(detectSystem()))))
   if (budgetMib == null) return 'auto'
-  const translation = findManifestById(manifestsDir, translationModelId)
+  const translation = findManifestById(manifestSources, translationModelId)
   if (!translation) return 'auto'
   if (occupancy.chatStartBusy || occupancy.chatStartRequested) return 'chat-starting'
   const needMib = estimateGraphicsNeedMib(translation)
   if (budgetMib < needMib) return 'too-large'
-  const chatShareMib = occupancy.committedModelId == null ? 0 : committedChatShareMib(manifestsDir, occupancy)
+  const chatShareMib = occupancy.committedModelId == null ? 0 : committedChatShareMib(manifestSources, occupancy)
   if (chatShareMib == null) return 'beside-chat'
   return budgetMib - chatShareMib >= needMib ? 'auto' : 'beside-chat'
 }
@@ -153,7 +154,7 @@ export function createTranslationHeadroom(
   return (modelId) =>
     resolveTranslationDevicePosture(
       deps.getSettings(),
-      deps.manifestsDir,
+      deps.manifestSources,
       snapshotRerankerOccupancy(deps.runtimeManager, deps.pendingModelSwitches, () => null),
       modelId
     )
@@ -291,7 +292,7 @@ export interface RerankerCallbackDeps {
   getTranslator: () => Translator | null
   /** Settings getter — the locked-workspace fallback (→ null) stays at the call site. */
   getSettings: () => AppSettings | null
-  manifestsDir: string | null
+  manifestSources: ManifestSources
 }
 
 /**
@@ -306,7 +307,7 @@ export function createRerankerCallbacks(deps: RerankerCallbackDeps): {
   const occupancy = (): RerankerOccupancySnapshot =>
     snapshotRerankerOccupancy(deps.runtimeManager, deps.pendingModelSwitches, deps.getTranslator)
   return {
-    devicePosture: () => resolveRerankerDevicePosture(deps.getSettings(), deps.manifestsDir, occupancy()),
+    devicePosture: () => resolveRerankerDevicePosture(deps.getSettings(), deps.manifestSources, occupancy()),
     requestCeiling: () => cpuRequestCeilingFor(deps.getSettings())
   }
 }

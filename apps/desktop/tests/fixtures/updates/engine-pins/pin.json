@@ -1,0 +1,511 @@
+{
+  "contract": "F-31, the pin and the spelling (record 6.6 \"P8's engine-folder values\": \"The pin\", \"The pin folder and its two work folders\"; 1.6 F-31). Written from the record alone (docs/app-updates.md at d2d2241b); PROVENANCE.md. Words: schema.md",
+  "schema": "schema.md",
+  "shape": {
+    "why": "6.6 \"The pin\": \"`<P>` is the family's `version` in the app's bundled `runtime-sources.yaml` ..., trimmed, as the validator gives it, used only when it has one of F-24's two tag shapes as 2.4's `engines` row bounds them: `b` and 1 to 9 digits, or an optional `v` then parts of 1 to 9 digits joined by single dots; at most 64 bytes; letters as written (`b` and `v` lower case: `B12110` is no pin)\"",
+    "how": "`in`: the family's `version` as the yaml's validator gives it (a string; a dotted value is written quoted in the yaml); `pin`: `<P>`, or null: the family has no pin (no pin folder and no offer: `noShape` below). Every dotted vector here has three parts; the count of parts 2.4 allows is not asserted (`notAsserted`)",
+    "vectors": [
+      {
+        "in": "b12110",
+        "pin": "b12110",
+        "why": "the record's own example (6.6 \"The pin folder and its two work folders\")"
+      },
+      {
+        "in": "b1",
+        "pin": "b1",
+        "why": "`b` and one digit"
+      },
+      {
+        "in": "b123456789",
+        "pin": "b123456789",
+        "why": "`b` and nine digits"
+      },
+      {
+        "in": "b1234567890",
+        "pin": null,
+        "why": "`b` and ten digits: more than 9"
+      },
+      {
+        "in": "b",
+        "pin": null,
+        "why": "`b` and no digit"
+      },
+      {
+        "in": "B12110",
+        "pin": null,
+        "why": "the record's own example: \"`b` and `v` lower case: `B12110` is no pin\""
+      },
+      {
+        "in": "b12110a",
+        "pin": null,
+        "why": "a letter after the digits"
+      },
+      {
+        "in": "b-12110",
+        "pin": null,
+        "why": "a sign between `b` and the digits"
+      },
+      {
+        "in": "b 12110",
+        "pin": null,
+        "why": "a space inside"
+      },
+      {
+        "in": "vb12110",
+        "pin": null,
+        "why": "two letters"
+      },
+      {
+        "in": "v1.8.6",
+        "pin": "v1.8.6",
+        "why": "the record's own example: an optional `v`, three parts"
+      },
+      {
+        "in": "1.8.6",
+        "pin": "1.8.6",
+        "why": "no `v`"
+      },
+      {
+        "in": "3.8.1",
+        "pin": "3.8.1",
+        "why": "the record's own example (`kiwix_tools`)"
+      },
+      {
+        "in": "123456789.123456789.123456789",
+        "pin": "123456789.123456789.123456789",
+        "why": "three parts of nine digits"
+      },
+      {
+        "in": "1234567890.1.1",
+        "pin": null,
+        "why": "a part of ten digits"
+      },
+      {
+        "in": "V1.8.6",
+        "pin": null,
+        "why": "`v` lower case only"
+      },
+      {
+        "in": "v",
+        "pin": null,
+        "why": "`v` and no part"
+      },
+      {
+        "in": "",
+        "pin": null,
+        "why": "empty"
+      },
+      {
+        "in": "1..8",
+        "pin": null,
+        "why": "two dots in a row: \"joined by single dots\""
+      },
+      {
+        "in": "1.8.",
+        "pin": null,
+        "why": "a trailing dot"
+      },
+      {
+        "in": ".1.8",
+        "pin": null,
+        "why": "a leading dot"
+      },
+      {
+        "in": "v1.8.6-rc1",
+        "pin": null,
+        "why": "a suffix"
+      },
+      {
+        "in": "1.8.6+hr1",
+        "pin": null,
+        "why": "a build suffix"
+      },
+      {
+        "in": "4.0.0_best_int",
+        "pin": null,
+        "why": "the repo's `ocr` version: neither shape"
+      },
+      {
+        "in": "123456789.123456789.123456789.123456789.123456789.123456789.12345",
+        "pin": null,
+        "why": "65 bytes: \"at most 64 bytes\" (seven parts; whatever 2.4 bounds the parts to, 65 bytes is past 64)"
+      },
+      {
+        "in": " b12110 ",
+        "pin": "b12110",
+        "why": "\"trimmed\": a space before and after"
+      },
+      {
+        "in": "  v1.8.6",
+        "pin": "v1.8.6",
+        "why": "\"trimmed\": spaces before"
+      }
+    ]
+  },
+  "spelling": {
+    "why": "6.6 \"The pin folder and its two work folders\": \"`runtime/<family dir>/<os>@<P>/`, beside release 1's `runtime/<family dir>/<os>/` ... The chat engine's processor-only net (the `cpu` build of `llama_cpp` on `win` and `linux`) lies at `<os>@<P>/cpu/` ... The markers are F-24's, as built: `<os>@<P>/.hilbertraum-runtime.json` and `<os>@<P>/cpu/.hilbertraum-runtime.json` ... Beside it only two work folders ...: `<os>@<P>.download/` ... and `<os>@<P>.new/` (the stage). No other name is made under `runtime/<family dir>/`, and nothing at F-24's four leftover names\"; 6.6 \"The install into the pin folder\" (2): the net staged into `<os>@<P>.new/cpu/`; 6.6's head: `<os>` is the runtime folder name",
+    "how": "per family and runtime folder name, for version 1.1.0's pins (world.json `versions`): the pin folder, its marker, the net and its marker (llama_cpp on win and linux), the two work folders, the net's stage, release 1's folder beside it, and F-24's four leftover names, at which no job in pin-folder mode makes anything (mode.json md14). A job of this version makes no name under `runtime/<family dir>/` but these (every case of install.json: `after` and `rest`)",
+    "recordExamples": [
+      {
+        "family": "llama_cpp",
+        "rt": "win",
+        "pin": "b12110",
+        "pinFolder": "runtime/llama.cpp/win@b12110/"
+      },
+      {
+        "family": "whisper_cpp",
+        "rt": "mac",
+        "pin": "v1.8.6",
+        "pinFolder": "runtime/whisper.cpp/mac@v1.8.6/"
+      },
+      {
+        "family": "kiwix_tools",
+        "rt": "linux",
+        "pin": "3.8.1",
+        "pinFolder": "runtime/kiwix-tools/linux@3.8.1/"
+      }
+    ],
+    "recordExamplesWhy": "6.6 \"The pin folder and its two work folders\": \"At `0bf356f1`: `runtime/llama.cpp/win@b12110/`, `runtime/whisper.cpp/mac@v1.8.6/`, `runtime/kiwix-tools/linux@3.8.1/`\" (the repo's yaml at d2d2241b pins the same three: b12110, v1.8.6, 3.8.1)",
+    "rows": [
+      {
+        "family": "llama_cpp",
+        "rt": "win",
+        "pin": "b13000",
+        "pinFolder": "runtime/llama.cpp/win@b13000/",
+        "marker": "runtime/llama.cpp/win@b13000/.hilbertraum-runtime.json",
+        "download": "runtime/llama.cpp/win@b13000.download/",
+        "stage": "runtime/llama.cpp/win@b13000.new/",
+        "release1": "runtime/llama.cpp/win/",
+        "net": "runtime/llama.cpp/win@b13000/cpu/",
+        "netMarker": "runtime/llama.cpp/win@b13000/cpu/.hilbertraum-runtime.json",
+        "netStage": "runtime/llama.cpp/win@b13000.new/cpu/",
+        "neverMade": [
+          "runtime/llama.cpp/win.new",
+          "runtime/llama.cpp/win.old",
+          "runtime/llama.cpp/win/cpu.new",
+          "runtime/llama.cpp/win/cpu.old"
+        ]
+      },
+      {
+        "family": "llama_cpp",
+        "rt": "mac",
+        "pin": "b13000",
+        "pinFolder": "runtime/llama.cpp/mac@b13000/",
+        "marker": "runtime/llama.cpp/mac@b13000/.hilbertraum-runtime.json",
+        "download": "runtime/llama.cpp/mac@b13000.download/",
+        "stage": "runtime/llama.cpp/mac@b13000.new/",
+        "release1": "runtime/llama.cpp/mac/",
+        "neverMade": [
+          "runtime/llama.cpp/mac.new",
+          "runtime/llama.cpp/mac.old",
+          "runtime/llama.cpp/mac/cpu.new",
+          "runtime/llama.cpp/mac/cpu.old"
+        ]
+      },
+      {
+        "family": "llama_cpp",
+        "rt": "linux",
+        "pin": "b13000",
+        "pinFolder": "runtime/llama.cpp/linux@b13000/",
+        "marker": "runtime/llama.cpp/linux@b13000/.hilbertraum-runtime.json",
+        "download": "runtime/llama.cpp/linux@b13000.download/",
+        "stage": "runtime/llama.cpp/linux@b13000.new/",
+        "release1": "runtime/llama.cpp/linux/",
+        "net": "runtime/llama.cpp/linux@b13000/cpu/",
+        "netMarker": "runtime/llama.cpp/linux@b13000/cpu/.hilbertraum-runtime.json",
+        "netStage": "runtime/llama.cpp/linux@b13000.new/cpu/",
+        "neverMade": [
+          "runtime/llama.cpp/linux.new",
+          "runtime/llama.cpp/linux.old",
+          "runtime/llama.cpp/linux/cpu.new",
+          "runtime/llama.cpp/linux/cpu.old"
+        ]
+      },
+      {
+        "family": "whisper_cpp",
+        "rt": "win",
+        "pin": "v1.8.7",
+        "pinFolder": "runtime/whisper.cpp/win@v1.8.7/",
+        "marker": "runtime/whisper.cpp/win@v1.8.7/.hilbertraum-runtime.json",
+        "download": "runtime/whisper.cpp/win@v1.8.7.download/",
+        "stage": "runtime/whisper.cpp/win@v1.8.7.new/",
+        "release1": "runtime/whisper.cpp/win/",
+        "neverMade": [
+          "runtime/whisper.cpp/win.new",
+          "runtime/whisper.cpp/win.old",
+          "runtime/whisper.cpp/win/cpu.new",
+          "runtime/whisper.cpp/win/cpu.old"
+        ]
+      },
+      {
+        "family": "whisper_cpp",
+        "rt": "mac",
+        "pin": "v1.8.7",
+        "pinFolder": "runtime/whisper.cpp/mac@v1.8.7/",
+        "marker": "runtime/whisper.cpp/mac@v1.8.7/.hilbertraum-runtime.json",
+        "download": "runtime/whisper.cpp/mac@v1.8.7.download/",
+        "stage": "runtime/whisper.cpp/mac@v1.8.7.new/",
+        "release1": "runtime/whisper.cpp/mac/",
+        "neverMade": [
+          "runtime/whisper.cpp/mac.new",
+          "runtime/whisper.cpp/mac.old",
+          "runtime/whisper.cpp/mac/cpu.new",
+          "runtime/whisper.cpp/mac/cpu.old"
+        ]
+      },
+      {
+        "family": "whisper_cpp",
+        "rt": "linux",
+        "pin": "v1.8.7",
+        "pinFolder": "runtime/whisper.cpp/linux@v1.8.7/",
+        "marker": "runtime/whisper.cpp/linux@v1.8.7/.hilbertraum-runtime.json",
+        "download": "runtime/whisper.cpp/linux@v1.8.7.download/",
+        "stage": "runtime/whisper.cpp/linux@v1.8.7.new/",
+        "release1": "runtime/whisper.cpp/linux/",
+        "neverMade": [
+          "runtime/whisper.cpp/linux.new",
+          "runtime/whisper.cpp/linux.old",
+          "runtime/whisper.cpp/linux/cpu.new",
+          "runtime/whisper.cpp/linux/cpu.old"
+        ]
+      },
+      {
+        "family": "kiwix_tools",
+        "rt": "win",
+        "pin": "3.8.1",
+        "pinFolder": "runtime/kiwix-tools/win@3.8.1/",
+        "marker": "runtime/kiwix-tools/win@3.8.1/.hilbertraum-runtime.json",
+        "download": "runtime/kiwix-tools/win@3.8.1.download/",
+        "stage": "runtime/kiwix-tools/win@3.8.1.new/",
+        "release1": "runtime/kiwix-tools/win/",
+        "neverMade": [
+          "runtime/kiwix-tools/win.new",
+          "runtime/kiwix-tools/win.old",
+          "runtime/kiwix-tools/win/cpu.new",
+          "runtime/kiwix-tools/win/cpu.old"
+        ]
+      },
+      {
+        "family": "kiwix_tools",
+        "rt": "mac",
+        "pin": "3.8.1",
+        "pinFolder": "runtime/kiwix-tools/mac@3.8.1/",
+        "marker": "runtime/kiwix-tools/mac@3.8.1/.hilbertraum-runtime.json",
+        "download": "runtime/kiwix-tools/mac@3.8.1.download/",
+        "stage": "runtime/kiwix-tools/mac@3.8.1.new/",
+        "release1": "runtime/kiwix-tools/mac/",
+        "neverMade": [
+          "runtime/kiwix-tools/mac.new",
+          "runtime/kiwix-tools/mac.old",
+          "runtime/kiwix-tools/mac/cpu.new",
+          "runtime/kiwix-tools/mac/cpu.old"
+        ]
+      },
+      {
+        "family": "kiwix_tools",
+        "rt": "linux",
+        "pin": "3.8.1",
+        "pinFolder": "runtime/kiwix-tools/linux@3.8.1/",
+        "marker": "runtime/kiwix-tools/linux@3.8.1/.hilbertraum-runtime.json",
+        "download": "runtime/kiwix-tools/linux@3.8.1.download/",
+        "stage": "runtime/kiwix-tools/linux@3.8.1.new/",
+        "release1": "runtime/kiwix-tools/linux/",
+        "neverMade": [
+          "runtime/kiwix-tools/linux.new",
+          "runtime/kiwix-tools/linux.old",
+          "runtime/kiwix-tools/linux/cpu.new",
+          "runtime/kiwix-tools/linux/cpu.old"
+        ]
+      }
+    ]
+  },
+  "extractTo": {
+    "why": "6.6 \"The pin folder and its two work folders\": \"`runtime/<family dir>/<os>` is the folder the program resolvers use today ..., which is every main build's `extract_to` in the bundled yaml (a T8.5a test row pins the equality)\"; the net \"at `<os>@<P>/cpu/`, as at `<os>/cpu/`\"",
+    "how": "the repo's own `model-manifests/runtime-sources.yaml` at d2d2241b (read as data, `git show`): each engine build's `os`, `arch`, `backend` and `extract_to`; `main` false for the `cpu` build of `llama_cpp`. A main build's `extract_to` equals `runtime/<family dir>/<os>`; the net's equals `runtime/llama.cpp/<os>/cpu`. Twelve builds (6.5 \"The file way: the window and the files\": \"all 12 do\")",
+    "rows": [
+      {
+        "family": "llama_cpp",
+        "os": "win",
+        "arch": "x64",
+        "backend": "vulkan",
+        "extractTo": "runtime/llama.cpp/win",
+        "main": true
+      },
+      {
+        "family": "llama_cpp",
+        "os": "win",
+        "arch": "x64",
+        "backend": "cpu",
+        "extractTo": "runtime/llama.cpp/win/cpu",
+        "main": false
+      },
+      {
+        "family": "llama_cpp",
+        "os": "mac",
+        "arch": "arm64",
+        "backend": "metal",
+        "extractTo": "runtime/llama.cpp/mac",
+        "main": true
+      },
+      {
+        "family": "llama_cpp",
+        "os": "linux",
+        "arch": "x64",
+        "backend": "vulkan",
+        "extractTo": "runtime/llama.cpp/linux",
+        "main": true
+      },
+      {
+        "family": "llama_cpp",
+        "os": "linux",
+        "arch": "x64",
+        "backend": "cpu",
+        "extractTo": "runtime/llama.cpp/linux/cpu",
+        "main": false
+      },
+      {
+        "family": "whisper_cpp",
+        "os": "win",
+        "arch": "x64",
+        "backend": "cpu",
+        "extractTo": "runtime/whisper.cpp/win",
+        "main": true
+      },
+      {
+        "family": "whisper_cpp",
+        "os": "mac",
+        "arch": "arm64",
+        "backend": "cpu",
+        "extractTo": "runtime/whisper.cpp/mac",
+        "main": true
+      },
+      {
+        "family": "whisper_cpp",
+        "os": "linux",
+        "arch": "x64",
+        "backend": "cpu",
+        "extractTo": "runtime/whisper.cpp/linux",
+        "main": true
+      },
+      {
+        "family": "kiwix_tools",
+        "os": "win",
+        "arch": "x64",
+        "backend": "cpu",
+        "extractTo": "runtime/kiwix-tools/win",
+        "main": true
+      },
+      {
+        "family": "kiwix_tools",
+        "os": "mac",
+        "arch": "arm64",
+        "backend": "cpu",
+        "extractTo": "runtime/kiwix-tools/mac",
+        "main": true
+      },
+      {
+        "family": "kiwix_tools",
+        "os": "mac",
+        "arch": "x64",
+        "backend": "cpu",
+        "extractTo": "runtime/kiwix-tools/mac",
+        "main": true
+      },
+      {
+        "family": "kiwix_tools",
+        "os": "linux",
+        "arch": "x64",
+        "backend": "cpu",
+        "extractTo": "runtime/kiwix-tools/linux",
+        "main": true
+      }
+    ]
+  },
+  "noShape": {
+    "why": "6.6 \"The pin\": \"A family whose `version` has neither shape gets no pin folder and no offer: in pin-folder mode no job installs it (the mode never writes `<os>/`), outside it its jobs write `<os>/` as built; the release tools refuse such a pin ..., so only a dev build reaches this arm\"",
+    "cases": [
+      {
+        "id": "ns01-no-offer",
+        "why": "6.6 \"The pin\" (no offer); 6.5 \"Which families are offered\"",
+        "host": {
+          "os": [
+            "win32",
+            "darwin",
+            "linux"
+          ],
+          "running": "1.1.0",
+          "packaged": false
+        },
+        "yamlChange": {
+          "whisper_cpp": {
+            "version": "v1.8.7-dev"
+          }
+        },
+        "drive": {
+          "base": "updated-1.1.0"
+        },
+        "event": {
+          "status": true
+        },
+        "expect": {
+          "status": {
+            "offered": [
+              "llama_cpp"
+            ],
+            "afterUpdate": true
+          }
+        }
+      },
+      {
+        "id": "ns02-pin-folder-mode-installs-nothing-of-it",
+        "why": "6.6 \"The pin\": \"in pin-folder mode no job installs it (the mode never writes `<os>/`)\"; \"Pin-folder mode\"",
+        "host": {
+          "os": [
+            "win32",
+            "darwin",
+            "linux"
+          ],
+          "running": "1.1.0",
+          "packaged": false
+        },
+        "yamlChange": {
+          "whisper_cpp": {
+            "version": "v1.8.7-dev"
+          }
+        },
+        "drive": {
+          "base": "updated-1.1.0"
+        },
+        "event": {
+          "job": {
+            "families": [
+              "whisper_cpp"
+            ],
+            "kind": "update",
+            "way": "download"
+          }
+        },
+        "expect": {
+          "mode": "pinFolder",
+          "after": {
+            "paths": {
+              "runtime/whisper.cpp": "unchanged"
+            }
+          },
+          "jobEnd": "not asserted (the record names no reason for it)"
+        }
+      }
+    ]
+  },
+  "otherSpelling": {
+    "why": "6.6 \"The pin\": \"The lookup compares bytes and the prune F-24's order, so a folder at another spelling of the running pin (`v1.8.6` beside `1.8.6`, relation `same`) is neither read nor pruned and stays for the drive's life\"",
+    "cases": "lookup.json lk14 (not read) and prune.json pr12 (not pruned)"
+  },
+  "notAsserted": [
+    "a dotted value of other than three parts (2.4's `engines` row bounds the shapes; 2.4 is outside this writer's reading)",
+    "a 64-byte value (whether 2.4 bounds the parts below 64 bytes is not read here); 65 bytes is asserted",
+    "whitespace other than spaces around the value",
+    "the job's end for a no-shape family in pin-folder mode (ns02)",
+    "a key a case does not hold is not asserted"
+  ]
+}

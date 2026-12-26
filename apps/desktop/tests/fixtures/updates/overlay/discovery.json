@@ -1,0 +1,603 @@
+{
+  "contract": "F-28, discoverModelManifests({ bundled, overlay }) (record 6.2 \"P8's G-3 values\": \"The one reader every consumer goes through\", \"An id in both the bundle and the drive\", \"A user manifest with an app-owned id\", \"The overlay\" (an overlay that cannot be used), \"F-23 as release 1 applies it\"; 6.11 F-23 for the walk inside each folder). Each case gives the two folders' files (paths relative to the folder) and the answer. Written from the record alone (PROVENANCE.md)",
+  "schema": "schema.md",
+  "running": "1.1.0",
+  "cases": [
+    {
+      "id": "d01-bundle-alone",
+      "why": "6.2 \"The one reader\": manifests lists the bundle's in walk order; no overlay (none)",
+      "bundled": {
+        "chat/g28-a.yaml": {
+          "text": "id: g28-a\ndisplay_name: Golden g28-a\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g28-a.gguf\nsha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\ndownload:\n  url: https://example.invalid/g28-a.gguf\n  sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+        },
+        "chat/g28-b.yaml": {
+          "text": "id: g28-b\ndisplay_name: Golden g28-b\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g28-b.gguf\nsha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\ndownload:\n  url: https://example.invalid/g28-b.gguf\n  sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+        }
+      },
+      "overlay": null,
+      "expect": {
+        "manifests": [
+          {
+            "id": "g28-a",
+            "from": "bundled",
+            "file": "chat/g28-a.yaml"
+          },
+          {
+            "id": "g28-b",
+            "from": "bundled",
+            "file": "chat/g28-b.yaml"
+          }
+        ],
+        "unsupported": [],
+        "errors": [],
+        "shadowed": []
+      }
+    },
+    {
+      "id": "d02-drive-only-id",
+      "why": "6.2 \"An id in both ...\": \"manifests lists the bundle's, then the overlay's, each in walk order\"; an id only the drive holds is listed from the overlay; runtime-sources.yaml is skipped inside a folder as F-23 holds as built",
+      "bundled": {
+        "chat/g28-a.yaml": {
+          "text": "id: g28-a\ndisplay_name: Golden g28-a\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g28-a.gguf\nsha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\ndownload:\n  url: https://example.invalid/g28-a.gguf\n  sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+        },
+        "chat/g28-b.yaml": {
+          "text": "id: g28-b\ndisplay_name: Golden g28-b\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g28-b.gguf\nsha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\ndownload:\n  url: https://example.invalid/g28-b.gguf\n  sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+        }
+      },
+      "overlay": {
+        "mine/g28-mine.yaml": {
+          "text": "id: g28-mine\ndisplay_name: Golden g28-mine\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g28-mine.gguf\nsha256: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\ndownload:\n  url: https://example.invalid/g28-mine.gguf\n  sha256: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+        },
+        "runtime-sources.yaml": {
+          "text": "runtime sources\n"
+        }
+      },
+      "expect": {
+        "manifests": [
+          {
+            "id": "g28-a",
+            "from": "bundled",
+            "file": "chat/g28-a.yaml"
+          },
+          {
+            "id": "g28-b",
+            "from": "bundled",
+            "file": "chat/g28-b.yaml"
+          },
+          {
+            "id": "g28-mine",
+            "from": "overlay",
+            "file": "mine/g28-mine.yaml"
+          }
+        ],
+        "unsupported": [],
+        "errors": [],
+        "shadowed": []
+      }
+    },
+    {
+      "id": "d03-id-in-both",
+      "why": "6.2 \"An id in both the bundle and the drive\": the overlay's entry whose id is in the bundle's id set is shadowed: not listed, no error, returned with its id and file; the bundle's entry is the model",
+      "bundled": {
+        "chat/g28-a.yaml": {
+          "text": "id: g28-a\ndisplay_name: Golden g28-a\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g28-a.gguf\nsha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\ndownload:\n  url: https://example.invalid/g28-a.gguf\n  sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+        },
+        "chat/g28-b.yaml": {
+          "text": "id: g28-b\ndisplay_name: Golden g28-b\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g28-b.gguf\nsha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\ndownload:\n  url: https://example.invalid/g28-b.gguf\n  sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+        }
+      },
+      "overlay": {
+        "chat/g28-a.yaml": {
+          "text": "id: g28-a\ndisplay_name: Golden g28-a\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g28-a.gguf\nsha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\ndownload:\n  url: https://example.invalid/g28-a.gguf\n  sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+        }
+      },
+      "expect": {
+        "manifests": [
+          {
+            "id": "g28-a",
+            "from": "bundled",
+            "file": "chat/g28-a.yaml"
+          },
+          {
+            "id": "g28-b",
+            "from": "bundled",
+            "file": "chat/g28-b.yaml"
+          }
+        ],
+        "unsupported": [],
+        "errors": [],
+        "shadowed": [
+          {
+            "id": "g28-a",
+            "file": "chat/g28-a.yaml"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d04-user-manifest-with-an-app-owned-id",
+      "why": "6.2 \"A user manifest with an app-owned id\": shadowed, its file stays on the drive and the app lists the bundle's entry (the user's edit is not read)",
+      "bundled": {
+        "chat/g28-a.yaml": {
+          "text": "id: g28-a\ndisplay_name: Golden g28-a\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g28-a.gguf\nsha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\ndownload:\n  url: https://example.invalid/g28-a.gguf\n  sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+        },
+        "chat/g28-b.yaml": {
+          "text": "id: g28-b\ndisplay_name: Golden g28-b\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g28-b.gguf\nsha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\ndownload:\n  url: https://example.invalid/g28-b.gguf\n  sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+        }
+      },
+      "overlay": {
+        "mine/my-g28-a.yaml": {
+          "text": "id: g28-a\ndisplay_name: My edited g28-a\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g28-a.gguf\nsha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\ndownload:\n  url: https://example.invalid/g28-a.gguf\n  sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+        }
+      },
+      "expect": {
+        "manifests": [
+          {
+            "id": "g28-a",
+            "from": "bundled",
+            "file": "chat/g28-a.yaml"
+          },
+          {
+            "id": "g28-b",
+            "from": "bundled",
+            "file": "chat/g28-b.yaml"
+          }
+        ],
+        "unsupported": [],
+        "errors": [],
+        "shadowed": [
+          {
+            "id": "g28-a",
+            "file": "mine/my-g28-a.yaml"
+          }
+        ]
+      },
+      "then": "the display name the app lists for g28-a is the bundle's (`Golden g28-a`), never `My edited g28-a`"
+    },
+    {
+      "id": "d05-newer-overlay-entry-of-a-bundled-id",
+      "why": "6.2 \"An id in both ...\": \"An overlay entry, usable or newer, whose id is in that set is shadowed\": not in unsupported",
+      "bundled": {
+        "chat/g28-a.yaml": {
+          "text": "id: g28-a\ndisplay_name: Golden g28-a\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g28-a.gguf\nsha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\ndownload:\n  url: https://example.invalid/g28-a.gguf\n  sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+        },
+        "chat/g28-b.yaml": {
+          "text": "id: g28-b\ndisplay_name: Golden g28-b\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g28-b.gguf\nsha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\ndownload:\n  url: https://example.invalid/g28-b.gguf\n  sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+        }
+      },
+      "overlay": {
+        "chat/g28-a-next.yaml": {
+          "text": "id: g28-a\ndisplay_name: Golden g28-a\nfamily: golden\nrole: chat\nmin_app_version: 9.0.0\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g28-a.gguf\nsha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\ndownload:\n  url: https://example.invalid/g28-a.gguf\n  sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+        }
+      },
+      "expect": {
+        "manifests": [
+          {
+            "id": "g28-a",
+            "from": "bundled",
+            "file": "chat/g28-a.yaml"
+          },
+          {
+            "id": "g28-b",
+            "from": "bundled",
+            "file": "chat/g28-b.yaml"
+          }
+        ],
+        "unsupported": [],
+        "errors": [],
+        "shadowed": [
+          {
+            "id": "g28-a",
+            "file": "chat/g28-a-next.yaml"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d06-newer-overlay-entry-of-a-drive-only-id",
+      "why": "6.2 \"An id in both ...\": \"unsupported and errors hold both folders'\"; F-23: a min_app_version above the app lists the file under \"Needs a newer HilbertRaum\"",
+      "bundled": {
+        "chat/g28-a.yaml": {
+          "text": "id: g28-a\ndisplay_name: Golden g28-a\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g28-a.gguf\nsha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\ndownload:\n  url: https://example.invalid/g28-a.gguf\n  sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+        },
+        "chat/g28-b.yaml": {
+          "text": "id: g28-b\ndisplay_name: Golden g28-b\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g28-b.gguf\nsha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\ndownload:\n  url: https://example.invalid/g28-b.gguf\n  sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+        }
+      },
+      "overlay": {
+        "mine/g28-later.yaml": {
+          "text": "id: g28-later\ndisplay_name: Golden g28-later\nfamily: golden\nrole: chat\nmin_app_version: 9.0.0\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g28-later.gguf\nsha256: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\ndownload:\n  url: https://example.invalid/g28-later.gguf\n  sha256: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+        }
+      },
+      "expect": {
+        "manifests": [
+          {
+            "id": "g28-a",
+            "from": "bundled",
+            "file": "chat/g28-a.yaml"
+          },
+          {
+            "id": "g28-b",
+            "from": "bundled",
+            "file": "chat/g28-b.yaml"
+          }
+        ],
+        "unsupported": [
+          {
+            "id": "g28-later",
+            "from": "overlay",
+            "file": "mine/g28-later.yaml"
+          }
+        ],
+        "errors": [],
+        "shadowed": []
+      }
+    },
+    {
+      "id": "d07-invalid-overlay-file-of-a-bundled-id",
+      "why": "6.2 \"An id in both ...\": \"So is an overlay file that parses to a mapping whose id is a non-empty string in that set but that does not validate (...): shadowed, not an errors entry\" (here: the top-level sha256 missing, as F-23's golden d02-missing-required)",
+      "bundled": {
+        "chat/g28-a.yaml": {
+          "text": "id: g28-a\ndisplay_name: Golden g28-a\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g28-a.gguf\nsha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\ndownload:\n  url: https://example.invalid/g28-a.gguf\n  sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+        },
+        "chat/g28-b.yaml": {
+          "text": "id: g28-b\ndisplay_name: Golden g28-b\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g28-b.gguf\nsha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\ndownload:\n  url: https://example.invalid/g28-b.gguf\n  sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+        }
+      },
+      "overlay": {
+        "chat/g28-a.yaml": {
+          "text": "id: g28-a\ndisplay_name: Golden g28-a\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g28-a.gguf\ndownload:\n  url: https://example.invalid/g28-a.gguf\n  sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+        }
+      },
+      "expect": {
+        "manifests": [
+          {
+            "id": "g28-a",
+            "from": "bundled",
+            "file": "chat/g28-a.yaml"
+          },
+          {
+            "id": "g28-b",
+            "from": "bundled",
+            "file": "chat/g28-b.yaml"
+          }
+        ],
+        "unsupported": [],
+        "errors": [],
+        "shadowed": [
+          {
+            "id": "g28-a",
+            "file": "chat/g28-a.yaml"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d08-invalid-overlay-file-of-a-drive-only-id",
+      "why": "6.2 \"An id in both ...\": \"errors hold both folders'\"; inside the overlay F-23 holds as built (a missing required key drops the file with a log line), so the file is an errors entry as today",
+      "bundled": {
+        "chat/g28-a.yaml": {
+          "text": "id: g28-a\ndisplay_name: Golden g28-a\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g28-a.gguf\nsha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\ndownload:\n  url: https://example.invalid/g28-a.gguf\n  sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+        },
+        "chat/g28-b.yaml": {
+          "text": "id: g28-b\ndisplay_name: Golden g28-b\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g28-b.gguf\nsha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\ndownload:\n  url: https://example.invalid/g28-b.gguf\n  sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+        }
+      },
+      "overlay": {
+        "mine/g28-broken.yaml": {
+          "text": "id: g28-broken\ndisplay_name: Golden g28-broken\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g28-broken.gguf\ndownload:\n  url: https://example.invalid/g28-broken.gguf\n  sha256: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+        }
+      },
+      "expect": {
+        "manifests": [
+          {
+            "id": "g28-a",
+            "from": "bundled",
+            "file": "chat/g28-a.yaml"
+          },
+          {
+            "id": "g28-b",
+            "from": "bundled",
+            "file": "chat/g28-b.yaml"
+          }
+        ],
+        "unsupported": [],
+        "errors": [
+          {
+            "from": "overlay",
+            "file": "mine/g28-broken.yaml"
+          }
+        ],
+        "shadowed": []
+      }
+    },
+    {
+      "id": "d09-bundled-newer-id-shadows-a-usable-overlay-entry",
+      "why": "6.2 \"An id in both ...\": \"the bundle's id set is every id the bundle's F-23 walk lists, in manifests or unsupported\": an id the bundle lists as newer shadows a usable overlay entry of that id (F-23's \"usable beats newer\" holds inside each folder only)",
+      "bundled": {
+        "chat/g28-a.yaml": {
+          "text": "id: g28-a\ndisplay_name: Golden g28-a\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g28-a.gguf\nsha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\ndownload:\n  url: https://example.invalid/g28-a.gguf\n  sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+        },
+        "chat/g28-n.yaml": {
+          "text": "id: g28-n\ndisplay_name: Golden g28-n\nfamily: golden\nrole: chat\nmin_app_version: 9.0.0\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g28-n.gguf\nsha256: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\ndownload:\n  url: https://example.invalid/g28-n.gguf\n  sha256: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+        }
+      },
+      "overlay": {
+        "chat/g28-n.yaml": {
+          "text": "id: g28-n\ndisplay_name: Golden g28-n\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g28-n.gguf\nsha256: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\ndownload:\n  url: https://example.invalid/g28-n.gguf\n  sha256: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+        }
+      },
+      "expect": {
+        "manifests": [
+          {
+            "id": "g28-a",
+            "from": "bundled",
+            "file": "chat/g28-a.yaml"
+          }
+        ],
+        "unsupported": [
+          {
+            "id": "g28-n",
+            "from": "bundled",
+            "file": "chat/g28-n.yaml"
+          }
+        ],
+        "errors": [],
+        "shadowed": [
+          {
+            "id": "g28-n",
+            "file": "chat/g28-n.yaml"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d10-overlay-missing",
+      "why": "6.2 \"The overlay\": an overlay that cannot be used (missing) counts as none: the bundle alone is listed, nothing joins errors",
+      "bundled": {
+        "chat/g28-a.yaml": {
+          "text": "id: g28-a\ndisplay_name: Golden g28-a\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g28-a.gguf\nsha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\ndownload:\n  url: https://example.invalid/g28-a.gguf\n  sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+        },
+        "chat/g28-b.yaml": {
+          "text": "id: g28-b\ndisplay_name: Golden g28-b\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g28-b.gguf\nsha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\ndownload:\n  url: https://example.invalid/g28-b.gguf\n  sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+        }
+      },
+      "overlay": {
+        "missing": true
+      },
+      "expect": {
+        "manifests": [
+          {
+            "id": "g28-a",
+            "from": "bundled",
+            "file": "chat/g28-a.yaml"
+          },
+          {
+            "id": "g28-b",
+            "from": "bundled",
+            "file": "chat/g28-b.yaml"
+          }
+        ],
+        "unsupported": [],
+        "errors": [],
+        "shadowed": []
+      }
+    },
+    {
+      "id": "d11-overlay-is-a-file",
+      "why": "6.2 \"The overlay\": not a folder -> none",
+      "bundled": {
+        "chat/g28-a.yaml": {
+          "text": "id: g28-a\ndisplay_name: Golden g28-a\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g28-a.gguf\nsha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\ndownload:\n  url: https://example.invalid/g28-a.gguf\n  sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+        },
+        "chat/g28-b.yaml": {
+          "text": "id: g28-b\ndisplay_name: Golden g28-b\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g28-b.gguf\nsha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\ndownload:\n  url: https://example.invalid/g28-b.gguf\n  sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+        }
+      },
+      "overlay": {
+        "isFile": "x\n"
+      },
+      "expect": {
+        "manifests": [
+          {
+            "id": "g28-a",
+            "from": "bundled",
+            "file": "chat/g28-a.yaml"
+          },
+          {
+            "id": "g28-b",
+            "from": "bundled",
+            "file": "chat/g28-b.yaml"
+          }
+        ],
+        "unsupported": [],
+        "errors": [],
+        "shadowed": []
+      }
+    },
+    {
+      "id": "d12-overlay-not-listable",
+      "why": "6.2 \"The overlay\": not listable -> none (the bundle alone, nothing joins errors)",
+      "bundled": {
+        "chat/g28-a.yaml": {
+          "text": "id: g28-a\ndisplay_name: Golden g28-a\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g28-a.gguf\nsha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\ndownload:\n  url: https://example.invalid/g28-a.gguf\n  sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+        },
+        "chat/g28-b.yaml": {
+          "text": "id: g28-b\ndisplay_name: Golden g28-b\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g28-b.gguf\nsha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\ndownload:\n  url: https://example.invalid/g28-b.gguf\n  sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+        }
+      },
+      "overlay": {
+        "mine/g28-mine.yaml": {
+          "text": "id: g28-mine\ndisplay_name: Golden g28-mine\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g28-mine.gguf\nsha256: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\ndownload:\n  url: https://example.invalid/g28-mine.gguf\n  sha256: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+        }
+      },
+      "faults": [
+        {
+          "op": "readdir",
+          "path": "<overlay>",
+          "code": "EACCES",
+          "syscall": "scandir"
+        }
+      ],
+      "expect": {
+        "manifests": [
+          {
+            "id": "g28-a",
+            "from": "bundled",
+            "file": "chat/g28-a.yaml"
+          },
+          {
+            "id": "g28-b",
+            "from": "bundled",
+            "file": "chat/g28-b.yaml"
+          }
+        ],
+        "unsupported": [],
+        "errors": [],
+        "shadowed": []
+      }
+    },
+    {
+      "id": "d13-overlay-path-is-a-link",
+      "why": "6.2 \"The overlay\": \"A link at the overlay's own path is followed\" (a junction on win32, a symbolic link elsewhere), so its folder's files are read",
+      "bundled": {
+        "chat/g28-a.yaml": {
+          "text": "id: g28-a\ndisplay_name: Golden g28-a\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g28-a.gguf\nsha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\ndownload:\n  url: https://example.invalid/g28-a.gguf\n  sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+        },
+        "chat/g28-b.yaml": {
+          "text": "id: g28-b\ndisplay_name: Golden g28-b\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g28-b.gguf\nsha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\ndownload:\n  url: https://example.invalid/g28-b.gguf\n  sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+        }
+      },
+      "overlay": {
+        "linkTo": {
+          "mine/g28-mine.yaml": {
+            "text": "id: g28-mine\ndisplay_name: Golden g28-mine\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g28-mine.gguf\nsha256: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\ndownload:\n  url: https://example.invalid/g28-mine.gguf\n  sha256: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+          }
+        }
+      },
+      "expect": {
+        "manifests": [
+          {
+            "id": "g28-a",
+            "from": "bundled",
+            "file": "chat/g28-a.yaml"
+          },
+          {
+            "id": "g28-b",
+            "from": "bundled",
+            "file": "chat/g28-b.yaml"
+          },
+          {
+            "id": "g28-mine",
+            "from": "overlay",
+            "file": "mine/g28-mine.yaml"
+          }
+        ],
+        "unsupported": [],
+        "errors": [],
+        "shadowed": []
+      }
+    },
+    {
+      "id": "d14-bundled-null",
+      "why": "6.2 \"An id in both ...\": \"With bundled null the overlay is read alone, as today\": nothing is shadowed",
+      "bundled": null,
+      "overlay": {
+        "chat/g28-a.yaml": {
+          "text": "id: g28-a\ndisplay_name: Golden g28-a\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g28-a.gguf\nsha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\ndownload:\n  url: https://example.invalid/g28-a.gguf\n  sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+        },
+        "mine/g28-mine.yaml": {
+          "text": "id: g28-mine\ndisplay_name: Golden g28-mine\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g28-mine.gguf\nsha256: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\ndownload:\n  url: https://example.invalid/g28-mine.gguf\n  sha256: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+        }
+      },
+      "expect": {
+        "manifests": [
+          {
+            "id": "g28-a",
+            "from": "overlay",
+            "file": "chat/g28-a.yaml"
+          },
+          {
+            "id": "g28-mine",
+            "from": "overlay",
+            "file": "mine/g28-mine.yaml"
+          }
+        ],
+        "unsupported": [],
+        "errors": [],
+        "shadowed": []
+      }
+    },
+    {
+      "id": "d15-release-1-reads-a-later-mirror",
+      "why": "6.2 \"F-23 as release 1 applies it\": release 1 (1.0.0) reads its own bundle and the drive's folder as the overlay: an id only a later version ships reaches it through the overlay, read by F-23 (a minimum above 1.0.0 lists it under \"Needs a newer HilbertRaum\"); the mirror's copy of a bundled id is shadowed",
+      "running": "1.0.0",
+      "bundled": {
+        "chat/g28-a.yaml": {
+          "text": "id: g28-a\ndisplay_name: Golden g28-a\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g28-a.gguf\nsha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\ndownload:\n  url: https://example.invalid/g28-a.gguf\n  sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+        },
+        "chat/g28-b.yaml": {
+          "text": "id: g28-b\ndisplay_name: Golden g28-b\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g28-b.gguf\nsha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\ndownload:\n  url: https://example.invalid/g28-b.gguf\n  sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+        }
+      },
+      "overlay": {
+        "chat/g28-a.yaml": {
+          "text": "id: g28-a\ndisplay_name: Golden g28-a\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g28-a.gguf\nsha256: 9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f\ndownload:\n  url: https://example.invalid/g28-a.gguf\n  sha256: 9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+        },
+        "chat/g28-b.yaml": {
+          "text": "id: g28-b\ndisplay_name: Golden g28-b\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g28-b.gguf\nsha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\ndownload:\n  url: https://example.invalid/g28-b.gguf\n  sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+        },
+        "chat/g28-later.yaml": {
+          "text": "id: g28-later\ndisplay_name: Golden g28-later\nfamily: golden\nrole: chat\nmin_app_version: 1.1.0\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g28-later.gguf\nsha256: 2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f\ndownload:\n  url: https://example.invalid/g28-later.gguf\n  sha256: 2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+        },
+        "chat/g28-new.yaml": {
+          "text": "id: g28-new\ndisplay_name: Golden g28-new\nfamily: golden\nrole: chat\nformat: gguf\nruntime: llama_cpp\nlicense: apache-2.0\nsize_on_disk_gb: 0.000001\nrecommended_min_ram_gb: 1\nrecommended_ram_gb: 1\nrecommended_context_tokens: 2048\nlocal_path: models/chat/g28-new.gguf\nsha256: 1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f\ndownload:\n  url: https://example.invalid/g28-new.gguf\n  sha256: 1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f\n  size_bytes: 9\n  license_url: https://example.invalid/LICENSE\nlicense_review:\n  status: approved\n  reviewed_by: golden\n  reviewed_at: '2026-12-18'\n  notes: P8 golden\n"
+        },
+        "runtime-sources.yaml": {
+          "text": "runtime sources\n"
+        }
+      },
+      "expect": {
+        "manifests": [
+          {
+            "id": "g28-a",
+            "from": "bundled",
+            "file": "chat/g28-a.yaml"
+          },
+          {
+            "id": "g28-b",
+            "from": "bundled",
+            "file": "chat/g28-b.yaml"
+          },
+          {
+            "id": "g28-new",
+            "from": "overlay",
+            "file": "chat/g28-new.yaml"
+          }
+        ],
+        "unsupported": [
+          {
+            "id": "g28-later",
+            "from": "overlay",
+            "file": "chat/g28-later.yaml"
+          }
+        ],
+        "errors": [],
+        "shadowed": [
+          {
+            "id": "g28-a",
+            "file": "chat/g28-a.yaml"
+          },
+          {
+            "id": "g28-b",
+            "file": "chat/g28-b.yaml"
+          }
+        ]
+      }
+    }
+  ],
+  "notAsserted": [
+    "the one content-free line an overlay that cannot be used logs (6.2 \"The overlay\"): the record names no event and no file for it, so no case asserts its words",
+    "the order of `shadowed` among several entries: the cases with two entries list them in the overlay's walk order, which the record does not state for `shadowed`; compare d15's `shadowed` as a set"
+  ]
+}

@@ -1,4 +1,11 @@
-import { discoverManifests, manifestFiles, weightPath, type DiscoveredManifest } from './models'
+import {
+  discoverModelManifests,
+  manifestFiles,
+  noManifestSources,
+  weightPath,
+  type DiscoveredManifest,
+  type ManifestSources
+} from './models'
 import { pickManifestForRole, type ModelRole } from '../../shared/manifest'
 
 // M-A3 (audit-2026-06-13): the embeddings / reranker / transcriber resolvers in index.ts
@@ -31,7 +38,8 @@ export interface ResolvedModel {
  *
  * #848 — WHICH manifest: `pickManifestForRole` (shared/manifest.ts; the Performance rows and the Models-screen ★
  * use the same function). Among the USABLE manifests, the first one flagged `default_for_role: true`, else the
- * first of the role in walk order (`discoverManifests` takes each folder's entry names in code-unit order). The
+ * first of the role in walk order (the bundle's, then the drive overlay's, each folder's entry names in code-unit
+ * order; app-update F-28). The
  * flag keeps the embedder put when a release or a user adds a second embeddings manifest, on every app that
  * shares the drive. A flagged manifest wins whether or not its file is present: a missing default embedder
  * composes the mock, never another installed one, whose vectors would not match the index. But when NO usable
@@ -42,7 +50,7 @@ export interface ResolvedModel {
  * decide it (settings are unreadable here, and the embedder never swaps mid-session; known-limitations.md).
  */
 export function resolveModelByRole(
-  manifestsDir: string | null,
+  manifestSources: ManifestSources,
   rootPath: string,
   role: ModelRole,
   opts: {
@@ -56,9 +64,9 @@ export function resolveModelByRole(
     discovered?: DiscoveredManifest[]
   } = {}
 ): ResolvedModel | null {
-  if (!manifestsDir) return null
+  if (noManifestSources(manifestSources)) return null
   try {
-    const manifests = opts.discovered ?? discoverManifests(manifestsDir).manifests
+    const manifests = opts.discovered ?? discoverModelManifests(manifestSources).manifests
     const found = pickManifestForRole(
       manifests.map((m) => m.manifest),
       role

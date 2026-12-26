@@ -1,4 +1,5 @@
 import type { Db } from './db'
+import type { ManifestSources } from './models'
 import type { ResolvedPaths } from './workspace'
 import type { WorkspaceController } from './workspace-vault'
 import type { RuntimeManager } from './runtime'
@@ -85,14 +86,14 @@ export interface AppContext {
    */
   translator?: Translator | null
   /**
-   * Directory holding model-manifests, or null if it could not be located. The model list reads
-   * it; a launcher start points it at the drive's copy (`HILBERTRAUM_MANIFESTS_DIR`).
+   * App-update F-28: where every reader of a model manifest reads (`discoverModelManifests`): the app's own bundle,
+   * then the drive's `model-manifests/` as an overlay for the ids the bundle does not hold (`resolveManifestSources`).
    */
-  manifestsDir: string | null
+  manifestSources: ManifestSources
   /**
    * The app's OWN `model-manifests/` (`resolveBundledManifestsDir`: packaged, exactly
    * `resources/model-manifests`; dev, the checkout's), never `HILBERTRAUM_MANIFESTS_DIR`. The AI-engine
-   * pins come from here, never from `manifestsDir` (#842: on a launcher start that is the drive's
+   * pins come from here, never from the drive's overlay (#842: on a launcher start that was the drive's
    * copy, so a new app on a drive whose manifests were not refreshed compared the engine with the
    * drive's old pin and never offered its update). Also the OCR installer's second source list, per
    * file (#410, #841). Required, so no context can leave it out by accident; null reads as "no engine sources".
@@ -152,6 +153,12 @@ export interface AppContext {
    * and graphics legs and says the speed leg was skipped (#393). Optional (partial test contexts).
    */
   cancelBenchmark?: () => void
+  /**
+   * App-update T8.8 E9: drop the names of the user's files the engine file jobs hold (the wrong files and the ignored
+   * ones, §6.5 "The file way: the window and the files"), so no read after the lock serves them. Assigned by
+   * registerEngineIpc; the lock teardown calls it. Optional (partial test contexts).
+   */
+  forgetEngineFileNames?: () => void
   /**
    * #782: internet access was switched off (`on` false) or back on — a real flip of the setting
    * (`settings:update`). Off stops each manager's running job: a transfer at once, a job checking

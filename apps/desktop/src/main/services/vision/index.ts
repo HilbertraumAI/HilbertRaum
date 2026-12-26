@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { AppContext } from '../context'
 import type { ImageAnalyzeRequest, ImageJob, VisionErrorCode, VisionStatus } from '../../../shared/types'
-import { discoverManifests, mmprojPath, weightPath, type ModelStartVerdict } from '../models'
+import { discoverModelManifests, mmprojPath, noManifestSources, weightPath, type ModelStartVerdict } from '../models'
 import { resolveLlamaServerPath } from '../runtime/sidecar'
 import { isEngineCannotRunError, isEngineFilesUnreadableError } from '../runtime/engine-load'
 import { log } from '../logging'
@@ -498,8 +498,8 @@ export function createVisionRuntimeFromContext(ctx: AppContext, status: VisionSt
     isDev: ctx.isDev
   })
   if (!binPath) throw new Error('No llama-server binary for the vision sidecar')
-  if (!ctx.manifestsDir || !status.modelId) throw new Error('No vision model resolved')
-  const found = discoverManifests(ctx.manifestsDir).manifests.find(
+  if (noManifestSources(ctx.manifestSources) || !status.modelId) throw new Error('No vision model resolved')
+  const found = discoverModelManifests(ctx.manifestSources).manifests.find(
     (m) => m.manifest.id === status.modelId
   )
   if (!found) throw new Error(`Vision model "${status.modelId}" not found`)

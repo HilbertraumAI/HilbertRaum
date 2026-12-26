@@ -6,8 +6,10 @@ import {
   failureSignature,
   isBindRaceError,
   isStartAbortError,
+  programPath,
   waitUnlessAborted,
   type LlamaServerOptions,
+  type ProgramPath,
   type UnexpectedExitInfo
 } from '../runtime/sidecar'
 import { isEngineCannotRunError, isEngineFilesUnreadableError } from '../runtime/engine-load'
@@ -74,7 +76,8 @@ export type E5EmbedderDeps = Pick<
 export interface E5EmbedderOptions extends E5EmbedderDeps {
   /** Embedding-model id tag (the manifest id) written to `embeddings.embedding_model_id`. */
   id: string
-  binPath: string
+  /** The `llama-server` program; a resolver is read at each start (T8.8 E1, `ProgramPath`). */
+  binPath: ProgramPath
   /** Absolute path to the E5 GGUF weight file. */
   modelPath: string
   contextTokens?: number
@@ -429,7 +432,7 @@ export class E5Embedder implements Embedder {
     // processing them ~1 at a time. `max(ctx, …)` keeps batch ≥ ctx for raised contexts.
     const physicalBatch = Math.max(ctx, EMBED_PHYSICAL_BATCH_TOKENS)
     const server = new LlamaServer({
-      binPath: this.opts.binPath,
+      binPath: programPath(this.opts.binPath),
       modelPath: this.opts.modelPath,
       contextTokens: ctx,
       // `--embedding` switches llama-server to the embeddings endpoint; mean pooling

@@ -1,0 +1,218 @@
+{
+  "contract": "The re-verification (2a) (record 6.9 \"The re-verification (2a)\", \"What it logs\"; 5.7 status `appDamaged` (P8 adds), \"One notice at a time\" (P8), \"The outcome notices' buttons\" (P8), \"When a shown notice is logged\"; table B.9 UPD-APP-DAMAGED). Each case is a first start of 1.1.0 on updated-p8 with a change; expected: the reverified line, status.drive.appDamaged, and the notice. Written from the record alone (PROVENANCE.md)",
+  "schema": "schema.md",
+  "notice": {
+    "code": "UPD-APP-DAMAGED",
+    "keys": {
+      "text": "updates.outcome.appDamaged.text",
+      "help": "updates.outcome.appDamaged.help while \"Go back\" is offered, else updates.outcome.appDamaged.helpNoGoBack"
+    },
+    "params": "{systems}: the damaged systems in the order win32, darwin, linux, which the window names and joins",
+    "places": [
+      "Home",
+      "Settings > Updates"
+    ],
+    "never": [
+      "the unlock card"
+    ],
+    "after": "the unlock only",
+    "rank": "inside the outcome rank, right after the sweep's UPD-FILE-DAMAGED-ON-DRIVE and before UPD-UPDATED",
+    "buttons": [],
+    "x": "closes it for the run; writes nothing (no last-result.seen)",
+    "shownLine": "notice code=UPD-APP-DAMAGED, once per process, written only while status.drive.appDamaged is not null",
+    "everyStart": "at every start until the apps match: the damage keeps step (6) from running, so the part runs again"
+  },
+  "cases": [
+    {
+      "id": "rv01-none",
+      "why": "every root app equals its files[] entry; every start file a regular file",
+      "drive": {
+        "base": "updated-p8"
+      },
+      "expect": {
+        "line": "r1-app {os} reverified version=1.1.0 apps=3 starts=3 damaged=0 envelope=verified",
+        "appDamaged": null
+      }
+    },
+    {
+      "id": "rv02-app-differs",
+      "why": "\"Damaged: a root app that differs\"",
+      "drive": {
+        "base": "updated-p8",
+        "set": {
+          "HilbertRaum-1.1.0-mac-arm64.app.zip": {
+            "file": "app-darwin-1.1.0-other"
+          }
+        }
+      },
+      "expect": {
+        "line": "r1-app {os} reverified version=1.1.0 apps=3 starts=3 damaged=1 envelope=verified",
+        "appDamaged": {
+          "systems": [
+            "darwin"
+          ]
+        }
+      }
+    },
+    {
+      "id": "rv03-folder-at-a-start-file",
+      "why": "\"Damaged: ... a folder or link at its system's start file's name\"",
+      "drive": {
+        "base": "updated-p8",
+        "set": {
+          "start-hilbertraum.sh": null,
+          "start-hilbertraum.sh/x": {
+            "text": "x\n"
+          }
+        }
+      },
+      "expect": {
+        "line": "r1-app {os} reverified version=1.1.0 apps=3 starts=3 damaged=1 envelope=verified",
+        "appDamaged": {
+          "systems": [
+            "linux"
+          ]
+        }
+      }
+    },
+    {
+      "id": "rv04-link-at-a-start-file",
+      "why": "\"Damaged: ... a folder or link at its system's start file's name\"",
+      "host": {
+        "os": [
+          "darwin",
+          "linux"
+        ]
+      },
+      "drive": {
+        "base": "updated-p8",
+        "set": {
+          "Start HilbertRaum.cmd": {
+            "link": "READ ME FIRST.txt"
+          }
+        }
+      },
+      "expect": {
+        "line": "r1-app {os} reverified version=1.1.0 apps=3 starts=3 damaged=1 envelope=verified",
+        "appDamaged": {
+          "systems": [
+            "win32"
+          ]
+        }
+      }
+    },
+    {
+      "id": "rv05-two-systems-and-both-faults",
+      "why": "\"Each damaged system is named once in one notice ... whether its app, its start file's name or both are at fault\"; the order win32, darwin, linux; damaged counts systems",
+      "drive": {
+        "base": "updated-p8",
+        "set": {
+          "HilbertRaum-1.1.0.AppImage": {
+            "file": "app-linux-1.1.0-other"
+          },
+          "start-hilbertraum.sh": null,
+          "start-hilbertraum.sh/x": {
+            "text": "x\n"
+          },
+          "HilbertRaum-1.1.0-portable.exe": {
+            "file": "app-win32-1.1.0-other"
+          }
+        }
+      },
+      "expect": {
+        "line": "r1-app {os} reverified version=1.1.0 apps=3 starts=3 damaged=2 envelope=verified",
+        "appDamaged": {
+          "systems": [
+            "win32",
+            "linux"
+          ]
+        }
+      }
+    },
+    {
+      "id": "rv06-start-file-of-other-bytes",
+      "why": "\"Not damaged, the reconcile's alone: a start file that is absent or is a regular file, whatever its bytes\"",
+      "drive": {
+        "base": "updated-p8",
+        "set": {
+          "Start HilbertRaum.command": {
+            "text": "my own start\n"
+          }
+        }
+      },
+      "expect": {
+        "line": "r1-app {os} reverified version=1.1.0 apps=3 starts=3 damaged=0 envelope=verified",
+        "appDamaged": null
+      }
+    },
+    {
+      "id": "rv07-start-file-of-a-system-without-root-app",
+      "why": "\"Not damaged ...: the start file of a system with no root app\"; only systems with a root app of the running version are checked",
+      "drive": {
+        "base": "updated-p8",
+        "set": {
+          "HilbertRaum-1.1.0.AppImage": null,
+          "start-hilbertraum.sh": null,
+          "start-hilbertraum.sh/x": {
+            "text": "x\n"
+          }
+        }
+      },
+      "expect": {
+        "line": "r1-app {os} reverified version=1.1.0 apps=2 starts=2 damaged=0 envelope=verified",
+        "appDamaged": null
+      }
+    },
+    {
+      "id": "rv08-root-app-of-another-version",
+      "why": "\"for each system with a root app of the running version (rootSystems)\": a 1.0.0 app at the root is not hashed",
+      "drive": {
+        "base": "updated-p8",
+        "set": {
+          "HilbertRaum-1.1.0.AppImage": null,
+          "HilbertRaum-1.0.0.AppImage": {
+            "file": "app-linux-1.0.0"
+          }
+        }
+      },
+      "expect": {
+        "line": "r1-app {os} reverified version=1.1.0 apps=2 starts=2 damaged=0 envelope=verified",
+        "appDamaged": null
+      }
+    },
+    {
+      "id": "rv09-read-me-first",
+      "why": "\"Not damaged ...: READ ME FIRST.txt\" (a folder there included)",
+      "drive": {
+        "base": "updated-p8",
+        "set": {
+          "READ ME FIRST.txt": null,
+          "READ ME FIRST.txt/x": {
+            "text": "x\n"
+          }
+        }
+      },
+      "expect": {
+        "line": "r1-app {os} reverified version=1.1.0 apps=3 starts=3 damaged=0 envelope=verified",
+        "appDamaged": null
+      }
+    },
+    {
+      "id": "rv10-start-file-absent",
+      "why": "\"Not damaged, the reconcile's alone: a start file that is absent\"; \"What it logs\": \"`starts` the start files of those systems at whose name lstat found an entry, of any kind\" (T8.0g STOP S12): this system's start file is absent",
+      "host": {
+        "os": "win32"
+      },
+      "drive": {
+        "base": "updated-p8",
+        "set": {
+          "Start HilbertRaum.cmd": null
+        }
+      },
+      "expect": {
+        "line": "r1-app {os} reverified version=1.1.0 apps=3 starts=2 damaged=0 envelope=verified",
+        "appDamaged": null
+      }
+    }
+  ]
+}

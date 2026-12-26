@@ -95,6 +95,14 @@ export interface EngineProblem {
    * the `cpu/` net the ladder reaches next). Absent otherwise.
    */
   afterInstall?: boolean
+  /**
+   * App-update F-31 (§6.6 "The lookup"; T8.8 E13): a `'files-damaged'` verdict about an update's pin folder
+   * (`<os>@<P>/`, a file it recorded gone or its marker damaged), which the status read reports while the
+   * lookup runs the current copy (`<os>/`): the engine keeps working. The notice says the new engine's files
+   * are damaged and offers both reinstalls (download and files); "Check again" checks that folder's program.
+   * Never `afterInstall`. Absent otherwise.
+   */
+  pinFolder?: boolean
 }
 
 /** What "Check again" (`engine:recheck`, #530) found: the problems still present after the check. */
@@ -122,6 +130,13 @@ export interface AppStatus {
   /** Effective network permission = policy ceiling ∧ user setting. */
   networkAllowed: boolean
   activeModelId: string | null
+  /**
+   * W-70 (app-update plan, T3.11): `activeModelId` names a model this version cannot list (a newer version chose it
+   * before a "Go back"), so it is never started (the unlock's notice C09 says why) and Home shows its no-model state
+   * rather than "Getting ready…". Read once per unlocked session and model id. Optional so older status fixtures stay
+   * valid; absent reads as false.
+   */
+  activeModelUnavailable?: boolean
   hardwareProfile: HardwareProfile
   workspaceMode: WorkspaceMode
   workspaceReady: boolean
@@ -300,7 +315,11 @@ export interface PrivacyPolicy {
  */
 export interface PolicyStatus {
   policy: PrivacyPolicy
-  /** A `config/policy.json` was found + parsed. */
+  /**
+   * A `config/policy.json` was found and read: `true` for a malformed one too (its parse falls back to the base
+   * policy), `false` when it is missing or the read failed. Not "the policy parsed": the update policy's "policy file
+   * unreadable" comes from `readUpdatePolicy`'s `file`, never from this field.
+   */
   policyFilePresent: boolean
   /** A `config/drive.json` was found + parsed. */
   driveFilePresent: boolean
@@ -366,6 +385,32 @@ export interface WorkspaceStateInfo {
   lockNotice?: 'working_copy_lost' | 'session_not_closed' | 'session_not_closed_full' | 'encrypted_file_missing'
   /** #1024: present exactly when `state` is `start_failed`: the cause the gate words and the code it shows. */
   startFailure?: BackendStartFailure
+  /**
+   * App-update T2.6: the running app's version (`app.getVersion()`, which `main/index.ts` passes the workspace IPC),
+   * on what `getWorkspaceState` and `lockWorkspace` answer in a normal start: the states the gate is shown. The gate
+   * fills the `{version}` of `main.workspace.newer` and `main.workspace.schemaUnreadable` with it before any unlock,
+   * as main fills its own message (`workspaceFailureParams`, `shared/workspace-failure-keys.ts`). Absent in a failed
+   * start (`start_failed`, where nothing is unlocked; the update plan's P6 adds it there) and on the states an unlock,
+   * a create or a password change answers (the shell takes those, not the gate).
+   */
+  appVersion?: string
+  /**
+   * App-update T6.12 (F-21, W-58; docs/app-updates.md §3.6 "The macOS notice's values"): this start is a macOS copy run
+   * from the start file's cache folder with no drive root, so the gate shows `UPD-MAC-CACHE-COPY` in place of the
+   * unlock or the create screen. Present only on such a start, on the states the gate is shown (`getWorkspaceState`,
+   * `lockWorkspace`'s answer), and only until this process's workspace is first `unlocked` (by an unlock, a create or
+   * any other way): from then on no state carries it. Never on a failed start's state (`start_failed`).
+   */
+  macCacheCopy?: true
+  /**
+   * App-update T7.9 part B (docs/app-updates.md §5.7 "Older than the drive", "The older-than-drive notice"): the drive
+   * holds a newer version of HilbertRaum than this one (`version`, the drive's), so the gate shows `UPD-OLDER-THAN-DRIVE`
+   * in place of the unlock or the create screen. Present in the third start mode (a "yes" at the start: the state is
+   * `{ state: 'locked', mode: null, plaintextAllowed: false, encryptionRequired: true, olderThanDrive }`) and, after a
+   * "yes" the update service kept later in the run, on the states the gate is shown (`getWorkspaceState`,
+   * `lockWorkspace`'s answer), as `macCacheCopy` rides. Never on a failed start's state (`start_failed`).
+   */
+  olderThanDrive?: { version: string }
 }
 
 /** Result of an unlock/create action (a wrong password is a normal, non-throwing result).
@@ -378,13 +423,18 @@ export interface WorkspaceStateInfo {
  *  (opening would decrypt the stale snapshot over it); close that program and retry, nothing
  *  is lost.
  *  `workspace_newer` (#247): the database was written by a NEWER build (`PRAGMA user_version`
- *  above this build's `SCHEMA_VERSION`) — refused before any write; update the app. Also (#845)
+ *  above this build's `SCHEMA_VERSION`) — refused before any write; the copy says to install the newer version. Also (#845)
  *  a vault format a newer build wrote (descriptor, KDF, `.enc` frame, rekey journal), refused
  *  before the password is checked.
  *  `vault_open_failed` (#844): the password verified and the data is a database SQLite does not
  *  call damaged, but opening it could not finish (an upgrade step: a full drive, an I/O error, a
  *  bug in a new step). The failed open never rewrites the encrypted vault: free space and retry,
  *  or after an update start the previous version.
+ *  `workspace_schema_unreadable` (W-68, app-update wave T2.14): unlock only. The password verified,
+ *  but SQLite cannot parse the database's schema ("malformed database schema", what a newer
+ *  version's schema text does here, and also damage inside the schema itself). Refused like
+ *  damage (the decrypted copy shredded, `.enc` untouched), with copy that names a newer version
+ *  instead of a backup.
  *  `vault_missing` (#911): the password verified, but the encrypted workspace file is missing from
  *  the drive and no copy was left to restore it from (a damaged one is shredded at this unlock).
  *  Neither `.enc` nor the working file was written; put the file back or
@@ -406,7 +456,11 @@ export interface WorkspaceStateInfo {
  *  `plaintext_not_allowed` (#807): a create without a password, which the policy or the build
  *  does not allow. `refused`: create's password under `MIN_PASSWORD_LENGTH` (or not a string);
  *  for a password change also the workspace locked or a lock under way, or document work in
- *  progress. */
+ *  progress.
+ *  `older_than_drive` (app-update T7.9 part B; rulings Q7): unlock only. The update service's older-than-drive check,
+ *  made before the attempt, answered that the drive holds a newer version of HilbertRaum: no attempt was made and no
+ *  `unlock` line written. Its `message` is a main text the gate never shows: the gate reads the workspace state again
+ *  and shows the notice in place of the card. */
 export type WorkspaceActionResult =
   | { ok: true; state: WorkspaceStateInfo }
   | {
@@ -420,10 +474,12 @@ export type WorkspaceActionResult =
         | 'vault_open_failed'
         | 'vault_recovery_blocked'
         | 'workspace_newer'
+        | 'workspace_schema_unreadable'
         | 'workspace_exists'
         | 'plaintext_not_allowed'
         | 'refused'
         | 'error'
+        | 'older_than_drive'
       message: string
     }
 
@@ -448,6 +504,10 @@ export interface DriveStatus {
   /** On-disk footprint of `workspace/images/` — the saved image-analysis history (#122).
    *  `0` when empty/absent; `null` when the directory could not be read. */
   imagesBytes: number | null
+  /** The app version the drive's builder recorded: `config/drive-release.json`'s valid `app_version` (F-13's
+   *  reader, read again at every call; W-16). `null` on a standalone install, and on a drive without a readable
+   *  record or whose record carries no valid version. Diagnostics shows it as "Version recorded on the drive". */
+  driveAppVersion: string | null
   platform: string
   arch: string
 }
@@ -464,6 +524,15 @@ export interface PreflightResult {
   slowDriveWarning: string | null
   /** Issues worth showing (read-only / very low space). Empty on a healthy drive. */
   problems: string[]
+}
+
+/**
+ * Which build of the chat engine a drive's `runtime/llama.cpp/<os>/` holds (W-70): the install marker's `version` and
+ * `backend`, copied as written (F-24's strings, compared as exact text). `AppSettings.gpuAutoDisabledEngine`.
+ */
+export interface EngineBuildStamp {
+  version: string
+  backend: string
 }
 
 export interface AppSettings {
@@ -543,6 +612,15 @@ export interface AppSettings {
    * Diagnostics' "Try GPU again" (e.g. after a driver update). Never a shipped default.
    */
   gpuAutoDisabled: boolean
+  /**
+   * W-70 (app-update plan, T3.11): the engine build `gpuAutoDisabled` was set under, from the install marker of
+   * `runtime/llama.cpp/<os>/`, or null when that build was unknown. Rewritten with every set, before the flag (the
+   * store writes key by key); cleared by "Try GPU again" and the #530 clear. Read only while the flag is set: the
+   * session-start heal tries the card again when the drive's own build is another one (`healEngineLoadState`). A
+   * flag with no stamp it can read stays. FROZEN for every later writer (release 1 reads it so for life): a plain
+   * object of exactly these two non-empty strings of at most 128 characters, or null; anything more goes in a new key.
+   */
+  gpuAutoDisabledEngine: EngineBuildStamp | null
   /** Timestamped reason (stderr tail) for the last GPU failure, for Diagnostics. */
   gpuLastError: string | null
   /** Cached `--list-devices` probe result (feeds Diagnostics + classifyProfile). */
@@ -666,6 +744,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   // toggle moves a machine to CPU.
   gpuMode: 'auto',
   gpuAutoDisabled: false,
+  gpuAutoDisabledEngine: null,
   gpuLastError: null,
   gpuProbe: null,
   autoStartActiveModel: true,
@@ -789,6 +868,32 @@ export interface ModelInfo {
    * hash). The presence contract the "On this drive" view reads for these entries (design-guidelines §15).
    */
   filesPresent?: boolean
+}
+
+/** A new model the "After the update" card names (app-update T8.10, F-32; docs/app-updates.md §6.4 "The part"). */
+export interface AfterUpdateNewModel {
+  id: string
+  /** The bundle manifest's display name. */
+  name: string
+  /** The sum of its bundled `download` blocks' `size_bytes` (main file, mmproj, `files[]`; an unknown size counts 0). */
+  sizeBytes: number
+}
+
+/** A line of the card's "Changes to your models" (§6.9 "W-32's lines"). */
+export interface AfterUpdateChange {
+  kind: 'repointed' | 'withdrawn' | 'shadowed'
+  id: string
+  /** The bundle manifest's display name; a `shadowed` change's is its id, the one name its line shows. */
+  name: string
+  /** `repointed`: the bytes its facts line names; else null. */
+  sizeBytes: number | null
+}
+
+/** `models:afterUpdate`'s answer (§6.9 "Its data"): the facts of `updates/after-update.txt` for the running version. */
+export interface AfterUpdateInfo {
+  version: string
+  newModels: AfterUpdateNewModel[]
+  changes: AfterUpdateChange[]
 }
 
 /**
@@ -924,7 +1029,65 @@ export interface EngineDownloadJob {
   reinstall?: boolean
   /** True for an update of an engine older than this app's pin (#516: `update: true`). */
   update?: boolean
+  /**
+   * App-update §6.5 "The file way" (T8.5b): `file` for a job that installs from files the user chose
+   * (`engine:installFromFiles`); absent for a download.
+   */
+  way?: 'file'
+  /**
+   * T8.5b: a file job's chosen files whose size fits no archive needed, by base name (at most 20, in the
+   * file window's order, each its first 128 UTF-16 units); the window names them under its end lines.
+   */
+  ignored?: string[]
+  /** T8.5b: a file job's end once it has one (absent while it runs and on a done job): the word the window picks its text by. */
+  fileEnd?: EngineFileEnd
 }
+
+/**
+ * App-update §6.5 "Refusals and failures, and who picks their texts" (T8.5b): the closed word of
+ * `engine:installFromFiles` refused before a job exists, in the order main tests them.
+ */
+export type EngineFileRefusal =
+  | 'locked'
+  | 'alreadyRunning'
+  | 'updateBusy'
+  | 'notOffered'
+  | 'noSources'
+  | 'noHostBuild'
+  | 'placeholderHash'
+
+/** T8.5b: the closed word of a file job's end (the record's set (2)). */
+export type EngineFileEndReason =
+  | 'wrongFiles'
+  | 'missing'
+  | 'copy'
+  | 'cancelled'
+  | 'noSpace'
+  | 'incomplete'
+  | 'install'
+  | 'filesInUse'
+  | 'fileMissing'
+  | 'internal'
+  | 'notReplaced'
+
+/** T8.5b: a file job's end and its values; never a path, never a text main picked. */
+export interface EngineFileEnd {
+  reason: EngineFileEndReason
+  /** `wrongFiles`: the wrong files' base names (at most 20, in the file window's order, each cut as `ignored`). */
+  files?: string[]
+  /** `wrongFiles`, `missing`: the names of the archives still missing, in the plan's order (possibly none). */
+  missing?: string[]
+  /** `notReplaced`: what refused the switch. */
+  why?: 'busy' | 'locked'
+  /** `noSpace`: the bytes needed and the bytes free (the figures of `main.engine.notEnoughSpace`). */
+  space?: { neededBytes: number; freeBytes: number }
+}
+
+/** T8.5b: what `engine:installFromFiles` answers. */
+export type EngineFilesAnswer =
+  | { answer: 'started'; job: EngineDownloadJob }
+  | { answer: 'cancelled' }
+  | { answer: 'refused'; word: EngineFileRefusal }
 
 /** How an engine on the drive relates to the version this app pins (#516). */
 export type EngineVersionRelation = 'current' | 'older' | 'newer' | 'unknown'
@@ -949,6 +1112,11 @@ export interface EngineVersionInfo {
   relation: EngineVersionRelation
   /** The pure-CPU safety net beside the main build (`<os>/cpu/`), when the drive carries one. */
   cpuNet?: { installed: string | null; pinned: string; relation: EngineVersionRelation }
+  /**
+   * App-update F-31 (§6.6 "Pin-folder mode"; T8.8 E14): true when a job for this family now writes its pin folder, so an
+   * update installs the main build at the pin too, never the net alone. Absent in release 1's mode.
+   */
+  writesPinFolder?: boolean
 }
 
 /** Whether the engine binaries are installed and (if not) whether they can be fetched. */
@@ -989,6 +1157,18 @@ export interface EngineStatus {
    * what the user is asked to acknowledge). Optional on the type: an older renderer ignores it.
    */
   optionalFamilies?: EngineOptionalFamily[]
+  /**
+   * App-update §6.5 "When the offer stands" (T8.5a): for this system the post-update trigger holds
+   * (`updates/confirmed/<running>_<system>` exists, or no `updates/unconfirmed.txt` names the running version; no
+   * `updates/applying/`) and `updates/previous/` holds an app. Worked out live at every read; optional so an older main
+   * offers nothing.
+   */
+  afterUpdate?: boolean
+  /**
+   * App-update §6.5 "A cut-off install" (T8.5a): this process's start removed a cut-off stage of the running pin (a
+   * `.new`, or a `.download` while the pin folder is not complete), and no engine job has started since. In memory only.
+   */
+  interrupted?: boolean
 }
 
 /** One optional sidecar family as the consent dialog presents it (#339 P8-2). */
@@ -1070,6 +1250,12 @@ export interface EngineDownloadPreview {
   items: EngineDownloadPreviewItem[]
   /** The sum of every item's size, or null when one of them is unknown. */
   totalBytes: number | null
+  /**
+   * App-update §6.5 "The consent" (T8.5b): true when the drive's root holds an app of this system and
+   * of at least one other (`rootSystems`), so the consent says the engine is installed for this system
+   * only. Absent from a preview built outside `engine:plan`.
+   */
+  otherSystems?: boolean
 }
 
 // ---- In-app OCR language-file install (#410) ----
@@ -2442,8 +2628,11 @@ export interface KnowledgePack {
    * UUID — the pack was replaced or overwritten, so old citations still name the archive that
    * was registered and the viewer reports it as unavailable rather than reading a stranger's
    * article under this pack's title.
+   * `'newer-format'` (W-71, app-update wave T2.14): the file IS this archive, but in a ZIM format
+   * newer than the knowledge-pack tools read (a header major above 6), so it is never handed to
+   * them. Stored `'newer_format'`; a stored value this build does not know reads as `null`.
    */
-  unavailableReason: 'missing' | 'identity-mismatch' | null
+  unavailableReason: 'missing' | 'identity-mismatch' | 'newer-format' | null
   /**
    * Whether the archive carries a full-text (Xapian) index the sidecar can search (#301 P4,
    * finding M7, plan §2.5). CONFIRMED only by a validated `/suggest` probe run from the end of
@@ -2488,7 +2677,9 @@ export type KnowledgePackOutcomeStatus = 'searched' | 'skipped' | 'failed'
  * because the served library and the search response disagree about this pack's name
  * · `timeout`: the pack's request was cut by the per-ask deadline mid-flight · `deadline`:
  * the pack was never started before the per-ask deadline · `server-restarted`: the request guard
- * discarded both attempts (`StaleServerError`).
+ * discarded both attempts (`StaleServerError`) · `newer-format` (W-71, app-update wave T2.14):
+ * `KnowledgePack.unavailableReason` `newer-format`, the archive is in a ZIM format newer than the
+ * tools read.
  */
 export type KnowledgePackOutcomeReason =
   | 'selection-limit'
@@ -2505,6 +2696,7 @@ export type KnowledgePackOutcomeReason =
   | 'timeout'
   | 'deadline'
   | 'server-restarted'
+  | 'newer-format'
 
 /**
  * The per-ask outcome of one selected pack (#301 P4, findings M6/M7/M8; owner ruling §7:
@@ -2536,13 +2728,16 @@ export interface KnowledgePackOutcome {
  * refused (a `KiwixManageError` of `kind: 'exit'`) AND its command line still carried a non-ASCII
  * character (`nonAsciiArgv`, #787: no ASCII spelling of the archive existed from the app's own
  * library folder — a non-ASCII file name, or a non-ASCII folder outside the app's own) — never on
- * other platforms, and never for a spawn/verify/timeout failure.
+ * other platforms, and never for a spawn/verify/timeout failure. `'newer-format'` (W-71, app-update
+ * wave T2.14): the header says a ZIM format newer than the tools read (a major above 6); refused
+ * before kiwix-manage runs.
  */
 export type KnowledgePackAddFailureReason =
   | 'not-a-zim'
   | 'tools-missing'
   | 'manager'
   | 'path-unsupported'
+  | 'newer-format'
   | 'other'
 
 /**
@@ -3285,6 +3480,12 @@ export interface SkillInfo {
   /** True once the on-disk folder has vanished (mark-unavailable; the row is kept). */
   unavailable: boolean
   /**
+   * W-65 (app-update wave, T2.14 fix round 2, review R2-3): set on an `unavailable` row whose folder is still there
+   * but now holds a skill made for a newer version, so the Skills tab shows "Needs newer app" (copy deck X03) instead
+   * of "Files missing". Derived by the last reconcile, never stored; absent otherwise.
+   */
+  unavailableReason?: SkillUnavailableReason
+  /**
    * True when the skill declares a `compatibility.minAppVersion` NEWER than this app (§6.5): it is
    * listed but cannot be enabled/suggested/run until the app is updated. Optional/additive.
    */
@@ -3376,9 +3577,16 @@ export interface SkillPreview {
  * Counts + fixed reason codes ONLY — never folder names or package content (§22-M1). Drives the
  * Settings → Skills "N skill folders could not be read" notice.
  */
+/** W-65 (T2.14 fix round 2): why an unavailable skill row is unavailable, when more than "its folder is gone" is known.
+ *  `needsNewerApp`: its folder now holds a skill made for a newer version (the discovery code of the same name). */
+export type SkillUnavailableReason = 'needsNewerApp'
+
 export interface SkillReconcileStatus {
   errorCount: number
   errorCodes: string[]
+  /** W-65 (app-update wave, T2.14): skill folders made for a newer version, counted apart from `errorCount` (their own
+   *  "made for a newer version" line, copy deck C06/C07). Absent when there are none. */
+  needsNewerAppCount?: number
 }
 
 /**
@@ -3668,6 +3876,10 @@ export type AuditEventType =
   | 'engine_install_started'
   | 'engine_install_finished'
   | 'engine_install_failed'
+  // App-update §6.5 "The audit events" (T8.5b): the file way's start (the same metadata; never a file's
+  // name, a path or what was chosen). Its end is `engine_install_finished` / `_failed` with `source: 'file'`;
+  // a job writing a pin folder adds `target: 'pinFolder'` to all of them, either way.
+  | 'engine_install_file_started'
   | 'ocr_install_started'
   | 'ocr_install_finished'
   | 'ocr_install_failed'
@@ -3757,6 +3969,21 @@ export type AuditEventType =
   /** A pack article saved as a document (#340 Tier-2): ids + counts only — the pack id, the new
    *  document id, status, chunkCount. Never the entry path or either title. */
   | 'knowledge_pack_article_saved'
+  /** App update (W-18, docs/app-updates.md §8.6; T6.10b): an import that prepared an update on the drive while the
+   *  workspace admitted work (unlocked, no lock tearing down; one made otherwise is in the drive's `update.log` only).
+   *  Content-free: a fixed message and metadata `{ version }` only, the version as staged; never a path or the update
+   *  file's name. */
+  | 'update_staged'
+  /** App update (W-18, docs/app-updates.md §8.6; T7.5a part A2): the start confirmation newly made
+   *  `updates/confirmed/<V>_<os>`; written at once while the workspace admits work, else kept in memory (one) and written
+   *  at the process's first unlock or create (a process that never admits work drops it; its `confirmed` line in the
+   *  drive's `update.log` is the record). Content-free: a fixed message and metadata `{ version }` only. */
+  | 'update_applied'
+  /** App update (W-18, docs/app-updates.md §8.6; T7.9 part A): the window closed the outcome `UPD-FALLBACK`,
+   *  `UPD-FALLBACK-AGAIN` or `UPD-BLOCKED` and `updates/last-result.seen` was written for its line; written at once while
+   *  the workspace admits work, else kept in memory (one) and written at the process's first unlock or create. At most
+   *  once per line. Content-free: a fixed message and metadata `{ version }` only, the version that did not start. */
+  | 'update_rolled_back'
 
 /** One audit-log entry (a `runtime_events` row), newest-first over the IPC surface. */
 export interface AuditEvent {

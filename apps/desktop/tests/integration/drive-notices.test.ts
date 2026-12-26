@@ -111,9 +111,11 @@ describe('DRIVE-NOTICES.md ships and stays fresh (LIC-1)', () => {
     // GPLv3 §6 posture: the app's license + where the corresponding source lives.
     expect(text).toContain('GPL-3.0-or-later')
     expect(text).toContain('https://github.com/HilbertraumAI/HilbertRaum')
-    // The pinned MIT text (llama.cpp/whisper.cpp binaries) is actually inlined…
+    // The pinned MIT text (llama.cpp/whisper.cpp binaries) is actually inlined… with the copyright line of the `LICENSE`
+    // the pinned archives carry (re-pinned in app-update T5.14, class-A review F4; licenses/README.md).
     expect(text).toContain('Permission is hereby granted, free of charge')
-    expect(text).toContain('Copyright (c) 2023-2024 The ggml authors')
+    expect(text).toContain('Copyright (c) 2023-2026 The ggml authors')
+    expect(text).not.toContain('Copyright (c) 2023-2024 The ggml authors')
     // …and the MIT model WEIGHTS carry their pinned upstream copyright lines (reviewer
     // should-fix: MIT attribution must not depend on resolving a URL on an offline product).
     expect(text).toContain('Copyright (c) 2022 OpenAI')
@@ -127,6 +129,28 @@ describe('DRIVE-NOTICES.md ships and stays fresh (LIC-1)', () => {
     expect(text).toContain('The LLVM Project is under the Apache License v2.0 with LLVM Exceptions')
     // And the sibling notice files are referenced by name.
     expect(text).toContain('THIRD-PARTY-NOTICES.md')
+  })
+
+  // App-update T5.14 (class-A review F4; the orchestrator's S1 ruling, 2026-11-29): only the Windows llama.cpp and
+  // whisper.cpp archives lack their project's own license file. The macOS and Linux llama.cpp archives and HilbertRaum's
+  // voice-engine archives carry it, the same bytes as licenses/*-MIT.txt. So no text says that the upstream archives ship
+  // no license: neither the notices (committed and as generated) nor the README that explains the pinned texts.
+  it('names the archives that ship no license file of their project\'s own, the Windows ones, never the archives as a whole (T5.14)', () => {
+    const oneLine = (s: string): string => s.replace(/\s+/g, ' ')
+    const blanket = /archives ships? no licen[cs]e\b/i
+    const texts: Array<[string, string]> = [
+      ['DRIVE-NOTICES.md', readFileSync(NOTICES, 'utf8')],
+      ['a regeneration of DRIVE-NOTICES.md', buildDriveNotices(REPO_ROOT)],
+      ['licenses/README.md', repoText('licenses', 'README.md')]
+    ]
+    for (const [name, text] of texts) expect(oneLine(text), name).not.toMatch(blanket)
+    for (const [name, text] of texts) {
+      expect(oneLine(text), name).toMatch(/the Windows llama\.cpp and whisper\.cpp release archives ship no llama\.cpp or whisper\.cpp license file/i)
+    }
+    // The llama.cpp section says the same of its own archives, and where the text comes with the program.
+    const llama = oneLine(readFileSync(NOTICES, 'utf8'))
+    expect(llama).toContain('The Windows archives ship no llama.cpp license file')
+    expect(llama).toContain('the macOS and Linux archives carry the same text as their `LICENSE`')
   })
 
   it('carries the kiwix-tools copyleft section, the GPL-2.0 / LGPL-2.1 texts and the corresponding-source record', () => {
@@ -165,6 +189,40 @@ describe('DRIVE-NOTICES.md ships and stays fresh (LIC-1)', () => {
     const text = readFileSync(NOTICES, 'utf8')
     for (const f of files) expect(text, f.component).toContain(`${heading[f.component]} ${f.version} — `)
     expect(text).toContain('Five of the components above are copyleft')
+  })
+
+  // App-update T5.14 (W-78; docs/app-updates.md §6.8, §9.7): the project now distributes a voice engine it built, so the
+  // notice names the builder, and the kiwix section says where the programs and their corresponding source are hosted.
+  // The release is read off the committed pin's own addresses, so a later engine release that moves them turns this red.
+  it('names who built the macOS and Linux voice engines, and the release that hosts them, the kiwix programs and their source (T5.14)', () => {
+    interface Block {
+      version: string
+      builds: Array<{ os: string; url: string }>
+      source_bundle?: { files: Array<{ url: string }> }
+    }
+    const pin = parse(repoText('model-manifests', 'runtime-sources.yaml')) as Record<'whisper_cpp' | 'kiwix_tools', Block>
+    const release = (url: string): string | undefined =>
+      /^https:\/\/github\.com\/HilbertraumAI\/HilbertRaum\/releases\/download\/([^/]+)\/[^/]+$/.exec(url)?.[1]
+    const notWindows = (block: Block): string[] => block.builds.filter((b) => b.os !== 'win').map((b) => b.url)
+    const hosted = [...notWindows(pin.whisper_cpp), ...notWindows(pin.kiwix_tools), ...(pin.kiwix_tools.source_bundle?.files ?? []).map((f) => f.url)]
+    const tags = [...new Set(hosted.map(release))]
+    expect(tags, 'one project release hosts every macOS and Linux engine file and the kiwix sources').toHaveLength(1)
+    expect(tags[0]).toBeDefined()
+    const page = `https://github.com/HilbertraumAI/HilbertRaum/releases/tag/${tags[0]}`
+    const text = readFileSync(NOTICES, 'utf8')
+    const section = (heading: string): string => {
+      const at = text.indexOf(heading)
+      expect(at, heading).toBeGreaterThanOrEqual(0)
+      return text.slice(at, text.indexOf('\n### ', at + heading.length))
+    }
+    const whisper = section(`### whisper.cpp ${pin.whisper_cpp.version} — MIT`)
+    expect(whisper).toContain(`built by HilbertRaum from whisper.cpp ${pin.whisper_cpp.version}`)
+    expect(whisper).toContain(page)
+    const kiwix = section(`### kiwix-tools ${pin.kiwix_tools.version} — GPL-3.0-or-later`)
+    expect(kiwix).toContain(page)
+    // The Windows programs stay on the Kiwix project's own server until T5.14b: the folder the pin's address names.
+    const windows = new URL(pin.kiwix_tools.builds.find((b) => b.os === 'win')!.url)
+    expect(kiwix).toContain(`${windows.origin}${windows.pathname.slice(0, windows.pathname.lastIndexOf('/') + 1)}`)
   })
 })
 

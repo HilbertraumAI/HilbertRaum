@@ -1,0 +1,156 @@
+# GitHub Actions run 50801594004, workflow update-walk; cut to result lines (00-protocol.md)
+
+== macos-15, attempt 1: failure; at 66151c56; 2026-12-21T12:38:52Z to 2026-12-21T12:50:48Z
+runner fact: image: macos15 20261215.0602.1; Darwin 24.6.0 arm64
+runner fact: node: v24.23.0/arm64
+runner fact: macOS: 15.8.3 (24H241)
+12:39:52 part 0 (MS-C): MS NOT WALKED: no multi-key.pub in this checkout (the box part 0’s public key; MS-C)
+  ✓ builds vA, vB and the stub, signs the seven update files (macOS and Linux: two, U-B and U-S) and keeps them  132897ms
+  Tests  1 passed | 116 skipped (117)
+12:42:56 time A press to the vB window: 5945 ms
+12:43:17 time A press to the vB window: 4017 ms
+12:43:44 time A press to the vB window: 4897 ms
+12:44:20 time A press to the vB window: 11343 ms
+  ✓ W1 44780ms
+  ✓ H1 23825ms
+  ✓ GB1 31223ms
+  ✓ K1 29961ms
+  ✓ H4-mac 6126ms
+  Tests  5 passed | 112 skipped (117)
+  ✓ F-E 42081ms
+  Tests  1 passed | 116 skipped (117)
+12:45:35 RN: RN: mac/ holds 63 entries, 18 of them links; 0 "links copied" line(s) in the log tail
+12:45:35 HF: part 8 RN (mac): 18 links kept in mac/ on the runner’s own disk
+12:45:51 RN: RN: 6.14 (Install the AI engine again) NOT WALKED: offered for a damaged engine only, which takes a model start; no runner starts a model (rulings 3 fact 1)
+12:46:15 time A press to the vB window: 5445 ms
+12:47:27 time A press to the vB window: 5497 ms
+  ✓ RN 31083ms
+  ✓ EF 75057ms
+  ✓ ED 29060ms
+  Tests  3 passed | 114 skipped (117)
+12:47:42 HF: part 8 XF-PIN (darwin): the exFAT image XF-PIN.sparseimage is mounted as exfat
+12:47:55 XF-PIN: XF-PIN: vAp’s own install: mac/ on exFAT holds 18 link(s); 0 "links copied" line(s) in the log tail
+12:47:55 HF: part 8 XF-PIN (mac): XF-PIN: vAp’s own install: 18 link(s) in mac/ on exFAT, 0 "links copied" line(s)
+12:48:15 time A press to the vB window: 5567 ms
+12:49:08 HF: part 8 XF-R5 (darwin): the exFAT image XF-R5.sparseimage is mounted as exfat
+12:49:19 XF-R5: XF-R5: vAp’s own install: mac/ on exFAT holds 18 link(s); 0 "links copied" line(s) in the log tail
+12:49:19 HF: part 8 XF-R5 (mac): XF-R5: vAp’s own install: 18 link(s) in mac/ on exFAT, 0 "links copied" line(s)
+12:49:42 row XF-R5 FAILED: Error: ENOENT: no such file or directory, scandir '<runner temp>/hr-walk-321c791a8331-images/XF-R5-mnt/XF-R5/runtime/llama.cpp/mac.old'
+12:49:44 HF: part 8 XF-RM (darwin): the exFAT image XF-RM.sparseimage is mounted as exfat
+12:49:54 XF-RM: XF-RM: vAp’s own install: mac/ on exFAT holds 18 link(s); 0 "links copied" line(s) in the log tail
+12:49:54 HF: part 8 XF-RM (mac): XF-RM: vAp’s own install: 18 link(s) in mac/ on exFAT, 0 "links copied" line(s)
+12:50:28 HF: part 8 XF-RM (mac): RM-1c NOT REACHED on exFAT
+12:50:28 XF-RM: NOT REACHED (design.md §5.2): XF-RM 1c was not reached in three tries on the measured PC; the states it leaves are tested by the scripts' cases (engine-download.test.ts: the interrupted swap is finished at the start, the cpu […]
+  Error: ENOENT: no such file or directory, scandir '<runner temp>/hr-walk-321c791a8331-images/XF-R5-mnt/XF-R5/runtime/llama.cpp/mac.old'
+  ✓ XF-PIN 86255ms
+  × XF-R5 35984ms
+  ✓ XF-RM 56563ms
+  Tests  1 failed | 2 passed | 114 skipped (117)
+
+== ubuntu-24-04, attempt 1: failure; at 66151c56; 2026-12-21T12:33:50Z to 2026-12-21T12:41:44Z
+runner fact: image: ubuntu24 20261129.29.1; Linux 7.0.0-1020-azure x86_64
+runner fact: node: v24.23.0/x64
+kernel 7.0.0-1020-azure; its exfat module: /lib/modules/7.0.0-1020-azure/kernel/fs/exfat/exfat.ko.zst
+mkfs.exfat: /usr/sbin/mkfs.exfat
+12:35:42 part 0 (MS-C): MS NOT WALKED: no multi-key.pub in this checkout (the box part 0’s public key; MS-C)
+  ✓ builds vA, vB and the stub, signs the seven update files (macOS and Linux: two, U-B and U-S) and keeps them  163746ms
+  Tests  1 passed | 116 skipped (117)
+12:38:59 time A press to the vB window: 7440 ms
+12:39:15 time A press to the vB window: 3701 ms
+12:39:34 time A press to the vB window: 3521 ms
+12:40:02 time A press to the vB window: 10014 ms
+  ✓ W1 27747ms
+  ✓ H1 18634ms
+  ✓ GB1 22464ms
+  ✓ K1 21928ms
+  Tests  4 passed | 113 skipped (117)
+  ✓ F-E 19164ms
+  Tests  1 passed | 116 skipped (117)
+12:40:45 RN: RN: linux/ holds 65 entries, 10 of them links; 0 "links copied" line(s) in the log tail
+12:40:45 HF: part 8 RN (linux): 10 links kept in linux/ on the runner’s own disk
+12:40:48 RN: RN: 6.14 (Install the AI engine again) NOT WALKED: offered for a damaged engine only, which takes a model start; no runner starts a model (rulings 3 fact 1)
+12:41:01 time A press to the vB window: 4220 ms
+12:41:13 row EF FAILED: Error: the file way did not start: {"answer":"cancelled"}
+12:41:27 time A press to the vB window: 4225 ms
+  ✓ RN 15999ms
+  × EF 25676ms
+  ✓ ED 26275ms
+  Error: the file way did not start: {"answer":"cancelled"}
+  Tests  1 failed | 2 passed | 114 skipped (117)
+
+== windows-2025, attempt 1: success; at 66151c56; 2026-12-21T12:33:50Z to 2026-12-21T13:39:22Z
+runner fact: image: win25-vs2026 20261213.340.1; Microsoft Windows Server 2025 Datacenter 10.0.26100.0; processor AMD64
+runner fact: node: v24.23.0/x64
+  ✓ builds vA, vB and the stub, signs the seven update files (macOS and Linux: two, U-B and U-S) and keeps them  869223ms
+  Tests  1 passed | 116 skipped (117)
+12:55:12 time A press to the vB window: 16560 ms
+12:57:03 time A press to the vB window: 15124 ms
+12:57:59 time A press to the vB window: 15770 ms
+12:58:41 time A press to the vB window: 15888 ms
+13:00:30 time A press to the vB window: 16247 ms
+13:01:55 time A press to the vB window: 15287 ms
+13:04:09 time A press to the vB window: 15130 ms
+13:07:35 time A press to the vB window: 15584 ms
+13:12:27 time A press to the vB window: 16626 ms
+  ✓ G0 2488ms
+  ✓ W1 135291ms
+  ✓ H1 57303ms
+  ✓ H2 39356ms
+  ✓ H3 75537ms
+  ✓ H4 35175ms
+  ✓ GB1 85954ms
+  ✓ GB2 86507ms
+  ✓ K1 86986ms
+  ✓ K1b 204928ms
+  ✓ K2 157984ms
+  ✓ K3 72036ms
+  ✓ K4 61961ms
+  ✓ K5 111977ms
+  Tests  14 passed | 103 skipped (117)
+  ✓ G0 2433ms
+  ✓ R: the refusals and the control row R5  68427ms
+  ✓ M1 21617ms
+  ✓ M2 85385ms
+  ✓ M3 43935ms
+  ✓ M4 42609ms
+  ✓ X1 110187ms
+  ✓ CE3 159556ms
+  ✓ D1 156563ms
+  ✓ OD-2 227699ms
+  Tests  10 passed | 107 skipped (117)
+13:30:36 time A press to the vB window: 16254 ms
+13:32:10 time A press to the vB window: 15997 ms
+13:33:31 time A press to the vB window: 15219 ms
+13:37:01 time A press to the vB window: 15543 ms
+13:38:47 time A press to the vB window: 16214 ms
+  ✓ G0 2505ms
+  ✓ EF 98093ms
+  ✓ ED 82999ms
+  ✓ EI 211381ms
+  ✓ EG 172369ms
+  Tests  5 passed | 112 skipped (117)
+walk-row-check: every row of 29 passed in %TEMP%\hr-walk-9badc3247e9f\hr-walk-run.json
+walk-row-check, rows passed (29): 1:G0 1:W1 1:H1 1:H2 1:H3 1:H4 1:GB1 1:GB2 1:K1 1:K1b 1:K2 1:K3 1:K4 1:K5 2:G0 2:R 2:M1 2:M2 2:M3 2:M4 2:X1 2:CE3 2:D1 2:OD-2 8:G0 8:EF 8:ED 8:EI 8:EG
+
+== windows-11-arm, attempt 1: success; at 66151c56; 2026-12-21T12:33:50Z to 2026-12-21T13:13:17Z
+runner fact: image: win11-vs2026-arm64 20261213.244.1; Microsoft Windows 11 Enterprise 10.0.26200.0; processor ARM64
+runner fact: node: v24.23.0/x64
+  ✓ builds vA, vB and the stub, signs the seven update files (macOS and Linux: two, U-B and U-S) and keeps them  1096045ms
+  Tests  1 passed | 116 skipped (117)
+13:02:33 time A press to the vB window: 20469 ms
+13:06:11 time A press to the vB window: 21837 ms
+  ✓ G0 8430ms
+  ✓ W1 187011ms
+  ✓ K1 118441ms
+  Tests  3 passed | 114 skipped (117)
+  ✓ G0 6663ms
+  ✓ F-E 130955ms
+  Tests  2 passed | 115 skipped (117)
+13:09:54 time A press to the vB window: 21095 ms
+13:12:03 time A press to the vB window: 22092 ms
+  ✓ G0 6713ms
+  ✓ EF 135768ms
+  ✓ ED 116135ms
+  Tests  3 passed | 114 skipped (117)
+walk-row-check: every row of 8 passed in %TEMP%\hr-walk-a129004372dd\hr-walk-run.json
+walk-row-check, rows passed (8): 1:G0 1:W1 1:K1 3:G0 3:F-E 8:G0 8:EF 8:ED

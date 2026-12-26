@@ -49,6 +49,7 @@ import { killableRuntime } from '../helpers/killable-runtime'
 import { makeSkillsWorld, makeSkillsIpcContext } from '../helpers/skills-world'
 import { until, untilValue } from '../helpers/hang-budget'
 import { workspaceStandIn } from '../helpers/workspace-stand-in'
+import { NO_MANIFEST_SOURCES } from '../helpers/manifest-sources'
 
 const handlers = ipcState.handlers as unknown as IpcHandlers
 
@@ -99,7 +100,7 @@ async function makeHarness(
       paths: { workspacePath: w.root, rootPath: w.root },
       runtime,
       docTasks: opts.docTasksActive ? { hasActiveTask: () => true } : undefined,
-      manifestsDir: null
+      manifestSources: NO_MANIFEST_SOURCES
     }
   })
   registerSkillsIpc(ctx)
@@ -263,7 +264,7 @@ describe('runAndPersistBenchmark — the re-entrancy and busy guard (#185)', () 
       workspace: workspaceStandIn(),
       isDev: false,
       runtime,
-      manifestsDir: null,
+      manifestSources: NO_MANIFEST_SOURCES,
       docTasks: undefined
     } as unknown as AppContext
     return { ctx, runtime, db }

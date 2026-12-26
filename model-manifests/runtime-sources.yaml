@@ -45,7 +45,9 @@
 # (win vulkan + win cpu, mac arm64 metal, linux vulkan + linux cpu), and ALL FIVE were confirmed
 # against a local download on 2026-11-07 (SHA-256 exact). fetch-runtime re-SHA-256-verifies each
 # archive BEFORE extracting, so a wrong/changed digest deletes the archive and fails the run — a
-# bad binary can never silently install.
+# bad binary can never silently install. The macOS and Linux entries keep upstream's addresses:
+# upstream's archives carry `llama-connect` (below), which the project never conveys, so app-update
+# T5.14b re-makes them without it on a later engine release (docs/app-updates.md §6.8).
 # size_bytes (#843): each asset's GitHub Releases API asset `size`, read 2026-11-18, same call as the
 # `digest`. The in-app engine dialog shows it before anything is downloaded; it is a label only (the
 # download is checked by its sha256, never by its size, and a bad value reads as "unknown").
@@ -65,7 +67,8 @@
 # a local download) and its `size_bytes` (the same metadata's asset `size`), diff the archive file
 # lists against this pin's (a new executable is either required or `neverInstalled`), re-verify
 # the llama.cpp facts the app depends on (docs/architecture.md GPU record "llama.cpp facts"), and
-# promote it here as a deliberate, reviewed change.
+# promote it here as a deliberate, reviewed change. The macOS and Linux entries keep upstream's
+# addresses (above).
 
 llama_cpp:
   version: b12110
@@ -113,16 +116,33 @@ llama_cpp:
 # PINNED RELEASE: v1.8.6 (2026-06-02). Inspected 2026-06-11 (R-W1): the upstream
 # release ships PREBUILT BINARIES FOR WINDOWS ONLY (whisper-bin-x64.zip — a plain-CPU
 # build whose Release/ folder contains whisper-cli.exe + whisper-server.exe + ggml
-# DLLs; flattened on extraction) plus BLAS/CUDA variants and an Apple xcframework.
-# There are NO prebuilt mac/linux CLI binaries — on those OSes the drive builder
-# compiles the pinned tag from source (cmake; see docs/packaging.md) into
-# runtime/whisper.cpp/<os>/, writing the .hilbertraum-runtime.json marker by hand or via
-# fetch-runtime's marker step. CPU-only by design (E5/reranker precedent: ASR is a
-# batch job; GPU whisper would be a later opt-in, never a default risk).
-# The sha256 below was computed from a fresh download on 2026-06-11. Its size_bytes (#843) is the
+# DLLs; flattened on extraction) plus BLAS/CUDA variants and an Apple xcframework. The win
+# entry is that upstream archive (its signed copy is T5.14b's).
+# The macOS arm64 and Linux x64 programs are BUILT BY HILBERTRAUM FROM whisper.cpp v1.8.6
+# (app-update T5.14, W-78; docs/app-updates.md §6.8): .github/workflows/voice-engines.yml runs
+# scripts/build-voice-engine.sh on upstream commit 23ee03506a91ac3d3f0071b40e66a430eebdfa1d, the
+# commit the v1.8.6 tag names (the job fails on any other). CPU only, no GPU back-end (on macOS
+# Apple's Accelerate framework, which runs on the CPU), whisper.cpp's and ggml's libraries linked
+# into the one program (only system libraries stay dynamic), OpenMP off, ggml's non-native x64
+# baseline (SSE4.2, F16C, FMA, BMI2, AVX, AVX2; no AVX-512: a processor without AVX2 cannot run the
+# Linux build). Floors measured by run 46290418885 at 88ad4902: macOS 12.0
+# (`minos`) on Apple Silicon, the linker's ad-hoc signature only; Linux glibc 2.34 (built in
+# ubuntu:22.04 pinned by digest, linking libc, libm and ld-linux alone). Each archive is a .tar.gz
+# with one top folder holding whisper-cli and whisper.cpp's MIT LICENSE, no links; both installers
+# flatten it, and a downloaded copy gets the ordinary install marker, whose version stays v1.8.6.
+# The names carry `hr<n>` (a second build of the same tag is hr2, on a new release). Both files are
+# assets of the files-only release engines-1, which the owner published as a pre-release, beside
+# whisper.cpp-v1.8.6-source.tar.gz (`git archive` of that commit; no entry here, as MIT asks for no
+# source offer) and the run's voice-engines-pins.json: every sha256 and size_bytes of an engines-1
+# file in this yaml is copied from that pins file. CPU-only by design (E5/reranker precedent: ASR is
+# a batch job; GPU whisper would be a later opt-in, never a default risk).
+# The win sha256 was computed from a fresh download on 2026-06-11. Its size_bytes (#843) is the
 # GitHub Releases API asset `size`, read 2026-11-18, same call as the `digest` (which equals the sha256).
-# To bump: capture the new asset's sha256 and size_bytes (the release metadata's `digest` and
-# `size`, and a local download); re-run the non-ASCII command-line layouts on the real binary and model
+# To bump: for Windows, capture the new asset's sha256 and size_bytes (the release metadata's `digest`
+# and `size`, and a local download); for macOS and Linux, run voice-engines.yml at the new tag's
+# commit, and the owner publishes a new files-only release (engines-<n>) whose pins file gives the new
+# entries: never replace a file on a published release. Then re-run the non-ASCII command-line
+# layouts on the real binary and model
 # (tests/manual/whisper-smoke.test.ts "#869 layout matrix": three roots, a foreign original that is
 # copied in, a dictation with VAD, a Kit on another drive, the model-path refusal; architecture.md
 # "Audio transcription (Phase 36)", "#869 amendment"), and read the new whisper-cli.exe for a UTF-8
@@ -139,6 +159,20 @@ whisper_cpp:
       sha256: b07ea0b1b4115a38e1a7b07debf581f0b77d999925f8acb8f39d322b0ba0a822
       size_bytes: 4093849
       extract_to: runtime/whisper.cpp/win
+    - os: mac
+      arch: arm64
+      backend: cpu
+      url: https://github.com/HilbertraumAI/HilbertRaum/releases/download/engines-1/whisper-cli-v1.8.6-hr1-macos-arm64.tar.gz
+      sha256: 477ef4fd07649b001eef6f95fa0ec5a2fb37f0fa3f8ca4ffd7a46a6169f0d792
+      size_bytes: 1013231
+      extract_to: runtime/whisper.cpp/mac
+    - os: linux
+      arch: x64
+      backend: cpu
+      url: https://github.com/HilbertraumAI/HilbertRaum/releases/download/engines-1/whisper-cli-v1.8.6-hr1-linux-x64.tar.gz
+      sha256: e7fb9255b1699a999a795d3c2d2f7f9b8d20c90e1b671b9ec537eb3854d43455
+      size_bytes: 1505895
+      extract_to: runtime/whisper.cpp/linux
 
 # THIRD SIDECAR FAMILY (#339, P8-1): kiwix-tools — the knowledge-pack (ZIM) tools.
 # ADDITIVE block; an app from before #339 reads only llama_cpp/whisper_cpp/ocr and ignores
@@ -165,7 +199,11 @@ whisper_cpp:
 # upstream MD5 matched the published sidecar (per-file provenance: docs/model-policy.md
 # "Sidecar binaries — kiwix-tools"). download.kiwix.org 301s to mirror.download.kiwix.org;
 # the downloader follows redirects manually and re-validates every hop (assets.ts
-# assertSafeDownloadUrl, MAX_REDIRECTS = 5), so the canonical host is pinned here.
+# assertSafeDownloadUrl, MAX_REDIRECTS = 5), so the canonical host is pinned here. Since app-update
+# T5.14 the macOS and Linux archives and the five source tarballs of source_bundle are served from the
+# project's files-only release engines-1: upstream's bytes, unchanged (same sha256 and size), each keeping
+# its upstream address as `upstream_url` (a note no reader reads), so the corresponding source lies beside
+# every hosted kiwix binary; the Windows zip stays on download.kiwix.org (its signed copy is T5.14b's).
 # LICENSE: this is the product's FIRST copyleft third-party native binary — GPL-3.0-or-later
 # (kiwix-tools, libkiwix), statically linked against GPL-2.0-or-later (libzim "with
 # GPL-3.0-or-later files", Xapian) and LGPL-2.1-or-later (libmicrohttpd). DRIVE-NOTICES.md
@@ -176,7 +214,11 @@ whisper_cpp:
 # unloadable library — #712; its bind-race retry keys on the first), re-run the non-ASCII launch
 # layouts on the real tools (tests/manual/zim-real.test.ts "#787" — both programs started from the
 # library's folder, a Windows archive path spelled in ASCII; rag-design.md §17 D-Z1 "#787
-# amendment"), and promote it here together with a fresh licence review.
+# amendment"), and promote it here together with a fresh licence review. The macOS and Linux
+# archives and the source tarballs are re-hosted: voice-engines.yml's rehost job reads each entry's
+# `url`, so the bump first pins their new upstream addresses in `url` (as T5.14's first commit did)
+# and runs voice-engines.yml, then moves `url` to the new files-only release engines-<n>, keeping
+# the upstream address as `upstream_url`.
 kiwix_tools:
   version: '3.8.1'
   optional: true
@@ -203,35 +245,40 @@ kiwix_tools:
         name: kiwix-tools-3.8.1.tar.xz
         sha256: dd769c9bd3d75b59ad9e451b128187b128da6a10b1241bb2d0325fe4aafe51a3
         size_bytes: 531416
-        url: https://download.kiwix.org/release/kiwix-tools/kiwix-tools-3.8.1.tar.xz
+        url: https://github.com/HilbertraumAI/HilbertRaum/releases/download/engines-1/kiwix-tools-3.8.1.tar.xz
+        upstream_url: https://download.kiwix.org/release/kiwix-tools/kiwix-tools-3.8.1.tar.xz
       - component: libkiwix
         version: '14.1.1'
         license: GPL-3.0-or-later, with one GPL-2.0-or-later file
         name: libkiwix-14.1.1.tar.xz
         sha256: e232f42bba33561493e2d7318c3be60d8508e83a8891a8358135519dedc5ff5a
         size_bytes: 1123600
-        url: https://download.kiwix.org/release/libkiwix/libkiwix-14.1.1.tar.xz
+        url: https://github.com/HilbertraumAI/HilbertRaum/releases/download/engines-1/libkiwix-14.1.1.tar.xz
+        upstream_url: https://download.kiwix.org/release/libkiwix/libkiwix-14.1.1.tar.xz
       - component: libzim
         version: '9.4.0'
         license: GPL-2.0-or-later, with GPL-3.0-or-later files
         name: libzim-9.4.0.tar.xz
         sha256: 7fa374f4714b23c43afa3fb406d7e21c483d77e8218895e1408e2f037969b6ea
         size_bytes: 217752
-        url: https://download.openzim.org/release/libzim/libzim-9.4.0.tar.xz
+        url: https://github.com/HilbertraumAI/HilbertRaum/releases/download/engines-1/libzim-9.4.0.tar.xz
+        upstream_url: https://download.openzim.org/release/libzim/libzim-9.4.0.tar.xz
       - component: xapian-core
         version: '1.4.23'
         license: GPL-2.0-or-later
         name: xapian-core-1.4.23.tar.xz
         sha256: 30d3518172084f310dab86d262b512718a7f9a13635aaa1a188e61dc26b2288c
         size_bytes: 3024644
-        url: https://oligarchy.co.uk/xapian/1.4.23/xapian-core-1.4.23.tar.xz
+        url: https://github.com/HilbertraumAI/HilbertRaum/releases/download/engines-1/xapian-core-1.4.23.tar.xz
+        upstream_url: https://oligarchy.co.uk/xapian/1.4.23/xapian-core-1.4.23.tar.xz
       - component: libmicrohttpd
         version: '0.9.76'
         license: LGPL-2.1-or-later
         name: libmicrohttpd-0.9.76.tar.gz
         sha256: f0b1547b5a42a6c0f724e8e1c1cb5ce9c4c35fb495e7d780b9930d35011ceb4c
         size_bytes: 2199858
-        url: https://dev.kiwix.org/kiwix-build/libmicrohttpd-0.9.76.tar.gz
+        url: https://github.com/HilbertraumAI/HilbertRaum/releases/download/engines-1/libmicrohttpd-0.9.76.tar.gz
+        upstream_url: https://dev.kiwix.org/kiwix-build/libmicrohttpd-0.9.76.tar.gz
   builds:
     - os: win
       arch: x64
@@ -248,21 +295,24 @@ kiwix_tools:
     - os: mac
       arch: arm64
       backend: cpu
-      url: https://download.kiwix.org/release/kiwix-tools/kiwix-tools_macos-arm64-3.8.1.tar.gz
+      url: https://github.com/HilbertraumAI/HilbertRaum/releases/download/engines-1/kiwix-tools_macos-arm64-3.8.1.tar.gz
+      upstream_url: https://download.kiwix.org/release/kiwix-tools/kiwix-tools_macos-arm64-3.8.1.tar.gz
       sha256: 222e8398ca50ac005a7e92cf0116e0c83e3c44c79cab0bb7f6537943d517e8d3
       size_bytes: 10254751
       extract_to: runtime/kiwix-tools/mac
     - os: mac
       arch: x64
       backend: cpu
-      url: https://download.kiwix.org/release/kiwix-tools/kiwix-tools_macos-x86_64-3.8.1.tar.gz
+      url: https://github.com/HilbertraumAI/HilbertRaum/releases/download/engines-1/kiwix-tools_macos-x86_64-3.8.1.tar.gz
+      upstream_url: https://download.kiwix.org/release/kiwix-tools/kiwix-tools_macos-x86_64-3.8.1.tar.gz
       sha256: 70219e56f7c274e1fc0db8487abdcc91bde9a6f2923958894c0c81ee24b06c01
       size_bytes: 10768392
       extract_to: runtime/kiwix-tools/mac
     - os: linux
       arch: x64
       backend: cpu
-      url: https://download.kiwix.org/release/kiwix-tools/kiwix-tools_linux-x86_64-3.8.1.tar.gz
+      url: https://github.com/HilbertraumAI/HilbertRaum/releases/download/engines-1/kiwix-tools_linux-x86_64-3.8.1.tar.gz
+      upstream_url: https://download.kiwix.org/release/kiwix-tools/kiwix-tools_linux-x86_64-3.8.1.tar.gz
       sha256: 46557f9a3c3eaada2556a957cf5bc662c07dc6286e8924e04fa3a173f83ff6dd
       size_bytes: 21503420
       extract_to: runtime/kiwix-tools/linux

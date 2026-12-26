@@ -80,6 +80,7 @@ import {
 } from '../helpers/performance-fixture'
 import { hangBudgetMs } from '../helpers/hang-budget'
 import { sha256, writeDriveFile } from '../helpers/manifest-fixtures'
+import { bundleOnly } from '../helpers/manifest-sources'
 import { createSettingsHashStore } from '../../src/main/services/models'
 import { createModelStartCheck } from '../../src/main/services/model-start-check'
 
@@ -409,7 +410,7 @@ describe('resident sidecars', () => {
 describe('settings keys the snapshot reads', () => {
   it('selecting a model pushes (models:select)', async () => {
     const { ctx } = here()
-    ctx.manifestsDir = CATALOG_MANIFESTS
+    ctx.manifestSources = bundleOnly(CATALOG_MANIFESTS)
     registerModelIpc(ctx)
     const spy = performanceChangedSpy()
     await invoke(electronState.handlers, IPC.selectModel, 'qwen3.5-9b-ud-q4kxl')
@@ -469,7 +470,7 @@ describe('the performance_get mark', () => {
     dirs.push(dir)
     initPerf(dir)
     const { ctx } = here()
-    ctx.manifestsDir = CATALOG_MANIFESTS
+    ctx.manifestSources = bundleOnly(CATALOG_MANIFESTS)
     registerBenchmarkIpc(ctx)
 
     await invoke(electronState.handlers, IPC.getPerformance)
@@ -508,7 +509,7 @@ describe('a file check that changes a verdict (#959)', () => {
     const { ctx, db } = here()
     const root = ctx.paths.rootPath
     const files = Object.fromEntries(Object.entries(models).map(([id, content]) => [id, chatModel(root, id, content)]))
-    ctx.manifestsDir = join(root, 'model-manifests')
+    ctx.manifestSources = bundleOnly(join(root, 'model-manifests'))
     ;(ctx.runtime as unknown as { activeModelId: () => string | null }).activeModelId = () => null
     registerModelIpc(ctx)
     return { ctx, db, files }
@@ -585,7 +586,7 @@ describe('a file check that changes a verdict (#959)', () => {
       const { ctx, db } = withModels(models)
       const onVerdictChanged = vi.fn()
       const check = createModelStartCheck({
-        manifestsDir: ctx.manifestsDir,
+        manifestSources: ctx.manifestSources,
         paths: ctx.paths,
         isDev: true,
         getSettings: () => getSettings(db),

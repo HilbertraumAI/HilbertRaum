@@ -1,0 +1,9 @@
+{
+  "summary": {
+    "de": "Ein Prüf-Update. Es installiert nichts.",
+    "en": "A test update. It installs nothing."
+  },
+  "requires": { "linux": "2.31", "darwin": "13.0", "win32": "10.0.19045" },
+  "engine_min": { "kiwix_tools": "3.8.1", "whisper_cpp": "v1.8.6", "llama_cpp": "b12110" },
+  "min_upgrade_from": "1.0.0"
+}

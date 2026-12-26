@@ -66,8 +66,8 @@ prepared drive:
 2. The same first-time security warning as above may appear (the release builds are unsigned for
    now) — see [`troubleshooting.md`](troubleshooting.md) for the exact clicks, including the newer
    macOS **System Settings → Privacy & Security → "Open Anyway"** flow. On Linux there is no such
-   warning; if the AppImage does not start (on newer distributions usually because the FUSE 2
-   library is missing), see "Linux: the AppImage does not start" in the same file.
+   warning; if the AppImage does not start (for example because FUSE 3 is missing, or, for version
+   0.1.66 and older, the FUSE 2 library), see "Linux: the AppImage does not start" in the same file.
 3. A fresh download has **no AI models yet** — the app starts in demo mode. Get the models either
    with the `prepare-drive --with-assets` script (README step 2) or from inside the app on the
    **AI Model** screen (each download asks first and is checksum-verified).
@@ -111,8 +111,8 @@ enter your password on a single unlock screen.
 
 The sidebar has three groups: **Chat**, **Documents**, **Translate** and **Images** for everyday
 work; **AI Model** and **Performance** (§5a) for the machine; and **Settings** at the bottom. The
-HilbertRaum mark at the top is the **Home** button. Settings has four tabs: **General**,
-**Privacy & data**, **Skills**, and **Diagnostics (advanced)** (see §10).
+HilbertRaum mark at the top is the **Home** button. Settings has five tabs: **General**,
+**Privacy & data**, **Skills**, **Updates** (§14) and **Diagnostics (advanced)** (see §10).
 
 A quiet **🔒 Local · Offline** status sits in the chat header. Hover it for the short version — *"Everything stays on this drive. No internet
 connection is used."* — or click it to open the full privacy details. If you have enabled
@@ -264,7 +264,11 @@ words per second" and "faster than you can read". There is nothing to install or
   answering, and where it runs, without leaving the conversation.
 - If the graphics driver ever causes trouble, the app switches itself to **compatibility mode**
   (processor only — works on every machine) and tells you with a one-line note. After a driver
-  update, **Try GPU again** on the same Diagnostics tab re-enables the graphics card.
+  update, **Try GPU again** on the same Diagnostics tab re-enables the graphics card. The app also
+  remembers which build of the AI engine was running when it switched: after the drive's AI engine
+  changes (an engine update, or the drive moves between a Mac and a Windows or Linux computer, which
+  run different engine builds), it tries the graphics card once more on its own, and switches back to
+  compatibility mode by itself if the trouble returns.
 - If a particular model cannot be loaded on your computer at all, you get a note naming that
   model and its replies are simulated until you pick another one — compatibility mode is *not*
   switched on by it, so every other model keeps using your graphics card as usual. The app
@@ -286,7 +290,8 @@ words per second" and "faster than you can read". There is nothing to install or
   shows what it will download and, once you confirm, downloads, checks and unpacks the new version
   while your model keeps answering, then pauses the models for a few seconds to swap it in and starts
   your model again. Settings → Diagnostics lists the
-  versions under *Engine versions*.
+  versions under *Engine versions*. Right after an update of HilbertRaum itself, the notice offers
+  **Download AI engine** and **Install AI engine from a file…** instead (§14, "After the update").
 - You can turn acceleration off under **Settings → Use GPU acceleration** if you prefer.
 - Small built-in graphics chips (e.g. Intel Iris Xe) give only a modest boost — that's normal;
   big speedups come from dedicated graphics cards.
@@ -469,8 +474,9 @@ never leaves your device. If the microphone button looks greyed out, something d
 not on this drive yet: the speech model, the voice engine that runs it, or both. Click the button
 to see which one. The button under the note (for example **Get the speech model**) opens the
 **AI Model** screen right at the speech model, where you can add what is missing if downloads are
-enabled. On an operating system where the app cannot install the voice engine, the note says
-that voice dictation is not available there yet. German and English both work — speak naturally, in whole sentences, for the
+enabled. On a computer the app has no voice engine for (an Intel Mac, for example; it has one for
+Windows on x64, Macs with Apple Silicon and Linux on x64), the note says that voice dictation is
+not available on this computer yet. German and English both work — speak naturally, in whole sentences, for the
 best results. If the app says that no sound reached the microphone, check that the
 microphone isn't muted, that the right one is set as your system's default input, and that
 Windows/macOS allows HilbertRaum to use it (the system's microphone privacy setting), then
@@ -1195,6 +1201,10 @@ or **Delete** your own.
 - A skill you **drop into the drive's `user-skills/` folder yourself installs switched off** — open
   this tab and toggle it on when you're ready. (A quick safety step, so nothing a file added can run
   without your say-so.)
+- Put your own skills only in `user-skills/`. HilbertRaum reads its built-in skills from inside the
+  app itself, not from the drive's `app-skills/` folder, so a skill folder added there is not read. If
+  a newer version brings a built-in skill with the same ID as one of yours, the built-in one is used
+  and yours is switched off; to keep using yours, give it a different ID.
 - Built-in skills can be turned on or off but **not deleted**.
 - A skill may show a **"Needs newer app"** badge with its toggle greyed out — it was built for a newer
   version of HilbertRaum than the one you're running. Update the app to use it; until then it stays
@@ -1397,11 +1407,12 @@ is unlocked. Enter your current password, then the new one twice — the same st
 
 ## 13. Move between laptops
 
-Because everything lives on the drive, you can unplug it and plug it into another laptop —
-your models, documents, and chat history come with you.
+Because everything lives on the drive, you can move it to another laptop — your models,
+documents, and chat history come with you.
 
 **Before unplugging:** quit the app, wait for its window to close, then **eject the drive
-safely** ("Safely Remove Hardware" on Windows, Eject in the Finder / your file manager). The
+safely** ("Safely Remove Hardware" on Windows, Eject in the Finder / your file manager). Never
+unplug the drive during an update (§14): wait until HilbertRaum has opened again. The
 app keeps its database on the drive while it runs — quitting lets it finish writing and close
 cleanly, and the safe eject flushes everything else. Skipping the eject is what makes Windows
 show the *"scan and fix this drive?"* prompt on the next plug-in (harmless, but see
@@ -1443,6 +1454,246 @@ it shows the unlock screen, and once you unlock, it works as usual.
 seen before and its hardware result comes back immediately, with nothing re-measured. On a
 genuinely new computer, the app checks quietly in the background and tries again at every unlock
 until it succeeds, so you don't need to visit Performance yourself to keep it current.
+
+## 14. Updates
+
+**Settings → Updates** shows this version and its date, and on a Kit until when it gets security
+updates. This version doesn't look for updates on the internet: you install them from a file. That
+works from version 0.2.0 on. The pre-release 0.1.67 can't install update files: in the button's place it shows
+"This copy of HilbertRaum can’t install update files." To get a newer version, download it from where you got this
+copy, and use the new download in place of this one.
+**Install update from a file…** checks an update file you downloaded (its signature, and that it
+fits this drive) and **prepares** it on the drive. A prepared update shows its version and, until
+HilbertRaum is started again, its date and (when the file says) what it changes; after a new start it
+shows the version alone. **Don’t install this update** removes it from the drive again; your
+update file isn't changed.
+
+**Restart and update** installs a prepared update. HilbertRaum first checks it again on this
+computer; it asks before it stops a document task that is running (**Let it finish first** or
+**Update anyway**) or loses changes it could not save, and then asks **Restart HilbertRaum now?**
+Confirmed, it locks your workspace and closes, and the update replaces HilbertRaum on the drive for
+every system on it (Windows, Mac, Linux). HilbertRaum then opens again by itself and says
+"HilbertRaum was updated to version …". This can take a few minutes, with no HilbertRaum window open
+meanwhile; on a Mac a Terminal window unpacks the new version at its first start: leave it open. Don't
+unplug the drive until HilbertRaum is open again. If it hasn't opened again after that time,
+double-click **Start HilbertRaum** on the drive. An update that was cut short (the drive pulled, the
+computer switched off) goes on at the next start from the drive, or when you choose **Continue the
+update**. If the new version hasn't opened properly after two starts from the drive, the third start
+goes back to the version before it, which then says so. Every message about an update, with what to do,
+is listed in [`troubleshooting.md`](troubleshooting.md), "Update messages and their reference codes".
+
+You can also install an update on the unlock screen, without unlocking (**Updates and help…**). **Copy update details for support** puts plain text about the drive's update
+state on the clipboard for a support request; [`PRIVACY.md`](../PRIVACY.md) says what it holds. Home
+and Settings → Updates show a reminder once this version is six months old, and on a Kit once its
+support period has ended; **Hide for 6 months** hides it on this computer.
+
+### After the update
+
+In the first run after an update, the Home screen and the top of the **AI Model** screen show one card
+that begins "HilbertRaum was updated to version {version}.", with **About this update** when the
+update file says what it changes. When the new version brings models you can download, or changes
+something about the models on your drive, the same card lists them:
+
+- **{count} new models are available**: each as "{name} ({size})". "You’ll find them on the AI Model
+  screen under Browse models, where you can download them." "Downloading a model needs internet
+  access."
+- **Changes to your models**: a model that "must be downloaded again after the update" (this version
+  needs other files for it than the ones on the drive: download them on the **AI Model** screen, at
+  the model under **On this drive** or, if it isn't listed there, under **Browse models**); a model
+  that "is no longer available for download. The copy on this drive keeps working."; and a model
+  definition of your own (a file you put into the drive's `model-manifests` folder) whose ID
+  HilbertRaum now uses itself: "HilbertRaum now includes a model with the same ID as your own model
+  definition {id}, and uses its own. To keep using yours, save it under a different ID."
+
+On the Home screen, **Go to AI Model** opens the **AI Model** screen (at **Browse models** when new
+models are listed). **Dismiss** closes the card on this computer; until then, its lines about models
+come back at later starts of this version. After its first start the new version also brings
+HilbertRaum's own files on the drive up to date (this guide, the troubleshooting guide, the list of
+models and the license files); a file you changed stays as it is. The start files are different: the
+update itself replaces them, also one you changed ([`troubleshooting.md`](troubleshooting.md), "After
+an update").
+
+**The new AI engine.** An update file brings HilbertRaum, not the AI engine that runs the models.
+When the new version is built for a newer AI engine (or voice engine) than the one on your drive, the
+same card says "This update also brings a new AI engine." and "HilbertRaum can download it once, which
+needs internet access, or you can install it from a file. Until then, HilbertRaum keeps working with
+the current engine." When the card isn't shown, the **AI Model** screen shows the same offer in its
+notice "An update for the AI engine is available". Two ways:
+
+- **Download AI engine** asks first and shows each file, its size and the address it comes from. Like
+  every download, it needs **Allow internet access…** in Settings and a drive that permits downloads.
+- **Install AI engine from a file…** needs no internet. Its dialog lists the same files and says "On
+  another computer, download the files listed here from the addresses shown, and bring them to this
+  computer as they are. Then choose all of them at once in the window that opens next." Confirm, and
+  choose all of the files at once in the window "Install AI engine from a file". "Each file you choose
+  is copied onto the drive and checked against its expected checksum before it is used. Your own
+  files are not changed, and no internet access is needed."
+
+Either way, when the AI engine is part of the install, the dialog says "Your model keeps answering
+while the new engine is installed. It pauses for a few seconds only when HilbertRaum switches to it."
+While it runs, the card says "Installing the new AI
+engine… You can keep working." The engine is installed for the system of this computer only; a drive
+that also carries HilbertRaum for another system offers that system's engine when you use it on such
+a computer. The new engine goes into a folder of its own beside the current one, so the version
+before the update still finds its own engine after **Go back to version {version}**. If an install
+was cut short, after the next start the offer says "Installing the new AI engine wasn’t finished last time.
+HilbertRaum removed the unfinished copy and keeps working with the current engine. You can start the
+installation again." Every message of the two ways, with what to do:
+[`troubleshooting.md`](troubleshooting.md), "The AI engine after an update of HilbertRaum".
+
+### Go back to version {version}
+
+If the new version doesn't work as it should, you can go back to the version before the update while
+that version is still on the drive (until the next update replaces it). Under **Previous version**,
+HilbertRaum says "Version {version} of HilbertRaum is still on this drive. If version
+{runningVersion} doesn’t work as it should, you can go back to version {version}." and offers **Go
+back to version {version}**: in **Settings → Updates**, on the unlock screen under **Updates and
+help…**, and on the card it shows when it could not start. It is offered once the new version has
+started properly on any computer; after a normal start it can take a moment to appear, while
+HilbertRaum finishes its work on the drive after the update. On a drive whose policy blocks updates,
+or holds an invalid value for them, HilbertRaum doesn't go back either; a missing or damaged policy
+file doesn't stop it (**Managing updates**, below).
+
+Before it goes back, HilbertRaum asks as it does before an update: when a document task is running,
+**Let it finish first** or **Go back anyway**; when review changes could not be saved, **Try again**,
+**Not now** or **Go back anyway**. Then the question **Go back to version {version}?** says what
+happens:
+
+> Only HilbertRaum itself and its own files on the drive (its guides and its list of models, for
+> example) go back to version {version}. If you changed one of those files, it stays as it is. Your
+> workspace with your documents and chats stays on the drive unchanged, and so do your models and the
+> AI engine.
+
+> Going back applies to the whole drive: every system on it (Windows, Mac, Linux) then has version
+> {version}. The new features of version {runningVersion} are then no longer there. Your models stay
+> on the drive, but a model that only version {runningVersion} can use can’t be used. To install
+> version {runningVersion} again later, you need its update file.
+
+> On a Mac, a Terminal window may open the first time the previous version starts again, and unpack
+> it. Leave that window open.
+
+**Go back to version {version}** confirms; **Not now** changes nothing. HilbertRaum then locks your
+workspace, closes and opens again by itself in the previous version, which says "HilbertRaum is back
+on version {runningVersion}, as you chose." This can take a few minutes, with no HilbertRaum window
+open meanwhile; don't unplug the drive until HilbertRaum is open again, and if it hasn't opened again
+after that time, double-click **Start HilbertRaum** on the drive. If going back can't start on this
+computer (a security program may block it), a box says "Going back couldn’t start." and HilbertRaum
+closes; at the next start, **Try again on this computer** tries once more. A going back that was
+started and isn't finished shows **Continue going back to version {version}**. Every message about
+going back, with what to do, is listed in [`troubleshooting.md`](troubleshooting.md), "Going back to
+the previous version". To install the newer version again later, use its update file with **Install
+update from a file…**.
+
+### Managing updates (for administrators)
+
+This section is for administrators who hand out HilbertRaum drives. The app takes an update only as
+a signed update file (`.hrupdate`) that a user imports with **Install update from a file…**: in
+**Settings → Updates**, on the unlock screen (**Updates and help…**) or in a message an update can
+fix. This version checks the file and **prepares** the update on the drive; **Restart and update**
+then installs it (above).
+
+A copy built without the project's update keys (a developer build, or any build made before the
+owner's key ceremony) offers no import: in the button's place it shows "This copy of HilbertRaum
+can’t install update files." (`UPD-NOT-AVAILABLE`), whatever the policy says; release builds
+carry the keys from version 0.2.0 on. The lines below show only where the import could otherwise run.
+
+**Where you set it.** The `updates` entry of the drive's own `config/policy.json`. HilbertRaum reads
+it at every import, at every **Restart and update** and at every **Go back to version {version}**, so
+a change counts without a restart, and it applies to that drive only. An update file never contains
+`config/policy.json`, so an update leaves your setting as it is.
+
+- **Block updates:** set `"allow_user_install": false`. On a Kit, keep `"allow_online_check": true`
+  beside it (a reserved name: this version reads no value of it and makes no online check):
+
+  ```json
+  "updates": { "allow_online_check": true, "allow_user_install": false }
+  ```
+
+- **Allow updates only up to a version you have approved:** set `"max_version"` to that version,
+  for example `"max_version": "0.1.70"`. Update files up to and including it are accepted; a higher
+  one is refused. Raise the value when you approve the next one. Write the version exactly (no `v`,
+  no spaces, no leading zeros).
+
+**What a user then sees.** Each message shows a reference code as the last line of its **Details for
+support** part (**Reference: UPD-…**). Its texts (English shown; the app shows them in its own
+language), with the catalog key of each:
+
+| Your setting | Where it shows | Code | Text (key) |
+|---|---|---|---|
+| `allow_user_install: false` | in place of the import button, wherever the import is offered; nothing of an update file is read | `UPD-POLICY-MANAGED` | "Updates for this drive are managed by your organization." (`updates.policy.managed.text`); under **What you can do**, already open: "For updates on this drive, ask your IT administrator." (`updates.policy.managed.help`) |
+| a value of `allow_user_install` or `max_version` that is not valid, or an `updates` entry that is not an object (a misspelt key name is ignored instead) | the same place | `UPD-POLICY-INVALID` | "This drive’s policy has an invalid value for updates, so updates can’t be installed here." (`updates.policy.invalid.text`); help: ask the IT administrator, or correct the `updates` entry in `config/policy.json` (`updates.policy.invalid.help`) |
+| `max_version` | **Settings → Updates**, under the import button | — | "Your organization allows updates on this drive up to version {maxVersion}." (`updates.policy.maxVersion`) |
+| `max_version`, and a file of a higher version | once the file's signature is checked and its version known; nothing is copied | `UPD-ABOVE-MAX-VERSION` | "Your organization allows updates on this drive only up to version {maxVersion}. This update file contains version {version}, so it can’t be installed." (`updates.import.aboveMaxVersion.text`); help: ask the IT administrator, or install an update up to that version (`updates.import.aboveMaxVersion.help`) |
+| `config/policy.json` missing on a drive set up for HilbertRaum, or damaged | a notice in **Settings → Updates**, and a line under **Prepared update** in **Settings → Diagnostics (advanced)**; updates **can still be installed** | `UPD-POLICY-UNREADABLE` | "This drive’s policy file (config/policy.json) is missing or can’t be read. Updates can still be installed." (`updates.policy.unreadable.text`); help: tell the IT administrator that a rule that limits updates may no longer apply (`updates.policy.unreadable.help`) |
+
+**Copy update details for support** names the policy as `Update policy: managed`, `max <version>`,
+`invalid value`, `unreadable` or `allowed`.
+
+**Restart and update** reads the policy too. Set after an update was prepared, a block refuses it
+with `UPD-POLICY-MANAGED` and a value that is not valid with `UPD-POLICY-INVALID`; a `max_version`
+below the prepared update's version refuses it with `UPD-ABOVE-MAX-VERSION`, after the line "The
+prepared update can’t be installed on this computer right now. It stays prepared on this drive."
+(`updates.restart.recheckLead`).
+
+**Go back to version {version}** reads the policy as well: a block refuses it with
+`UPD-POLICY-MANAGED`, and a value that is not valid with `UPD-POLICY-INVALID`. `max_version` does not
+limit it, and a missing or damaged `config/policy.json` does not stop it, just as it does not stop an
+update.
+
+**What a block does not do.** It stops new imports, **Restart and update** and **Go back to version
+{version}**, but it does not remove an update that was prepared on the drive before: that one stays
+until someone chooses **Don’t install this update** (in **Settings → Updates** or the unlock screen's
+sheet), which the policy does not block. And it does not stop an update that has already started: once
+**Restart and update** has handed the update to the update scripts (the drive's `updates/applying/`
+folder exists), the launcher and **Continue the update** finish it whatever the policy says, because a
+half-done update must finish. The same holds for a going back that has already started. So set the
+block before anyone chooses **Restart and update**, or remove the prepared update. A damaged or missing
+`policy.json` lifts the block, on purpose, so that a damaged file can never stop a signed repair; the
+notice and the Diagnostics line make that visible. And a block is a management setting, not a security
+boundary: whoever can write to the drive can also change the file.
+
+**The update files.** Each release made for Kits carries one update file for all systems,
+`HilbertRaum_Update_<version>.hrupdate`: the file buyers are offered, and the one to use for a drive
+that carries more than one system. For a drive that carries one system only there is also one file
+per system, listed only here: `HilbertRaum_Update_<version>_windows.hrupdate`, `…_mac.hrupdate` and
+`…_linux.hrupdate`. Use one only for a drive that carries that one system, and import it on that
+system. The Windows file imported on a Mac or on Linux, and the Mac or the Linux file imported on
+Windows, are refused before anything is copied (`UPD-NO-HELPER`: "This update file doesn’t contain
+what is needed to install it on this computer’s system …"); the Mac file imported on Linux, or the
+Linux file on a Mac, is not refused at the import, since both carry the same update script for those
+two systems.
+
+**Updating drives that you block.** For each drive: approve the version (on a drive blocked with
+`"allow_user_install": false`, set it to `true`; on a drive limited by `max_version`, raise
+`max_version` to that version), import the update file and choose **Restart and update**, wait
+until HilbertRaum has opened again and says "HilbertRaum was updated to version …", then set the block
+again. With `"allow_user_install": false` set again, a user can't go back to the previous version
+either, so set it only once the new version works for them. Each drive reads only its own
+`config/policy.json`, so a drive you did not open this way stays blocked. To keep users from installing
+an update they prepared themselves before the block, remove it with **Don’t install this update**.
+
+**Computers that control what may run.** The update runs on the computer where **Restart and update**
+is chosen (or where the drive is next started, for an update that was cut short). There it needs two
+things: the system's own command interpreter must be allowed to run the update script from the drive's
+`updates/applying/` folder (`apply.cmd` run by `cmd.exe` on Windows; `apply.sh` run by `bash`, or `sh`
+where there is no `bash`, on a Mac and on Linux), and the new version's app must be allowed to start
+from the drive's top level. When the script cannot start (an application-control rule or an antivirus
+program blocks it), the user sees `UPD-HELPER-BLOCKED`: the drive keeps the version it has, and the
+update can be tried again or finished on another computer. When the new app cannot start, the
+launcher goes back to the previous version at the third start from the drive, and the user sees
+`UPD-FALLBACK`.
+
+**The files' hashes, per Kit release.** Each release made for Kits publishes
+`hilbertraum-release-payload.json` on its release page. Its `files` list gives the name, size and
+sha256 of each file an update installs: the apps, the start files, `READ ME FIRST.txt` and the two
+update scripts `apply.cmd` and `apply.sh`, under the names they have in the update file
+(`start-hilbertraum.cmd` is installed as `Start HilbertRaum.cmd`, `start-hilbertraum.command` as
+`Start HilbertRaum.command` and `read-me-first.txt` as `READ ME FIRST.txt`; the others keep their
+names). The update script that runs from `updates/applying/` is a byte-for-byte copy of the listed one,
+so a rule by hash allows exactly that release's script; it has to follow each release. **Copy update
+details for support** says for each start file on the drive whether it is the same as the release that
+installed the running version lists (`same`, `different` or `missing`; `not checked` before the drive's
+first update).
 
 ---
 

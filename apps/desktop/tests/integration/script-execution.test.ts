@@ -1,18 +1,26 @@
 import { describe, it, expect, vi } from 'vitest'
 import { spawnSync } from 'node:child_process'
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { delimiter, join } from 'node:path'
+import { delimiter, dirname, join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { parse as parseYaml } from 'yaml'
 import { validateManifest, type ModelManifest } from '../../src/shared/manifest'
+import { validateRuntimeSources } from '../../src/shared/runtime-sources'
+import { readRuntimeMarkerState, runtimeMarkerPath, writeRuntimeMarker } from '../../src/main/services/assets'
 import { assertCommercialDrive, DRIVE_LICENSE_ARTIFACTS } from '../../src/main/services/commercial-drive'
 import { buildChecksumsJson, buildPolicyJson, DRIVE_LAYOUT_DIRS, type ChecksumsJson } from '../../src/main/services/drive'
-import { REPO_ROOT, repoText } from '../helpers/repo-files'
+import { discoverManifests, setManifestAppVersion } from '../../src/main/services/models'
+import { makeZip } from '../helpers/archives'
+import { DESKTOP_ROOT, REPO_ROOT, repoText } from '../helpers/repo-files'
 import { SCRIPT_LEGS, downloadEnv, isolatedScripts, outputOf, scriptRoot } from '../helpers/script-legs'
 import { sha256, writeDriveFile } from '../helpers/manifest-fixtures'
-import { MARKER_ROWS, type MarkerFamily } from '../helpers/fetch-runtime-markers'
+import { MARKER_GOLDENS, MARKER_ROWS, markerBytes, type MarkerFamily } from '../helpers/fetch-runtime-markers'
 import { testBudgetMs } from '../helpers/hang-budget'
 import { canMakeUnreadable, makeUnreadable } from '../helpers/unreadable-dir'
+import { buildGateTool, defaultFiles, makeKitRelease, peStandIn, placeGateTool } from '../helpers/kit-release'
+import { makeBundleSigner } from '../helpers/update-bundles'
 
 // Executes the drive-builder scripts (#233, #234) — unlike script-drift.test.ts, which is
 // text-only by charter. Every case is OFFLINE and deterministic: the fetch cases stop before
@@ -37,6 +45,50 @@ const NUL = String.fromCharCode(0)
 /** #1028 final review: a C1 control (U+0085), and a UTF-8 locale this runner has (Ubuntu ships C.UTF-8; macOS and Git Bash en_US.UTF-8). */
 const C1 = String.fromCharCode(0x85)
 const UTF8_LOCALE = process.platform === 'linux' ? 'C.UTF-8' : 'en_US.UTF-8'
+
+/** A Kit's support end five years ahead (W-17): a builder run without the verify-only flag needs one (T3.3b). */
+const SUPPORT_END = `${new Date().getUTCFullYear() + 5}-06`
+
+// The F-13 golden (tests/fixtures/readers/f13-drive-release/): T3.3a's tree and the record the helper writes for it,
+// T3.3b's stamp bytes. prepare-drive calls the same helper as the Kit builders, so on every leg its twin over that tree
+// must leave exactly the golden record (06 T3.3a: "each CI leg's builder twin produces that same file").
+type F13Part = { text: string } | { base64: string }
+const F13_DIR = join(DESKTOP_ROOT, 'tests', 'fixtures', 'readers', 'f13-drive-release')
+const F13 = JSON.parse(readFileSync(join(F13_DIR, 'vectors.json'), 'utf8')) as {
+  tree: { files: Record<string, string> }
+  writes: { vectors: Array<{ id: string; stdout?: string; existing?: F13Part[]; append?: string }> }
+}
+const F13_RECORD = readFileSync(join(F13_DIR, 'expected-record.json'))
+const F13_STAMP = (JSON.parse(readFileSync(join(F13_DIR, 'kit-support.json'), 'utf8')) as { builder: { text: string } }).builder.text
+const f13Write = (id: string) => F13.writes.vectors.find((v) => v.id === id)!
+const f13Bytes = (parts: F13Part[]): Buffer => Buffer.concat(parts.map((p) => ('text' in p ? Buffer.from(p.text, 'utf8') : Buffer.from(p.base64, 'base64'))))
+
+const NODE_NAMES = ['node', 'node.exe', 'node.cmd', 'node.bat']
+const pathKey = Object.keys(process.env).find((k) => /^path$/i.test(k)) ?? 'PATH'
+/** This PATH without node: a Windows folder holding it is dropped, a POSIX one is mirrored without it (it holds the tools
+ *  the scripts need too). */
+function pathWithoutNode(): string {
+  const dirs: string[] = []
+  for (const dir of (process.env[pathKey] ?? '').split(delimiter)) {
+    if (!dir) continue
+    if (!NODE_NAMES.some((n) => existsSync(join(dir, n)))) dirs.push(dir)
+    else if (process.platform !== 'win32') {
+      const mirror = mkdtempSync(join(tmpdir(), 'hilbertraum-path-'))
+      for (const name of readdirSync(dir)) if (!NODE_NAMES.includes(name)) symlinkSync(join(dir, name), join(mirror, name))
+      dirs.push(mirror)
+    }
+  }
+  return dirs.join(delimiter)
+}
+
+/** A PATH whose first folder holds a stub node that writes `lines` to stderr and exits `code`, then this PATH without node:
+ *  a node.cmd for the .ps1 leg, a sh script for the .sh leg. No line holds a character cmd or sh reads specially. */
+function stubNodePath(ext: 'ps1' | 'sh', lines: string[], code: number): string {
+  const dir = mkdtempSync(join(tmpdir(), 'hilbertraum-script-stub-node-'))
+  if (ext === 'ps1') writeFileSync(join(dir, 'node.cmd'), ['@echo off', ...lines.map((l) => `>&2 echo ${l}`), `exit /b ${code}`, ''].join('\r\n'))
+  else writeFileSync(join(dir, 'node'), ['#!/bin/sh', ...lines.map((l) => `echo "${l}" >&2`), `exit ${code}`, ''].join('\n'), { mode: 0o755 })
+  return `${dir}${delimiter}${pathWithoutNode()}`
+}
 
 /** A runtime-sources.yaml whose sha256 fields are all `sha`; URLs on a reserved TLD. */
 function runtimeSourcesYaml(sha: string): string {
@@ -168,12 +220,14 @@ const SELLABLE_BUILDS = [
   { family: 'llama_cpp', version: 'b9585', os: 'mac', arch: 'arm64', backend: 'metal', dir: 'runtime/llama.cpp/mac', bin: 'llama-server' },
   { family: 'llama_cpp', version: 'b9585', os: 'linux', arch: 'x64', backend: 'vulkan', dir: 'runtime/llama.cpp/linux', bin: 'llama-server' },
   { family: 'llama_cpp', version: 'b9585', os: 'linux', arch: 'x64', backend: 'cpu', dir: 'runtime/llama.cpp/linux/cpu', bin: 'llama-server' },
-  { family: 'whisper_cpp', version: 'v1.8.6', os: 'win', arch: 'x64', backend: 'cpu', dir: 'runtime/whisper.cpp/win', bin: 'whisper-cli.exe' }
+  { family: 'whisper_cpp', version: 'v1.8.6', os: 'win', arch: 'x64', backend: 'cpu', dir: 'runtime/whisper.cpp/win', bin: 'whisper-cli.exe' },
+  // T5.14: the builders' pre-flight checks the macOS and Linux voice engines too (every Kit carries all three).
+  { family: 'whisper_cpp', version: 'v1.8.6', os: 'mac', arch: 'arm64', backend: 'cpu', dir: 'runtime/whisper.cpp/mac', bin: 'whisper-cli' },
+  { family: 'whisper_cpp', version: 'v1.8.6', os: 'linux', arch: 'x64', backend: 'cpu', dir: 'runtime/whisper.cpp/linux', bin: 'whisper-cli' }
 ]
 
-/** A drive that passes every check for win-x64, with one bundled weight and no ocr: block, so a row can flip one input. */
-function sellableDrive(): string {
-  const root = scriptRoot('script-sellable-')
+/** The runtime-sources.yaml of `sellableDrive()`: the two required families' builds of SELLABLE_BUILDS, no ocr: block. */
+const SELLABLE_YAML = ((): string => {
   const yaml: string[] = []
   for (const family of ['llama_cpp', 'whisper_cpp']) {
     const builds = SELLABLE_BUILDS.filter((b) => b.family === family)
@@ -189,7 +243,29 @@ function sellableDrive(): string {
       )
     }
   }
-  writeDriveFile(root, 'model-manifests/runtime-sources.yaml', `${yaml.join('\n')}\n`)
+  return `${yaml.join('\n')}\n`
+})()
+
+/** The root files of `sellableDrive()` that a release lists (T5.10): a timestamped PE stand-in as the Windows app, its
+ *  start file and READ ME FIRST.txt. */
+const SELLABLE_EXE = peStandIn()
+const SELLABLE_READ_ME = 'Read me first.\r\n'
+
+/**
+ * The model manifest and the app skill of `sellableDrive()`: the files the test gate tool carries as its checkout's
+ * (T8.9, W-33's M2 half; `testGateTool`), which the real tool, carrying the checkout's own, refuses.
+ */
+const SELLABLE_COPIES = {
+  manifests: {
+    'model-manifests/drive-model.yaml': manifestYaml({ id: 'drive-model', localPath: 'models/chat/drive-model.gguf', sha256: sha256('weight bytes') }, [BUNDLED])
+  },
+  appSkills: { 'app-skills/demo/SKILL.md': '---\nid: demo\n---\n' }
+}
+
+/** A drive that passes every check for win-x64, with one bundled weight and no ocr: block, so a row can flip one input. */
+function sellableDrive(): string {
+  const root = scriptRoot('script-sellable-')
+  writeDriveFile(root, 'model-manifests/runtime-sources.yaml', SELLABLE_YAML)
   for (const b of SELLABLE_BUILDS) {
     const hash = writeDriveFile(root, `${b.dir}/${b.bin}`, `${b.dir} binary`)
     writeDriveFile(
@@ -198,26 +274,61 @@ function sellableDrive(): string {
       JSON.stringify({ version: b.version, backend: b.backend, os: b.os, arch: b.arch, binaries: { [b.bin]: hash } })
     )
   }
-  const weight = writeDriveFile(root, 'models/chat/drive-model.gguf', 'weight bytes')
-  writeDriveFile(
-    root,
-    'model-manifests/drive-model.yaml',
-    manifestYaml({ id: 'drive-model', localPath: 'models/chat/drive-model.gguf', sha256: weight }, [BUNDLED])
-  )
+  writeDriveFile(root, 'models/chat/drive-model.gguf', 'weight bytes')
+  for (const [rel, text] of Object.entries({ ...SELLABLE_COPIES.manifests, ...SELLABLE_COPIES.appSkills })) writeDriveFile(root, rel, text)
   // A real drive keeps its manifests in per-role folders, and a folder is what a manifest walk must skip.
   mkdirSync(join(root, 'model-manifests', 'vision'))
-  writeDriveFile(root, 'config/policy.json', JSON.stringify(buildPolicyJson(), null, 2))
-  writeDriveFile(root, 'app-skills/demo/SKILL.md', '---\nid: demo\n---\n')
+  // The Kit's policy (the updates key) and the two files the Kit builder writes last (T3.3b Q-b, T3.8): the release
+  // record naming the one app's version and the support end in the builder's bytes (the F-13 golden's).
+  writeDriveFile(root, 'config/policy.json', JSON.stringify(buildPolicyJson({ kit: true }), null, 2))
+  writeDriveFile(root, 'config/drive-release.json', `${JSON.stringify({ format: 1, app_version: APP_VERSION }, null, 2)}\n`)
+  writeDriveFile(root, 'config/kit-support.txt', F13_STAMP)
   mkdirSync(join(root, 'user-skills'))
   // The folders a Kit build lays out empty, and the ones the app creates on first use and may leave empty (#893).
   for (const dir of ['workspace/documents', 'workspace/images', 'workspace/zim-transient', 'logs']) {
     mkdirSync(join(root, ...dir.split('/')), { recursive: true })
   }
   for (const name of DRIVE_LICENSE_ARTIFACTS) writeDriveFile(root, name, name)
-  writeDriveFile(root, `HilbertRaum-${APP_VERSION}-portable.exe`, 'app')
+  writeFileSync(join(root, `HilbertRaum-${APP_VERSION}-portable.exe`), SELLABLE_EXE)
   writeDriveFile(root, 'Start HilbertRaum.cmd', 'launcher')
+  writeDriveFile(root, 'READ ME FIRST.txt', SELLABLE_READ_ME)
   return root
 }
+
+/**
+ * T5.10 (W-33's envelope half; docs/app-updates.md §9.5; the T5.10 sheet decisions D1, D9). The real gate tool (out/tools)
+ * embeds the checkout's key set and definitions, and no test can sign with a production key, so on a test drive it fails
+ * exactly the checks that bind a drive to its release and to the checkout: the envelope, the release files that depend on
+ * it, and the definitions (a test drive's yaml is no checkout's); since T8.9 (W-33's M2 half) also the app skills and the
+ * manifests, which the tool carries from the checkout too (a test drive's are `SELLABLE_COPIES`), in the checks' order.
+ * That holds before the key ceremony (an empty set) and after it, so a row that reached SELLABLE through the real tool now
+ * holds this, and that the native pre-flight found nothing. The positive (SELLABLE) runs through a gate tool of this tree
+ * that trusts a test key and carries `SELLABLE_COPIES` (`testGateTool`). The version check passes: the rows declare
+ * apps/desktop/package.json's version, the one the real tool carries.
+ */
+const RELEASE_BOUND_CHECKS = ['appSkillsPresent', 'releaseEnvelopeVerified', 'releaseFilesMatch', 'kitDefinitionsMatch', 'kitManifestsMatch']
+/** The checks a gate run printed as FAIL, in its order (the tool's `  FAIL <name>` lines). */
+const failingChecks = (out: string): string[] => [...out.matchAll(/^ {2}FAIL (\w+)\r?$/gm)].map((m) => m[1]!)
+/** The builder's own NOT SELLABLE list (four spaces; the tool's own list has two). */
+const nativeProblems = (out: string): string[] => out.split(/\r?\n/).filter((l) => l.startsWith('    - '))
+
+/** The signer the test gate tool trusts, and the release of `sellableDrive()`'s root files it signs (T5.10, D1). */
+const TEST_SIGNER = makeBundleSigner()
+const SELLABLE_DEFINITIONS = { runtimeSources: Buffer.from(SELLABLE_YAML), driveNotices: Buffer.from('DRIVE-NOTICES.md') }
+const SELLABLE_RELEASE = makeKitRelease({
+  version: APP_VERSION,
+  definitions: SELLABLE_DEFINITIONS,
+  // SELLABLE_YAML's engine pins (SELLABLE_BUILDS), as the payload names them (record §2.4 `engines`; T5.10 review M-2).
+  engines: { llama_cpp: 'b9585', whisper_cpp: 'v1.8.6' },
+  copies: SELLABLE_COPIES,
+  signer: TEST_SIGNER,
+  files: { ...defaultFiles(), apps: { ...defaultFiles().apps, 'win-x64': SELLABLE_EXE }, readMe: Buffer.from(SELLABLE_READ_ME) }
+})
+let testTool: Promise<string> | undefined
+/** This tree's gate tool, built once per file, trusting TEST_SIGNER and carrying `sellableDrive()`'s definitions and
+ *  (T8.9) its manifest, its app skill and APP_VERSION. */
+const testGateTool = (): Promise<string> =>
+  (testTool ??= buildGateTool({ signers: [TEST_SIGNER], definitions: SELLABLE_DEFINITIONS, copies: SELLABLE_RELEASE.copies }))
 
 /** Rewrites one key of the drive's policy, as a drive owner or a stale build would leave it. */
 function patchPolicy(root: string, section: string, key: string, value: boolean): void {
@@ -314,6 +425,44 @@ function installKiwixWin(root: string, present: readonly string[], hashed: reado
   )
 }
 
+// App-update wave T2.10 (W-62 (b)): the model scripts skip a manifest their checkout's app cannot use. The version they
+// compare with is the checkout's apps/desktop/package.json, so a copy of scripts/ with a package.json of its own beside it
+// runs the rule at any version, and a copy with none is an app that does not know its version.
+function scriptsAt(version: string): string {
+  const dir = isolatedScripts()
+  if (version !== '') writeDriveFile(dirname(dir), 'apps/desktop/package.json', `${JSON.stringify({ name: '@hilbertraum/desktop', version }, null, 2)}\n`)
+  return dir
+}
+
+/** The F-23 golden manifests and, per app version, what both twins of the model scripts do with each file (`scripts`). */
+const F23_SET = join(DESKTOP_ROOT, 'tests', 'fixtures', 'readers', 'f23-manifests')
+const F23 = JSON.parse(readFileSync(join(F23_SET, 'verdicts.json'), 'utf8')) as {
+  appVersion: string
+  appVersions: string[]
+  single: { dir: string; files: Array<{ file: string; id?: string; scripts?: Record<string, 'use' | 'skip'> }> }
+  /** Round 2: CRLF and byte-order-mark manifests, held as base64 and written into the drive with the single set. */
+  escaped: Array<{ file: string; base64: string; id: string; scripts: Record<string, 'use' | 'skip'> }>
+}
+/** The files the scripts judge: every manifest of the set with an id and a verdict for them. */
+const F23_JUDGED = [...F23.single.files, ...F23.escaped].filter((x) => x.id !== undefined && x.scripts !== undefined) as Array<{
+  file: string
+  id: string
+  scripts: Record<string, 'use' | 'skip'>
+}>
+/** A drive whose model-manifests/ holds the whole single set, the files that are no manifest included. */
+function f23Drive(): string {
+  const root = scriptRoot('script-f23-')
+  mkdirSync(join(root, 'model-manifests'))
+  for (const x of F23.single.files) copyFileSync(join(F23_SET, F23.single.dir, x.file), join(root, 'model-manifests', x.file))
+  for (const x of F23.escaped) writeFileSync(join(root, 'model-manifests', x.file), Buffer.from(x.base64, 'base64'))
+  return root
+}
+/** The one line a twin prints for a manifest it skips. */
+const SKIP_LINE = (id: string): string => `SKIP   ${id}: needs a newer HilbertRaum`
+/** About forty manifests per run: a few seconds on PowerShell and Linux, far longer under Git Bash, where a fork is dear. */
+const GOLDEN_RUN_MS = testBudgetMs(240_000)
+const GOLDEN_TEST_MS = testBudgetMs(300_000)
+
 // A shell + a node child per case: well under a second on Linux, several seconds under
 // PowerShell or Git Bash on a loaded Windows runner — give every case in this file real headroom.
 const CASE_TIMEOUT_MS = testBudgetMs(90_000)
@@ -373,7 +522,9 @@ describe.skipIf(!toolBuilt)('assert-commercial-drive command line', () => {
     expect(r.stdout).toContain(named)
   })
 
-  it('a min_app_version the Kit app meets is judged against --app-version: still SELLABLE (#847)', () => {
+  // T5.10 (D9): through the real tool only the release-bound checks fail on a test drive; the row's point stays that the
+  // manifest is not counted. _Was:_ exit 0 and SELLABLE.
+  it('a min_app_version the Kit app meets is judged against --app-version: no line for it, only the release-bound checks fail (#847; T5.10)', () => {
     const root = sellableDrive()
     writeDriveFile(
       root,
@@ -381,25 +532,58 @@ describe.skipIf(!toolBuilt)('assert-commercial-drive command line', () => {
       `${manifestYaml({ id: 'future', localPath: 'models/chat/future.gguf', sha256: REAL_SHA })}min_app_version: ${APP_VERSION}\n`
     )
     const r = gate(declared(root))
-    expect(r.status, outputOf(r)).toBe(0)
-    expect(r.stdout).toContain('SELLABLE')
+    expect(r.status, outputOf(r)).toBe(1)
+    expect(failingChecks(r.stdout), outputOf(r)).toEqual(RELEASE_BOUND_CHECKS)
+    expect(r.stdout).not.toContain('model manifest for a newer HilbertRaum')
   })
 
-  // #767: verifying a weight logs a line through console.log, and it landed on stdout ahead of the object.
+  // #767: verifying a weight logs a line through console.log, and it landed on stdout ahead of the object. T5.10 (D9):
+  // the verdict through the real tool fails the release-bound checks alone. _Was:_ exit 0, ok, no problem, every check true.
   it('--json keeps stdout to the one verdict object while a weight is hashed', async () => {
     const root = sellableDrive()
     const r = gate([...declared(root), '--json'])
-    expect(r.status, outputOf(r)).toBe(0)
+    expect(r.status, outputOf(r)).toBe(1)
     expect(r.stderr).toContain('Model checksum hashed')
     const lines = r.stdout.trim().split(/\r?\n/)
     expect(lines).toHaveLength(1)
     const verdict = JSON.parse(lines[0]) as { ok: boolean; problems: string[]; checks: Record<string, boolean> }
     expect(Object.keys(verdict).sort()).toEqual(['checks', 'ok', 'problems'])
-    expect(verdict.ok).toBe(true)
-    expect(verdict.problems).toEqual([])
+    expect(verdict.ok).toBe(false)
+    expect(verdict.problems.length).toBeGreaterThan(0)
     const inProcess = await assertCommercialDrive(root, [], null, null, null)
     expect(Object.keys(verdict.checks)).toEqual(Object.keys(inProcess.checks))
-    expect(Object.values(verdict.checks).every((v) => v === true)).toBe(true)
+    expect(Object.entries(verdict.checks).flatMap(([name, ok]) => (ok ? [] : [name]))).toEqual(RELEASE_BOUND_CHECKS)
+  })
+
+  // T5.10: the release envelope's flag. A value is needed; the flag twice is a usage error (two envelopes: which release?).
+  it.each<[string, () => string[], string]>([
+    ['--release-envelope with no value', () => [...declared(scriptRoot('script-gate-noenv-')), '--release-envelope'], '--release-envelope needs a value'],
+    [
+      '--release-envelope given twice',
+      () => [...declared(scriptRoot('script-gate-twoenv-')), '--release-envelope', 'a.dsse.json', '--release-envelope', 'b.dsse.json'],
+      '--release-envelope given more than once'
+    ]
+  ])('%s is a usage error: exit 2, the cause and the usage on stderr (T5.10)', (_title, args, cause) => {
+    const r = gate(args())
+    expect(r.status, outputOf(r)).toBe(2)
+    expect(r.stderr).toContain(cause)
+    expect(r.stderr).toContain('[--release-envelope <hilbertraum-release.dsse.json>]')
+    expect(r.stdout).toBe('')
+  })
+})
+
+// T5.10 (D1, D6): this tree's gate tool, trusting a test key. Its summary names the embedded keys (count, each id's first
+// 8 hex digits), so the operator sees which set judged; on an empty target it is NOT SELLABLE (exit 1).
+describe('assert-commercial-drive built from this tree with a test key (T5.10, D1)', () => {
+  it('names the embedded keys in its summary', async () => {
+    const tool = await testGateTool()
+    const r = spawnSync(process.execPath, [tool, '--target', scriptRoot('script-gate-keys-'), '--platforms', 'win-x64', '--app-version', APP_VERSION], {
+      encoding: 'utf8',
+      timeout: testBudgetMs(60_000)
+    })
+    expect(r.status, outputOf(r)).toBe(1)
+    expect(r.stdout).toContain(`  release keys: 1 embedded (${TEST_SIGNER.id.slice(0, 8)})`)
+    expect(r.stdout).toContain('NOT SELLABLE')
   })
 })
 
@@ -457,6 +641,51 @@ for (const leg of SCRIPT_LEGS) {
         expect(JSON.parse(readFileSync(configFile('drive.json'), 'utf8')).product).toBe('HilbertRaum')
         expect(JSON.parse(readFileSync(configFile('policy.json'), 'utf8')).workspace.encryption_required).toBe(true)
       })
+
+      // S-7 (P11a stage A; docs/app-updates.md §9.5, the S-7 row): a dry run names each config file the real run would skip
+      // with the real run's own line, by the real run's own test (it exists, and no force flag), else `+ config/<name>`;
+      // it writes nothing either way. The lines are the record's, word for word.
+      it('a dry run prints the real run’s skip line for an existing config file, + for one it would write, and writes nothing (S-7)', () => {
+        const preparer = `prepare-drive.${leg.ext}`
+        const root = scriptRoot('script-prep-dry-skip-')
+        const force = leg.ext === 'ps1' ? '-Force' : '--force'
+        const skip = (name: string): string => `  skip config/${name} (exists; use ${force} to overwrite)`
+        const plus = (name: string): string => `  + config/${name}`
+        /** Every file under the drive root with its bytes, to show a dry run wrote nothing. */
+        const snapshot = (dir: string, rel = ''): Array<[string, string]> =>
+          readdirSync(join(dir, ...rel.split('/').filter(Boolean)), { withFileTypes: true })
+            .sort((a, b) => (a.name < b.name ? -1 : 1))
+            .flatMap((e): Array<[string, string]> =>
+              e.isDirectory() ? [[`${rel}${e.name}/`, ''], ...snapshot(dir, `${rel}${e.name}/`)] : [[`${rel}${e.name}`, readFileSync(join(dir, ...`${rel}${e.name}`.split('/'))).toString('base64')]]
+            )
+        const lines = (r: ReturnType<typeof leg.run>): string[] => outputOf(r).split(/\r?\n/)
+        const first = leg.run(preparer, [f('Target'), root])
+        expect(first.status, outputOf(first)).toBe(0)
+        writeFileSync(join(root, 'config', 'drive.json'), '{"edited":true}')
+        rmSync(join(root, 'config', 'policy.json'))
+        const before = snapshot(root)
+
+        const dry = leg.run(preparer, [f('Target'), root, f('DryRun')])
+        expect(dry.status, outputOf(dry)).toBe(0)
+        expect(lines(dry)).toContain(skip('drive.json'))
+        expect(lines(dry)).toContain(plus('policy.json'))
+        expect(lines(dry)).not.toContain(plus('drive.json'))
+        expect(snapshot(root), 'a dry run writes nothing').toEqual(before)
+
+        const dryForced = leg.run(preparer, [f('Target'), root, f('DryRun'), f('Force')])
+        expect(dryForced.status, outputOf(dryForced)).toBe(0)
+        expect(lines(dryForced)).toContain(plus('drive.json'))
+        expect(lines(dryForced)).toContain(plus('policy.json'))
+        expect(outputOf(dryForced)).not.toContain('skip config/drive.json')
+        expect(snapshot(root), 'a forced dry run writes nothing either').toEqual(before)
+
+        // The real run the dry run stood for: it skips what the dry run said it would, and writes what it said it would.
+        const real = leg.run(preparer, [f('Target'), root])
+        expect(real.status, outputOf(real)).toBe(0)
+        expect(lines(real)).toContain(skip('drive.json'))
+        expect(readFileSync(join(root, 'config', 'drive.json'), 'utf8')).toBe('{"edited":true}')
+        expect(existsSync(join(root, 'config', 'policy.json'))).toBe(true)
+      })
     })
 
     describe('prepare-drive lays out a drive', () => {
@@ -473,6 +702,139 @@ for (const leg of SCRIPT_LEGS) {
           expect(existsSync(join(root, 'docs', doc)), doc).toBe(true)
         }
         expect(readdirSync(join(root, 'user-skills'))).toEqual([])
+      })
+    })
+
+    // W-33 (Δ-37, T1.11 P3-3; T3.8): release 1's Windows start file tells a running app by opening it for writing, so a
+    // read-only root app reads "in flight" at every start and the launch counter never counts. prepare-drive refuses such
+    // a drive before it writes anything, a dry run included, as its other refusals end (exit 1), and names each app.
+    it('prepare-drive refuses a read-only root app before writing anything, a dry run included (W-33, T3.8)', () => {
+      const preparer = `prepare-drive.${leg.ext}`
+      const root = scriptRoot('script-prep-readonly-')
+      const apps = [`HilbertRaum-${APP_VERSION}-portable.exe`, `HilbertRaum-${APP_VERSION}-mac-arm64.app.zip`, `HilbertRaum-${APP_VERSION}.AppImage`]
+      for (const name of apps) {
+        writeFileSync(join(root, name), 'app')
+        chmodSync(join(root, name), 0o444)
+      }
+      try {
+        for (const extra of [[], [f('DryRun')]]) {
+          const r = leg.run(preparer, [f('Target'), root, ...extra])
+          const out = outputOf(r)
+          expect(r.status, out).toBe(1)
+          expect(out).toContain('Refusing to prepare the drive: an app at the drive root is read-only')
+          for (const name of apps) expect(out).toContain(`  - ${name}`)
+          expect(readdirSync(root).sort(), 'nothing written').toEqual([...apps].sort())
+        }
+      } finally {
+        for (const name of apps) chmodSync(join(root, name), 0o666)
+      }
+      const r = leg.run(preparer, [f('Target'), root])
+      expect(r.status, outputOf(r)).toBe(0)
+      expect(existsSync(join(root, 'config', 'policy.json'))).toBe(true)
+    })
+
+    // App-update W-20, F-13 (T3.3b): prepare-drive writes config/drive-release.json through the helper the Kit builders
+    // call, when node is on PATH; a DIY drive is still built on a machine without node, and a helper failure is a note,
+    // never the exit code. Under the Kit flag the builder writes the record as its last step instead. It never writes
+    // config/kit-support.txt (only the Kit builder does, once).
+    describe('prepare-drive writes the drive release record when node is there (W-20, F-13)', () => {
+      const preparer = `prepare-drive.${leg.ext}`
+      const record = (root: string): string => join(root, 'config', 'drive-release.json')
+      /** The F-13 golden tree under a `scriptRoot()`, with a Kit's stamp in the builder bytes; made here, never committed
+       *  (`models/`, `logs/`, `workspace/` and `*.log` are git-ignored). */
+      function goldenTree(prefix: string): string {
+        const root = scriptRoot(prefix)
+        for (const [rel, text] of Object.entries(F13.tree.files)) writeDriveFile(root, rel, text)
+        writeDriveFile(root, 'config/kit-support.txt', F13_STAMP)
+        return root
+      }
+
+      it('over the F-13 golden tree it leaves the golden record byte for byte, and the stamp as it was', () => {
+        const root = goldenTree('script-record-')
+        const r = leg.run(preparer, [f('Target'), root])
+        const out = outputOf(r)
+        expect(r.status, out).toBe(0)
+        expect(readFileSync(record(root))).toEqual(F13_RECORD)
+        expect(readFileSync(join(root, 'config', 'kit-support.txt'), 'latin1')).toBe(F13_STAMP)
+        expect(r.stdout).toContain(`  ${f13Write('W01').stdout}`)
+      })
+
+      // The record is derived from the drive, not an owner-edited file: rewritten on every run, while the two policy
+      // files keep the force-flag rule; an existing record's unknown fields stay (the golden's W15).
+      it('a re-run rewrites the record without the force flag and keeps its unknown fields, while drive.json and policy.json are skipped', () => {
+        const root = goldenTree('script-record-again-')
+        const w15 = f13Write('W15')
+        writeFileSync(record(root), f13Bytes(w15.existing!))
+        const r = leg.run(preparer, [f('Target'), root])
+        const out = outputOf(r)
+        expect(r.status, out).toBe(0)
+        for (const name of ['drive.json', 'policy.json']) {
+          expect(out).toContain(`skip config/${name}`)
+          expect(readFileSync(join(root, 'config', name), 'utf8')).toBe(F13.tree.files[`config/${name}`])
+        }
+        expect(readFileSync(record(root))).toEqual(Buffer.from(F13_RECORD.toString('utf8').replace(/\n}\n$/, `,\n${w15.append}\n}\n`), 'utf8'))
+      })
+
+      it('without node on PATH it lays the drive out, says it left the record, and exits 0', () => {
+        const root = scriptRoot('script-record-no-node-')
+        const r = leg.run(preparer, [f('Target'), root], { env: { PATH: pathWithoutNode() } })
+        const out = outputOf(r)
+        expect(r.status, out).toBe(0)
+        for (const dir of DRIVE_LAYOUT_DIRS) expect(existsSync(join(root, ...dir.split('/'))), dir).toBe(true)
+        expect(out).toContain('skip config/drive-release.json (no node on PATH; the drive works without it)')
+        expect(existsSync(record(root))).toBe(false)
+      })
+
+      // A stub node that prints a line naming a path, then a line of the helper's own, and fails: the run shows the
+      // helper's line only, notes the failure, and still exits 0.
+      it("a node that fails is a note, never the exit code, and only the helper's own lines are shown", () => {
+        const pathLine = leg.ext === 'ps1' ? 'at C:\\someone\\checkout\\x.mjs:1' : 'at /home/someone/checkout/x.mjs:1'
+        const stubPath = stubNodePath(leg.ext, [pathLine, 'drive-release.json: stub refusal; nothing written'], 1)
+        const root = scriptRoot('script-record-stub-')
+        const r = leg.run(preparer, [f('Target'), root], { env: { PATH: stubPath } })
+        const out = outputOf(r)
+        expect(r.status, out).toBe(0)
+        expect(existsSync(join(root, 'config', 'policy.json')), 'the layout went on').toBe(true)
+        expect(out).toContain('  drive-release.json: stub refusal; nothing written')
+        expect(out).toContain('note: config/drive-release.json not written (exit 1); the drive works without it')
+        expect(out).not.toContain('someone')
+        expect(existsSync(record(root))).toBe(false)
+      })
+
+      // P3 exit L-2: the record is optional, so its helper's failure must not reach a caller in any form. `powershell -File`
+      // exits 0 after a normal end, whatever ran last (the row above), but a caller in the same session reads
+      // $LASTEXITCODE, which still held the failed node's exit when the script ended without an exit code of its own. Bash
+      // has no such channel: the .sh twin's status is its last command's, an echo (the row above, on the .sh leg).
+      it.runIf(leg.ext === 'ps1')('a caller in the same PowerShell session reads $LASTEXITCODE 0 after a record helper that failed (P3 exit L-2)', () => {
+        const callerDir = mkdtempSync(join(tmpdir(), 'hilbertraum-script-caller-'))
+        writeFileSync(join(callerDir, 'caller.ps1'), ['param([string]$Script, [string]$Target)', '& $Script -Target $Target', '"caller: LASTEXITCODE=$LASTEXITCODE"', ''].join('\r\n'))
+        const root = scriptRoot('script-record-session-')
+        const r = leg.run('caller.ps1', [join(REPO_ROOT, 'scripts', preparer), root], {
+          scriptsDir: callerDir,
+          env: { PATH: stubNodePath(leg.ext, ['drive-release.json: stub refusal; nothing written'], 1) }
+        })
+        const out = outputOf(r)
+        expect(r.status, out).toBe(0)
+        expect(out, 'the record helper failed').toContain('note: config/drive-release.json not written (exit 1); the drive works without it')
+        expect(r.stdout).toContain('caller: LASTEXITCODE=0')
+      })
+
+      it('with the Kit flag it leaves the record to the builder, which writes it as its last step', () => {
+        const root = goldenTree('script-record-kit-')
+        const r = leg.run(preparer, [f('Target'), root, f('Kit')])
+        const out = outputOf(r)
+        expect(r.status, out).toBe(0)
+        expect(out).toContain('skip config/drive-release.json (build-commercial-drive writes it as its last step)')
+        expect(existsSync(record(root))).toBe(false)
+      })
+
+      it('a dry run plans the record and writes none', () => {
+        const root = goldenTree('script-record-dry-')
+        const r = leg.run(preparer, [f('Target'), root, f('DryRun')])
+        const out = outputOf(r)
+        expect(r.status, out).toBe(0)
+        expect(out).toContain('+ config/drive-release.json')
+        expect(existsSync(record(root))).toBe(false)
       })
     })
 
@@ -502,14 +864,50 @@ for (const leg of SCRIPT_LEGS) {
         writeDriveFile(root, 'model-manifests/runtime-sources.yaml', runtimeSourcesYaml(REAL_SHA))
         mkdirSync(join(root, 'runtime', 'llama.cpp', 'win.new'), { recursive: true })
         mkdirSync(join(root, 'runtime', 'llama.cpp', 'linux', 'cpu.old'), { recursive: true })
-        // Not a name the swap uses (the app-update plan's own folder): exact names only.
+        // A pin folder's work folder (the app-update engine half's, §6.6): T8.9 names it too, in its own words.
         mkdirSync(join(root, 'runtime', 'llama.cpp', 'mac@b9999.new'), { recursive: true })
         const r = leg.run(builder, [f('Target'), root, f('VerifyOnly')])
         const out = outputOf(r)
         expect(r.status, out).toBe(1)
         expect(out).toContain('runtime: runtime/llama.cpp/win.new is left from an interrupted engine install')
         expect(out).toContain('runtime: runtime/llama.cpp/linux/cpu.old is left from an interrupted engine install')
-        expect(out).not.toContain('mac@b9999')
+        // T8.9 (§9.5, the engines row (b); C11): _Was:_ `expect(out).not.toContain('mac@b9999')`.
+        expect(nativeProblems(out)).toContain('    - runtime: runtime/llama.cpp/mac@b9999.new is left from an interrupted engine install (delete it)')
+      })
+
+      // T8.9 (§9.5, the engines row (b)): every entry of a family dir whose name, its letters A-Z folded, is `<os>@<x>.new`
+      // or `<os>@<x>.download` (any `<x>`, an empty one too) is named by the pre-flight, whatever the entry is (a folder, a
+      // file, a link whose target is gone), in all three family dirs; a pin folder and any other `<os>@` name are the
+      // canonical gate's alone (the pre-flight judges (b) only).
+      it('names a pin work folder in every family dir by its name, and no other pin-folder name (T8.9)', () => {
+        const root = scriptRoot('script-pin-work-')
+        writeDriveFile(root, 'model-manifests/runtime-sources.yaml', runtimeSourcesYaml(REAL_SHA))
+        const gone = mkdtempSync(join(tmpdir(), 'hilbertraum-script-pin-gone-'))
+        mkdirSync(join(root, 'runtime', 'llama.cpp', 'MAC@b1.Download'), { recursive: true })
+        writeDriveFile(root, 'runtime/llama.cpp/win@.new', 'x')
+        mkdirSync(join(root, 'runtime', 'whisper.cpp'), { recursive: true })
+        symlinkSync(gone, join(root, 'runtime', 'whisper.cpp', 'linux@v1.8.6.new'), process.platform === 'win32' ? 'junction' : 'dir')
+        rmSync(gone, { recursive: true, force: true })
+        mkdirSync(join(root, 'runtime', 'kiwix-tools', 'Win@3.8.1.NEW'), { recursive: true })
+        // Hidden too, where an entry can be hidden without a dot name (a dot name never starts `<os>@`).
+        if (process.platform === 'win32') {
+          const hide = spawnSync('attrib', ['+h', join(root, 'runtime', 'kiwix-tools', 'Win@3.8.1.NEW')], { encoding: 'utf8', timeout: testBudgetMs(30_000) })
+          expect(hide.status, `${hide.stdout}${hide.stderr}`).toBe(0)
+        }
+        // Not (b): a pin folder, an old-style suffix, a name of no `<os>@` start.
+        for (const name of ['win@b1', 'linux@b1.old', 'winx@b1.new']) mkdirSync(join(root, 'runtime', 'llama.cpp', name), { recursive: true })
+        const r = leg.run(builder, [f('Target'), root, f('VerifyOnly')])
+        const out = outputOf(r)
+        expect(r.status, out).toBe(1)
+        const named = nativeProblems(out).filter((l) => /@/.test(l))
+        expect([...named].sort(), out).toEqual(
+          [
+            '    - runtime: runtime/kiwix-tools/Win@3.8.1.NEW is left from an interrupted engine install (delete it)',
+            '    - runtime: runtime/llama.cpp/MAC@b1.Download is left from an interrupted engine install (delete it)',
+            '    - runtime: runtime/llama.cpp/win@.new is left from an interrupted engine install (delete it)',
+            '    - runtime: runtime/whisper.cpp/linux@v1.8.6.new is left from an interrupted engine install (delete it)'
+          ].sort()
+        )
       })
 
       // #986 review 2: the knowledge-pack tools have no row in the runtime matrix (optional family), and
@@ -541,6 +939,40 @@ for (const leg of SCRIPT_LEGS) {
         expect(out).toContain('runtime: runtime/llama.cpp/win.old is left from an interrupted engine install')
       })
 
+      // T5.10 (D12): the envelope's flag is not needed to run (a rehearsal reaches the gate, which refuses the verdict), but
+      // given, its file must exist, checked before step 1, in a verify-only run and a dry run too.
+      it.each<[string, () => string[]]>([
+        ['a verify-only run', () => [f('VerifyOnly')]],
+        ['a dry run', () => [f('DryRun'), f('SupportEnd'), SUPPORT_END]]
+      ])('%s with a release envelope that does not exist stops before step 1 (exit 1, T5.10)', (_title, mode) => {
+        const root = scriptRoot('script-noenvelope-')
+        const missing = join(mkdtempSync(join(tmpdir(), 'hilbertraum-script-envelope-')), 'hilbertraum-release.dsse.json')
+        const r = leg.run(builder, [f('Target'), root, ...mode(), f('ReleaseEnvelope'), missing])
+        const out = outputOf(r)
+        expect(r.status, out).toBe(1)
+        expect(out).toContain(`${f('ReleaseEnvelope')} file not found:`)
+        expect(out).not.toMatch(/^\[1\] /m)
+        expect(out).not.toMatch(/^\[7\] /m)
+        expect(readdirSync(root), 'nothing written').toEqual([])
+      })
+
+      // T5.10 review m-1: two envelopes would leave open which release the Kit is judged against. The gate tool refuses its
+      // flag twice (exit 2) and PowerShell's binder the .ps1's parameter (exit 1, ParameterAlreadyBound); the .sh took the
+      // last one, and now refuses the flag by its own line before anything runs, in either spelling.
+      const envelope = SELLABLE_RELEASE.envelopePath
+      it.skipIf(leg.ext !== 'sh').each<[string, string[]]>([
+        ['the = spelling, then the spaced one', [`--release-envelope=${envelope}`, '--release-envelope', envelope]],
+        ['the spaced spelling, then the = one', ['--release-envelope', envelope, `--release-envelope=${envelope}`]]
+      ])('refuses the release envelope flag given twice (%s) before anything runs: exit 1 (T5.10 review m-1)', (_title, flags) => {
+        const root = scriptRoot('script-twoenvelopes-')
+        const r = leg.run(builder, [f('Target'), root, f('VerifyOnly'), ...flags])
+        const out = outputOf(r)
+        expect(r.status, out).toBe(1)
+        expect(out).toContain('--release-envelope given more than once: two envelopes would leave open which release the Kit is judged against')
+        expect(out).not.toContain('Build a COMMERCIAL')
+        expect(readdirSync(root), 'nothing written').toEqual([])
+      })
+
       it('rejects an unknown platform label before doing anything (exit 2)', () => {
         const root = scriptRoot('script-plat-')
         const r = leg.run(builder, [f('Target'), root, f('VerifyOnly'), f('Platforms'), 'win-arm64'])
@@ -555,12 +987,51 @@ for (const leg of SCRIPT_LEGS) {
         const src = mkdtempSync(join(tmpdir(), 'hilbertraum-script-artifact-'))
         const artifact = join(src, 'HilbertRaum-0.1.59-portable.exe')
         writeFileSync(artifact, 'new')
-        const r = leg.run(builder, [f('Target'), root, f('AppArtifact'), artifact, f('DryRun')])
+        const r = leg.run(builder, [f('Target'), root, f('AppArtifact'), artifact, f('DryRun'), f('SupportEnd'), SUPPORT_END])
         const out = outputOf(r)
         expect(r.status, out).toBe(1)
         expect(out).toContain('HilbertRaum-0.1.58-portable.exe')
         expect(out).not.toMatch(/^\[1\] /m) // refused before step 1 ran (the root's own name holds a "[1]")
         expect(existsSync(join(root, 'HilbertRaum-0.1.59-portable.exe'))).toBe(false)
+      })
+
+      // T3.6 B-1: the stamp check before step 1 shows only the lines that start with "kit-support.txt", so a node that
+      // ended non-zero without one (a helper file missing from the checkout: Node's own "Cannot find module" line names a
+      // path) left the run at its two header lines and exit 1. A stub node stands in for it; a dry run, so nothing runs
+      // after the check even if it went on.
+      it('a stamp check that fails before step 1 without a line of its own is named in one fixed line, exit 1 (T3.6 B-1)', () => {
+        const missing = leg.ext === 'ps1'
+          ? 'Error: Cannot find module C:\\someone\\checkout\\scripts\\lib\\ts-sibling-imports.mjs'
+          : 'Error: Cannot find module /home/someone/checkout/scripts/lib/ts-sibling-imports.mjs'
+        const root = scriptRoot('script-check-dies-')
+        const r = leg.run(builder, [f('Target'), root, f('DryRun'), f('SupportEnd'), SUPPORT_END], {
+          env: { PATH: stubNodePath(leg.ext, [missing], 1) }
+        })
+        const out = outputOf(r)
+        expect(r.status, out).toBe(1)
+        expect(out).toContain('  write-kit-support.mjs failed (exit 1) before step 1: run it by hand with --check to see why')
+        expect(out).not.toContain('someone')
+        expect(out).not.toMatch(/^\[1\] /m)
+        expect(readdirSync(root), 'nothing written').toEqual([])
+      })
+
+      // P3 exit L-1: that fixed line is for a check that ended without a word. A refusal of the helper's own (another month
+      // already on the drive, a stamp not in the builder's bytes, an old Node) has said why in its line; the fixed line after
+      // it called a deliberate refusal a broken toolchain and sent the owner to a hand run that only repeats it.
+      it('a stamp check that refuses with a line of its own shows that line alone, once, exit 1 (P3 exit L-1)', () => {
+        const refusal =
+          `kit-support.txt: this drive's support end is already 2099-11; refusing to change it to ${SUPPORT_END}. It is written once per Kit. ` +
+          'To re-stamp unsold stock, delete config/kit-support.txt on purpose and run again; nothing written'
+        const root = scriptRoot('script-check-refuses-')
+        const r = leg.run(builder, [f('Target'), root, f('DryRun'), f('SupportEnd'), SUPPORT_END], {
+          env: { PATH: stubNodePath(leg.ext, [refusal], 1) }
+        })
+        const out = outputOf(r)
+        expect(r.status, out).toBe(1)
+        expect(out.split(`  ${refusal}`), 'the helper\'s line, once').toHaveLength(2)
+        expect(out).not.toContain('write-kit-support.mjs failed')
+        expect(out).not.toMatch(/^\[1\] /m)
+        expect(readdirSync(root), 'nothing written').toEqual([])
       })
     })
 
@@ -772,6 +1243,133 @@ for (const leg of SCRIPT_LEGS) {
       })
     })
 
+    // App-update wave T2.10 (W-62 (b), 10.10, 10.16): both twins of both model scripts skip, with one line each, a manifest
+    // whose role this checkout's app does not know or whose min_app_version is above the checkout's version, by the app's
+    // exact rule (MAJOR.MINOR.PATCH, anything else newer, never a version cast). The F-23 golden set says, per version, what
+    // the scripts do with each file; the copy of scripts/ carries that version in its own apps/desktop/package.json.
+    describe("the model scripts skip what this checkout's app cannot use (W-62 (b), the F-23 goldens)", () => {
+      const statusLine = (id: string): RegExp => new RegExp(`^\\s+(MISSING|UNSUPPORTED|VERIFIED|UNVERIFIED|MISMATCH)\\s+${id}\\s*$`, 'm')
+      const fetchLine = (id: string): RegExp => new RegExp(`^\\s+fetch  ${id}\\s*$`, 'm')
+
+      it.each(F23.appVersions.map((v) => [JSON.stringify(v), v] as const))(
+        'verify-models over the golden set at version %s: one line per skip, a status line per manifest it uses, the count',
+        (_label, version) => {
+          const r = leg.run(`verify-models.${leg.ext}`, [f('Target'), f23Drive()], { scriptsDir: scriptsAt(version), timeoutMs: GOLDEN_RUN_MS })
+          const out = outputOf(r)
+          expect(r.status, out).toBe(0)
+          for (const x of F23_JUDGED) {
+            expect(out.includes(SKIP_LINE(x.id)), `${x.file}: ${x.scripts[version]}`).toBe(x.scripts[version] === 'skip')
+            expect(statusLine(x.id).test(out), `${x.file}: ${x.scripts[version]}`).toBe(x.scripts[version] === 'use')
+          }
+          const skipped = F23_JUDGED.filter((x) => x.scripts[version] === 'skip').length
+          expect(out).toContain(`${skipped} manifest(s) skipped: they need a newer HilbertRaum`)
+          expect(out).not.toContain('g23-reserved-name') // runtime-sources.yaml is never a model manifest
+        },
+        GOLDEN_TEST_MS
+      )
+
+      it(
+        'fetch-models over the golden set: every manifest it uses planned, every other one skipped and counted in the summary',
+        () => {
+          const version = F23.appVersion
+          const r = leg.run(`fetch-models.${leg.ext}`, [f('Target'), f23Drive(), f('DryRun')], { scriptsDir: scriptsAt(version), timeoutMs: GOLDEN_RUN_MS })
+          const out = outputOf(r)
+          expect(r.status, out).toBe(0)
+          for (const x of F23_JUDGED) {
+            expect(out.includes(SKIP_LINE(x.id)), `${x.file}: ${x.scripts[version]}`).toBe(x.scripts[version] === 'skip')
+            expect(fetchLine(x.id).test(out), `${x.file}: ${x.scripts[version]}`).toBe(x.scripts[version] === 'use')
+          }
+          const used = F23_JUDGED.filter((x) => x.scripts[version] === 'use').length
+          expect(out).toContain(`Planned ${used} | fetched 0 | skipped 0 | for a newer HilbertRaum ${F23_JUDGED.length - used}`)
+        },
+        GOLDEN_TEST_MS
+      )
+    })
+
+    // 10.11, 10.13 (W-62 (b), sheet decision 8): a drive holding a manifest for a newer HilbertRaum beside one this checkout
+    // uses. --generate lists the usable one only, exactly what the app's own writer writes for the manifests its reader can
+    // use; --strict judges the usable weight only (intended: the skipped weight is not this app's); --kit fails on the skip,
+    // so a sold Kit is never silently smaller. The real scripts at this checkout's version: 99999.0.0 is above any of them.
+    describe('verify-models on a drive with a manifest for a newer HilbertRaum (W-62 (b))', () => {
+      const verifier = `verify-models.${leg.ext}`
+      const newerDrive = (): string =>
+        modelsTarget(
+          [
+            manifestYaml({ id: 'u-model', localPath: 'models/chat/u-model.gguf', sha256: sha256('u') }, [BUNDLED]),
+            manifestYaml({ id: 'n-model', localPath: 'models/chat/n-model.gguf', sha256: sha256('n') }, [BUNDLED, 'min_app_version: 99999.0.0'])
+          ],
+          { 'models/chat/u-model.gguf': 'u', 'models/chat/n-model.gguf': 'n' }
+        )
+
+      it.each<[string, string[], number, string[], string[]]>([
+        ['no flag: the newer one is skipped and counted', [], 0, ['1 manifest(s) skipped: they need a newer HilbertRaum'], ['STRICT', 'KIT']],
+        ['--strict judges the usable weight only', [f('Strict')], 0, ['STRICT: all 1 weight(s) VERIFIED.', '1 manifest(s) skipped'], ['KIT']],
+        ['--kit fails on the skip', [f('Kit')], 1, ['KIT: 1 manifest(s) need a newer HilbertRaum'], ['STRICT: all']]
+      ])('%s', (_title, flags, status, contains, absent) => {
+        const r = leg.run(verifier, [f('Target'), newerDrive(), ...flags])
+        const out = outputOf(r)
+        expect(r.status, out).toBe(status)
+        expect(out).toContain(SKIP_LINE('n-model'))
+        expect(out).toMatch(/VERIFIED\s+u-model/)
+        expect(out).not.toMatch(/(VERIFIED|MISSING|CATALOG)\s+n-model/)
+        for (const text of contains) expect(out).toContain(text)
+        for (const text of absent) expect(out).not.toContain(text)
+      })
+
+      it("--generate lists only the usable manifest: what the app's writer writes for the manifests its reader uses (10.11)", async () => {
+        const root = newerDrive()
+        const r = leg.run(verifier, [f('Target'), root, f('Generate')])
+        expect(r.status, outputOf(r)).toBe(0)
+        const written = JSON.parse(readFileSync(join(root, 'config', 'checksums.json'), 'utf8')) as ChecksumsJson
+        setManifestAppVersion(APP_VERSION)
+        let found: ReturnType<typeof discoverManifests>
+        try {
+          found = discoverManifests(join(root, 'model-manifests'))
+        } finally {
+          setManifestAppVersion('')
+        }
+        expect(found.unsupported.map((u) => u.manifest.id)).toEqual(['n-model'])
+        const app = await buildChecksumsJson(root, found.manifests.map((m) => m.manifest))
+        expect({ ...written, generated_at: '' }).toEqual({ ...app, generated_at: '' })
+        expect(written.entries.map((e) => e.id)).toEqual(['u-model'])
+      })
+
+      // T2.7 fix round (R1 MJ-5): the app reads a manifest whatever the case of its extension, so both twins do. The .sh
+      // twins' `find -name` saw neither file below, and `--kit` failed for "no manifests" instead of on the newer one.
+      it('manifests named in upper case are read as the app reads them: --kit fails on the newer .YAML, the .YML is used (T2.7, R1 MJ-5)', () => {
+        const root = scriptRoot('script-models-')
+        const usable = manifestYaml({ id: 'u-model', localPath: 'models/chat/u-model.gguf', sha256: sha256('u') }, [BUNDLED])
+        writeDriveFile(root, 'model-manifests/U-MODEL.YML', usable)
+        writeDriveFile(root, 'model-manifests/N-MODEL.YAML', fetchable('n-model', { extra: [BUNDLED, 'min_app_version: 99999.0.0'] }))
+        writeDriveFile(root, 'models/chat/u-model.gguf', 'u')
+        setManifestAppVersion(APP_VERSION)
+        let found: ReturnType<typeof discoverManifests>
+        try {
+          found = discoverManifests(join(root, 'model-manifests'))
+        } finally {
+          setManifestAppVersion('')
+        }
+        expect([found.manifests.map((m) => m.manifest.id), found.unsupported.map((u) => u.manifest.id)]).toEqual([['u-model'], ['n-model']])
+
+        const kit = leg.run(verifier, [f('Target'), root, f('Kit')])
+        const out = outputOf(kit)
+        expect(kit.status, out).toBe(1)
+        expect(out).toContain(SKIP_LINE('n-model'))
+        expect(out).toMatch(/VERIFIED\s+u-model/)
+        expect(out).toContain('KIT: 1 manifest(s) need a newer HilbertRaum')
+
+        // fetch-models plans the usable one (its weight is absent there) and counts the newer one.
+        rmSync(join(root, 'models'), { recursive: true, force: true })
+        writeDriveFile(root, 'model-manifests/U-MODEL.YML', fetchable('u-model', { extra: [BUNDLED] }))
+        const plan = leg.run(`fetch-models.${leg.ext}`, [f('Target'), root, f('DryRun')])
+        const planned = outputOf(plan)
+        expect(plan.status, planned).toBe(0)
+        expect(planned).toContain(SKIP_LINE('n-model'))
+        expect(planned).toContain('fetch  u-model')
+        expect(planned).toContain('Planned 1 | fetched 0 | skipped 0 | for a newer HilbertRaum 1')
+      })
+    })
+
     // Real manifests, the real script, no network: a dry run stops short of every download. The real
     // downloads (resume, the size-guarded delete, aria2) are script-fetch-models.test.ts.
     describe('fetch-models plans offline (--dry-run)', () => {
@@ -854,6 +1452,60 @@ for (const leg of SCRIPT_LEGS) {
             status: 1,
             contains: ['Planned 0', 'No bundled model (bundled_on_preconfigured_drive: true) with a download block'],
             absent: ['fetch  a-model']
+          }
+        ],
+        // App-update wave T2.10 (W-62 (b)): a manifest this checkout's app cannot use is skipped with one line and counted
+        // in the summary. 99999.0.0 is above every checkout, 0.0.0 met by every one: the real scripts read their version.
+        [
+          'a role the app does not know, or a min_app_version above the checkout, is skipped with one line and counted (W-62 (b))',
+          {
+            manifests: [fetchable('a-model'), fetchable('n-model', { extra: ['min_app_version: 99999.0.0'] }), fetchable('r-model').replace('role: chat', 'role: hologram')],
+            status: 0,
+            contains: [
+              'SKIP   n-model: needs a newer HilbertRaum (min_app_version 99999.0.0',
+              'SKIP   r-model: needs a newer HilbertRaum (role "hologram"',
+              'fetch  a-model',
+              'Planned 1 | fetched 0 | skipped 0 | for a newer HilbertRaum 2'
+            ],
+            absent: ['fetch  n-model', 'fetch  r-model']
+          }
+        ],
+        [
+          'a min_app_version every checkout meets is planned as before, with no count (W-62 (b))',
+          {
+            manifests: [fetchable('o-model', { extra: ['min_app_version: 0.0.0'] })],
+            status: 0,
+            contains: ['fetch  o-model', 'Planned 1 | fetched 0 | skipped 0'],
+            absent: ['SKIP', 'for a newer HilbertRaum']
+          }
+        ],
+        [
+          'a usable manifest keeps its id over a newer one of the same id: only the usable one is planned (W-62 (b))',
+          {
+            manifests: [fetchable('s-model', { extra: ['min_app_version: 99999.0.0'] }).replace('example.invalid/s-model.gguf', 'example.invalid/s-model-newer.gguf'), fetchable('s-model')],
+            status: 0,
+            contains: ['SKIP   s-model: needs a newer HilbertRaum', 'fetch  s-model', 'https://example.invalid/s-model.gguf', 'Planned 1 | fetched 0 | skipped 0 | for a newer HilbertRaum 1'],
+            absent: ['s-model-newer.gguf']
+          }
+        ],
+        [
+          '--only naming a model only a newer manifest carries is a usage error (W-62 (b))',
+          {
+            manifests: [fetchable('n-model', { extra: ['min_app_version: 99999.0.0'] }), fetchable('a-model')],
+            extra: [f('Only'), 'n-model'],
+            status: 2,
+            contains: ['SKIP   n-model: needs a newer HilbertRaum', "Model 'n-model' needs a newer HilbertRaum: nothing to fetch."],
+            absent: ['fetch  n-model', 'fetch  a-model', 'SKIP   a-model']
+          }
+        ],
+        [
+          '--bundled whose only bundled model needs a newer HilbertRaum fails at once: the skipped one is not counted as bundled (W-62 (b))',
+          {
+            manifests: [fetchable('n-model', { extra: [BUNDLED, 'min_app_version: 99999.0.0'] }), fetchable('a-model')],
+            extra: [f('Bundled')],
+            status: 1,
+            contains: ['SKIP   n-model: needs a newer HilbertRaum', 'Planned 0 | fetched 0 | skipped 0 | for a newer HilbertRaum 1', 'No bundled model'],
+            absent: ['fetch  n-model', 'fetch  a-model']
           }
         ],
         [
@@ -1283,6 +1935,113 @@ for (const leg of SCRIPT_LEGS) {
       })
     })
 
+    // App-update wave T2.10 (W-62, F-24, 10.17, 10.18): the golden install markers (MARKER_GOLDENS, beside MARKER_ROWS)
+    // through this twin's reader, in both modes; assets.test.ts holds the app's readers to the same vectors. Each vector is
+    // the marker of a copy whose files are all there and whose pin it matches, so "skip" means the twin read it as the
+    // pinned install and "refetch" that it could not. fetch-runtime itself is not changed (it is release 1's reader).
+    describe('fetch-runtime reads the golden install markers as release 1 does (T2.10, W-62)', () => {
+      const { copy, record, vectors, relations } = MARKER_GOLDENS
+      /** A drive pinned to the golden copy (its version, or `pin`), holding the copy's files (plus a vector's own) and `marker` (or a folder there). */
+      const goldenDrive = (marker: Buffer | null | 'folder', pin = copy.version, files: Record<string, string> = {}): { root: string; dir: string } => {
+        const root = scratchTarget(REAL_SHA, (y) => y.replace(`  version: ${copy.version}\n`, `  version: ${pin}\n`))
+        const dir = join(root, ...copy.extractTo.split('/'))
+        mkdirSync(dir, { recursive: true })
+        for (const [name, bytes] of Object.entries({ ...copy.files, ...files })) writeFileSync(join(dir, name), bytes)
+        if (marker === 'folder') mkdirSync(runtimeMarkerPath(dir))
+        else if (marker) writeFileSync(runtimeMarkerPath(dir), marker)
+        return { root, dir }
+      }
+      const verdictOf = (root: string, mode: 'default' | 'commercial', opts: { env?: NodeJS.ProcessEnv; scriptsDir?: string } = {}): string => {
+        const r = leg.run(fetcher, [f('Target'), root, f('Os'), copy.os, f('DryRun'), ...(mode === 'commercial' ? [f('Commercial')] : [])], opts)
+        const out = outputOf(r)
+        expect(r.status, out).toBe(0)
+        if (/skip \(llama-server\.exe already installed/.test(out)) return 'skip'
+        if (/skip \(llama-server\.exe \S+ is newer than this drive's pin/.test(out)) return 'keep'
+        return out.includes('llama-server.exe present but') ? 'refetch' : `neither:\n${out}`
+      }
+
+      it.each(vectors.map((v) => [v.name, v] as const))('%s', (_name, v) => {
+        const env = v.shLocale === 'utf8' && leg.ext === 'sh' ? { LC_ALL: UTF8_LOCALE } : undefined
+        // Round 2: a vector the .sh twin reads differently carries its verdict under `sh`.
+        const want = leg.ext === 'sh' && v.sh ? v.sh : v.twins
+        const marker = v.absent ? null : v.folder ? 'folder' : markerBytes(v)
+        for (const mode of ['default', 'commercial'] as const) {
+          expect(verdictOf(goldenDrive(marker, v.pin, v.files).root, mode, { env }), mode).toBe(want[mode])
+        }
+      })
+
+      // Round 2 (the Fable QA's M-12): the version relation through this twin; assets.test.ts holds the app to the same rows.
+      it.each(relations.map((r) => [r.name, r] as const))('the version relation: %s', (_name, r) => {
+        for (const mode of ['default', 'commercial'] as const) {
+          const { root, dir } = goldenDrive(null, r.pin)
+          // Round 3: a row with no `marker` is the copy with no marker file.
+          if (r.marker) writeRuntimeMarker(dir, { version: r.marker.version, backend: r.marker.backend, os: copy.os, arch: copy.arch, binaries: record.binaries })
+          expect(verdictOf(root, mode), mode).toBe(r.twins[mode])
+        }
+      })
+
+      // 10.18: the in-app stage writes its marker with writeRuntimeMarker, so this row is that writer's too.
+      it("writeRuntimeMarker's marker of the copy is read as the pinned install in both modes", () => {
+        const { root, dir } = goldenDrive(null)
+        writeRuntimeMarker(dir, { ...record, os: copy.os })
+        for (const mode of ['default', 'commercial'] as const) expect(verdictOf(root, mode), mode).toBe('skip')
+      })
+
+      // 10.18: the marker this twin writes after a real install (an archive of the copy behind a file:// URL, offline) is the
+      // record, written exactly as writeRuntimeMarker writes it, so the other twin reads it as the row above shows on its leg.
+      it('the marker this twin writes after an install is the record, in the bytes writeRuntimeMarker writes, read back by the app and by this twin', () => {
+        const archive = makeZip(Object.entries(copy.files).map(([name, bytes]) => ({ name, data: Buffer.from(bytes) })))
+        const source = join(mkdtempSync(join(tmpdir(), 'hilbertraum-golden-src-')), 'llama-golden-bin-win-vulkan-x64.zip')
+        writeFileSync(source, archive)
+        const zipSha = createHash('sha256').update(archive).digest('hex')
+        const root = scratchTarget(zipSha, (y) => y.replace('https://example.invalid/llama-b9585-bin-win-vulkan-x64.zip', pathToFileURL(source).href))
+        const scripts = isolatedScripts()
+        const r = leg.run(fetcher, [f('Target'), root, f('Os'), copy.os], { env: downloadEnv(), scriptsDir: scripts })
+        expect(r.status, outputOf(r)).toBe(0)
+        const dir = join(root, ...copy.extractTo.split('/'))
+        const text = readFileSync(runtimeMarkerPath(dir), 'utf8')
+        const written = JSON.parse(text) as typeof record
+        expect(written).toEqual(record)
+        const canonical = mkdtempSync(join(tmpdir(), 'hilbertraum-golden-writer-'))
+        writeRuntimeMarker(canonical, { ...written, os: copy.os })
+        expect(text).toBe(readFileSync(runtimeMarkerPath(canonical), 'utf8'))
+        expect(readRuntimeMarkerState(dir)).toEqual({ kind: 'marker', marker: record })
+        expect(verdictOf(root, 'commercial', { scriptsDir: scripts })).toBe('skip')
+      })
+
+      // T3.8 (W-33; T3.12 review 1 M-2): the sell gate fails a file in an engine folder that the marker does not record, by
+      // the walk an install records. A copy this twin installed (a subfolder and macOS metadata in its archive) passes it:
+      // what the twin leaves out of its marker, the gate leaves out too.
+      it('a copy this twin installed has every file of its folder in its marker, by the walk of the sell gate (T3.8)', async () => {
+        const members: Record<string, string> = {
+          ...copy.files,
+          'backends/ggml-vulkan.dll': 'vulkan bytes',
+          '._ggml.dll': 'AppleDouble',
+          '.DS_Store': 'Finder',
+          '__MACOSX/._llama-server.exe': 'AppleDouble'
+        }
+        const archive = makeZip(Object.entries(members).map(([name, bytes]) => ({ name, data: Buffer.from(bytes) })))
+        const source = join(mkdtempSync(join(tmpdir(), 'hilbertraum-walk-src-')), 'llama-walk-bin-win-vulkan-x64.zip')
+        writeFileSync(source, archive)
+        const zipSha = createHash('sha256').update(archive).digest('hex')
+        const root = scratchTarget(zipSha, (y) => y.replace('https://example.invalid/llama-b9585-bin-win-vulkan-x64.zip', pathToFileURL(source).href))
+        const r = leg.run(fetcher, [f('Target'), root, f('Os'), copy.os], { env: downloadEnv(), scriptsDir: isolatedScripts() })
+        expect(r.status, outputOf(r)).toBe(0)
+        const dir = join(root, ...copy.extractTo.split('/'))
+        expect(existsSync(join(dir, 'backends', 'ggml-vulkan.dll')), 'the subfolder was installed').toBe(true)
+        const state = readRuntimeMarkerState(dir)
+        expect(state.kind === 'marker' ? Object.keys(state.marker.binaries ?? {}).sort() : state).toEqual(['backends/ggml-vulkan.dll', 'ggml.dll', 'llama-server.exe'])
+        expect(existsSync(join(dir, '._ggml.dll')), 'the metadata is on the disk, so the gate has it to leave out').toBe(true)
+        // The pin as the gate reads it (the file:// URL the twin fetched from is no URL a pin may hold; the gate reads none).
+        const pin = validateRuntimeSources(parseYaml(runtimeSourcesYaml(zipSha))).sources
+        expect(pin, 'the pin validates').toBeDefined()
+        const res = await assertCommercialDrive(root, [], pin, null, null)
+        expect(res.checks.runtimeCurrent, 'the other pinned builds are not installed: the engine check ran').toBe(false)
+        expect(res.problems.filter((p) => p.startsWith('runtime build win/x64 vulkan:'))).toEqual([])
+        expect(res.checks.runtimeHashed).toBe(true)
+      })
+    })
+
     // build-commercial-drive provisions every OS from one host, so it leans on both rules. Each CI leg has
     // one discriminating row: mac on x64 hosts, linux on the arm64 macOS runner.
     describe('fetch-runtime picks a build', () => {
@@ -1307,36 +2066,102 @@ for (const leg of SCRIPT_LEGS) {
     // The positive is what makes every NOT SELLABLE row mean something: a gate that can never pass would
     // pass all of them. The drive holds one weight and at most one OCR file.
     describe('build-commercial-drive verdict on a complete scratch drive (#233, #234)', () => {
-      const verify = (root: string) => leg.run(builder, [f('Target'), root, f('VerifyOnly'), f('Platforms'), 'win-x64'])
+      // A Kit build hands the builder the release's envelope; without it the builder refuses the verdict by its own line
+      // (T5.10 review M-1, the stand-in row below), so the runs here pass SELLABLE_RELEASE's.
+      const verify = (root: string) => leg.run(builder, [f('Target'), root, f('VerifyOnly'), f('Platforms'), 'win-x64', f('ReleaseEnvelope'), SELLABLE_RELEASE.envelopePath])
       const rm = (root: string, rel: string): void => rmSync(join(root, ...rel.split('/')), { recursive: true })
       const appendOcr = (root: string): void =>
         appendFileSync(join(root, 'model-manifests', 'runtime-sources.yaml'), ocrBlock(sha256('deu')))
 
-      it.skipIf(!toolBuilt)('a complete drive reaches SELLABLE from the canonical verdict (exit 0)', () => {
-        const r = verify(sellableDrive())
+      /** T5.10 (D9): through the real tool, only the release-bound checks fail, and the native pre-flight found nothing. */
+      const expectOnlyReleaseBound = (r: ReturnType<typeof verify>): void => {
+        const out = outputOf(r)
+        expect(r.status, out).toBe(1)
+        expect(failingChecks(out), out).toEqual(RELEASE_BOUND_CHECKS)
+        expect(nativeProblems(out), out).toEqual(['    - canonical gate: not sellable (exit 1, see above)'])
+        expect(out).not.toContain('SELLABLE: canonical gate passed')
+      }
+
+      // T5.10 (D9): _Was:_ "reaches SELLABLE from the canonical verdict (exit 0)"; the SELLABLE positive is the next row's.
+      it.skipIf(!toolBuilt)('a complete drive: the real gate tool fails only the release-bound checks, the pre-flight nothing (T5.10)', () => {
+        expectOnlyReleaseBound(verify(sellableDrive()))
+      })
+
+      // T5.10 (D1): the positive every NOT SELLABLE row leans on. This tree's gate tool, trusting a test key, placed in an
+      // isolated scripts root (the working tree's builders): without the envelope the drive is NOT SELLABLE by that line
+      // alone, with it SELLABLE from the canonical verdict.
+      it('a complete drive reaches SELLABLE with its release envelope, through this tree’s gate tool trusting a test key (T5.10, D1)', async () => {
+        const scripts = isolatedScripts()
+        placeGateTool(await testGateTool(), scripts, APP_VERSION)
+        const root = sellableDrive()
+        const args = [f('Target'), root, f('VerifyOnly'), f('Platforms'), 'win-x64']
+        const without = leg.run(builder, args, { scriptsDir: scripts })
+        const outWithout = outputOf(without)
+        expect(without.status, outWithout).toBe(1)
+        expect(failingChecks(outWithout), outWithout).toEqual(['releaseEnvelopeVerified', 'releaseFilesMatch'])
+        expect(outWithout).toContain(
+          "  - no release envelope given — pass the release's hilbertraum-release.dsse.json: build-commercial-drive -ReleaseEnvelope / --release-envelope <path>"
+        )
+        // A relative path, from the folder the envelope was downloaded into (the .ps1 makes it absolute as it does -Target).
+        const r = leg.run(builder, [...args, f('ReleaseEnvelope'), 'hilbertraum-release.dsse.json'], { scriptsDir: scripts, cwd: dirname(SELLABLE_RELEASE.envelopePath) })
         const out = outputOf(r)
         expect(r.status, out).toBe(0)
+        expect(out).toContain(`  release keys: 1 embedded (${TEST_SIGNER.id.slice(0, 8)})`)
+        expect(out).toContain('SELLABLE: every check passed (26 checks).') // T8.9: _Was:_ 24 checks
         expect(out).toContain(`SELLABLE: canonical gate passed for win-x64 at ${APP_VERSION}.`)
-        expect(out).toContain('SELLABLE: every check passed')
         expect(out).not.toContain('NOT SELLABLE')
+      })
+
+      // T5.10 review M-1: a gate tool built before T5.10 (left in out/tools, which survives every checkout) knows no
+      // envelope and passes such a drive; the builders cannot tell which tool they ran. Without the envelope each builder
+      // adds its own line, whatever the tool answers. The stand-in exits 0 for any command line, so given the flag the same
+      // run reaches SELLABLE from it: the builder's line is what refuses (with the flag, a pre-T5.10 tool stops at its
+      // unknown argument, exit 2).
+      it('without the release envelope the builder refuses the verdict by its own line, whatever the gate tool answers (T5.10 review M-1)', () => {
+        const scripts = isolatedScripts()
+        const standIn = join(mkdtempSync(join(tmpdir(), 'hilbertraum-script-standin-gate-')), 'assert-commercial-drive.mjs')
+        writeFileSync(standIn, "console.log('a stand-in gate tool: it judges nothing and exits 0')\n")
+        placeGateTool(standIn, scripts, APP_VERSION)
+        const root = sellableDrive()
+        const args = [f('Target'), root, f('VerifyOnly'), f('Platforms'), 'win-x64']
+        const without = leg.run(builder, args, { scriptsDir: scripts })
+        const out = outputOf(without)
+        expect(out).toContain('a stand-in gate tool: it judges nothing and exits 0')
+        expect(without.status, out).toBe(1)
+        expect(nativeProblems(out), out).toEqual(['    - no release envelope given: pass -ReleaseEnvelope / --release-envelope <path>'])
+        expect(out).not.toContain('SELLABLE: canonical gate passed')
+        const given = leg.run(builder, [...args, f('ReleaseEnvelope'), SELLABLE_RELEASE.envelopePath], { scriptsDir: scripts })
+        expect(given.status, outputOf(given)).toBe(0)
+        expect(outputOf(given)).toContain(`SELLABLE: canonical gate passed for win-x64 at ${APP_VERSION}.`)
+      })
+
+      // F-8, G-14 built the simpler way: the native pre-flight reads `network.allow_update_checks` only, so neither the
+      // Kit's `updates.allow_online_check: true` nor an administrator's install keys trip it, and the canonical gate agrees.
+      // T5.10 (D9): the gate agrees by failing only the release-bound checks. _Was:_ "reaches SELLABLE (exit 0)".
+      it.skipIf(!toolBuilt).each<[string, Record<string, unknown>]>([
+        ["the Kit's policy", {}],
+        ["the Kit's policy with an admin's allow_user_install false", { allow_user_install: false }]
+      ])('%s: no pre-flight line, and the gate fails only the release-bound checks (T5.10)', (_title, extra) => {
+        const root = sellableDrive()
+        const policy = buildPolicyJson({ kit: true })
+        expect(policy.updates, 'the Kit literal carries the block').toStrictEqual({ allow_online_check: true })
+        writeDriveFile(root, 'config/policy.json', JSON.stringify({ ...policy, updates: { ...policy.updates, ...extra } }, null, 2))
+        expectOnlyReleaseBound(verify(root))
       })
 
       // The positive behind the two ocr flips below: a pre-flight that called every OCR file a mismatch would pass both.
       // The sh pre-flight also died with no verdict on the second file, or on a key after the block (#765); and on Git
-      // Bash it hashed by filename, so a backslash target read every file as a mismatch.
+      // Bash it hashed by filename, so a backslash target read every file as a mismatch. T5.10 (D9): _Was:_ "reach SELLABLE".
       it.skipIf(!toolBuilt).each<[string, string[], string]>([
         ['one ocr file', ['deu'], ''],
         ['two ocr files', ['deu', 'eng'], ''],
         ['the committed three, osd included', ['deu', 'eng', 'osd'], ''],
         ['an ocr file followed by another top-level key', ['deu'], 'future_family:\n  version: 1\n']
-      ])('%s with the pinned bytes reach SELLABLE', (_title, langs, after) => {
+      ])('%s with the pinned bytes: no pre-flight line, and the gate fails only the release-bound checks (T5.10)', (_title, langs, after) => {
         const root = sellableDrive()
         appendFileSync(join(root, 'model-manifests', 'runtime-sources.yaml'), ocrFilesBlock(langs) + after)
         for (const lang of langs) writeDriveFile(root, `ocr/${lang}.traineddata.gz`, lang)
-        const r = verify(root)
-        const out = outputOf(r)
-        expect(r.status, out).toBe(0)
-        expect(out).toContain(`SELLABLE: canonical gate passed for win-x64 at ${APP_VERSION}.`)
+        expectOnlyReleaseBound(verify(root))
       })
 
       const flips: Array<[string, (root: string) => void, string]> = [
@@ -1346,6 +2171,8 @@ for (const leg of SCRIPT_LEGS) {
         ['telemetry on', (root) => patchPolicy(root, 'network', 'allow_telemetry', true), 'policy: telemetry allowed'],
         ['sha256 match off', (root) => patchPolicy(root, 'models', 'require_sha256_match', false), 'policy: sha256 match not required'],
         ['a workspace database', (root) => writeDriveFile(root, 'workspace/hilbertraum.sqlite.enc', 'db'), 'user data present: workspace/hilbertraum.sqlite.enc'],
+        // T3.8 (W-33): a start on a prepared drive writes updates/update.log, so a Kit that was started before it shipped.
+        ['a started drive', (root) => writeDriveFile(root, 'updates/update.log', 'started'), 'user data present: updates/update.log'],
         ['an imported document', (root) => writeDriveFile(root, 'workspace/documents/a.enc', 'doc'), 'user data present: workspace/documents/*'],
         ['no app skills', (root) => rm(root, 'app-skills'), 'no app skills provisioned'],
         ['a user skill', (root) => writeDriveFile(root, 'user-skills/mine/SKILL.md', 'skill'), 'user skill present on a drive meant to ship empty: user-skills/mine'],
@@ -1486,15 +2313,15 @@ for (const leg of SCRIPT_LEGS) {
 
       // A POSIX name may hold a newline. Each entry is one name, as the TS gate reads it: an empty folder named so is no user
       // data, and `x<newline>workspace.json` is no vault descriptor, so the drive stays SELLABLE. Windows names hold none.
-      it.skipIf(!toolBuilt || process.platform === 'win32')('names holding a newline are one entry each: the drive stays SELLABLE (#893)', () => {
+      // T5.10 (D9): "SELLABLE" through the real tool is now "only the release-bound checks fail". _Was:_ exit 0, SELLABLE.
+      it.skipIf(!toolBuilt || process.platform === 'win32')('names holding a newline are one entry each: no pre-flight line, only the release-bound checks fail (#893; T5.10)', () => {
         const root = sellableDrive()
         mkdirSync(join(root, 'workspace', 'new\nline'))
         writeDriveFile(root, 'config/x\nworkspace.json', 'x')
         const r = verify(root)
         const out = outputOf(r)
         expect(nativeUserData(out), out).toEqual([])
-        expect(r.status, out).toBe(0)
-        expect(out).toContain(`SELLABLE: canonical gate passed for win-x64 at ${APP_VERSION}.`)
+        expectOnlyReleaseBound(r)
       })
 
       it.skipIf(!toolBuilt || process.platform === 'win32')(
@@ -1515,12 +2342,12 @@ for (const leg of SCRIPT_LEGS) {
             const stubs = mkdtempSync(join(tmpdir(), 'hilbertraum-bsd-tr-'))
             writeFileSync(join(stubs, 'tr'), BSD_TR_STAND_IN)
             chmodSync(join(stubs, 'tr'), 0o755)
-            const r = leg.run(builder, [f('Target'), root, f('VerifyOnly'), f('Platforms'), 'win-x64'], {
+            const r = leg.run(builder, [f('Target'), root, f('VerifyOnly'), f('Platforms'), 'win-x64', f('ReleaseEnvelope'), SELLABLE_RELEASE.envelopePath], {
               env: { PATH: `${stubs}${delimiter}${process.env.PATH ?? ''}`, LANG: 'C.UTF-8', LC_ALL: '', LC_CTYPE: '' }
             })
             const out = outputOf(r)
-            expect(r.status, out).toBe(0)
-            expect(out).toContain(`SELLABLE: canonical gate passed for win-x64 at ${APP_VERSION}.`)
+            // T5.10 (D9): the gate gives its verdict, failing only the release-bound checks. _Was:_ exit 0, SELLABLE.
+            expectOnlyReleaseBound(r)
             expect(nativeUserData(out), out).toEqual([])
           } finally {
             // Unlink through the same bytes, so the scratch root can always be removed.
@@ -1540,14 +2367,14 @@ for (const leg of SCRIPT_LEGS) {
         )
       }
 
-      it.skipIf(!toolBuilt)('a catalog model with no file on the drive is listed, not verified, and the drive stays SELLABLE (#766)', () => {
+      // T5.10 (D9): _Was:_ "the drive stays SELLABLE" (exit 0); through the real tool only the release-bound checks fail.
+      it.skipIf(!toolBuilt)('a catalog model with no file on the drive is listed, not verified: no pre-flight line, only the release-bound checks fail (#766; T5.10)', () => {
         const root = sellableDrive()
         addManifest(root, 'catalog-model', { status: 'pending' })
         const r = verify(root)
         const out = outputOf(r)
-        expect(r.status, out).toBe(0)
         expect(out).toMatch(/CATALOG\s+catalog-model/)
-        expect(out).toContain(`SELLABLE: canonical gate passed for win-x64 at ${APP_VERSION}.`)
+        expectOnlyReleaseBound(r)
       })
 
       const kitWeights = `    - weights: verify-models ${f('Kit')} failed`
@@ -1583,6 +2410,13 @@ for (const leg of SCRIPT_LEGS) {
           (root) => addManifest(root, 'bundled-model', { sha: REAL_SHA, extra: [BUNDLED] }),
           [kitWeights, 'weight "bundled-model" is not VERIFIED (status: missing']
         ],
+        // 10.12 (W-62 (b), sheet decision 8): both gates refuse a Kit holding a manifest its own app cannot use, and neither
+        // counts that weight: verify-models --kit fails on the skip, the canonical gate names the manifest.
+        [
+          'a bundled manifest for a newer HilbertRaum, its weight on the drive (W-62 (b))',
+          (root) => addManifest(root, 'newer-model', { sha: writeDriveFile(root, 'models/chat/newer-model.gguf', 'n'), extra: [BUNDLED, 'min_app_version: 99999.0.0'] }),
+          [kitWeights, 'KIT: 1 manifest(s) need a newer HilbertRaum', 'model manifest for a newer HilbertRaum']
+        ],
         [
           'no bundled model, though the one weight on the drive verifies',
           (root) =>
@@ -1615,6 +2449,37 @@ for (const leg of SCRIPT_LEGS) {
         expect(out).toContain('    - canonical gate: not sellable (exit 1')
         expect(out).not.toContain('SELLABLE: canonical gate passed')
       })
+
+      // T3.3b F4 end to end (T3.8): apps copied by hand after the skip-package flag leave a record without an app version,
+      // and the verify-only check writes nothing, so it refuses the drive and names the way out; after that one command
+      // the same check passes. Neither check touched the record or the support end.
+      // T5.10 (D9): after the helper, only the release-bound checks fail through the real tool. _Was:_ "SELLABLE once the
+      // record helper ran" (exit 0).
+      it.skipIf(!toolBuilt)('a record without an app version: NOT SELLABLE with the way out, the record line gone once the record helper ran (T3.8; T5.10)', () => {
+        const root = sellableDrive()
+        const record = join(root, 'config', 'drive-release.json')
+        const stamp = join(root, 'config', 'kit-support.txt')
+        writeFileSync(record, `${JSON.stringify({ format: 1, systems: [], files: [] }, null, 2)}\n`)
+        writeDriveFile(root, 'config/drive.json', '{}') // the helper writes only on a prepared drive
+        const before = [readFileSync(record), readFileSync(stamp)]
+        const r = verify(root)
+        const out = outputOf(r)
+        expect(r.status, out).toBe(1)
+        expect(out).toContain(
+          '  - config/drive-release.json records no app version — the apps were copied onto the drive after the record was ' +
+            'written: write it again: node --no-warnings scripts/lib/write-drive-release.mjs --target <drive root>, then run ' +
+            'the check again (-VerifyOnly / --verify-only writes nothing)'
+        )
+        expect([readFileSync(record), readFileSync(stamp)], 'the check wrote nothing').toEqual(before)
+        const helper = spawnSync(process.execPath, ['--no-warnings', join(REPO_ROOT, 'scripts', 'lib', 'write-drive-release.mjs'), '--target', root], {
+          encoding: 'utf8'
+        })
+        expect(helper.status, outputOf(helper)).toBe(0)
+        const again = verify(root)
+        expectOnlyReleaseBound(again)
+        expect(outputOf(again)).not.toContain('config/drive-release.json')
+        expect(readFileSync(stamp), 'the support end as it was').toEqual(before[1])
+      })
     })
 
     // The whole dry pipeline (six child fetch runs, all dry) takes ~30 s per leg and needs
@@ -1624,7 +2489,7 @@ for (const leg of SCRIPT_LEGS) {
         'a dry run reaches the canonical verdict: NOT SELLABLE on an empty target',
         () => {
           const root = scriptRoot('script-dry-')
-          const r = leg.run(builder, [f('Target'), root, f('AcceptLicense'), f('DryRun')], { timeoutMs: 240_000 })
+          const r = leg.run(builder, [f('Target'), root, f('AcceptLicense'), f('DryRun'), f('SupportEnd'), SUPPORT_END], { timeoutMs: 240_000 })
           const out = outputOf(r)
           expect(r.status, out).toBe(1)
           expect(out).toContain('NOT SELLABLE')

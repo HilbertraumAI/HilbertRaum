@@ -1,0 +1,668 @@
+{
+  "contract": "F-29, the reconcile per path (record 6.3 \"The rule, per path\", \"A file whose hash is unknown\", \"A retired manifest with model files on the drive\", \"App-owned chat manifests, all or nothing\", \"How it writes\", \"Start files\", \"What it logs\"; 6.2 \"The execute bit\"). Each case is the drive before the reconcile of a start of 1.1.0, its table and bundle (world.json; `bundle` lists changes to world.json's bundle), and the drive after it. Written from the record alone (PROVENANCE.md)",
+  "schema": "schema.md",
+  "bases": {
+    "current": {
+      "note": "every owned path the golden table marks shipped holds the bundle's bytes",
+      "entries": {
+        "LICENSE": {
+          "t": "license-1.1.0"
+        },
+        "DRIVE-NOTICES.md": {
+          "t": "notices-1.1.0"
+        },
+        "READ ME FIRST.txt": {
+          "t": "readme-1.1.0"
+        },
+        "Start HilbertRaum.cmd": {
+          "t": "cmd-1.1.0"
+        },
+        "Start HilbertRaum.command": {
+          "t": "command-1.1.0"
+        },
+        "start-hilbertraum.sh": {
+          "t": "sh-1.1.0"
+        },
+        "docs/PRIVACY.md": {
+          "t": "privacy-1.1.0"
+        },
+        "docs/troubleshooting.md": {
+          "t": "trouble-1.1.0"
+        },
+        "docs/user-guide.md": {
+          "t": "guide-1.1.0"
+        },
+        "model-manifests/README.md": {
+          "t": "mreadme-1.1.0"
+        },
+        "model-manifests/chat/g29-a.yaml": {
+          "t": "chat-a-1.1.0"
+        },
+        "model-manifests/chat/g29-b.yaml": {
+          "t": "chat-b-1.1.0"
+        },
+        "model-manifests/runtime-sources.yaml": {
+          "t": "yaml-1.1.0"
+        }
+      }
+    },
+    "old": {
+      "note": "a drive a 1.0.0 Kit left: 1.0.0 docs, licence, notices, engine yaml and chat manifest, release 1's Start HilbertRaum.cmd (a deferred replacement, 6.3 \"Start files\"), a v0.1.0 start file, a retired chat manifest whose model file is absent, the installed g29-a's weights; no troubleshooting.md, README.md, .command, .sh, READ ME FIRST.txt or g29-b",
+      "entries": {
+        "LICENSE": {
+          "t": "license-1.0.0"
+        },
+        "DRIVE-NOTICES.md": {
+          "t": "notices-1.0.0"
+        },
+        "Start HilbertRaum.cmd": {
+          "t": "cmd-1.0.0"
+        },
+        "Start Private AI Drive.cmd": {
+          "t": "oldcmd-0.1.0"
+        },
+        "docs/PRIVACY.md": {
+          "t": "privacy-1.0.0"
+        },
+        "docs/user-guide.md": {
+          "t": "guide-1.0.0"
+        },
+        "model-manifests/chat/g29-a.yaml": {
+          "t": "chat-a-1.0.0"
+        },
+        "model-manifests/chat/g29-old.yaml": {
+          "t": "chat-old-1.0.0"
+        },
+        "model-manifests/runtime-sources.yaml": {
+          "t": "yaml-1.0.0"
+        },
+        "models/chat/g29-a.gguf": {
+          "file": "weights-g29-a"
+        },
+        "config/drive.json": {
+          "text": "{}"
+        }
+      }
+    }
+  },
+  "cases": [
+    {
+      "id": "r01-old-drive",
+      "why": "6.3 \"The rule, per path\" (a): a file whose sha256 the table lists for P is replaced by S, no entry is written; (b): the retired Start Private AI Drive.cmd and chat/g29-old.yaml (ours; g29-old names no present file) are removed; \"Two owned paths the reconcile never writes\": DRIVE-NOTICES.md and runtime-sources.yaml stay; \"Start files\": release 1's deferred Start HilbertRaum.cmd reads as ours and is replaced; \"How it writes\": P in code-unit order; \"What it logs\"",
+      "drive": {
+        "base": "old"
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "LICENSE": {
+              "t": "license-1.1.0"
+            },
+            "READ ME FIRST.txt": {
+              "t": "readme-1.1.0"
+            },
+            "Start HilbertRaum.cmd": {
+              "t": "cmd-1.1.0"
+            },
+            "Start HilbertRaum.command": {
+              "t": "command-1.1.0"
+            },
+            "Start Private AI Drive.cmd": "absent",
+            "docs/PRIVACY.md": {
+              "t": "privacy-1.1.0"
+            },
+            "docs/troubleshooting.md": {
+              "t": "trouble-1.1.0"
+            },
+            "docs/user-guide.md": {
+              "t": "guide-1.1.0"
+            },
+            "model-manifests/README.md": {
+              "t": "mreadme-1.1.0"
+            },
+            "model-manifests/chat/g29-a.yaml": {
+              "t": "chat-a-1.1.0"
+            },
+            "model-manifests/chat/g29-b.yaml": {
+              "t": "chat-b-1.1.0"
+            },
+            "model-manifests/chat/g29-old.yaml": "absent",
+            "start-hilbertraum.sh": {
+              "t": "sh-1.1.0"
+            },
+            "DRIVE-NOTICES.md": "unchanged",
+            "model-manifests/runtime-sources.yaml": "unchanged"
+          },
+          "rest": "unchanged",
+          "noTmpLeft": true
+        },
+        "order": [
+          "LICENSE",
+          "READ ME FIRST.txt",
+          "Start HilbertRaum.cmd",
+          "Start HilbertRaum.command",
+          "Start Private AI Drive.cmd",
+          "docs/PRIVACY.md",
+          "docs/troubleshooting.md",
+          "docs/user-guide.md",
+          "model-manifests/README.md",
+          "model-manifests/chat/g29-a.yaml",
+          "model-manifests/chat/g29-b.yaml",
+          "model-manifests/chat/g29-old.yaml",
+          "start-hilbertraum.sh"
+        ],
+        "log": [
+          "r1-app {os} reconciled version=1.1.0 written=11 removed=2 kept=0 failed=0 chat=refreshed"
+        ]
+      }
+    },
+    {
+      "id": "r02-changed-by-the-user",
+      "why": "6.3 \"The rule, per path\" (a): \"anything else (another hash ...) -> kept\"; (b) a retired path whose bytes the table does not list is kept; \"Start files\": the four names follow the rule like any owned file, so a start file the user changed is kept; \"A file whose hash is unknown\": kept, counted in kept=, never named",
+      "drive": {
+        "base": "current",
+        "set": {
+          "LICENSE": {
+            "t": "license-user"
+          },
+          "docs/user-guide.md": {
+            "t": "guide-user"
+          },
+          "Start HilbertRaum.cmd": {
+            "t": "cmd-user"
+          },
+          "Start Private AI Drive.cmd": {
+            "t": "oldcmd-user"
+          },
+          "model-manifests/chat/g29-b.yaml": null
+        }
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "LICENSE": "unchanged",
+            "docs/user-guide.md": "unchanged",
+            "Start HilbertRaum.cmd": "unchanged",
+            "Start Private AI Drive.cmd": "unchanged",
+            "model-manifests/chat/g29-b.yaml": {
+              "t": "chat-b-1.1.0"
+            }
+          },
+          "rest": "unchanged"
+        },
+        "log": [
+          "r1-app {os} reconciled version=1.1.0 written=1 removed=0 kept=4 failed=0 chat=refreshed"
+        ]
+      }
+    },
+    {
+      "id": "r03-not-a-regular-file",
+      "why": "6.3 \"The rule, per path\": the entry at P is looked at with lstat, never through a link; \"a file over 16 MiB, a folder, a symbolic link\" -> kept",
+      "host": {
+        "os": "linux"
+      },
+      "drive": {
+        "base": "current",
+        "set": {
+          "LICENSE": null,
+          "LICENSE/inner.txt": {
+            "text": "x\n"
+          },
+          "docs/user-guide.md": {
+            "link": "docs/troubleshooting.md"
+          },
+          "docs/PRIVACY.md": {
+            "repeat": "a",
+            "bytes": 16777217
+          },
+          "model-manifests/chat/g29-b.yaml": null
+        }
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "LICENSE/inner.txt": "unchanged",
+            "docs/user-guide.md": {
+              "link": "docs/troubleshooting.md"
+            },
+            "docs/troubleshooting.md": "unchanged",
+            "docs/PRIVACY.md": "unchanged",
+            "model-manifests/chat/g29-b.yaml": {
+              "t": "chat-b-1.1.0"
+            }
+          },
+          "rest": "unchanged"
+        },
+        "log": [
+          "r1-app {os} reconciled version=1.1.0 written=1 removed=0 kept=3 failed=0 chat=refreshed"
+        ]
+      }
+    },
+    {
+      "id": "r04-junction",
+      "why": "6.3 \"The rule, per path\": a junction at P -> kept (win32)",
+      "host": {
+        "os": "win32"
+      },
+      "drive": {
+        "base": "current",
+        "set": {
+          "docs/user-guide.md": {
+            "junction": "workspace"
+          },
+          "workspace/x": {
+            "text": "x\n"
+          },
+          "model-manifests/chat/g29-b.yaml": null
+        }
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "docs/user-guide.md": {
+              "junction": "workspace"
+            },
+            "workspace/x": "unchanged",
+            "model-manifests/chat/g29-b.yaml": {
+              "t": "chat-b-1.1.0"
+            }
+          },
+          "rest": "unchanged"
+        },
+        "log": [
+          "r1-app {os} reconciled version=1.1.0 written=1 removed=0 kept=1 failed=0 chat=refreshed"
+        ]
+      }
+    },
+    {
+      "id": "r05-chat-group-skipped",
+      "why": "6.3 \"App-owned chat manifests, all or nothing\": the rule would keep chat/g29-a.yaml (not ours), so no file of the group is written or removed (chat=skipped); the other paths go on (LICENSE replaced)",
+      "drive": {
+        "base": "current",
+        "set": {
+          "LICENSE": {
+            "t": "license-1.0.0"
+          },
+          "model-manifests/chat/g29-a.yaml": {
+            "t": "chat-a-user"
+          }
+        }
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "LICENSE": {
+              "t": "license-1.1.0"
+            },
+            "model-manifests/chat/g29-a.yaml": "unchanged",
+            "model-manifests/chat/g29-b.yaml": "unchanged"
+          },
+          "rest": "unchanged"
+        },
+        "log": [
+          "r1-app {os} reconciled version=1.1.0 written=1 removed=0 kept=1 failed=0 chat=skipped"
+        ]
+      }
+    },
+    {
+      "id": "r06-retired-manifests",
+      "why": "6.3 \"A retired manifest with model files on the drive\": legacy/g29-kept.yaml names models/chat/g29-kept.gguf, present, and the bundle ships no manifest of id g29-kept -> kept (an overlay entry from now on, 6.2); legacy/g29-gone.yaml names no present file -> removed (rule (b))",
+      "drive": {
+        "base": "current",
+        "set": {
+          "model-manifests/legacy/g29-kept.yaml": {
+            "t": "kept-1.0.0"
+          },
+          "models/chat/g29-kept.gguf": {
+            "file": "weights-g29-kept"
+          },
+          "model-manifests/legacy/g29-gone.yaml": {
+            "t": "gone-1.0.0"
+          },
+          "model-manifests/chat/g29-b.yaml": null
+        }
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "model-manifests/legacy/g29-kept.yaml": "unchanged",
+            "models/chat/g29-kept.gguf": "unchanged",
+            "model-manifests/legacy/g29-gone.yaml": "absent",
+            "model-manifests/chat/g29-b.yaml": {
+              "t": "chat-b-1.1.0"
+            }
+          },
+          "rest": "unchanged"
+        },
+        "log": [
+          "r1-app {os} reconciled version=1.1.0 written=1 removed=1 kept=1 failed=0 chat=refreshed"
+        ]
+      }
+    },
+    {
+      "id": "r07-retired-manifest-id-shipped-again",
+      "why": "6.3 \"A retired manifest with model files on the drive\": \"and only when the bundle ships no manifest of that id\"; the renamed table ships id g29-kept at legacy/g29-kept-q8.yaml, so legacy/g29-kept.yaml is removed though its model file is present, and the new file is added",
+      "table": "renamed",
+      "bundle": {
+        "model-manifests/legacy/g29-kept-q8.yaml": "kept-1.1.0",
+        "owned-hashes.txt": "{table:renamed}"
+      },
+      "drive": {
+        "base": "current",
+        "set": {
+          "model-manifests/legacy/g29-kept.yaml": {
+            "t": "kept-1.0.0"
+          },
+          "models/chat/g29-kept.gguf": {
+            "file": "weights-g29-kept"
+          },
+          "model-manifests/chat/g29-b.yaml": null
+        }
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "model-manifests/legacy/g29-kept.yaml": "absent",
+            "model-manifests/legacy/g29-kept-q8.yaml": {
+              "t": "kept-1.1.0"
+            },
+            "models/chat/g29-kept.gguf": "unchanged",
+            "model-manifests/chat/g29-b.yaml": {
+              "t": "chat-b-1.1.0"
+            }
+          },
+          "rest": "unchanged"
+        },
+        "log": [
+          "r1-app {os} reconciled version=1.1.0 written=2 removed=1 kept=0 failed=0 chat=refreshed"
+        ]
+      }
+    },
+    {
+      "id": "r08-source-missing-or-other-bytes",
+      "why": "6.3 \"The rule, per path\": a shipped P's source S \"must then be a regular file whose sha256 is that line's, else P is left as it stands and counts in failed=\"; \"a source missing from the bundle at run time (a cleaner, a security program) must never remove the drive's copy\"",
+      "bundle": {
+        "drive-content/docs/troubleshooting.md": null,
+        "drive-content/LICENSE": {
+          "text": "license 1.1.0 damaged\n"
+        }
+      },
+      "drive": {
+        "base": "current",
+        "set": {
+          "LICENSE": {
+            "t": "license-1.0.0"
+          },
+          "docs/troubleshooting.md": null,
+          "model-manifests/chat/g29-b.yaml": null
+        }
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "LICENSE": "unchanged",
+            "docs/troubleshooting.md": "absent",
+            "model-manifests/chat/g29-b.yaml": {
+              "t": "chat-b-1.1.0"
+            }
+          },
+          "rest": "unchanged"
+        },
+        "log": [
+          "r1-app {os} reconciled version=1.1.0 written=1 removed=0 kept=0 failed=2 chat=refreshed"
+        ]
+      }
+    },
+    {
+      "id": "r09-no-table",
+      "why": "6.3 \"The rule, per path\": \"With no usable table ... the reconcile removes nothing; with no usable table it only writes a file the bundle folder holds at an owned path where the drive has no entry\"; \"The owned files\": the (a) arm read from the bundle folder; \"Two owned paths the reconcile never writes\"; \"A file whose hash is unknown\": kept=",
+      "table": "none",
+      "bundle": {
+        "owned-hashes.txt": null
+      },
+      "drive": {
+        "base": "old",
+        "set": {
+          "Start Private AI Drive.cmd": null,
+          "DRIVE-NOTICES.md": null,
+          "model-manifests/runtime-sources.yaml": null,
+          "docs/PRIVACY.md": null,
+          "model-manifests/chat/g29-a.yaml": null,
+          "model-manifests/chat/g29-old.yaml": null
+        }
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "LICENSE": "unchanged",
+            "docs/user-guide.md": "unchanged",
+            "Start HilbertRaum.cmd": "unchanged",
+            "READ ME FIRST.txt": {
+              "t": "readme-1.1.0"
+            },
+            "Start HilbertRaum.command": {
+              "t": "command-1.1.0"
+            },
+            "start-hilbertraum.sh": {
+              "t": "sh-1.1.0"
+            },
+            "docs/PRIVACY.md": {
+              "t": "privacy-1.1.0"
+            },
+            "docs/troubleshooting.md": {
+              "t": "trouble-1.1.0"
+            },
+            "model-manifests/README.md": {
+              "t": "mreadme-1.1.0"
+            },
+            "model-manifests/chat/g29-a.yaml": {
+              "t": "chat-a-1.1.0"
+            },
+            "model-manifests/chat/g29-b.yaml": {
+              "t": "chat-b-1.1.0"
+            },
+            "DRIVE-NOTICES.md": "absent",
+            "model-manifests/runtime-sources.yaml": "absent"
+          },
+          "rest": "unchanged"
+        },
+        "log": [
+          "r1-app {os} reconciled version=1.1.0 written=8 removed=0 kept=3 failed=0 chat=refreshed"
+        ]
+      }
+    },
+    {
+      "id": "r10-other-header",
+      "why": "6.3 \"The table's format\": \"a first line that differs makes no line count (nothing is 'ours', so the reconcile only adds absent files)\": as r09",
+      "table": "other-header",
+      "bundle": {
+        "owned-hashes.txt": {
+          "tableOf": "golden",
+          "header": "hilbertraum-owned-hashes 2"
+        }
+      },
+      "drive": {
+        "sameAs": "r09-no-table"
+      },
+      "expect": {
+        "sameAs": "r09-no-table"
+      }
+    },
+    {
+      "id": "r11-bundle-file-not-in-the-table",
+      "why": "6.3 \"The rule, per path\": \"Whether the bundle ships P is never read from the bundle folder\"; the bundle folder holds THIRD-PARTY-NOTICES.md but no table line marks it shipped (and none retires it), so the absent path stays absent",
+      "bundle": {
+        "drive-content/THIRD-PARTY-NOTICES.md": "tpn-1.1.0"
+      },
+      "drive": {
+        "base": "current",
+        "set": {
+          "model-manifests/chat/g29-b.yaml": null
+        }
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "THIRD-PARTY-NOTICES.md": "absent",
+            "model-manifests/chat/g29-b.yaml": {
+              "t": "chat-b-1.1.0"
+            }
+          },
+          "rest": "unchanged"
+        },
+        "log": [
+          "r1-app {os} reconciled version=1.1.0 written=1 removed=0 kept=0 failed=0 chat=refreshed"
+        ]
+      }
+    },
+    {
+      "id": "r12-execute-bit",
+      "why": "6.2 \"The execute bit\": on macOS and Linux the reconcile gives Start HilbertRaum.command and start-hilbertraum.sh mode 0755 on the work file <P>.tmp, through its own open handle, before the rename",
+      "host": {
+        "os": [
+          "darwin",
+          "linux"
+        ]
+      },
+      "drive": {
+        "base": "current",
+        "set": {
+          "Start HilbertRaum.command": null,
+          "start-hilbertraum.sh": null,
+          "model-manifests/chat/g29-b.yaml": null
+        }
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "Start HilbertRaum.command": {
+              "t": "command-1.1.0",
+              "mode": "0755"
+            },
+            "start-hilbertraum.sh": {
+              "t": "sh-1.1.0",
+              "mode": "0755"
+            },
+            "model-manifests/chat/g29-b.yaml": {
+              "t": "chat-b-1.1.0"
+            }
+          },
+          "rest": "unchanged"
+        },
+        "log": [
+          "r1-app {os} reconciled version=1.1.0 written=3 removed=0 kept=0 failed=0 chat=refreshed"
+        ]
+      }
+    },
+    {
+      "id": "r13-chmod-fails",
+      "why": "6.2 \"The execute bit\": \"a chmod that fails (exFAT has no modes) is ignored\": the files are written and nothing counts as failed",
+      "host": {
+        "os": "linux"
+      },
+      "drive": {
+        "base": "current",
+        "set": {
+          "Start HilbertRaum.command": null,
+          "start-hilbertraum.sh": null,
+          "model-manifests/chat/g29-b.yaml": null
+        }
+      },
+      "event": {
+        "faults": [
+          {
+            "op": "chmod",
+            "path": "Start HilbertRaum.command",
+            "code": "EPERM",
+            "syscall": "chmod"
+          },
+          {
+            "op": "chmod",
+            "path": "start-hilbertraum.sh",
+            "code": "EPERM",
+            "syscall": "chmod"
+          }
+        ]
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "Start HilbertRaum.command": {
+              "t": "command-1.1.0"
+            },
+            "start-hilbertraum.sh": {
+              "t": "sh-1.1.0"
+            },
+            "model-manifests/chat/g29-b.yaml": {
+              "t": "chat-b-1.1.0"
+            }
+          },
+          "rest": "unchanged"
+        },
+        "log": [
+          "r1-app {os} reconciled version=1.1.0 written=3 removed=0 kept=0 failed=0 chat=refreshed"
+        ]
+      }
+    },
+    {
+      "id": "r14-work-name-left-by-a-kill",
+      "why": "6.3 \"How it writes\": \"each file to <P>.tmp beside P (a file or link at that name removed first ...), flushed, then renamed over P\"; nothing named .tmp is left",
+      "drive": {
+        "base": "current",
+        "set": {
+          "LICENSE": {
+            "t": "license-1.0.0"
+          },
+          "LICENSE.tmp": {
+            "text": "license 1.1"
+          },
+          "model-manifests/chat/g29-b.yaml": null
+        }
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "LICENSE": {
+              "t": "license-1.1.0"
+            },
+            "LICENSE.tmp": "absent",
+            "model-manifests/chat/g29-b.yaml": {
+              "t": "chat-b-1.1.0"
+            }
+          },
+          "rest": "unchanged"
+        },
+        "log": [
+          "r1-app {os} reconciled version=1.1.0 written=2 removed=0 kept=0 failed=0 chat=refreshed"
+        ]
+      }
+    },
+    {
+      "id": "r15-chat-group-unchanged",
+      "why": "6.3 \"What it logs\": \"unchanged: the group handled and none of its paths needed a write or a removal; refreshed: the group handled and at least one of its paths written, removed or failed\" (T8.0g STOP S8): the chat group already holds the bundle's bytes (g29-old absent), LICENSE is ours and replaced",
+      "drive": {
+        "base": "current",
+        "set": {
+          "LICENSE": {
+            "t": "license-1.0.0"
+          }
+        }
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "LICENSE": {
+              "t": "license-1.1.0"
+            },
+            "model-manifests/chat/g29-a.yaml": "unchanged",
+            "model-manifests/chat/g29-b.yaml": "unchanged"
+          },
+          "rest": "unchanged"
+        },
+        "log": [
+          "r1-app {os} reconciled version=1.1.0 written=1 removed=0 kept=0 failed=0 chat=unchanged"
+        ]
+      }
+    }
+  ]
+}

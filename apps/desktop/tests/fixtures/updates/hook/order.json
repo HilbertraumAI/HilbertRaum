@@ -1,0 +1,495 @@
+{
+  "contract": "The post-update hook's order (record 6.9 \"The order\", \"How long it may take, and what the user sees\", \"What it logs\"; 6.10 \"Who saves it, and when\"; 8.5 \"When the hook writes\"). Each case is one start of 1.1.0; `hookLog`: the lines of P8's hook events (reverified, content-saved, reconciled, release-written, cache-pruned) this start appends, in order, and no other line of those events; other events' lines (confirmed, notice, ...) are not asserted here. Written from the record alone (PROVENANCE.md)",
+  "schema": "schema.md",
+  "cases": [
+    {
+      "id": "or01-first-start",
+      "why": "\"The order\": (1) the confirmation, (2a) the re-verification, (2b) after-update.txt then the previous content set, (2c) the reconcile only after (2b) saved, then models:afterUpdateChanged, ..., (6) the record write since (2a) to (2c) ran in this start and (2a) found nothing damaged; 6.10 \"The previous content set\": files/<P> for every owned path the reconcile replaced or removed (never a start file, READ ME FIRST.txt, runtime-sources.yaml or DRIVE-NOTICES.md), added.txt the paths it added, saved.txt `version 1.1.0` LF; 6.4: g29-b is new (usable, not in the mirror, a download block, its file absent); 8.5 \"What the hook writes\" (absent -> a fresh record, highest_version_seen last); \"What it logs\"",
+      "host": {
+        "os": "win32",
+        "running": "1.1.0",
+        "packaged": true
+      },
+      "drive": {
+        "base": "updated-p8"
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "hookLog": [
+          "r1-app {os} reverified version=1.1.0 apps=3 starts=3 damaged=0 envelope=verified",
+          "r1-app {os} content-saved version=1.1.0 saved=5 added=3 facts=written result=saved",
+          "r1-app {os} reconciled version=1.1.0 written=7 removed=1 kept=0 failed=0 chat=refreshed",
+          "r1-app {os} release-written version=1.1.0 seen=1.1.0 by=hook result=written"
+        ],
+        "events": [
+          "models:afterUpdateChanged after (2c)"
+        ],
+        "after": {
+          "paths": {
+            "LICENSE": {
+              "t": "license-1.1.0"
+            },
+            "docs/PRIVACY.md": {
+              "t": "privacy-1.1.0"
+            },
+            "docs/user-guide.md": {
+              "t": "guide-1.1.0"
+            },
+            "docs/troubleshooting.md": {
+              "t": "trouble-1.1.0"
+            },
+            "model-manifests/README.md": {
+              "t": "mreadme-1.1.0"
+            },
+            "model-manifests/chat/g29-a.yaml": {
+              "t": "chat-a-1.1.0"
+            },
+            "model-manifests/chat/g29-b.yaml": {
+              "t": "chat-b-1.1.0"
+            },
+            "model-manifests/chat/g29-old.yaml": "absent",
+            "DRIVE-NOTICES.md": "unchanged",
+            "model-manifests/runtime-sources.yaml": "unchanged",
+            "updates/after-update.txt": {
+              "lines": [
+                "version 1.1.0",
+                "new g29-b"
+              ],
+              "eol": "lf"
+            },
+            "updates/previous/content/saved.txt": {
+              "text": "version 1.1.0\n"
+            },
+            "updates/previous/content/files/LICENSE": {
+              "t": "license-1.0.0"
+            },
+            "updates/previous/content/files/docs/PRIVACY.md": {
+              "t": "privacy-1.0.0"
+            },
+            "updates/previous/content/files/docs/user-guide.md": {
+              "t": "guide-1.0.0"
+            },
+            "updates/previous/content/files/model-manifests/chat/g29-a.yaml": {
+              "t": "chat-a-1.0.0"
+            },
+            "updates/previous/content/files/model-manifests/chat/g29-old.yaml": {
+              "t": "chat-old-1.0.0"
+            },
+            "updates/previous/content/added.txt": {
+              "lines": [
+                "docs/troubleshooting.md",
+                "model-manifests/README.md",
+                "model-manifests/chat/g29-b.yaml"
+              ],
+              "eol": "lf"
+            },
+            "updates/previous/content.new": "absent",
+            "updates/previous/HilbertRaum-1.0.0-portable.exe": "unchanged",
+            "updates/previous/HilbertRaum-1.0.0-mac-arm64.app.zip": "unchanged",
+            "updates/previous/HilbertRaum-1.0.0.AppImage": "unchanged",
+            "config/drive-release.json": {
+              "record": {
+                "format": 1,
+                "app_version": "1.1.0",
+                "systems": [
+                  "darwin",
+                  "linux",
+                  "win32"
+                ],
+                "filesPaths": [
+                  "HilbertRaum-1.1.0-mac-arm64.app.zip",
+                  "HilbertRaum-1.1.0-portable.exe",
+                  "HilbertRaum-1.1.0.AppImage",
+                  "READ ME FIRST.txt",
+                  "Start HilbertRaum.cmd",
+                  "Start HilbertRaum.command",
+                  "start-hilbertraum.sh"
+                ],
+                "highest_version_seen": "1.1.0"
+              },
+              "keysInOrder": [
+                "format",
+                "app_version",
+                "systems",
+                "files",
+                "highest_version_seen"
+              ]
+            }
+          },
+          "rest": "unchanged"
+        },
+        "status": {
+          "appDamaged": null
+        }
+      }
+    },
+    {
+      "id": "or02-damage-holds-step-6",
+      "why": "\"The order\": (6) only when (2a) found nothing damaged; \"The re-verification (2a)\": \"it does not hold up the hook's other steps\"; the notice UPD-APP-DAMAGED with {systems}",
+      "host": {
+        "os": "win32",
+        "running": "1.1.0",
+        "packaged": true
+      },
+      "drive": {
+        "base": "updated-p8",
+        "set": {
+          "HilbertRaum-1.1.0-portable.exe": {
+            "file": "app-win32-1.1.0-other"
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "hookLog": [
+          "r1-app {os} reverified version=1.1.0 apps=3 starts=3 damaged=1 envelope=verified",
+          "r1-app {os} content-saved version=1.1.0 saved=5 added=3 facts=written result=saved",
+          "r1-app {os} reconciled version=1.1.0 written=7 removed=1 kept=0 failed=0 chat=refreshed"
+        ],
+        "after": {
+          "paths": {
+            "LICENSE": {
+              "t": "license-1.1.0"
+            },
+            "docs/PRIVACY.md": {
+              "t": "privacy-1.1.0"
+            },
+            "docs/user-guide.md": {
+              "t": "guide-1.1.0"
+            },
+            "docs/troubleshooting.md": {
+              "t": "trouble-1.1.0"
+            },
+            "model-manifests/README.md": {
+              "t": "mreadme-1.1.0"
+            },
+            "model-manifests/chat/g29-a.yaml": {
+              "t": "chat-a-1.1.0"
+            },
+            "model-manifests/chat/g29-b.yaml": {
+              "t": "chat-b-1.1.0"
+            },
+            "model-manifests/chat/g29-old.yaml": "absent",
+            "DRIVE-NOTICES.md": "unchanged",
+            "model-manifests/runtime-sources.yaml": "unchanged",
+            "updates/after-update.txt": {
+              "lines": [
+                "version 1.1.0",
+                "new g29-b"
+              ],
+              "eol": "lf"
+            },
+            "updates/previous/content/saved.txt": {
+              "text": "version 1.1.0\n"
+            },
+            "updates/previous/content/files/LICENSE": {
+              "t": "license-1.0.0"
+            },
+            "updates/previous/content/files/docs/PRIVACY.md": {
+              "t": "privacy-1.0.0"
+            },
+            "updates/previous/content/files/docs/user-guide.md": {
+              "t": "guide-1.0.0"
+            },
+            "updates/previous/content/files/model-manifests/chat/g29-a.yaml": {
+              "t": "chat-a-1.0.0"
+            },
+            "updates/previous/content/files/model-manifests/chat/g29-old.yaml": {
+              "t": "chat-old-1.0.0"
+            },
+            "updates/previous/content/added.txt": {
+              "lines": [
+                "docs/troubleshooting.md",
+                "model-manifests/README.md",
+                "model-manifests/chat/g29-b.yaml"
+              ],
+              "eol": "lf"
+            },
+            "updates/previous/content.new": "absent",
+            "updates/previous/HilbertRaum-1.0.0-portable.exe": "unchanged",
+            "updates/previous/HilbertRaum-1.0.0-mac-arm64.app.zip": "unchanged",
+            "updates/previous/HilbertRaum-1.0.0.AppImage": "unchanged",
+            "config/drive-release.json": "absent"
+          },
+          "rest": "unchanged"
+        },
+        "status": {
+          "appDamaged": {
+            "systems": [
+              "win32"
+            ]
+          }
+        },
+        "then": "the next start runs the per-drive part again (the record is absent), with the same check and notice"
+      }
+    },
+    {
+      "id": "or03-no-envelope",
+      "why": "\"The re-verification (2a)\": \"An envelope that is missing or does not verify: no check, logged, and no hold on step (6)\"",
+      "host": {
+        "os": "win32",
+        "running": "1.1.0",
+        "packaged": true
+      },
+      "drive": {
+        "base": "updated-p8",
+        "set": {
+          "updates/applied/1.1.0.dsse.json": null
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "hookLog": [
+          "r1-app {os} reverified version=1.1.0 apps=0 starts=0 damaged=0 envelope=missing",
+          "r1-app {os} content-saved version=1.1.0 saved=5 added=3 facts=written result=saved",
+          "r1-app {os} reconciled version=1.1.0 written=7 removed=1 kept=0 failed=0 chat=refreshed",
+          "r1-app {os} release-written version=1.1.0 seen=1.1.0 by=hook result=written"
+        ],
+        "status": {
+          "appDamaged": null
+        }
+      }
+    },
+    {
+      "id": "or04-envelope-does-not-verify",
+      "why": "\"The re-verification (2a)\": no check, logged (envelope=invalid), no hold on (6)",
+      "host": {
+        "os": "win32",
+        "running": "1.1.0",
+        "packaged": true
+      },
+      "drive": {
+        "base": "updated-p8",
+        "set": {
+          "updates/applied/1.1.0.dsse.json": {
+            "envelope": {
+              "version": "1.1.0",
+              "signer": "unknown",
+              "lists": [
+                "HilbertRaum-1.1.0-portable.exe",
+                "HilbertRaum-1.1.0-mac-arm64.app.zip",
+                "HilbertRaum-1.1.0.AppImage"
+              ]
+            }
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "hookLog": [
+          "r1-app {os} reverified version=1.1.0 apps=0 starts=0 damaged=0 envelope=invalid",
+          "r1-app {os} content-saved version=1.1.0 saved=5 added=3 facts=written result=saved",
+          "r1-app {os} reconciled version=1.1.0 written=7 removed=1 kept=0 failed=0 chat=refreshed",
+          "r1-app {os} release-written version=1.1.0 seen=1.1.0 by=hook result=written"
+        ]
+      }
+    },
+    {
+      "id": "or05-save-fails",
+      "why": "\"The order\": \"(2c) the reconcile, only after (2b) saved or was skipped (a save that fails ends the part for this start, logged)\"; \"What it logs\": content-saved result=failed \"with err=<E> syscall=<C> on a failure\" (T8.0g STOP S3); no reconcile, no record",
+      "host": {
+        "os": "win32",
+        "running": "1.1.0",
+        "packaged": true
+      },
+      "drive": {
+        "base": "updated-p8"
+      },
+      "event": {
+        "start": true,
+        "faults": [
+          {
+            "op": "open",
+            "path": "updates/previous/content.new/files/LICENSE",
+            "code": "EIO",
+            "syscall": "open"
+          }
+        ]
+      },
+      "expect": {
+        "hookLogHead": [
+          "r1-app {os} reverified version=1.1.0 apps=3 starts=3 damaged=0 envelope=verified"
+        ],
+        "contentSaved": {
+          "line": "r1-app {os} content-saved version=1.1.0 saved=5 added=3 facts=written result=failed",
+          "then": [
+            "err=EIO",
+            "syscall=open"
+          ]
+        },
+        "noLinesOf": [
+          "reconciled",
+          "release-written"
+        ],
+        "after": {
+          "paths": {
+            "LICENSE": "unchanged",
+            "docs/user-guide.md": "unchanged",
+            "model-manifests/chat/g29-old.yaml": "unchanged",
+            "updates/previous/content/saved.txt": "absent",
+            "updates/after-update.txt": {
+              "lines": [
+                "version 1.1.0",
+                "new g29-b"
+              ],
+              "eol": "lf"
+            },
+            "config/drive-release.json": "absent"
+          }
+        }
+      }
+    },
+    {
+      "id": "or06-previous-not-a-folder",
+      "why": "6.10 \"Who saves it, and when\": \"a previous/ or content/ that is not a real folder means no save and so no reconcile at this start (logged)\"",
+      "host": {
+        "os": "win32",
+        "running": "1.1.0",
+        "packaged": true
+      },
+      "drive": {
+        "base": "updated-p8",
+        "set": {
+          "updates/previous/content": {
+            "text": "x\n"
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "noLinesOf": [
+          "reconciled",
+          "release-written"
+        ],
+        "after": {
+          "paths": {
+            "LICENSE": "unchanged",
+            "updates/previous/content": "unchanged",
+            "config/drive-release.json": "absent"
+          }
+        },
+        "notAsserted": "the words of the line that logs it (the record says \"logged\" and names no field)"
+      }
+    },
+    {
+      "id": "or07-facts-file-name-is-a-folder",
+      "why": "6.9 \"`updates/after-update.txt`\": \"never through a link (a folder or link at the name: not written, logged as facts=not-written)\"; the content set is still saved and the reconcile runs",
+      "host": {
+        "os": "win32",
+        "running": "1.1.0",
+        "packaged": true
+      },
+      "drive": {
+        "base": "updated-p8",
+        "set": {
+          "updates/after-update.txt/x": {
+            "text": "x\n"
+          }
+        }
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "hookLog": [
+          "r1-app {os} reverified version=1.1.0 apps=3 starts=3 damaged=0 envelope=verified",
+          "r1-app {os} content-saved version=1.1.0 saved=5 added=3 facts=not-written result=saved",
+          "r1-app {os} reconciled version=1.1.0 written=7 removed=1 kept=0 failed=0 chat=refreshed",
+          "r1-app {os} release-written version=1.1.0 seen=1.1.0 by=hook result=written"
+        ],
+        "after": {
+          "paths": {
+            "updates/after-update.txt/x": "unchanged"
+          }
+        }
+      }
+    },
+    {
+      "id": "or08-reconcile-failure-does-not-hold-step-6",
+      "why": "\"The order\": \"The reconcile's failed count does not hold it\"; 8.5 \"When the hook writes\"",
+      "host": {
+        "os": "win32",
+        "running": "1.1.0",
+        "packaged": true
+      },
+      "drive": {
+        "base": "updated-p8"
+      },
+      "bundle": {
+        "drive-content/docs/troubleshooting.md": null
+      },
+      "event": {
+        "start": true
+      },
+      "expect": {
+        "hookLogIncludes": [
+          "r1-app {os} reverified version=1.1.0 apps=3 starts=3 damaged=0 envelope=verified",
+          "r1-app {os} reconciled version=1.1.0 written=6 removed=1 kept=0 failed=1 chat=refreshed",
+          "r1-app {os} release-written version=1.1.0 seen=1.1.0 by=hook result=written"
+        ],
+        "notAsserted": "the content-saved line's added= (whether the plan lists a path whose source is missing is not stated)",
+        "after": {
+          "paths": {
+            "docs/troubleshooting.md": "absent",
+            "config/drive-release.json": {
+              "record": {
+                "app_version": "1.1.0",
+                "highest_version_seen": "1.1.0"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "or09-go-back-while-the-part-runs",
+      "why": "\"How long it may take\": \"\\\"Go back\\\" stays hidden until (2b) is done and answers busy while the per-drive part runs (6.10)\"; 6.10 \"When it is offered\": this process's hook has passed (2b), whatever (2b) did",
+      "host": {
+        "os": "win32",
+        "running": "1.1.0",
+        "packaged": true,
+        "workspace": "unlocked"
+      },
+      "drive": {
+        "base": "updated-p8"
+      },
+      "event": {
+        "start": true,
+        "during": [
+          {
+            "after": "(2a) began, before (2b) ended",
+            "what": "updates:status is read"
+          },
+          {
+            "after": "(2b) ended, before (6) ended",
+            "what": "the window calls updates:handoff with { action: \"back\" }"
+          }
+        ]
+      },
+      "expect": {
+        "while": [
+          {
+            "at": "before (2b) ended",
+            "goBackOffered": false
+          },
+          {
+            "at": "after (2b) ended",
+            "goBackOffered": true,
+            "backAnswer": "busy",
+            "log": []
+          }
+        ]
+      }
+    }
+  ]
+}

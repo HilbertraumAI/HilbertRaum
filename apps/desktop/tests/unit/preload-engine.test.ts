@@ -63,4 +63,14 @@ describe('preload — engine downloader surface (#339 P8-2)', () => {
     expect(ipc.invoke).toHaveBeenLastCalledWith(IPC.getEnginePlan, request)
     expect(IPC.getEnginePlan).toBe('engine:plan')
   })
+
+  // App-update §6.5 "Refusals and failures" (T8.5b): the file way's channel, an invoke whose argument is the consent's
+  // families, forwarded as they are (main tests them again).
+  it('installEngineFromFiles({ families }) invokes engine:installFromFiles with the consent\u{2019}s families, verbatim', async () => {
+    const api = await loadApi()
+    const request = { families: ['llama_cpp', 'whisper_cpp'] }
+    await api.installEngineFromFiles(request)
+    expect(ipc.invoke.mock.calls).toEqual([[IPC.installEngineFromFiles, request]])
+    expect(IPC.installEngineFromFiles).toBe('engine:installFromFiles')
+  })
 })

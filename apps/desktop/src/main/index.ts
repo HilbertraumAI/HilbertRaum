@@ -3,15 +3,18 @@ import { existsSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { resolvePaths, ensureWorkspaceDirs, locateDriveRoot, type ResolvedPaths } from './services/workspace'
-import { runBackendStart, runWindowStart } from './backend-start'
+import { resolvePaths, ensureWorkspaceDirs, locateDriveRoot, isMacCacheCopy, type ResolvedPaths } from './services/workspace'
+import { oneUpdateService, runBackendStart, runWindowStart, type OlderThanDriveStart } from './backend-start'
+import { olderThanDriveAtStart, runningBundle, updateServiceDepsFor } from './update-service-deps'
 import { safeFailureForLog } from './services/failure-for-log'
 import { applyUiLanguageSetting, initMainI18n, tMain } from './services/i18n'
 import { healEngineLoadState, startEngineCheck } from './services/engine-health'
 import { recoverEngineSwaps } from './services/runtime-download'
+import { setEnginePinBundle, startEngineStageCleanup } from './services/engine-pins'
+import { setEngineOfferRunningVersion } from './services/engine-offer'
 import { onEngineProblemsChanged } from './services/runtime/engine-load'
 import { createExternalOpener } from './external-open'
-import { createMainWindowCloseGuard, holdQueueOnQuit, trackQuitRequests } from './close-guard'
+import { createMainWindowCloseGuard, guardFirstQuit, handoffQuestionsFor, holdQueueOnQuit, trackQuitRequests, type CloseGuard } from './close-guard'
 import { installPermissionRequestHandler, installPermissionCheckHandler } from './services/permissions'
 import { installNavigationGuard } from './services/navigation-guard'
 import { appPageUrl, createMainWindowNavigationPredicate, devRendererUrl } from './app-protocol'
@@ -25,6 +28,7 @@ import {
   devToolsAllowed,
   disableSpellCheckerDownloads
 } from './window-security'
+import { setStampAppVersion } from './services/db'
 import { getSettings } from './services/settings'
 import { contextWindowOrNextLaunch } from './services/chat'
 import { loadPolicy, currentPolicyStatus, isCommercialPolicy } from './services/policy'
@@ -35,7 +39,7 @@ import { addLogRedactionRoots, currentAccountNames, setLogRedactionRoots } from 
 import { initPerf, perfMark, perfMs } from './services/perf'
 import { createTrustedSenders } from './ipc/guarded-handle'
 import { registerCoreIpc } from './ipc/registerCoreIpc'
-import { registerWorkspaceIpc } from './ipc/registerWorkspaceIpc'
+import { logStampFailures, registerWorkspaceIpc } from './ipc/registerWorkspaceIpc'
 import { maybeAutoStartActiveModel, registerModelIpc } from './ipc/registerModelIpc'
 import { registerChatIpc } from './ipc/registerChatIpc'
 import { endWorkOnModelStop } from './ipc/model-stop'
@@ -86,6 +90,7 @@ import {
 } from './services/rag/device-posture'
 import { registerAuditIpc } from './ipc/registerAuditIpc'
 import { registerLocalApiIpc } from './ipc/registerLocalApiIpc'
+import { registerUpdatesIpc } from './ipc/registerUpdatesIpc'
 import { createAuditRecorder } from './services/audit'
 import { RuntimeManager, type RuntimeStartOptions } from './services/runtime'
 import { occupiedLaneForDocTask } from './services/runtime/occupancy'
@@ -101,7 +106,13 @@ import { createCachedGpuProbe } from './services/runtime/gpu'
 import { EVENTS, IPC } from '../shared/ipc'
 import type { AppSettings } from '../shared/types'
 import { rasterizePdfWithHiddenWindow } from './services/ocr/rasterizer'
-import { resolveBundledManifestsDir, resolveManifestsDir, setManifestAppVersion } from './services/models'
+import { resolveBundledManifestsDir, resolveManifestSources, setManifestAppVersion } from './services/models'
+import { isDriveApp } from './services/updates/handoff'
+import { writeStartupLine } from './services/updates/update-log'
+import { driveDefinitionsStep } from './services/updates/drive-definitions'
+import { embeddedKeySet } from './services/updates/keys'
+import { createUpdateService } from './services/updates/service'
+import { updateAuditHook } from './services/updates/audit-hook'
 import { createModelStartCheck } from './services/model-start-check'
 import { resolveAppSkillsDir, resolveUserSkillsDir } from './services/drive'
 import { createSkillRegistry } from './services/skills/registry'
@@ -117,7 +128,7 @@ import {
   setBinaryVerificationPosture,
   REFUSE_HASHLESS_MARKERS_ON_COMMERCIAL_DRIVES
 } from './services/binary-verifier'
-import { createAppLifecycleHandlers, emergencyLock, performShutdown } from './shutdown'
+import { createAppLifecycleHandlers, emergencyLock, handoffQuitFor, performShutdown } from './shutdown'
 import { limitCoreDumps, reportCoreDumpLimit } from './services/core-dump-filter'
 import type { AppContext } from './services/context'
 
@@ -129,6 +140,10 @@ import type { AppContext } from './services/context'
 // The first statement, at module scope: every child started later (the sidecars) inherits the filter, and nothing
 // secret exists yet. Every other platform: a no-op. Logging does not exist yet, so `initBackend` reports a refusal.
 const coreDumpLimit = limitCoreDumps({ platform: process.platform, writeFile: writeFileSync })
+
+// App-update T2.2 (F-10): every database open stamps `last_writer` with this app's version, so it is set here, before
+// anything can open one (the plaintext workspace opens inside `workspace.init()`). Until it is set an open writes none.
+setStampAppVersion(app.getVersion())
 
 // The main bundle is ESM (out/main/index.mjs) — `__dirname` doesn't exist. Reconstruct it
 // from import.meta.url (the fileURLToPath idiom already used across the test suite).
@@ -208,6 +223,46 @@ let ctx: AppContext | null = null
 // #1024: the drive layout `initBackend` resolved, kept for a start that throws after it: the failure state's context
 // carries it (`backend-start.ts`), for the update plan's channels to find the drive.
 let backendPaths: ResolvedPaths | null = null
+// App-update T7.5a part A2 (docs/app-updates.md §5.7 "When an app confirms"; the owner's Q4): this start's back end
+// started (the runner answered no failure). Set once in the whenReady callback from the runner's answer; read at the
+// main window's `ready-to-show` and by the workspace IPC's unlock hook: a start whose back end failed confirms nothing
+// and hands no kept audit event over.
+let backendStarted = false
+// App-update T6.12 (F-21, W-58; docs/app-updates.md §3.6 "The macOS notice's values"): this start is a Mac copy run from
+// the start file's cache folder with no drive root. Decided once in `initBackend`; read by the gate's states (the
+// workspace IPC's hooks) and by the main window's close (the lifecycle below). Nothing is written for it.
+let macCacheCopyStart = false
+// App-update T7.9 part B, fix round 1 (B-4; docs/app-updates.md §5.7 "The third start mode"): this start answered older
+// than the drive (the runner's answer carried the mode). Set once in the whenReady callback from that answer, as
+// `backendStarted` is; read by the main window's close (the lifecycle below) before the update service is asked, so the
+// close quits on that fact even when the service cannot be built.
+let olderThanDriveStart = false
+
+// App-update W-4 (F-14; docs/app-updates.md §3.5 "Who picks the file", "The service and its start"): what the update
+// service is handed (update-service-deps.ts: main's own dialog, this computer and its runtime glibc, the clock, the
+// drive's readers, the update.log appender, node:fs, and the embedded keys, none when this app's version does not
+// parse), made once here from Electron's parts, so the glibc hook in it reads once per process. Nothing is added to it
+// here: no start hook (P7). The audit sink is set on the service itself, as initBackend's last statement (T6.10b).
+const updateServiceDeps = updateServiceDepsFor({ app, dialog, BrowserWindow, process })
+
+// App-update T7.1 part B (rulings Q2): each main window's close guard (made in createWindow), so the update's questions
+// and its quit find the current window's guard when they are called.
+const closeGuards = new WeakMap<BrowserWindow, CloseGuard>()
+const currentCloseGuard = (): CloseGuard | null => (mainWindow === null ? null : (closeGuards.get(mainWindow) ?? null))
+
+// App-update W-82 (record §3.5 "The service and its start"): the process's one update service. initBackend builds it,
+// start step included, right after the Update keys line; the failure state gets that one, or builds it when the start
+// threw before that (backend-start.ts's oneUpdateService). App-update T7.1 part A2 (rulings Q2, Q13): the hand-off's quit
+// is set on it as it is built, so both start states hold it; it hands the armed hand-off to the lifecycle (made below,
+// resolved at the call), then starts the quit. Part B (rulings Q2, Q8): that start is the guard-first quit (the current
+// window's close through its guard as a quit-started close, whose Keep open calls the held hand-off off; no window: the
+// app's quit), and #935's question, #888's save and the re-test at confirm are set with it (close-guard.ts's
+// handoffQuestionsFor: through the current window's guard, none: aborted; the re-test on the doc-task manager's list).
+const updateServiceFor = oneUpdateService(
+  (layout) => createUpdateService(updateServiceDeps(layout)),
+  handoffQuitFor(() => lifecycle, guardFirstQuit({ guard: currentCloseGuard, quit: () => app.quit() })),
+  handoffQuestionsFor({ guard: currentCloseGuard, listActiveDocTasks: () => ctx?.docTasks?.listActiveDocTasks() ?? [], log })
+)
 
 // The three model resolvers + the four availability-driven service selectors that used to
 // live inline here were extracted (M-A3): `resolveModelByRole` (services/resolve-model.ts)
@@ -216,7 +271,7 @@ let backendPaths: ResolvedPaths | null = null
 
 // Resolve the workspace/drive layout, open the database, and register IPC.
 // Runs once at startup, before the window loads.
-function initBackend(): void {
+function initBackend(): OlderThanDriveStart | void {
   // A buyer who double-clicks the portable .exe / .app DIRECTLY (bypassing the
   // launcher) gets no HILBERTRAUM_DRIVE_ROOT — detect the drive from the app's own location so
   // they still land on the drive's (possibly encrypted) workspace, not a silent fresh
@@ -230,6 +285,14 @@ function initBackend(): void {
     appImageDir: process.env.APPDIR,
     exePath: app.getPath('exe')
   })
+  // App-update T6.12: decided from that answer before anything is made on the fallback root; the start goes on as on any
+  // root that is no prepared drive, so the notice's second button needs no restart.
+  macCacheCopyStart = isMacCacheCopy({
+    platform: process.platform,
+    driveRoot: driveRoot.root,
+    exePath: app.getPath('exe'),
+    home: homedir()
+  })
   const paths = resolvePaths({
     envRoot: driveRoot.root,
     fallbackRoot: app.getPath('userData')
@@ -237,6 +300,12 @@ function initBackend(): void {
   backendPaths = paths
   // #975: the drive root joins the roots registered at the top of this module, before anything here touches the drive.
   addLogRedactionRoots({ driveRoot: paths.rootPath })
+  // App-update T7.9 part B (docs/app-updates.md §5.7 "Older than the drive"): the start's older-than-drive answer, the
+  // deps module's one listing of a prepared drive's root (the service's step (0) takes the same answer). On a "yes" the
+  // start writes nothing: the third start mode returns at once, and the runner registers the failure state's channels
+  // with the mode's state (backend-start.ts).
+  const older = olderThanDriveAtStart({ app, process }, paths)
+  if (older !== null) return { olderThanDrive: older }
   ensureWorkspaceDirs(paths)
   initLogging(paths.logsPath)
   // #982: the core dump filter ran before logging existed (`initLogging` starts an empty buffer); a refusal is
@@ -250,6 +319,29 @@ function initBackend(): void {
     preparedDrive: paths.isPreparedDrive,
     detectedFromAppLocation: !driveRoot.fromOverride && driveRoot.root !== undefined
   })
+  // #842: the app's own copy of the manifests, never the launcher's override: the engine pins (the update log's
+  // startup line below, the engine steps further down), and the OCR installer's second list (per file, #841).
+  const bundledManifestsDir = resolveBundledManifestsDir({
+    isPackaged: app.isPackaged,
+    resourcesPath: process.resourcesPath,
+    appPath: app.getAppPath()
+  })
+  // App-update W-14 (F-11): one startup line in a prepared drive's `updates/update.log` (the app version, the engine
+  // pins, the drive-release record, the drive format, the SQLite version). Here: after logging exists, so a skip is
+  // reported, and before the policy and the workspace's start, so a start that throws there leaves this line and the
+  // failed-start line. It never throws; a read-only or full drive only skips it. The perf mark times it (R3).
+  const updateLogT0 = performance.now()
+  writeStartupLine(paths, { appVersion: app.getVersion(), bundledManifestsDir })
+  perfMark('update_log_startup', { ms: perfMs(updateLogT0) })
+  // App-update W-1 (F-3): how many update keys this build embeds, and whether keys.json's set read (one that does not
+  // embeds none, so every update file answers "not available"). A count and a flag only: never a key or an id. This use
+  // also keeps the key set in the main bundle, where the release guard looks for it (docs/app-updates.md §2.7).
+  log.info('Update keys', { count: embeddedKeySet.keys.length, valid: embeddedKeySet.valid })
+  // App-update W-4, W-82 (F-14; record §3.5 "The service and its start"): the process's one update service, its start
+  // step run now, before the policy and the workspace's start, so a start that throws there keeps it for the failure
+  // state; and its five channels, callable while locked, on their narrow context (never `ctx`).
+  const updates = updateServiceFor(paths)
+  registerUpdatesIpc({ trustedSenders, paths, isDev, appVersion: app.getVersion() }, updates)
 
   // The workspace controller owns the DB lifecycle. In plaintext_dev mode the DB
   // opens immediately (current dev behavior); in encrypted mode it stays locked until the
@@ -264,8 +356,8 @@ function initBackend(): void {
     // M-4: a packaged build fails CLOSED (STRICT_POLICY) on a missing/malformed policy.json.
     { isDev }
   )
-  // Drive posture for the pre-spawn binary verifier (#234): a commercial drive may refuse
-  // hashless install markers — behind the shipped-OFF constant until the owner rules.
+  // Drive posture for the pre-spawn binary verifier (#234): a commercial drive could refuse hashless
+  // install markers, but that constant ships OFF and stays off (owner ruling 2026-11-25, #234).
   setBinaryVerificationPosture({
     commercial: isCommercialPolicy(policy),
     refuseHashlessMarkers: REFUSE_HASHLESS_MARKERS_ON_COMMERCIAL_DRIVES
@@ -323,6 +415,20 @@ function initBackend(): void {
       { refused: journalRefusals }
     )
   }
+  // T2.16 (R2 B2): the workspace folder, the logs folder or (T2.7 security L-2) the config folder is a link to a folder
+  // elsewhere, so the start skipped its clean-up there: no sweep or rekey recovery behind the first, no removal of the
+  // rotated log behind the second, no write or removal of the #875 marker behind the third. Two steps still run behind a
+  // linked workspace folder (T2.15 R2 N-1, T2.7 security note): the salvage (it can rename a working file to
+  // `.recovery`, shredding an older one) and the ZIM transient sweep above (it removes only the app's own
+  // `library.<n>.xml` and `meta-<n>/` names).
+  // The folder kinds only (`workspace`, `logs`, `config`), never a path.
+  const linkedFolders = workspace.linkedStartFolders()
+  if (linkedFolders.length > 0) {
+    log.warn('Workspace start: a folder is a link to a folder elsewhere; the start skipped its clean-up steps there', {
+      folders: [...linkedFolders]
+    })
+  }
+  logStampFailures(workspace) // T2.2: the plaintext open's `last_writer` stamp, when it could not be written (codes only)
   if (workspace.discardedOnlyCopy()) {
     // #911 (owner decision D3): `.enc` was missing and the working copy, the only one, was damaged, so the start swept
     // it. Content-free, no path; no marker and no audit type. The unlock then answers `vault_missing`.
@@ -330,15 +436,15 @@ function initBackend(): void {
   }
   if (workspace.isNewerWorkspace()) {
     // #247: the plaintext database on disk was written by a newer build — left closed and
-    // untouched; the gate reports `workspace_newer` (update the app).
-    log.warn('Workspace not opened: its database was written by a newer build (update the app)')
+    // untouched; the gate reports `workspace_newer` (the newer version opens it).
+    log.warn('Workspace not opened: its database was last written by a newer version')
   }
   const newerVaultFormat = workspace.newerVaultFormat()
   if (newerVaultFormat) {
     // #845: a vault artifact (descriptor, KDF, `.enc` frame, rekey journal) is in a newer build's
     // format — startup wrote nothing (no salvage, sweep or rekey recovery); every unlock reports
     // `workspace_newer`. Buffered like every pre-unlock line: this build never unlocks this vault.
-    log.warn('Workspace not opened: its vault format was written by a newer build (update the app)', newerVaultFormat)
+    log.warn('Workspace not opened: its vault format was written by a newer version', newerVaultFormat)
   }
 
   // Settings are readable right away on a plaintext workspace — resolve the UI language
@@ -368,15 +474,20 @@ function initBackend(): void {
 
   // #847 (a+): every manifest discovery compares `min_app_version` with this one value; set before the first.
   setManifestAppVersion(app.getVersion())
-  const manifestsDir = resolveManifestsDir(app.getAppPath(), process.env.HILBERTRAUM_MANIFESTS_DIR)
-  // #842: the app's own copy, never the launcher's override — the engine pins, and the OCR installer's
-  // second list (per file, #841).
-  const bundledManifestsDir = resolveBundledManifestsDir({
+  // F-28 (T8.1): the bundle is the authority, the drive's `model-manifests/` an overlay on it. `bundledManifestsDir`:
+  // the app's own copy (#842), resolved once before the update log's startup line. The overlay: the start file's
+  // variable, else the drive's folder when this packaged app is the drive's app (a start by a double click), else none.
+  const manifestSources = resolveManifestSources({
+    bundled: bundledManifestsDir,
     isPackaged: app.isPackaged,
-    resourcesPath: process.resourcesPath,
-    appPath: app.getAppPath()
+    driveApp:
+      app.isPackaged &&
+      isDriveApp({ platform: process.platform, root: paths.rootPath, env: process.env, bundle: runningBundle(process.platform) }),
+    driveRoot: paths.rootPath,
+    envDir: process.env.HILBERTRAUM_MANIFESTS_DIR,
+    platform: process.platform
   })
-  log.info('Model manifests directory', { manifestsDir, bundledManifestsDir })
+  log.info('Model manifests directories', { bundled: manifestSources.bundled, overlay: manifestSources.overlay })
   // #986: an engine install swaps its folders by rename; a kill, an unplug or a crash between the
   // renames leaves `<os>.new`/`<os>.old` beside the install. Finish or roll that back NOW, before
   // anything resolves an engine binary: the transcriber slot below is chosen once, from whether
@@ -387,6 +498,13 @@ function initBackend(): void {
     // A refused move or delete, or a failure: the layout waits for the next start, worth a warning.
     warn: (m, meta) => log.warn(m, meta)
   })
+  // App-update F-31 (record §6.6 "The lookup", "The start's cleanup"; T8.5a): every program resolver reads the running
+  // version's pins from the app's own yaml (#842), set before anything resolves an engine; and beside the recovery above,
+  // off the main thread, the running pin's cut-off stages (`<os>@<P>.new/`, `<os>@<P>.download/`) go. Every engine job
+  // waits for that cleanup (`engineStageCleanupSettled`).
+  setEnginePinBundle(bundledManifestsDir)
+  setEngineOfferRunningVersion(app.getVersion())
+  void startEngineStageCleanup({ rootPath: paths.rootPath, bundledDir: bundledManifestsDir })
 
   // Real llama.cpp runtime + real E5 embedder, behind the SAME interfaces.
   // Both are opt-in by availability — the selectors return the real backend only when
@@ -403,7 +521,7 @@ function initBackend(): void {
   // the crash path additionally restarts the same model once at CPU and broadcasts the
   // friendly compatibility-mode notice to the renderer.
   const gpuProbe = createCachedGpuProbe()
-  const persistGpuFailure = createGpuFailureRecorder({ requireDb: () => workspace.requireDb(), audit })
+  const persistGpuFailure = createGpuFailureRecorder({ requireDb: () => workspace.requireDb(), audit, paths, isDev })
   // `target` (#530): where the notice's button should take the user — omitted, it opens
   // Diagnostics ("Details"); 'models' opens the AI Model screen, where the engine banner says what to do.
   const notifyRenderer = (message: string, target?: 'models'): void => {
@@ -631,7 +749,7 @@ function initBackend(): void {
     pendingModelSwitches,
     getTranslator: () => ctx?.translator ?? null,
     getSettings: readSettingsOrNull,
-    manifestsDir
+    manifestSources
   })
   // #473 ruling 1: translation's GPU signals add the headroom gate — a GPU-posture cold start only
   // when the model fully fits on the card beside the chat model already there. Same dependencies as
@@ -643,7 +761,7 @@ function initBackend(): void {
       runtimeManager: runtime,
       pendingModelSwitches,
       getSettings: readSettingsOrNull,
-      manifestsDir
+      manifestSources
     })
   }
   // #913 (C §913.3): the start check every non-chat role runs at its cold start, before it spawns its
@@ -653,7 +771,7 @@ function initBackend(): void {
   // reads the developer toggle as off), and this workspace's hash store. The composers bind it to
   // each role's model and hashing choice (required there, #913 review S3); vision binds it below.
   const checkModel = createModelStartCheck({
-    manifestsDir,
+    manifestSources,
     paths,
     isDev,
     getSettings: readSettingsOrNull,
@@ -666,7 +784,7 @@ function initBackend(): void {
   // wiring above stays inline because of its late-bound crash handler.
   const { embedder, reranker, transcriber, transcriberMissing, ocrEngine, translator } = composeServices({
     rootPath: paths.rootPath,
-    manifestsDir,
+    manifestSources,
     bundledManifestsDir,
     // M-5: dev-only binary env overrides are honoured only in a dev build.
     isDev,
@@ -723,7 +841,7 @@ function initBackend(): void {
     // tree_status='pending' (full-audit 2026-07-10 BE-5). `contextWindowOrNextLaunch` is that
     // rule's one spelling, shared with the composer meter (#779).
     getContextTokens: () =>
-      contextWindowOrNextLaunch(runtime.active(), getSettings(workspace.requireDb()), manifestsDir),
+      contextWindowOrNextLaunch(runtime.active(), getSettings(workspace.requireDb()), manifestSources),
     getStoreDir: () => documentsDir(paths.workspacePath),
     // The embedder stays captured (an index embedded by one embedder is unusable with another);
     // the OCR engine is read LIVE off ctx (#410, the getTranslator argument above): an in-app
@@ -760,14 +878,19 @@ function initBackend(): void {
     audit
   })
 
-  // Skill registry (skills plan §8): the uniform disk-reconcile over the plain app-skills/ +
-  // user-skills/ folders (outside the encrypted workspace). app-skills/ falls back to the repo
-  // source dir in a dev build (resolveAppSkillsDir, the manifests precedent). Reconcile needs an
+  // Skill registry (skills plan §8): the uniform disk-reconcile over the plain app skills +
+  // user-skills/ folders (outside the encrypted workspace). F-25 (T8.1): the app skills are the
+  // app's own, `<resources>/app-skills` in a packaged app and the checkout's in a dev build
+  // (resolveAppSkillsDir, the bundled manifests' precedent), never the drive's. Reconcile needs an
   // unlocked DB, so it is best-effort here (works in plaintext_dev; a locked encrypted DB defers
   // it to the registry's first read after unlock, once per process — see createSkillRegistry).
   const skills = createSkillRegistry({
     getDb: () => workspace.requireDb(),
-    appSkillsDir: resolveAppSkillsDir(paths.rootPath, app.getAppPath()),
+    appSkillsDir: resolveAppSkillsDir({
+      isPackaged: app.isPackaged,
+      resourcesPath: process.resourcesPath,
+      appPath: app.getAppPath()
+    }),
     userSkillsDir: resolveUserSkillsDir(paths.rootPath),
     appVersion: app.getVersion()
   })
@@ -791,7 +914,7 @@ function initBackend(): void {
     // (suspend/stop below); the translation doc-task consumes it via `getTranslator` above
     // (TG-3). Lazy — it spawns nothing until the first translate() of an available model.
     translator,
-    manifestsDir,
+    manifestSources,
     bundledManifestsDir,
     probeGpu: gpuProbe,
     isDev,
@@ -877,14 +1000,17 @@ function initBackend(): void {
   // installer's `onInstalled` (`whisper_cpp`) runs the same refresh. The reranker keeps the
   // documented restart requirement (unaudited); the embedder is captured at wiring time
   // (`getIngestionDeps` above) and must stay startup-frozen — an index embedded by one embedder
-  // is unusable with another. The OCR engine is not a model download: the in-app OCR installer
+  // is unusable with another. (App-update T8.8 E1: what stays frozen is the instance and its model;
+  // the engine program the embedder, reranker, translator, transcriber and knowledge-pack server start
+  // is read through the lookup at every start, F-31.)
+  // The OCR engine is not a model download: the in-app OCR installer
   // refreshes its slot (`refreshOcrSlot`, wired in registerEngineIpc — #410).
   ctx.refreshTranslatorSlot = () => {
     if (!ctx || !shouldReplaceTranslator(ctx.translator)) return
     ctx.translator = composeTranslator(
       {
         rootPath: paths.rootPath,
-        manifestsDir,
+        manifestSources,
         isDev,
         gpu: translationGpu,
         checkModel
@@ -917,21 +1043,28 @@ function initBackend(): void {
   // after unlock reconciles instead.
   try {
     const result = skills.reconcile()
+    // App-update W-65 (T2.14 S-2): the folders made for a newer version are counted apart from the unreadable ones, as
+    // the Skills tab counts them (the status this reconcile just refreshed): they are no fault of the user's files.
+    const status = skills.reconcileStatus()
     log.info('Skill registry reconciled', {
       present: result.present,
       inserted: result.inserted,
       updated: result.updated,
       markedUnavailable: result.markedUnavailable,
-      errorCount: result.errors.length
+      errorCount: status.errorCount,
+      needsNewerAppCount: status.needsNewerAppCount ?? 0
     })
     // SKA-32 (skills audit 2026-07-03, U7): discovery errors used to be silently dropped here.
     // COUNT + structural reason codes ONLY — never the human-readable lines, which can carry a
     // (validated) folder path, and never arbitrary folder names/content (§22-M1).
-    if (result.errors.length > 0) {
+    if (status.errorCount > 0) {
       log.warn('Some skill folders could not be read', {
-        count: result.errors.length,
-        codes: [...new Set(result.errorCodes)]
+        count: status.errorCount,
+        codes: [...status.errorCodes]
       })
+    }
+    if (status.needsNewerAppCount !== undefined) {
+      log.warn('Some skill folders were made for a newer version of HilbertRaum', { count: status.needsNewerAppCount })
     }
   } catch {
     /* workspace locked — reconcile deferred to a post-unlock pass in a later phase */
@@ -943,7 +1076,24 @@ function initBackend(): void {
   registerCoreIpc(ctx)
   // #1002: a successful unlock tells the quit closure, which leaves the state a session-end lock left behind when the
   // app ran on (`shutdown.ts`).
-  registerWorkspaceIpc(ctx, { onUnlocked: lifecycle.onWorkspaceUnlocked })
+  // App-update T2.6: the version fills the newer-workspace copy and rides on the states the gate is shown.
+  // App-update T3.10 (W-14, F-11): the drive of the startup line above gets an unlock line after every unlock attempt.
+  // App-update T6.12: the macOS cache-copy fact rides on the gate's states until the first unlock.
+  // App-update T7.5a part A2 (docs/app-updates.md §8.6; Q1, Q4): after the quit closure, the update service hands over the
+  // audit events its hook dropped (the start confirmation's `update_applied`, the notice channel's `update_rolled_back`:
+  // T7.9), on a start whose back end started.
+  // App-update T7.9 part B (rulings Q7): the update service checks the drive before each unlock attempt; a kept
+  // older-than-drive "yes" answers the attempt and rides on the gate's states.
+  registerWorkspaceIpc(ctx, {
+    onUnlocked: () => {
+      lifecycle.onWorkspaceUnlocked()
+      if (backendStarted) handOverUpdateAuditAtUnlock()
+    },
+    appVersion: app.getVersion(),
+    updateLog: paths,
+    macCacheCopy: macCacheCopyStart,
+    olderThanDrive: updates
+  })
   registerModelIpc(ctx)
   registerChatIpc(ctx)
   registerDocsIpc(ctx)
@@ -957,8 +1107,18 @@ function initBackend(): void {
   registerTranslateIpc(ctx, ctx.translateJobs)
   registerDownloadIpc(ctx)
   // The engine pins are `ctx.bundledManifestsDir` (#842); the OCR installer takes each file the
-  // drive's yaml does not pin with the right hash from it (#410, #841).
-  registerEngineIpc(ctx)
+  // drive's yaml does not pin with the right hash from it (#410, #841). App-update §6.5 "The yaml and
+  // the notices" (T8.4): a pin-folder job that ended done refreshes the drive's yaml and notices from
+  // this app's bundle, one `drive-definitions` line in update.log; a dev build writes neither.
+  registerEngineIpc(ctx, undefined, {
+    driveDefinitions: driveDefinitionsStep({
+      packaged: app.isPackaged,
+      paths,
+      platform: process.platform,
+      resourcesPath: process.resourcesPath,
+      bundledManifestsDir
+    })
+  })
   registerRagIpc(ctx)
   registerBenchmarkIpc(ctx)
   // The Performance screen's "last answer" figure: every finished chat answer's #290 speed
@@ -1022,6 +1182,14 @@ function initBackend(): void {
         host
       })
   })
+  // App-update W-18 (docs/app-updates.md §8.6; T6.10b, CF-59, rulings Q1 as amended and Q2): the update service's audit
+  // sink, set as this function's last statement, after every step that can throw, so a start that throws never leaves a
+  // hook on the service the failure state takes. The hook writes the service's events (`update_staged`, `update_applied`,
+  // `update_rolled_back`) with the version only and answers whether it wrote. Writing is a workspace write, so it is
+  // admitted as every other one is (AUD-02): while the workspace is locked or a lock tears down, an event is dropped (the
+  // drive's update.log has its line, or last-result.seen for `update_rolled_back`), and the service keeps a dropped
+  // `update_applied` or `update_rolled_back` for the next onUnlocked: services/updates/audit-hook.ts.
+  updates.setAuditHook(updateAuditHook(audit, () => workspaceAdmitsWork(workspace)))
 }
 
 function createWindow(): void {
@@ -1092,6 +1260,7 @@ function createWindow(): void {
   mainWindow.once('ready-to-show', () => {
     perfMark('window_ready_to_show')
     mainWindow?.show()
+    if (backendStarted) confirmUpdateAtWindowUp()
   })
 
   // #248: a Windows shutdown, restart or log-off with the app open never emits `will-quit`
@@ -1112,6 +1281,8 @@ function createWindow(): void {
   // #935: on Windows and Linux (where this close quits) a close no quit started first asks while an
   // OCR run or a document translation is running or waiting. #936: a close that quits holds the
   // document-task queue (nothing new starts while the window saves); Keep open releases it.
+  // App-update T7.1 part B: kept for this window (`closeGuards`), so "Restart and update" asks its two
+  // questions and runs its quit through this guard.
   const closeGuard = createMainWindowCloseGuard({
     window: win,
     app,
@@ -1126,6 +1297,7 @@ function createWindow(): void {
     releaseWork: () => ctx?.docTasks?.releaseQueueHold(),
     log
   })
+  closeGuards.set(win, closeGuard)
   win.on('close', closeGuard.onClose)
   // The window is gone: its sender id is no longer trusted, and `mainWindow` no longer points at a
   // destroyed window, which `second-instance` would call: on macOS the app stays open, and on every
@@ -1161,7 +1333,74 @@ function createWindow(): void {
   const devServerUrl = devRendererUrl(app.isPackaged)
   installNavigationGuard(mainWindow.webContents, createMainWindowNavigationPredicate(devServerUrl))
 
+  // App-update T7.9 part A fix round (R-4; docs/app-updates.md §5.7 "`updates:status`'s PR-7b fields", Q11): on the start
+  // path whose `ready-to-show` confirms (the same flag), the update service hears before the page loads that the
+  // confirmation comes, so the window's first status call waits for it (at most 10 s from the call) and a window that
+  // reads once at mount still sees `updated`.
+  if (backendStarted) expectUpdateConfirmationAtWindowUp()
   void mainWindow.loadURL(devServerUrl ?? appPageUrl('index'))
+}
+
+/** App-update T7.9 part A fix round (R-4): tells the update service, before the main window's page loads, that the start
+ *  confirmation comes at that window's `ready-to-show` ({@link confirmUpdateAtWindowUp}), on a start whose back end
+ *  started. It sets a flag and starts nothing; nothing it throws leaves this function, so the page always loads. */
+function expectUpdateConfirmationAtWindowUp(): void {
+  try {
+    updateServiceFor(backendPaths).expectConfirmationAtWindowUp()
+  } catch (error) {
+    log.warn('The update confirmation could not be announced', safeFailureForLog(error))
+  }
+}
+
+/** App-update T8.8a fix round 1, K10 (the owner's C22; docs/app-updates.md §6.10 "When it is offered"): on a start
+ *  whose back end failed (the start-failure card; never the third start mode), main tells the update service so once,
+ *  right after the runner's answer and before the window starts: no hook runs in this process, so the card offers
+ *  "Go back" on the confirmation of the running version alone. Nothing it throws leaves this function: a throw here
+ *  would open no window. Its caller tests the runner's answer itself, so `olderThanDriveStart` stays read by the close
+ *  alone (B-4). */
+function tellUpdatesTheStartFailed(): void {
+  try {
+    updateServiceFor(backendPaths).startFailed()
+  } catch (error) {
+    log.warn('The update service could not be told that the start failed', safeFailureForLog(error))
+  }
+}
+
+/** App-update T7.5a part A2 (docs/app-updates.md §5.7 "When an app confirms"): the start confirmation at window up, on a
+ *  start whose back end started. The update service runs it once per process (a later window answers the first run)
+ *  and never rejects; it is not awaited, so the show never waits for it, and nothing it throws leaves this function: a
+ *  throw out of `ready-to-show` would end the process at every start (W5). */
+function confirmUpdateAtWindowUp(): void {
+  try {
+    void updateServiceFor(backendPaths).confirmAtWindowUp()
+  } catch (error) {
+    log.warn('The update confirmation could not start', safeFailureForLog(error))
+  }
+}
+
+/** App-update T7.5a part A2 (docs/app-updates.md §8.6 `update_applied`, and T7.9's `update_rolled_back`; Q1, Q4): at each
+ *  unlock or create that opened the workspace, after the quit closure heard of it, the update service hands its audit
+ *  hook the events it kept and empties the slot. On a start whose back end started only. Nothing it throws leaves this
+ *  function: the hook runs inside the unlock's own `try` (registerWorkspaceIpc.ts), where a throw would turn an unlock
+ *  that went through into a failed one. */
+function handOverUpdateAuditAtUnlock(): void {
+  try {
+    updateServiceFor(backendPaths).workspaceUnlocked()
+  } catch (error) {
+    log.warn('The kept update audit events could not be handed over', safeFailureForLog(error))
+  }
+}
+
+/** App-update T7.9 part B (docs/app-updates.md §5.7 "Older than the drive", "Later in a run"): main's `second-instance`
+ *  and `activate` moments ask the update service to check the drive; a "yes" is kept for the run, and the gate learns it
+ *  at its next call (no channel pushes it). No layout yet: no service to ask. Nothing it throws leaves this function: a
+ *  listener's throw would end the process (the service's check never throws). */
+function checkOlderThanDriveNow(): void {
+  try {
+    if (backendPaths !== null) updateServiceFor(backendPaths).checkOlderThanDrive()
+  } catch (error) {
+    log.warn('The older-than-drive check could not run', safeFailureForLog(error))
+  }
 }
 
 // The `will-quit` / `activate` handlers live in `./shutdown` over ONE shared `isShuttingDown`
@@ -1171,7 +1410,8 @@ function createWindow(): void {
 // unit-testable there (REL-4: abort in-flight streams BEFORE runtime.stop so a partial reply
 // persists, mirroring the lock path). `ctx` is read at call time, not here.
 const lifecycle = createAppLifecycleHandlers({
-  performShutdown: () => performShutdown(ctx),
+  // App-update T7.1 part A2: the lock's typed result goes to the lifecycle (an armed hand-off reads it).
+  performShutdown: (outcome) => performShutdown(ctx, { outcome }),
   // #982: the closure passes a budget on the Linux `quit` leg only.
   emergencyLock: (options) => emergencyLock(ctx, {}, options),
   exit: (code) => app.exit(code),
@@ -1182,6 +1422,17 @@ const lifecycle = createAppLifecycleHandlers({
   quit: () => app.quit(),
   killSidecarChildren: killRegisteredSidecarChildren,
   log,
+  // App-update T6.12: on a macOS cache-copy start, the main window's close quits while no workspace is unlocked; the
+  // state is read at the close (null before the context exists).
+  macCacheCopyClose: () => ({ macCacheCopy: macCacheCopyStart, state: ctx?.workspace.getState().state ?? null }),
+  // App-update T7.9 part B (rulings Q6): so does a run older than the drive, read at the close: the third start mode by
+  // its flag (fix round 1, B-4: no service is asked then), else an older-than-drive "yes" the update service keeps (a
+  // later "yes"); no layout yet, no service to ask.
+  olderThanDriveClose: () => ({
+    olderThanDrive:
+      olderThanDriveStart || (backendPaths !== null && updateServiceFor(backendPaths).keptOlderThanDrive() !== null),
+    state: ctx?.workspace.getState().state ?? null
+  }),
   // #1002: a Dock click after a session-end lock opens the window only onto an encrypted workspace's unlock screen.
   workspaceLocked: () => ctx?.workspace.getState().state === 'locked'
 })
@@ -1229,7 +1480,16 @@ app.whenReady().then(() => {
   // #1024: a start that throws still answers the gate. The runner logs the failure by its code (never the message, which
   // names the drive's paths), removes what the partial start registered, and registers the failure state: the gate
   // says why and what helps, in its language, and offers "Copy details for support" (`backend-start.ts`).
-  const startFailure = runBackendStart(initBackend, { trustedSenders, isDev, paths: () => backendPaths })
+  const startFailure = runBackendStart(initBackend, {
+    trustedSenders,
+    isDev,
+    appVersion: app.getVersion(),
+    paths: () => backendPaths,
+    updates: updateServiceFor
+  })
+  backendStarted = startFailure === null
+  olderThanDriveStart = startFailure !== null && 'olderThanDrive' in startFailure
+  if (startFailure !== null && !('olderThanDrive' in startFailure)) tellUpdatesTheStartFailed()
   // #1024 review M-2: everything after the back end runs inside `runWindowStart`. A throw here (the app's own renderer
   // files, the menu, the window) used to open no window at all while this process held the single-instance lock, so
   // every later launch only "focused" a window that did not exist. Now: a native error box with fixed text in main's
@@ -1238,9 +1498,9 @@ app.whenReady().then(() => {
   runWindowStart(
     () => {
       if (startFailure && !offlineGuardInstalled()) {
-        // #1024: the offline tripwire is `initBackend`'s last step, so a start that threw almost always never installed
-        // it (final round: when it did, a second guard would log every remote connect twice, so it is asked). Nothing in
-        // the failure state may reach the network, so it reads offline here, always; there is no workspace to ask.
+        // #1024: the offline tripwire is one of `initBackend`'s last steps, so a start that threw almost always never
+        // installed it (final round: when it did, a second guard would log every remote connect twice, so it is asked).
+        // Nothing in the failure state may reach the network, so it reads offline here, always; no workspace to ask.
         assertOfflinePosture({
           readPosture: () => ({ offlineMode: true, networkAllowed: false }),
           log: (m, meta) => log.info(m, meta),
@@ -1279,6 +1539,12 @@ app.whenReady().then(() => {
     }
   )
 
+  // App-update T7.9 part B: the older-than-drive check at main's two event moments. For `activate` it comes before the
+  // lifecycle's own listener, so before a window the Dock click may open. For `second-instance` the module-scope
+  // listener (focus the main window, or open one) was registered first and runs first (fix round 1, A-8 / B-11): no
+  // harm, since the gate learns a "yes" only at its next call, never from the event.
+  app.on('second-instance', checkOlderThanDriveNow)
+  app.on('activate', checkOlderThanDriveNow)
   app.on('activate', lifecycle.onActivate)
 })
 

@@ -12,6 +12,7 @@ import { getSettings, updateSettings } from '../../src/main/services/settings'
 import type { AppSettings } from '../../src/shared/types'
 import { tempRoot } from '../helpers/db-fixtures'
 import { manifestsDirWith, rawManifest, sha256, validManifest, writeDriveFile } from '../helpers/manifest-fixtures'
+import { bundleOnly, NO_MANIFEST_SOURCES } from '../helpers/manifest-sources'
 import { seededFreshDb } from '../helpers/seeded-db'
 
 // #913 review S3: the start check `main/index.ts` builds and hands to every non-chat role, built by the exported
@@ -30,7 +31,7 @@ describe('createModelStartCheck (#913 review S3)', () => {
     )
     let settings: AppSettings | null = getSettings(db)
     const check = createModelStartCheck({
-      manifestsDir,
+      manifestSources: bundleOnly(manifestsDir),
       paths: { rootPath: root, configPath: join(root, 'config') },
       isDev: false,
       getSettings: () => settings,
@@ -82,7 +83,7 @@ describe('createModelStartCheck (#913 review S3)', () => {
     const m = validManifest({ id: 'rr', role: 'reranker', local_path: REL, sha256: sha256('reranker bytes') })
     expect(await computeInstallState(m, root, { developerMode: false })).toBe('checksum_failed') // a full check
     const check = createModelStartCheck({
-      manifestsDir: null, // nothing to read: only the bound manifest can name the file
+      manifestSources: NO_MANIFEST_SOURCES, // nothing to read: only the bound manifest can name the file
       paths: { rootPath: root, configPath: join(root, 'config') },
       isDev: false,
       getSettings: () => null,

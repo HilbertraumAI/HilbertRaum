@@ -1,0 +1,75 @@
+{
+  "contract": "F-32, the facts the hook writes to updates/after-update.txt at step (2b) (record 6.4 \"What counts as a new model\"; 6.9 \"W-32's lines\", \"`updates/after-update.txt`, the card's facts\"). Each case is world.json with changes and the file afterwards: `lines`, each ended by LF (\"ASCII, LF line ends, one LF at the end\", T8.0g STOP S5). Written from the record alone (PROVENANCE.md)",
+  "schema": "schema.md",
+  "cases": [
+    {
+      "id": "w01-the-world",
+      "why": "6.4 \"What counts as a new model\": g32-new and g32-vis (usable, not in the mirror's walk, a download block, no withdrawn, main file absent); not g32-inst (installed), g32-nodl (no download block), g32-wdnew (download.withdrawn), g32-old (in the mirror's manifests), g32-unsup (in the mirror's unsupported), g32-own and g32-own2 (the mirror lists them from mine/). 6.9 \"W-32's lines\": g32-rep (installed; the bundled manifest pins (models/chat/g32-rep.gguf, aaaa...) the earlier did not hold: repointed in place; the file is present with 9 bytes, not 300, so 300) and g32-rep2 (repointed to a new path, absent: 400); g32-gone (installed, withdrawn now and not before); g32-both (withdrawn and a new pin: the withdrawn line only); g32-own (mine/g32-own.yaml at a path the table does not list, an id the bundle now ships that no owned mirror file held); not g32-own2 (the owned chat/g32-own2.yaml held that id before). Order: new, repointed, withdrawn, shadowed, each by id in code units",
+      "expect": {
+        "lines": [
+          "version 1.1.0",
+          "new g32-new",
+          "new g32-vis",
+          "repointed g32-rep 300",
+          "repointed g32-rep2 400",
+          "withdrawn g32-both",
+          "withdrawn g32-gone",
+          "shadowed g32-own"
+        ],
+        "eol": "lf"
+      }
+    },
+    {
+      "id": "w02-no-fact",
+      "why": "6.9 \"`updates/after-update.txt`\": \"written at every (2b) before the content set, also when it holds no fact line\"",
+      "world": {
+        "bundle": {
+          "only": [
+            "chat/g32-old.yaml"
+          ]
+        },
+        "mirror": {
+          "only": [
+            "chat/g32-old.yaml"
+          ]
+        },
+        "models": {}
+      },
+      "expect": {
+        "lines": [
+          "version 1.1.0"
+        ],
+        "eol": "lf"
+      }
+    },
+    {
+      "id": "w03-no-mirror",
+      "why": "6.4 \"What counts as a new model\": \"a missing folder lists nothing\", so every bundled id with a download block, no withdrawn and its main file absent is new (g32-inst stays out: installed; g32-wdnew, g32-nodl out). No earlier manifest, so no repointed or withdrawn line; no mirror file, so no shadowed line",
+      "world": {
+        "mirror": {
+          "folder": "missing"
+        },
+        "models": {
+          "only": [
+            "models/chat/g32-inst.gguf"
+          ]
+        }
+      },
+      "expect": {
+        "lines": [
+          "version 1.1.0",
+          "new g32-new",
+          "new g32-old",
+          "new g32-own",
+          "new g32-own2",
+          "new g32-rep",
+          "new g32-rep2",
+          "new g32-unsup",
+          "new g32-vis"
+        ],
+        "eol": "lf"
+      },
+      "note": "only models/chat/g32-inst.gguf is on the drive (50 bytes, its size_bytes): g32-inst is installed, not new; g32-gone, g32-both and g32-wdnew carry download.withdrawn in the bundle: not new; g32-nodl has no download block: not new"
+    }
+  ]
+}

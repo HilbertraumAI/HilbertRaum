@@ -1,12 +1,17 @@
 import { describe, it, expect } from 'vitest'
-import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, relative, sep } from 'node:path'
+import * as ts from 'typescript'
 import { parse as parseYaml } from 'yaml'
 // The glob → RegExp translation is shared with asar-unpack-closure.test.ts (#232).
 import { globToRegExp } from '../helpers/globs'
 import {
   asarPackageDirs,
   builderFile,
+  builderRequire,
   packedArtifact,
   packedFuseWire,
   packedNodeModules,
@@ -15,8 +20,14 @@ import {
   type LockPackages,
   type PackedPackage
 } from '../helpers/asar-layout'
-import { builderConfig, DESKTOP_ROOT, filesUnder, lockPackages, REPO_ROOT, repoText } from '../helpers/repo-files'
+import { builderConfig, DESKTOP_ROOT, filesUnder, lockPackages, REPO_ROOT, repoText, type BuilderConfig } from '../helpers/repo-files'
 import { KIT_PLATFORM_SPECS } from '../../src/main/services/commercial-drive'
+import { resolveAppSkillsDir } from '../../src/main/services/drive'
+import { discoverModelManifests, resolveBundledManifestsDir } from '../../src/main/services/models'
+import { START_FILE_NAMES } from '../../src/main/services/updates/drive-release'
+import { NODE_RECONCILE_FS, OWNED_HASHES_FILE, readOwnedHashTable, reconcileSourceOf } from '../../src/main/services/updates/reconcile'
+import { APP_SCHEME } from '../../src/main/app-protocol'
+import { validateRuntimeSources } from '../../src/shared/runtime-sources'
 
 // L18 (audit-2026-06-13): @napi-rs/canvas is an OPTIONAL transitive dep of pdfjs-dist —
 // a platform-specific native `.node` (Skia) the app's code never imports (pdf.js tries to at its
@@ -450,6 +461,64 @@ describe('electron-builder.yml electronFuses (#560, #562)', () => {
   })
 })
 
+// App-update G-6 (a), T7.12 (docs/app-updates.md §3.6, F-21): the AppImage's runtime. electron-builder's default toolset
+// ("0.0.0", appimage-12.0.1) builds the legacy FUSE 2 runtime, which dlopen()s libfuse.so.2; a stock Ubuntu 24.04 desktop
+// has no libfuse2, and without it spike 4a's AppImage with that runtime failed 3 of 3 starts (WSL2 Ubuntu 24.04). "1.0.3"
+// is the static runtime (type2-runtime dd6cebe): it started 3 of 3 there, normally and under APPIMAGE_EXTRACT_AND_RUN=1,
+// and F-21's APPIMAGE lookup was measured on it. Only `npm run package` on Linux reads the value, so the green gate pins
+// it.
+describe("electron-builder.yml's AppImage runtime is the static one (app-update G-6 (a), T7.12, spike 4a)", () => {
+  it('pins toolsets.appimage "1.0.3": the static runtime, no libfuse2', () => {
+    expect(builderConfig().toolsets).toEqual({ appimage: '1.0.3' })
+  })
+
+  // What the record says the switch writes (§3.6): the AppImage's .desktop entry without --no-sandbox, and AppRun's
+  // `unshare -Ur true` probe kept, which adds --no-sandbox only where user namespaces are not available. Read offline from
+  // the installed electron-builder with this config: its own loader and validator (a value its scheme.json does not know
+  // fails `npm run package` there), its AppImage target's desktop entry (a linux or appImage `executableArgs` would
+  // replace the toolset's default arguments), and its AppRun template, which both runtimes share. Only a built AppImage
+  // shows the two files as shipped; this row reads what the installed electron-builder generates for them.
+  it('the installed electron-builder takes it offline: the .desktop entry has no --no-sandbox, AppRun keeps its unshare probe', async () => {
+    const eb = builderRequire()
+    const { getConfig, validateConfiguration } = eb('./out/util/config/config') as {
+      getConfig: (projectDir: string, configPath: string, configFromOptions: null) => Promise<BuilderConfig>
+      validateConfiguration: (config: BuilderConfig, debugLogger: { isEnabled: boolean; add: () => void }) => Promise<void>
+    }
+    const config = await getConfig(DESKTOP_ROOT, join(DESKTOP_ROOT, 'electron-builder.yml'), null)
+    await validateConfiguration(config, { isEnabled: false, add: () => undefined })
+    // The packager fields the AppImage target's desktop entry reads, as LinuxPackager sets them from this config and
+    // apps/desktop/package.json (which has no desktopName; the config has no fileAssociations or protocols).
+    const pkg = JSON.parse(repoText('apps', 'desktop', 'package.json')) as { version: string; description: string }
+    const packager = {
+      config,
+      platformSpecificBuildOptions: config.linux ?? {},
+      appInfo: { productName: config.productName, buildVersion: pkg.version, description: pkg.description },
+      executableName: config.executableName,
+      info: { metadata: pkg },
+      fileAssociations: []
+    }
+    const { default: AppImageTarget } = eb('./out/targets/appimage/AppImageTarget') as {
+      default: new (ignored: null, packager: object, helper: object, outDir: string) => { desktopEntry: { value: Promise<string> } }
+    }
+    const { LinuxTargetHelper } = eb('./out/targets/LinuxTargetHelper') as { LinuxTargetHelper: new (packager: object) => object }
+    const target = new AppImageTarget(null, packager, new LinuxTargetHelper(packager), join(DESKTOP_ROOT, 'release'))
+    const entry = await target.desktopEntry.value
+    expect(entry.split('\n').filter((line) => line.startsWith('Exec='))).toEqual(['Exec=AppRun %U'])
+    const { generateAppRunScript } = eb('./out/targets/appimage/appImageUtil') as {
+      generateAppRunScript: (templateConfig: Record<string, string>) => string
+    }
+    const appRun = generateAppRunScript({
+      DesktopFileName: `${config.executableName}.desktop`,
+      ExecutableName: String(config.executableName),
+      ProductName: String(config.productName),
+      ProductFilename: String(config.productName),
+      ResourceName: `appimagekit-${config.executableName}`
+    })
+    expect(appRun).toMatch(/! unshare -Ur true\b[^\n]*; then\n\s*NO_SANDBOX=\(--no-sandbox\)\n/)
+    expect(appRun).toContain('exec "$BIN" "${NO_SANDBOX[@]}"')
+  })
+})
+
 // #1043: with `portable.unpackDirName` unset, electron-builder names one `%TEMP%\<id>` per build, so every start of
 // one build unpacked into the same folder, and a second start emptied it under the running app (a first start still
 // opening then never showed its window). `true` gives each start its own `$PLUGINSDIR\app`: electron-builder 26.18.0
@@ -519,5 +588,879 @@ describe('the real-archive rows cannot skip where a build is required (#769)', (
     const packageAt = steps.findIndex((s) => s.run === 'npm run package:win')
     expect(packageAt, 'build-win runs npm run package:win').toBeGreaterThan(-1)
     expect(steps.indexOf(step!), 'the check runs on the build package:win made').toBeGreaterThan(packageAt)
+  })
+})
+
+// App-update W-15 (spike 8; docs/app-updates.md §8.7): on Windows the profile is `%APPDATA%\<app.getName()>`, and Electron
+// takes that name from the packaged package.json, `productName` if present, else `name`. Today it is the `name`, so every
+// version, Kit, exe name, folder and drive letter shares `%APPDATA%\@hilbertraum\desktop`. The single-instance lock, the
+// workspace of an app started without a drive, and the UI preferences hang on that path, and a release that moved it
+// could not be told from a first start: two versions on one computer would stop excluding each other, on Kits already
+// sold. So the five things that decide it are pinned for ever. These rows read names; the path itself is read on the
+// built artifact by release.yml's build-win step (the last row here reads that step on every PR).
+describe("the user-data folder's name never moves (app-update W-15, spike 8)", () => {
+  const PROFILE_NAME = '@hilbertraum/desktop'
+  const desktopPkg = JSON.parse(repoText('apps', 'desktop', 'package.json')) as Record<string, unknown>
+  const rel = (path: string): string => relative(REPO_ROOT, path).split(sep).join('/')
+  // What a build or a start can be changed through: the start files, every script (the drive builders, the release
+  // tools, the app's own script folder) and the workflows. `/./`: every file, whatever its extension.
+  const scriptFiles = (): string[] =>
+    ['launchers', 'scripts', join('apps', 'desktop', 'scripts'), join('.github', 'workflows')].flatMap((root) =>
+      filesUnder(join(REPO_ROOT, root), /./)
+    )
+  // Every `extraMetadata` in a text that is not `extraMetadata.version`, with the up to 24 characters behind it. The
+  // lookahead consumes nothing, so a second override inside those characters is matched too.
+  const extraMetadataOverrides = (text: string): string[] =>
+    [...text.matchAll(/extraMetadata(?=(.{0,24}))/g)].filter((m) => !/^\.version\b/.test(m[1]!)).map((m) => `${m[0]}${m[1]}`)
+
+  it('(i) apps/desktop/package.json is named @hilbertraum/desktop', () => {
+    expect(desktopPkg.name).toBe(PROFILE_NAME)
+  })
+
+  // electron-builder copies `extraMetadata` over the packaged package.json, so a `name` or `productName` there moves the
+  // profile exactly as the source field would. `-c.extraMetadata.version` stays allowed: the version is not in the path.
+  it('(ii) no productName reaches the packaged package.json, and nothing overrides its name', () => {
+    expect(Object.keys(desktopPkg)).not.toContain('productName')
+    // A `build` object in package.json would be a second electron-builder config beside electron-builder.yml.
+    expect(desktopPkg.build).toBeUndefined()
+    const extra = (builderConfig().extraMetadata ?? {}) as Record<string, unknown>
+    expect(Object.keys(extra).filter((key) => key !== 'version')).toEqual([])
+    const texts = [join(REPO_ROOT, 'package.json'), join(DESKTOP_ROOT, 'package.json'), ...scriptFiles()]
+    const offenders = texts.flatMap((path) => extraMetadataOverrides(readFileSync(path, 'utf8')).map((found) => `${rel(path)}: ${found}`))
+    expect(offenders, 'only extraMetadata.version may be set').toEqual([])
+  })
+
+  // The scan above judges every `extraMetadata` in a text, also a second one right behind an allowed one: a build
+  // command that already sets the version is where a name override would be added.
+  it('(ii) the scan reads every extraMetadata override on a line, not only the first', () => {
+    expect(extraMetadataOverrides('electron-builder --win portable -c.extraMetadata.version=$V')).toEqual([])
+    expect(extraMetadataOverrides('electron-builder -c.extraMetadata.version=$V -c.extraMetadata.name=x')).toEqual(['extraMetadata.name=x'])
+    expect(extraMetadataOverrides('"-c.extraMetadata.version=$v" "-c.extraMetadata.productName=X"')).toEqual([
+      'extraMetadata.productName=X"'
+    ])
+    expect(extraMetadataOverrides('electron-builder -c.extraMetadata.versionName=1')).toEqual(['extraMetadata.versionName=1'])
+  })
+
+  const PROFILE_PATH_NAMES = ['userData', 'appData', 'sessionData']
+  it("(iii) src/main moves userData only for a dev run, never renames the app, and takes the lock at module top level after that", () => {
+    const sources = filesUnder(join(DESKTOP_ROOT, 'src', 'main'), /\.ts$/).map((path) =>
+      ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+    )
+    const where = (n: ts.Node): string => {
+      const source = n.getSourceFile()
+      return `${rel(source.fileName)}:${source.getLineAndCharacterOfPosition(n.getStart()).line + 1}`
+    }
+    const calleeName = (n: ts.CallExpression): string | undefined =>
+      ts.isPropertyAccessExpression(n.expression) ? n.expression.name.text : undefined
+    const setPathCalls: ts.CallExpression[] = []
+    const renames: string[] = []
+    const lockCalls: ts.CallExpression[] = []
+    const visit = (n: ts.Node): void => {
+      if (ts.isCallExpression(n)) {
+        const name = calleeName(n)
+        const first = n.arguments[0]
+        // Three path names move the profile: `userData` itself, `appData` (userData is derived from it, `<appData>\<name>`,
+        // when first asked for) and `sessionData` (Local Storage and the caches). A setPath whose first argument is not
+        // a plain string cannot be judged, so it counts as one of them.
+        if (name === 'setPath' && !(first !== undefined && ts.isStringLiteralLike(first) && !PROFILE_PATH_NAMES.includes(first.text))) setPathCalls.push(n)
+        if (name === 'setName') renames.push(where(n))
+        if (name === 'requestSingleInstanceLock') lockCalls.push(n)
+      }
+      if (
+        ts.isBinaryExpression(n) &&
+        n.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+        n.operatorToken.kind <= ts.SyntaxKind.LastAssignment &&
+        ts.isPropertyAccessExpression(n.left) &&
+        n.left.name.text === 'name' &&
+        ts.isIdentifier(n.left.expression) &&
+        n.left.expression.text === 'app'
+      ) {
+        renames.push(where(n))
+      }
+      ts.forEachChild(n, visit)
+    }
+    for (const source of sources) visit(source)
+
+    expect(renames, 'app.setName(...) and app.name = ... move the profile').toEqual([])
+
+    // The one setPath of a profile path: `if (isDev) app.setPath('userData', ...)`, a statement of main/index.ts itself,
+    // where `isDev` is `!app.isPackaged`. A packaged build never takes it. `appData` and `sessionData` are never set,
+    // not even there. A move made after the lock is one only this row sees: the lock's file is already at the old path
+    // then, so release.yml's start of the built exe still finds it.
+    expect(setPathCalls.map((c) => rel(c.getSourceFile().fileName))).toEqual(['apps/desktop/src/main/index.ts'])
+    const setPath = setPathCalls[0]!
+    const index = setPath.getSourceFile()
+    const guard = setPath.parent.parent
+    const moved = setPath.arguments[0]
+    expect(moved !== undefined && ts.isStringLiteralLike(moved) ? moved.text : moved?.getText(), `${where(setPath)} sets`).toBe('userData')
+    expect(
+      ts.isExpressionStatement(setPath.parent) &&
+        ts.isIfStatement(guard) &&
+        guard.parent === index &&
+        guard.thenStatement === setPath.parent &&
+        guard.elseStatement === undefined &&
+        ts.isIdentifier(guard.expression) &&
+        guard.expression.text === 'isDev',
+      `${where(setPath)} is "if (isDev) app.setPath('userData', ...)" at module top level`
+    ).toBe(true)
+    const isDevInits = index.statements.flatMap((s) =>
+      ts.isVariableStatement(s)
+        ? s.declarationList.declarations.filter((d) => ts.isIdentifier(d.name) && d.name.text === 'isDev').map((d) => d.initializer?.getText())
+        : []
+    )
+    expect(isDevInits).toEqual(['!app.isPackaged'])
+
+    // The lock is keyed on userData: taken once, by a statement of main/index.ts itself (not inside a function, a
+    // branch or a block), after the dev move.
+    expect(lockCalls.map((c) => rel(c.getSourceFile().fileName))).toEqual(['apps/desktop/src/main/index.ts'])
+    const lock = lockCalls[0]!
+    let top: ts.Node = lock
+    const nested: string[] = []
+    while (top.parent !== index) {
+      top = top.parent
+      if (ts.isFunctionLike(top) || ts.isBlock(top) || ts.isIfStatement(top) || ts.isConditionalExpression(top)) nested.push(ts.SyntaxKind[top.kind]!)
+    }
+    expect(nested, `${where(lock)} sits inside`).toEqual([])
+    expect(index.statements.indexOf(top as ts.Statement)).toBeGreaterThan(index.statements.indexOf(guard as ts.Statement))
+  })
+
+  // A start with `--user-data-dir` gets a profile and a lock of its own (spike 8, case d2: both instances run). Three
+  // dev tools pass a scratch one on purpose, so that a measurement never opens the computer's real profile.
+  const PROFILE_SWITCH_TOOLS = ['scripts/verify-mac-build.sh', 'scripts/check-netlog.mjs', 'scripts/release/run-hold.ps1']
+  it('(iv) no start file, script, workflow or app source passes the app a profile switch', () => {
+    const scanned = scriptFiles().filter((path) => !PROFILE_SWITCH_TOOLS.includes(rel(path)))
+    for (const tool of PROFILE_SWITCH_TOOLS) expect(existsSync(join(REPO_ROOT, tool)), tool).toBe(true)
+    const switches = scanned.flatMap((path) =>
+      [...readFileSync(path, 'utf8').matchAll(/--user-data-dir|--profile-directory/gi)].map((m) => `${rel(path)}: ${m[0]}`)
+    )
+    expect(switches).toEqual([])
+    // What goes into the build or runs inside it: the build config (`linux.executableArgs` is the AppImage's start
+    // line), the npm scripts of both package.json files, and the app's own source. There the switch's bare name is
+    // refused, so `appendSwitch('user-data-dir', ...)` counts too.
+    const pkgScripts = (path: string): Array<[string, string]> =>
+      Object.entries((JSON.parse(readFileSync(path, 'utf8')) as { scripts?: Record<string, string> }).scripts ?? {}).map(
+        ([name, command]): [string, string] => [`${rel(path)} scripts.${name}`, command]
+      )
+    const builderConfigs = readdirSync(DESKTOP_ROOT).filter((name) => /^electron-builder\b/.test(name))
+    expect(builderConfigs).toEqual(['electron-builder.yml'])
+    const built: Array<[string, string]> = [
+      ...[...builderConfigs.map((name) => join(DESKTOP_ROOT, name)), ...filesUnder(join(DESKTOP_ROOT, 'src'), /\.(ts|tsx|html)$/)].map(
+        (path): [string, string] => [rel(path), readFileSync(path, 'utf8')]
+      ),
+      ...pkgScripts(join(REPO_ROOT, 'package.json')),
+      ...pkgScripts(join(DESKTOP_ROOT, 'package.json'))
+    ]
+    expect(built.filter(([label]) => label.includes(' scripts.')).length, 'the scan found the npm scripts').toBeGreaterThan(10)
+    expect(built.flatMap(([label, text]) => [...text.matchAll(/user-data-dir|profile-directory/gi)].map((m) => `${label}: ${m[0]}`))).toEqual([])
+    // The start files' other way to move it: the folder the profile is derived from (`%APPDATA%`, `$XDG_CONFIG_HOME`,
+    // `$HOME`) set for the app they start.
+    const envMoves = filesUnder(join(REPO_ROOT, 'launchers'), /./).flatMap((path) =>
+      [...readFileSync(path, 'utf8').matchAll(/\b(APPDATA|LOCALAPPDATA|USERPROFILE|XDG_CONFIG_HOME|HOME)=/g)].map((m) => `${rel(path)}: ${m[0]}`)
+    )
+    expect(envMoves).toEqual([])
+  })
+
+  // None of these four moves the Windows profile, and each is fixed for another reason: `appId` is the macOS bundle id,
+  // `productName` and `executableName` name the artifacts the start files look for, and the stored pages' origin is the
+  // scheme. (The PR #30 rows above and app-protocol.test.ts read three of them for their own reasons.)
+  it('(v) appId, the app scheme, productName and executableName stay', () => {
+    const cfg = builderConfig()
+    expect({ appId: cfg.appId, scheme: APP_SCHEME, productName: cfg.productName, executableName: cfg.executableName }).toEqual({
+      appId: 'space.hilbertraum.app',
+      scheme: 'hilbertraum',
+      productName: 'HilbertRaum',
+      executableName: 'HilbertRaum'
+    })
+  })
+
+  // Rows (i)-(iii) pin what the path derives from; only a start of the built exe reads the path itself (T1.11 S8-1). The
+  // step can run only where a build was packaged, so its wiring is read here: it starts the portable exe package:win
+  // made, with a scratch drive root and no profile switch (row (iv) scans the workflows), and looks for the profile
+  // under the name pinned in (i).
+  it("release.yml build-win starts the packaged exe and looks for its profile under %APPDATA%\\@hilbertraum\\desktop", () => {
+    interface Step {
+      run?: string
+      env?: Record<string, string>
+      if?: unknown
+      'continue-on-error'?: unknown
+    }
+    const workflow = parseYaml(repoText('.github', 'workflows', 'release.yml')) as {
+      jobs: Record<string, { steps: Step[]; needs?: string | string[]; if?: unknown; 'continue-on-error'?: unknown }>
+    }
+    const steps = workflow.jobs['build-win'].steps
+    const profile = `'${PROFILE_NAME.replace('/', '\\')}'`
+    const found = steps.filter((s) => (s.run ?? '').includes(`Join-Path $env:APPDATA ${profile}`))
+    expect(found, `one build-win step reads Join-Path $env:APPDATA ${profile}`).toHaveLength(1)
+    const step = found[0]!
+    expect(steps.indexOf(step)).toBeGreaterThan(steps.findIndex((s) => s.run === 'npm run package:win'))
+    const artifact = (builderConfig().portable?.artifactName ?? '').replace('${version}', '*')
+    expect(step.run).toContain(`apps/desktop/release/${artifact}`)
+    expect(step.env?.HILBERTRAUM_DRIVE_ROOT).toMatch(/^\$\{\{ runner\.temp \}\}./)
+    // The step blocks the release: it always runs, its failure fails build-win, and the job that publishes waits for
+    // build-win.
+    expect(step.if, 'the step has no if:').toBeUndefined()
+    expect(step['continue-on-error'], 'the step has no continue-on-error').toBeUndefined()
+    expect(workflow.jobs['build-win']['continue-on-error'], 'build-win has no continue-on-error').toBeUndefined()
+    expect([workflow.jobs.release.needs].flat()).toContain('build-win')
+  })
+})
+
+// App-update W-3 (F-3; docs/app-updates.md §2.7, "The release guard's reading"; T4.3): each build leg checks that the
+// app.asar it just packaged embeds this checkout's keys.json, by running updates-bundle-check.test.ts with
+// HILBERTRAUM_PACKED_ASAR naming that asar (its packed row fails when the named file is missing). A workflow change first
+// runs at a dispatch or a tag, so the three steps' wiring is read here on every PR: the command (the file path; `-t`
+// alone would collect and import every test file), the asar path electron-builder writes on each runner (its output
+// directory and productName), the order after the package step, and nothing that lets a red step pass: no `if:`, no
+// `continue-on-error:` and no `shell:` on the step (a shell template decides the step's exit code), none on its job, no
+// default shell for the job or the workflow, and a release job gated on the tag alone (review R-3). The steps never set
+// HILBERTRAUM_PACKED_REQUIRED, which demands the executable too (the #769 rows above). The mac leg resolves its
+// `release/mac-<arch>/` folder in the step, with a Bash 3.2 script that refuses anything but one match. The command
+// runs vitest with `npx --no-install` (T4.5 L-2): with no local vitest, plain npx would install the newest one from the
+// registry and run it, unpinned; `--no-install` makes that a failed step. It still asks the registry for vitest's
+// metadata first, and it would run a vitest already in npm's own npx cache (T4.5 security-fix, npx-probe).
+describe("release.yml's three build legs check the packed app's embedded update keys (app-update W-3)", () => {
+  interface Step {
+    name?: string
+    run?: string
+    uses?: string
+    with?: Record<string, unknown>
+    env?: Record<string, string>
+    if?: unknown
+    shell?: unknown
+    'continue-on-error'?: unknown
+    'working-directory'?: string
+  }
+  interface Job {
+    steps: Step[]
+    needs?: string | string[]
+    if?: unknown
+    defaults?: unknown
+    'continue-on-error'?: unknown
+  }
+  const TEST_FILE = 'tests/unit/updates-bundle-check.test.ts'
+  const COMMAND = `npx --no-install vitest run ${TEST_FILE}`
+  const cfg = builderConfig()
+  const output = (cfg.directories as { output: string }).output
+  const workflow = parseYaml(repoText('.github', 'workflows', 'release.yml')) as { jobs: Record<string, Job>; defaults?: unknown }
+  const jobs = workflow.jobs
+
+  // `keys`: the step's own keys as written, sorted (the mac step sets no env).
+  const LEGS: ReadonlyArray<{ job: string; packageRun: string; anchor: string; isAnchor: (s: Step) => boolean; keys: string[] }> = [
+    {
+      job: 'build-win',
+      packageRun: 'npm run package:win',
+      anchor: 'the #769 packaged-app check',
+      isAnchor: (s) => s.env?.[PACKED_ENV.required] !== undefined,
+      keys: ['env', 'name', 'run', 'working-directory']
+    },
+    {
+      job: 'build-mac',
+      packageRun: 'npm run package',
+      anchor: 'the ad-hoc sign and zip',
+      isAnchor: (s) => (s.run ?? '').split('\n').some((l) => l.trim().startsWith('codesign --force ')),
+      keys: ['name', 'run', 'working-directory']
+    },
+    {
+      job: 'build-linux',
+      packageRun: 'npm run package',
+      anchor: 'the AppImage upload',
+      isAnchor: (s) => s.with?.name === 'linux-appimage',
+      keys: ['env', 'name', 'run', 'working-directory']
+    }
+  ]
+
+  it.each(LEGS)('$job runs the key check once, after its package step and after $anchor, and nothing lets it pass red', ({ job, packageRun, isAnchor, keys }) => {
+    expect(existsSync(join(DESKTOP_ROOT, TEST_FILE)), TEST_FILE).toBe(true)
+    const steps = jobs[job]!.steps
+    const found = steps.filter((s) => (s.run ?? '').includes(TEST_FILE))
+    expect(found, `${job} has one step that runs ${TEST_FILE}`).toHaveLength(1)
+    const step = found[0]!
+    expect(step['working-directory']).toBe('apps/desktop')
+    const packageAt = steps.findIndex((s) => s.run === packageRun)
+    expect(packageAt, `${job} runs ${packageRun}`).toBeGreaterThan(-1)
+    const anchorAt = steps.findIndex(isAnchor)
+    expect(anchorAt, `${job} has the step the check follows`).toBeGreaterThan(packageAt)
+    expect(steps.indexOf(step), 'the check reads the build that step packaged').toBeGreaterThan(anchorAt)
+    expect(step.if, 'the step has no if:').toBeUndefined()
+    expect(step['continue-on-error'], 'the step has no continue-on-error').toBeUndefined()
+    expect(jobs[job]!['continue-on-error'], `${job} has no continue-on-error`).toBeUndefined()
+    // Review R-3: the step's keys as written pin the absence of shell: (and of any other key); the job has no if: and
+    // no defaults: (a job-wide default shell would decide the step's exit code as a shell: on the step does).
+    expect(Object.keys(step).sort(), `${job}'s key check step: its keys as written, no shell:`).toEqual(keys)
+    expect({ if: jobs[job]!.if, defaults: jobs[job]!.defaults }, `${job} has no if: and no defaults:`).toEqual({ if: undefined, defaults: undefined })
+    expect([jobs.release!.needs].flat(), `the release job waits for ${job}`).toContain(job)
+    expect(`${JSON.stringify(step.env ?? {})} ${step.run}`).not.toContain(PACKED_ENV.required)
+  })
+
+  // Review R-3: a red leg blocks the release only while the release job's if: is the tag test alone (an always() or a
+  // !cancelled() beside it would run it after a failed leg), and no workflow-wide default shell sits under the steps.
+  // T5.7 M-3: the tag test is a tag push's, never a dispatch whose ref is a v* tag (_Was:_ "startsWith(github.ref,
+  // 'refs/tags/v')" alone, which a workflow_dispatch of a v* tag passed: a second run of a published release then rewrote
+  // its draft and its assets).
+  it('the release job runs on a version tag push alone, and the workflow sets no default shell', () => {
+    expect({ if: jobs.release!.if, defaults: workflow.defaults }).toEqual({ if: "github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')", defaults: undefined })
+  })
+
+  it('build-win and build-linux name the unpacked app.asar electron-builder leaves in place', () => {
+    for (const [job, unpacked] of [['build-win', 'win-unpacked'], ['build-linux', 'linux-unpacked']] as const) {
+      const step = jobs[job]!.steps.find((s) => (s.run ?? '').includes(TEST_FILE))
+      expect({ env: step?.env, run: step?.run }, job).toEqual({ env: { [PACKED_ENV.asar]: `${output}/${unpacked}/resources/app.asar` }, run: COMMAND })
+    }
+  })
+
+  it("build-mac resolves release/mac*/ to exactly one app.asar in the step, in Bash 3.2's syntax", () => {
+    const step = jobs['build-mac']!.steps.find((s) => (s.run ?? '').includes(TEST_FILE))
+    expect(step?.env).toEqual(undefined)
+    const code = (step?.run ?? '')
+      .split('\n')
+      .map((l) => l.trim())
+      .filter((l) => l !== '' && !l.startsWith('#'))
+    expect(code).toEqual([
+      'set -euo pipefail',
+      `set -- ${output}/mac*/${cfg.productName}.app/Contents/Resources/app.asar`,
+      expect.stringMatching(/^if \[ "\$#" -ne 1 \] \|\| \[ ! -f "\$1" \]; then echo .+ >&2; exit 1; fi$/),
+      `${PACKED_ENV.asar}="$1" ${COMMAND}`
+    ])
+  })
+})
+
+// App-update W-17 (T6.4a, L1-m-7; docs/app-updates.md §5.10, "The build-date step"): a build whose tree has tracked
+// changes embeds no release date, and the key check's step then fails with date-not-found. So each build leg prints git's
+// own list of tracked changes directly before its first build, where the log shows why (a step between the two could
+// change a tracked file the print never saw; T6.4a review B m-7). A plain command step: no new npx form (#1067, #1068),
+// no if:, nothing that could stop the leg on its own. The order is read here on every PR, since a workflow change first
+// runs at a dispatch or a tag.
+describe("release.yml's three build legs print their tracked changes before the build (app-update W-17)", () => {
+  interface Step {
+    run?: string
+    uses?: string
+  }
+  const STATUS = 'git status --porcelain --untracked-files=no'
+  const jobs = (parseYaml(repoText('.github', 'workflows', 'release.yml')) as { jobs: Record<string, { steps: Step[] }> }).jobs
+
+  it.each(['build-win', 'build-mac', 'build-linux'])('%s prints them once, after the checkout, before every electron-vite build and directly before the first', (job) => {
+    const steps = jobs[job]!.steps
+    const found = steps.filter((s) => s.run === STATUS)
+    expect(found, `${job} has one step that runs exactly ${STATUS}`).toHaveLength(1)
+    const at = steps.indexOf(found[0]!)
+    expect(Object.keys(found[0]!).sort(), 'the step is a name and the command, nothing else').toEqual(['name', 'run'])
+    const checkoutAt = steps.findIndex((s) => (s.uses ?? '').startsWith('actions/checkout@'))
+    const builds = steps.map((s, i) => (/\bnpm run (?:build|package)\b/.test(s.run ?? '') ? i : -1)).filter((i) => i >= 0)
+    expect(builds.length, `${job} builds`).toBeGreaterThan(0)
+    expect({ afterCheckout: at > checkoutAt && checkoutAt >= 0, beforeEveryBuild: builds.every((i) => at < i), directlyBeforeTheFirstBuild: builds[0] === at + 1 }).toEqual({
+      afterCheckout: true,
+      beforeEveryBuild: true,
+      directlyBeforeTheFirstBuild: true
+    })
+  })
+})
+
+// App-update T5.5 (docs/app-updates.md §2.4, §5.10, §9.3 step 1; plan W-23, W-60, PA-54, G-27, G-35 (a)): release.yml's
+// release side. release.yml has no PR run (a change first runs at a dispatch or a tag), so its wiring is read here on
+// every PR:
+// - every job runs on a pinned runner label, never a `-latest` one (W-60: a Kit tag stays rebuildable on the OS release
+//   it was built on; the tools inside an image still move);
+// - the `payload` job: after the three build legs, with no tag test (a dispatch reaches it: T5.8's dry run reads its
+//   payload), read access only, a full checkout (every `v*` tag for make-payload's case-only twin; never sparse: a sparse
+//   checkout's left-out files are skip-worktree entries, which make-payload refuses), Node 24, the owned-hash table's
+//   check (app-update T8.2, F-29: `owned-hashes.mjs --check` needs that full history), `npm ci` (the yaml
+//   package), the three legs' apps in one folder under their canonical names, then make-payload with the committed inputs
+//   file and, until P7, the fixture apply scripts; the tag-gated release job takes the payload into dist before
+//   SHA256SUMS.txt, as hilbertraum-release-payload.json (the signer's `--payload`);
+// - build-linux's llama.cpp zip, the Linux twin of the win and mac zips (the Vulkan default; fetch-runtime unchanged);
+// - each engine zip's size in bytes in its leg's log (G-27's trend);
+// - the SBOM in build-linux after its last build: the pinned npm only for `npm sbom`, the lockfile left as it is, plus
+//   hand-written components for Electron as shipped and the engine pins; an asset of its own, never in the signed payload;
+// - the draft's fixed file list and notes name every new asset; `prerelease: true` stays (G-11 (a));
+// - the actions and their pinned commits (W-60's rebuild inputs, #1065): T5.5 added none.
+describe("release.yml's release side: pinned labels, the payload job, the Linux zip, engine sizes, the SBOM (app-update T5.5)", () => {
+  interface Step {
+    name?: string
+    run?: string
+    uses?: string
+    shell?: string
+    with?: Record<string, unknown>
+    env?: Record<string, unknown>
+    if?: unknown
+    'continue-on-error'?: unknown
+  }
+  interface Job {
+    steps?: Step[]
+    needs?: string | string[]
+    if?: unknown
+    'runs-on'?: unknown
+    permissions?: unknown
+    defaults?: unknown
+    env?: unknown
+    'continue-on-error'?: unknown
+  }
+  const workflowText = repoText('.github', 'workflows', 'release.yml')
+  const jobs = (parseYaml(workflowText) as { jobs: Record<string, Job> }).jobs
+  const stepsOf = (job: string): Step[] => jobs[job]?.steps ?? []
+  /** A step's shell lines as written, trimmed, without blank lines and comments. */
+  const codeLines = (step: Step | undefined): string[] =>
+    (step?.run ?? '')
+      .split('\n')
+      .map((l) => l.trim())
+      .filter((l) => l !== '' && !l.startsWith('#'))
+  const LEGS = ['build-win', 'build-mac', 'build-linux']
+  const PAYLOAD_FILE = 'hilbertraum-release-payload.json'
+  const SBOM_FILE = 'hilbertraum-release-sbom.cdx.json'
+  const KEY_CHECK = 'tests/unit/updates-bundle-check.test.ts'
+  const NO_SECRET = /secrets\.|github\.token/
+  /** The release job's draft step, the one step that creates a release. */
+  const draftStep = (): Step | undefined => stepsOf('release').find((s) => (s.uses ?? '').startsWith('softprops/action-gh-release@'))
+  const draftFiles = (): string[] =>
+    String(draftStep()?.with?.files ?? '')
+      .split('\n')
+      .map((l) => l.trim())
+      .filter((l) => l !== '')
+  /** Every artifact a job of the workflow uploads: the job, the artifact's name and the file name its path ends in. */
+  const uploads = (): Array<{ job: string; name: unknown; file: string }> =>
+    Object.entries(jobs).flatMap(([job, j]) =>
+      (j.steps ?? [])
+        .filter((s) => (s.uses ?? '').startsWith('actions/upload-artifact@'))
+        .map((s) => ({ job, name: s.with?.name, file: String(s.with?.path ?? '').split('/').pop() ?? '' }))
+    )
+  const without = (uses: string | undefined): string | undefined => uses?.replace(/@.*$/, '')
+  const PAYLOAD_LINE = `node scripts/release/make-payload.mjs --checkout . --artifacts "$RUNNER_TEMP/apps" --apply launchers/apply --inputs scripts/release/payload-inputs.json --out "$RUNNER_TEMP/payload/${PAYLOAD_FILE}"`
+
+  it('every job runs on a pinned runner label: windows-2025, macos-15 (as ci.yml), ubuntu-24.04 (W-60)', () => {
+    expect(Object.fromEntries(Object.entries(jobs).map(([name, job]) => [name, job['runs-on']]))).toEqual({
+      'test-win': 'windows-2025',
+      'build-win': 'windows-2025',
+      'build-mac': 'macos-15',
+      'build-linux': 'ubuntu-24.04',
+      payload: 'ubuntu-24.04',
+      release: 'ubuntu-24.04'
+    })
+  })
+
+  it('the payload job: after the three build legs, no tag test, read access only, a full checkout, Node 24, the owned-hash check and npm ci, the three apps in one folder, then make-payload', () => {
+    const job = jobs.payload
+    expect(job, 'release.yml has a payload job').toBeDefined()
+    expect([job!.needs].flat().sort()).toEqual([...LEGS].sort())
+    // No `if:`: a dispatch reaches it (the release job alone is tag-gated). Read access only; nothing that lets it pass red.
+    expect({ if: job!.if, permissions: job!.permissions, defaults: job!.defaults, env: job!.env, 'continue-on-error': job!['continue-on-error'] }).toEqual({
+      if: undefined,
+      permissions: { contents: 'read' },
+      defaults: undefined,
+      env: undefined,
+      'continue-on-error': undefined
+    })
+    // The steps as written, in order. The checkout is the release commit's, full (`fetch-depth: 0` brings every tag; no
+    // sparse-checkout or filter key), its token not left in .git/config for the later steps.
+    const steps = stepsOf('payload')
+    expect(steps.map((s) => (s.uses !== undefined ? { uses: without(s.uses), with: s.with } : { run: codeLines(s) }))).toEqual([
+      { uses: 'actions/checkout', with: { 'fetch-depth': 0, 'persist-credentials': false } },
+      { uses: 'actions/setup-node', with: { 'node-version': 24, cache: 'npm' } },
+      // T8.2 (record §6.3 "Its build"): the committed owned-hash table checked against the full history.
+      { run: ['node --no-warnings scripts/release/owned-hashes.mjs --check'] },
+      { run: ['npm ci'] },
+      ...['win-portable', 'mac-app', 'linux-appimage'].map((name) => ({ uses: 'actions/download-artifact', with: { name, path: '${{ runner.temp }}/apps' } })),
+      { run: ['git status --porcelain --untracked-files=no'] },
+      { run: ['set -euo pipefail', 'mkdir "$RUNNER_TEMP/payload"', PAYLOAD_LINE] },
+      { uses: 'actions/upload-artifact', with: { name: 'hilbertraum-release-payload', path: `\${{ runner.temp }}/payload/${PAYLOAD_FILE}`, 'if-no-files-found': 'error' } }
+    ])
+    expect(steps.filter((s) => s.if !== undefined || s['continue-on-error'] !== undefined || s.env !== undefined)).toEqual([])
+    expect(JSON.stringify(job), 'no secret and no token reaches the payload job').not.toMatch(NO_SECRET)
+    // The three downloads are the legs' apps, each uploaded under its canonical name (make-payload finds them by name).
+    for (const [artifact, leg, platform] of [
+      ['win-portable', 'build-win', 'win-x64'],
+      ['mac-app', 'build-mac', 'mac-arm64'],
+      ['linux-appimage', 'build-linux', 'linux-x64']
+    ] as const) {
+      const found = uploads().filter((u) => u.name === artifact)
+      expect(found.map((u) => u.job), artifact).toEqual([leg])
+      expect(globToRegExp(found[0]!.file).test(KIT_PLATFORM_SPECS[platform].artifact('9.9.9')), `${found[0]!.file} names the ${platform} app`).toBe(true)
+    }
+    // What the command line names from the checkout is there: the tool, the inputs file, the apply scripts every update
+    // file carries (P7's launchers/apply/; T7.13 retired T5.4's fixture stand-ins).
+    for (const rel of ['scripts/release/make-payload.mjs', 'scripts/release/payload-inputs.json', 'launchers/apply/apply.cmd', 'launchers/apply/apply.sh', 'scripts/release/owned-hashes.mjs']) {
+      expect(existsSync(join(REPO_ROOT, ...rel.split('/'))), rel).toBe(true)
+    }
+  })
+
+  it('the release job waits for the payload job and takes its payload into dist before SHA256SUMS.txt, as hilbertraum-release-payload.json', () => {
+    expect([jobs.release?.needs].flat().sort()).toEqual([...LEGS, 'payload'].sort())
+    const steps = stepsOf('release')
+    const downloads = steps.filter((s) => (s.uses ?? '').startsWith('actions/download-artifact@'))
+    // Every artifact of the run but the build legs' electron-builder caches, each by its name into dist: the payload
+    // job's among them. T5.7 M-4: the caches are archive-toolchain's inputs, never the draft's, and their folders would
+    // reach dist and SHA256SUMS.txt (_Was:_ one download of every artifact, merged: { path: 'dist', 'merge-multiple': true }).
+    const caches = uploads().filter((u) => String(u.name).startsWith('electron-builder-cache-')).map((u) => String(u.name))
+    expect(caches.sort()).toEqual(['electron-builder-cache-linux', 'electron-builder-cache-mac', 'electron-builder-cache-win'])
+    const wanted = uploads().filter((u) => !caches.includes(String(u.name))).map((u) => String(u.name))
+    expect(downloads.map((s) => s.with).sort((a, b) => String(a?.name).localeCompare(String(b?.name)))).toEqual([...wanted].sort().map((name) => ({ name, path: 'dist' })))
+    expect(wanted).toContain('hilbertraum-release-payload')
+    const lastDownloadAt = downloads.length === 0 ? -1 : steps.indexOf(downloads[downloads.length - 1]!)
+    const checkAt = steps.findIndex((s) => codeLines(s).includes(`test -f dist/${PAYLOAD_FILE}`))
+    const sumsAt = steps.findIndex((s) => (s.run ?? '').includes('sha256sum * > SHA256SUMS.txt'))
+    expect({ downloaded: lastDownloadAt >= 0, checkedAfterTheDownloads: checkAt > lastDownloadAt, beforeTheChecksums: sumsAt > checkAt }).toEqual({
+      downloaded: true,
+      checkedAfterTheDownloads: true,
+      beforeTheChecksums: true
+    })
+    expect(uploads().filter((u) => u.job === 'payload')).toEqual([{ job: 'payload', name: 'hilbertraum-release-payload', file: PAYLOAD_FILE }])
+    expect(draftFiles()).toContain(`dist/${PAYLOAD_FILE}`)
+  })
+
+  it('build-linux fetches the pinned Linux llama.cpp build (the Vulkan default) after its key check, zips it as the mac leg does and uploads it', () => {
+    const steps = stepsOf('build-linux')
+    const keyAt = steps.findIndex((s) => (s.run ?? '').includes(KEY_CHECK))
+    const fetchAt = steps.findIndex((s) => (s.run ?? '').includes('scripts/fetch-runtime.sh'))
+    const uploadAt = steps.findIndex((s) => s.with?.path === 'llama-runtime-linux-x64.zip')
+    // The zip without -y dereferences the archive's library links, so the tree extracts onto exFAT.
+    expect(codeLines(steps[fetchAt])).toEqual([
+      'set -euo pipefail',
+      'STAGE="$RUNNER_TEMP/drive"',
+      'mkdir -p "$STAGE"',
+      'bash scripts/fetch-runtime.sh --target "$STAGE"',
+      '(cd "$STAGE/runtime/llama.cpp" && zip -r "$GITHUB_WORKSPACE/llama-runtime-linux-x64.zip" linux)'
+    ])
+    expect(steps[uploadAt]?.with).toEqual({ name: 'linux-runtime', path: 'llama-runtime-linux-x64.zip', 'if-no-files-found': 'error' })
+    expect({ afterTheKeyCheck: keyAt >= 0 && fetchAt > keyAt, uploadAfterTheZip: uploadAt > fetchAt }).toEqual({ afterTheKeyCheck: true, uploadAfterTheZip: true })
+    expect(JSON.stringify(steps.slice(keyAt + 1)), 'no secret and no token reaches the steps after the key check').not.toMatch(NO_SECRET)
+    // fetch-runtime takes the yaml's first linux/x64 build: the Vulkan build, extracted into the folder the zip takes.
+    const linux = (validateRuntimeSources(parseYaml(repoText('model-manifests', 'runtime-sources.yaml'))).sources?.builds ?? []).find((b) => b.os === 'linux' && b.arch === 'x64')
+    expect({ backend: linux?.backend, extractTo: linux?.extractTo }).toEqual({ backend: 'vulkan', extractTo: 'runtime/llama.cpp/linux' })
+    expect(draftFiles()).toContain('dist/llama-runtime-linux-x64.zip')
+  })
+
+  // G-27's trend: each engine zip's size in bytes, in its leg's log (the record's ledger takes it from there).
+  const SIZE_LINES = ['set -euo pipefail', `for zip in llama-runtime-*.zip; do echo "$zip: $(wc -c < "$zip" | tr -d ' ') bytes"; done`]
+  it.each([
+    ['build-win', 'llama-runtime-win-x64.zip'],
+    ['build-mac', 'llama-runtime-mac-arm64.zip'],
+    ['build-linux', 'llama-runtime-linux-x64.zip']
+  ])("%s prints the size in bytes of %s in its log, after the zip and before the zip's upload (G-27)", (job, zip) => {
+    const steps = stepsOf(job)
+    const found = steps.filter((s) => JSON.stringify(codeLines(s)) === JSON.stringify(SIZE_LINES))
+    expect(found, `${job} has one step that prints the engine zip's size`).toHaveLength(1)
+    expect({ shell: found[0]!.shell, if: found[0]!.if }).toEqual({ shell: 'bash', if: undefined })
+    const at = steps.indexOf(found[0]!)
+    const madeAt = steps.findIndex((s) => (s.run ?? '').includes(zip))
+    const uploadAt = steps.findIndex((s) => s.with?.path === zip)
+    expect({ afterTheZip: madeAt >= 0 && at > madeAt, beforeTheUpload: uploadAt > at }).toEqual({ afterTheZip: true, beforeTheUpload: true })
+  })
+
+  const SBOM_LINE = 'npm sbom --package-lock-only --sbom-format cyclonedx > "$RUNNER_TEMP/sbom/npm-sbom.cdx.json"'
+  /** build-linux's SBOM step: the one step of the workflow that installs an npm globally. */
+  const sbomStep = (): Step | undefined => stepsOf('build-linux').find((s) => /\bnpm install -g\b/.test(s.run ?? ''))
+
+  it('build-linux writes the SBOM after its last build: the pinned npm only for npm sbom, the lockfile left as it is, the output outside the tree, an asset of its own', () => {
+    const installs = Object.entries(jobs).flatMap(([job, j]) =>
+      (j.steps ?? []).flatMap((s) => codeLines(s).filter((l) => /\bnpm install -g\b/.test(l)).map((line) => ({ job, line })))
+    )
+    // The release's own installs (npm ci) run with the bundled npm; the pin is ci.yml's.
+    expect(installs).toEqual([{ job: 'build-linux', line: 'npm install -g npm@11.6.2' }])
+    expect(repoText('.github', 'workflows', 'ci.yml')).toContain('npm install -g npm@11.6.2')
+    const steps = stepsOf('build-linux')
+    const step = sbomStep()!
+    const at = steps.indexOf(step)
+    const lines = codeLines(step)
+    // npm runs three times in the step, in this order, and never again in the leg; the lockfile is checked unchanged
+    // right after `npm sbom` (it reads the lockfile alone).
+    expect(lines.filter((l) => /^np[mx] /.test(l))).toEqual(['npm install -g npm@11.6.2', 'npm -v', SBOM_LINE])
+    expect(lines.indexOf('npm install -g npm@11.6.2')).toBeLessThan(lines.indexOf(SBOM_LINE))
+    expect(lines[lines.indexOf(SBOM_LINE) + 1]).toBe('git diff --exit-code -- package-lock.json')
+    const builds = steps.map((s, i) => (/\bnpm run (?:build|package)\b/.test(s.run ?? '') ? i : -1)).filter((i) => i >= 0)
+    const keyAt = steps.findIndex((s) => (s.run ?? '').includes(KEY_CHECK))
+    expect({ afterEveryBuild: builds.length > 0 && builds.every((i) => i < at), afterTheKeyCheck: keyAt >= 0 && at > keyAt }).toEqual({ afterEveryBuild: true, afterTheKeyCheck: true })
+    // What follows is the SBOM's upload alone: nothing else runs under the pinned npm.
+    expect(steps.slice(at + 1).map((s) => ({ uses: without(s.uses), with: s.with, run: s.run }))).toEqual([
+      { uses: 'actions/upload-artifact', with: { name: 'release-sbom', path: `\${{ runner.temp }}/sbom/${SBOM_FILE}`, 'if-no-files-found': 'error' }, run: undefined }
+    ])
+    expect({ if: step.if, 'continue-on-error': step['continue-on-error'], env: step.env }).toEqual({ if: undefined, 'continue-on-error': undefined, env: undefined })
+    // Not in the signed payload: the payload job downloads the three apps alone (the row above), never the SBOM.
+    expect(stepsOf('payload').filter((s) => s.with?.name === 'release-sbom')).toEqual([])
+    expect(draftFiles()).toContain(`dist/${SBOM_FILE}`)
+  })
+
+  // The script loads the app's validator through trust-core.mjs (type stripping: Node 22.18 or later; the leg runs Node 24).
+  it.skipIf(!process.features.typescript)("the SBOM step's script keeps npm's components and adds Electron as shipped and every engine build runtime-sources.yaml pins", () => {
+    const step = sbomStep()
+    expect(step, 'build-linux has the SBOM step').toBeDefined()
+    // The step's components script, as bash hands it to node: the single-quoted text after `node --input-type=module -e`.
+    const script = /node --input-type=module -e '([^']*)'/.exec(step!.run ?? '')?.[1]
+    expect(script, 'one node --input-type=module -e script in single quotes').toBeDefined()
+    const temp = mkdtempSync(join(tmpdir(), 'hilbertraum-packaging-sbom-'))
+    mkdirSync(join(temp, 'sbom'))
+    const npmComponent = { 'bom-ref': 'left-pad@1.3.0', type: 'library', name: 'left-pad', version: '1.3.0' }
+    writeFileSync(join(temp, 'sbom', 'npm-sbom.cdx.json'), JSON.stringify({ bomFormat: 'CycloneDX', specVersion: '1.5', version: 1, components: [npmComponent] }))
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e', script!], { cwd: REPO_ROOT, env: { ...process.env, RUNNER_TEMP: temp }, encoding: 'utf8', windowsHide: true })
+    expect(r.status, `${r.stdout}\n${r.stderr}`).toBe(0)
+    interface Component {
+      type: string
+      'bom-ref': string
+      name: string
+      version: string
+      hashes?: Array<{ alg: string; content: string }>
+      externalReferences?: Array<{ type: string; url: string }>
+    }
+    const bom = JSON.parse(readFileSync(join(temp, 'sbom', SBOM_FILE), 'utf8')) as { bomFormat: string; components: Component[] }
+    expect(bom.bomFormat).toBe('CycloneDX')
+    expect(bom.components[0]).toEqual(npmComponent)
+    const shape = (c: Component): string => `${c.name} ${c.version} ${(c.hashes ?? []).map((h) => `${h.alg}:${h.content}`).join(',')} ${(c.externalReferences ?? []).map((e) => `${e.type}:${e.url}`).join(',')}`
+    // Electron as shipped: electron-builder.yml's electronVersion (the runtime the three apps carry), each system's
+    // upstream archive with the SHA-256 the lockfile-pinned electron package's checksums.json lists.
+    const electron = String(builderConfig().electronVersion)
+    const sums = JSON.parse(readFileSync(join(REPO_ROOT, 'node_modules', 'electron', 'checksums.json'), 'utf8')) as Record<string, string>
+    expect(bom.components.filter((c) => c.name === 'electron').map(shape)).toEqual(
+      ['win32-x64', 'darwin-arm64', 'linux-x64'].map((platform) => {
+        const file = `electron-v${electron}-${platform}.zip`
+        return `electron ${electron} SHA-256:${sums[file]} distribution:https://github.com/electron/electron/releases/download/v${electron}/${file}`
+      })
+    )
+    // The engine pins: every build of every engine family, as the app's validator reads the yaml (since T5.14 the macOS
+    // and Linux voice engines and kiwix-tools archives at their engines-1 addresses, every llama.cpp archive at
+    // upstream's; the project-signed Windows ones are T5.14b's).
+    const families = validateRuntimeSources(parseYaml(repoText('model-manifests', 'runtime-sources.yaml'))).families ?? {}
+    const pinned = Object.entries(families).flatMap(([family, pins]) =>
+      pins === undefined ? [] : pins.builds.map((b) => `${family} ${pins.version} SHA-256:${b.sha256} distribution:${b.url}`)
+    )
+    expect(pinned.length).toBeGreaterThan(5)
+    expect(bom.components.filter((c) => c.type === 'application').map(shape).sort()).toEqual(pinned.sort())
+    expect(bom.components).toHaveLength(1 + 3 + pinned.length)
+    expect(new Set(bom.components.map((c) => c['bom-ref'])).size, 'every bom-ref is unique').toBe(bom.components.length)
+  })
+
+  it('the draft names every new asset in its fixed file list and in its notes, and stays a pre-release draft (G-11 (a))', () => {
+    expect(draftFiles()).toEqual([
+      'dist/HilbertRaum-*',
+      'dist/llama-runtime-mac-arm64.zip',
+      'dist/llama-runtime-win-x64.zip',
+      'dist/llama-runtime-linux-x64.zip',
+      `dist/${PAYLOAD_FILE}`,
+      `dist/${SBOM_FILE}`,
+      'dist/SHA256SUMS.txt'
+    ])
+    expect({ draft: draftStep()?.with?.draft, prerelease: draftStep()?.with?.prerelease }).toEqual({ draft: true, prerelease: true })
+    // Every listed file but the apps and the checksums is a file an artifact of this run holds.
+    const uploaded = uploads().map((u) => `dist/${u.file}`)
+    for (const line of draftFiles().filter((l) => l !== 'dist/HilbertRaum-*' && l !== 'dist/SHA256SUMS.txt')) expect(uploaded, line).toContain(line)
+    // The notes: NOTES.md's text, written by a node -e script as single-quoted strings joined with `+`.
+    const notes = (stepsOf('release').find((s) => (s.run ?? '').includes('Which file do I need?'))?.run ?? '').replace(/'\s*\+\s*'/g, '')
+    for (const text of ['the llama-runtime-*.zip files (one each for Windows, macOS and Linux)', PAYLOAD_FILE, SBOM_FILE]) expect(notes, text).toContain(text)
+  })
+
+  // T5.7 m-2 (T5.5 S-1, carried point 1): a files: line that matches nothing fails the draft step, so no draft lacks an
+  // engine zip, the SBOM or the payload (_Was:_ the action's default: a warning in the log, and the draft made).
+  it('the draft step fails on a files: line that matches no file (T5.7 m-2)', () => {
+    expect(draftStep()?.with?.fail_on_unmatched_files).toBe(true)
+  })
+
+  // T5.7 M-3 (record §9.9: immutable releases are the second lock, T5.6's ritual): the release job runs on a tag push
+  // alone (its if:, the W-3 rows above), and its first step ends a second run of a tag whose release is published, as a
+  // re-run of the tag's run would be, before the draft step can make that release a draft again and replace its assets.
+  // It asks GitHub with the job's own token for "a published release with the specified tag"
+  // (GET /repos/{owner}/{repo}/releases/tags/{tag}): 200 for a published one, pre-releases included, and 404 when the tag
+  // has none, a draft of it included (that endpoint never returns a draft, so the tag's own draft passes). Every answer
+  // but 404, and no answer (curl fails), fails the step: closed.
+  it('the release job’s first step refuses a tag whose release is published, with the job’s token, passing on 404 alone (T5.7 M-3)', () => {
+    const step = stepsOf('release')[0]
+    expect({ name: step?.name, env: step?.env, uses: step?.uses, shell: step?.shell, if: step?.if, 'continue-on-error': step?.['continue-on-error'] }).toEqual({
+      name: 'Refuse a tag whose release is published already (app-update T5.7 M-3)',
+      env: { GH_TOKEN: '${{ github.token }}' },
+      uses: undefined,
+      shell: undefined,
+      if: undefined,
+      'continue-on-error': undefined
+    })
+    expect(codeLines(step)).toEqual([
+      'set -euo pipefail',
+      'if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9A-Za-z.+-]+$ ]]; then echo "::error::the tag $GITHUB_REF_NAME is no release tag v<version>"; exit 1; fi',
+      `status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --header "Authorization: Bearer $GH_TOKEN" --header 'Accept: application/vnd.github+json' "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME")`,
+      'case "$status" in',
+      '404) echo "$GITHUB_REF_NAME has no published release: the draft may be written" ;;',
+      '200) echo "::error::$GITHUB_REF_NAME has a published release: a second run never changes it (app-update T5.7 M-3)"; exit 1 ;;',
+      '*) echo "::error::GitHub answered HTTP $status for the published release of $GITHUB_REF_NAME, not 404 (none): no draft is written"; exit 1 ;;',
+      'esac'
+    ])
+    // The job's token reaches this step and the issues step alone; the step runs before the checkout and the draft.
+    expect(stepsOf('release').filter((s) => JSON.stringify(s.env ?? {}).includes('github.token')).map((s) => s.name)).toEqual([step?.name, 'Append issues resolved since last published release'])
+    expect(stepsOf('release').indexOf(draftStep()!)).toBeGreaterThan(0)
+  })
+
+  // T5.7 M-4 (record §9.9, amended 2026-11-30): each build leg keeps electron-builder's cache in a folder of its own
+  // outside the checkout (no tracked file changes before the leg's last build: W-17, the rows above), made before the
+  // build so that the tar below always exists. A run artifact keeps neither file modes nor links, so after the leg's last
+  // build and its key check the folder is packed into one pax tar (the tar keeps both), and the tar is uploaded as the run
+  // artifact electron-builder-cache-<leg>, which archive-toolchain takes per leg. The pack runs in the runner's temporary
+  // folder with relative names: GNU tar (Git Bash's on the Windows runner) takes an archive name holding a drive colon
+  // for a remote host, and bsdtar (System32's, macOS's) knows no --force-local. 90 days is the longest retention GitHub
+  // gives an artifact of a public repository. (_Was:_ the folder itself uploaded, directly after the key check.)
+  const CACHE_DIR = '${{ runner.temp }}/electron-builder-cache'
+  const MAKE_CACHE = ['mkdir -p "$RUNNER_TEMP/electron-builder-cache"']
+  const packLines = (leg: string): string[] => [
+    'set -euo pipefail',
+    'cd "$RUNNER_TEMP"',
+    `tar --format=pax -cf electron-builder-cache-${leg}.tar -C electron-builder-cache .`,
+    `tar -tf electron-builder-cache-${leg}.tar > /dev/null`,
+    `echo "electron-builder-cache-${leg}.tar: $(wc -c < electron-builder-cache-${leg}.tar | tr -d ' ') bytes"`
+  ]
+  it.each([
+    ['build-win', 'win', 'npm run package:win'],
+    ['build-mac', 'mac', 'npm run package'],
+    ['build-linux', 'linux', 'npm run package']
+  ])('%s makes its electron-builder cache folder before the build, packages with it, packs it into a pax tar directly after its key check and uploads the tar as electron-builder-cache-%s (T5.7 M-4)', (job, leg, packageRun) => {
+    const steps = stepsOf(job)
+    const builds = steps.map((s, i) => (/\bnpm run (?:build|package)\b/.test(s.run ?? '') ? i : -1)).filter((i) => i >= 0)
+    expect(builds.length, `${job} builds`).toBeGreaterThan(0)
+    const made = steps.filter((s) => JSON.stringify(codeLines(s)) === JSON.stringify(MAKE_CACHE))
+    expect(made, `${job} makes the cache folder once`).toHaveLength(1)
+    expect({ shell: made[0]!.shell, if: made[0]!.if, beforeEveryBuild: builds.every((i) => steps.indexOf(made[0]!) < i) }).toEqual({ shell: 'bash', if: undefined, beforeEveryBuild: true })
+    const packaged = steps.filter((s) => s.run === packageRun)
+    expect(packaged, `${job} runs ${packageRun} once`).toHaveLength(1)
+    expect(packaged[0]!.env?.ELECTRON_BUILDER_CACHE).toBe(CACHE_DIR)
+    expect(steps.filter((s) => s.env?.ELECTRON_BUILDER_CACHE !== undefined).map((s) => s.env?.ELECTRON_BUILDER_CACHE)).toEqual([CACHE_DIR])
+    const keyAt = steps.findIndex((s) => (s.run ?? '').includes(KEY_CHECK))
+    expect(keyAt >= 0 && builds.every((i) => i < keyAt), `${job}'s key check follows every build`).toBe(true)
+    const pack = steps[keyAt + 1]
+    expect({ name: pack?.name, shell: pack?.shell, if: pack?.if, 'continue-on-error': pack?.['continue-on-error'], code: codeLines(pack) }).toEqual({
+      name: 'Pack the electron-builder cache (app-update T5.7 M-4)',
+      shell: 'bash',
+      if: undefined,
+      'continue-on-error': undefined,
+      code: packLines(leg)
+    })
+    const upload = steps[keyAt + 2]
+    expect(upload?.uses).toBe(RELEASE_ACTIONS.find((a) => a.startsWith('actions/upload-artifact@')))
+    expect(upload?.with).toEqual({ name: `electron-builder-cache-${leg}`, path: `\${{ runner.temp }}/electron-builder-cache-${leg}.tar`, 'if-no-files-found': 'error', 'retention-days': 90 })
+    expect({ if: upload?.if, 'continue-on-error': upload?.['continue-on-error'] }).toEqual({ if: undefined, 'continue-on-error': undefined })
+    expect(uploads().filter((u) => u.name === `electron-builder-cache-${leg}`).map((u) => u.job), `electron-builder-cache-${leg} is uploaded once, by ${job}`).toEqual([job])
+  })
+
+  // W-60's rebuild inputs (#1065; T5.12 archives them): the actions release.yml uses, each at its pinned commit. T5.5
+  // added none; a bump before the M1 cut is the owner's pick, and changes this list.
+  const RELEASE_ACTIONS = [
+    'actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5', // v4.3.1
+    'actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093', // v4.3.0
+    'actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020', // v4.4.0
+    'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02', // v4.6.2
+    'softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65' // v2.6.2
+  ]
+  it('uses only the five actions it used before T5.5, each at its pinned commit with its version comment (W-60; #1065)', () => {
+    const used = [...new Set(Object.values(jobs).flatMap((j) => (j.steps ?? []).flatMap((s) => (s.uses === undefined ? [] : [s.uses]))))].sort()
+    expect(used).toEqual(RELEASE_ACTIONS)
+    const lines = workflowText.split('\n').filter((l) => /^\s*(?:- )?uses:/.test(l))
+    expect(lines.length).toBeGreaterThan(10)
+    for (const line of lines) expect(line.trim()).toMatch(/^(?:- )?uses: [a-z-]+\/[a-z-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/)
+  })
+
+  // The committed inputs file (record §2.4; T5.1 Q1): the owner's decisions make-payload reads, at the path the payload
+  // job and the signer's rebuild (T5.2) pass. Release 1's holds `engine_min` alone, each family's own pin (G-35 (a));
+  // the release bump PR adds `summary`, `requires` and `min_upgrade_from` (the ritual, T5.6). The row runs make-payload
+  // as the payload job does, with the inputs file and the apply folder its command line names, over a throw-away checkout
+  // of a release commit (never this checkout, which may hold changes) with this tree's app package file, engine pins and
+  // start files. Once a later release pins a newer engine, engine_min stays at release 1's pins (check-draft's bound,
+  // T5.3) and this expectation changes with it.
+  it.skipIf(!process.features.typescript)("make-payload takes the committed inputs file and the apply folder the payload job names; engine_min is release 1's own pin of every family (G-35 (a))", () => {
+    const line = stepsOf('payload')
+      .flatMap((s) => codeLines(s))
+      .find((l) => l.startsWith('node scripts/release/make-payload.mjs '))
+    expect(line, 'the payload job runs make-payload').toBeDefined()
+    const words = line!.split(' ')
+    const fromRepo = (flag: string): string => join(REPO_ROOT, ...(words[words.indexOf(flag) + 1] ?? '').split('/'))
+    const root = mkdtempSync(join(tmpdir(), 'hilbertraum-packaging-payload-'))
+    const checkout = join(root, 'checkout')
+    const put = (rel: string, bytes: Buffer | string): void => {
+      const file = join(checkout, ...rel.split('/'))
+      mkdirSync(dirname(file), { recursive: true })
+      writeFileSync(file, bytes)
+    }
+    for (const rel of ['apps/desktop/package.json', 'model-manifests/runtime-sources.yaml']) put(rel, readFileSync(join(REPO_ROOT, ...rel.split('/'))))
+    // The start files only: a folder there (P7's launchers/apply/, which make-payload reads through --apply) is no file.
+    for (const entry of readdirSync(join(REPO_ROOT, 'launchers'), { withFileTypes: true })) {
+      if (entry.isFile()) put(`launchers/${entry.name}`, readFileSync(join(REPO_ROOT, 'launchers', entry.name)))
+    }
+    // HEAD's tree must hold the build-date step's file (record §5.10); a stand-in, the step's own code is this tree's.
+    put('apps/desktop/build-date-plugin.ts', '// a stand-in for the build-date step\n')
+    const gitConfig = join(root, 'gitconfig')
+    writeFileSync(gitConfig, '')
+    const env: NodeJS.ProcessEnv = { ...process.env, GIT_CONFIG_GLOBAL: gitConfig, GIT_CONFIG_NOSYSTEM: '1' }
+    for (const name of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE']) delete env[name]
+    for (const args of [['init', '-q'], ['add', '-A'], ['commit', '-q', '-m', 'the release commit']]) {
+      execFileSync('git', ['-c', 'user.name=packaging-test', '-c', 'user.email=packaging-test@example.invalid', '-c', 'core.autocrlf=false', ...args], {
+        cwd: checkout,
+        env: { ...env, GIT_COMMITTER_DATE: '2027-03-15T10:30:00+01:00', GIT_AUTHOR_DATE: '2027-03-15T10:30:00+01:00' },
+        stdio: 'ignore'
+      })
+    }
+    // The three apps under their canonical names: stand-in bytes (make-payload hashes them and reads no app).
+    const version = (JSON.parse(repoText('apps', 'desktop', 'package.json')) as { version: string }).version
+    const artifacts = join(root, 'apps')
+    mkdirSync(artifacts)
+    for (const platform of ['win-x64', 'mac-arm64', 'linux-x64'] as const) writeFileSync(join(artifacts, KIT_PLATFORM_SPECS[platform].artifact(version)), `a stand-in ${platform} app\n`)
+    const out = join(root, PAYLOAD_FILE)
+    const r = spawnSync(
+      process.execPath,
+      [fromRepo('node'), '--checkout', checkout, '--artifacts', artifacts, '--apply', fromRepo('--apply'), '--inputs', fromRepo('--inputs'), '--out', out],
+      { encoding: 'utf8', env, windowsHide: true }
+    )
+    expect(r.status, `${r.stdout}\n${r.stderr}`).toBe(0)
+    const payload = JSON.parse(readFileSync(out, 'utf8')) as { engines: Record<string, string>; engine_min: Record<string, string> }
+    const families = validateRuntimeSources(parseYaml(repoText('model-manifests', 'runtime-sources.yaml'))).families ?? {}
+    expect(Object.keys(payload.engines).sort()).toEqual(Object.keys(families).sort())
+    expect(payload.engine_min).toEqual(payload.engines)
+  })
+})
+
+// App-update F-28 (record docs/app-updates.md §6.2 "The bundled files", T8.1): the packaged app reads its model
+// definitions and app skills from itself, and carries the drive files the reconcile (§6.3) and "Go back" (§6.10) write
+// from. third-party-notices.test.ts holds the exact list; these rows hold where each entry lands for what reads it.
+describe('electron-builder bundles what the app reads from itself, where its readers look (app-update F-28)', () => {
+  const resources = (): Array<{ from: string; to: string }> => builderConfig().extraResources as Array<{ from: string; to: string }>
+
+  it('the packaged app resolves its manifests and its app skills to the bundled copies', () => {
+    // A resources folder as electron-builder lays one out: each entry's `from` copied to `<resources>/<to>`.
+    const packed = mkdtempSync(join(tmpdir(), 'hilbertraum-packaging-resources-'))
+    for (const { from, to } of resources()) cpSync(join(DESKTOP_ROOT, from), join(packed, ...to.split('/')), { recursive: true })
+    const appPath = join(packed, 'app.asar')
+    const manifests = resolveBundledManifestsDir({ isPackaged: true, resourcesPath: packed, appPath })
+    expect(manifests).toBe(join(packed, 'model-manifests'))
+    expect(discoverModelManifests({ bundled: manifests, overlay: null }).manifests.length).toBeGreaterThan(0)
+    const skills = resolveAppSkillsDir({ isPackaged: true, resourcesPath: packed, appPath })
+    expect(skills).toBe(join(packed, 'app-skills'))
+    // ... and each holds what its reader reads (two swapped `to`s would still resolve).
+    const skillFolders = readdirSync(skills as string, { withFileTypes: true }).filter((e) => e.isDirectory())
+    expect(skillFolders.length).toBeGreaterThan(0)
+    for (const e of skillFolders) expect(existsSync(join(skills as string, e.name, 'SKILL.md')), e.name).toBe(true)
+  })
+
+  it('every start file name is bundled under drive-content/ from launchers/, the reconcile\'s source for it', () => {
+    for (const name of START_FILE_NAMES) expect(resources(), name).toContainEqual({ from: `../../launchers/${name}`, to: `drive-content/${name}` })
+  })
+
+  it('every script of launchers/apply/ is bundled under apply/, for "Go back"', () => {
+    const names = readdirSync(join(REPO_ROOT, 'launchers', 'apply'))
+    expect(names.length).toBeGreaterThan(0)
+    for (const name of names) expect(resources(), name).toContainEqual({ from: `../../launchers/apply/${name}`, to: `apply/${name}` })
+  })
+
+  it('each drive-content/ entry is one repo file, under its own name, at the drive root or in docs/', () => {
+    const entries = resources().filter((r) => r.to.startsWith('drive-content/'))
+    expect(entries.length).toBeGreaterThan(0)
+    for (const { from, to } of entries) {
+      expect(to, from).toMatch(/^drive-content\/(?:docs\/)?[^/]+$/)
+      expect(to.split('/').pop(), from).toBe(from.split('/').pop())
+      expect(statSync(join(DESKTOP_ROOT, from)).isFile(), from).toBe(true)
+    }
+  })
+
+  // App-update F-29 (T8.2; record §6.3 "Its place", "The rule, per path"): the reconcile reads `<resources>/owned-hashes.txt`
+  // and, for each path the table marks shipped, its source S in the bundle, which must hold that line's bytes or the path
+  // counts as failed on every drive. A resources folder laid out as electron-builder lays one out holds both.
+  it('the owned-hash table is bundled as owned-hashes.txt, and each shipped line\u{2019}s source holds its bytes', async () => {
+    expect(resources()).toContainEqual({ from: '../../scripts/release/owned-hashes.txt', to: OWNED_HASHES_FILE })
+    const packed = mkdtempSync(join(tmpdir(), 'hilbertraum-packaging-owned-'))
+    for (const { from, to } of resources()) cpSync(join(DESKTOP_ROOT, from), join(packed, ...to.split('/')), { recursive: true })
+    const table = await readOwnedHashTable(NODE_RECONCILE_FS, join(packed, OWNED_HASHES_FILE), process.platform)
+    const shipped = (table?.lines ?? []).filter((l) => l.shipped)
+    expect(shipped.length, 'a usable table with shipped lines').toBeGreaterThan(30)
+    for (const line of shipped) {
+      const source = reconcileSourceOf(line.path, { resourcesPath: packed, bundledManifestsDir: join(packed, 'model-manifests') })
+      expect(createHash('sha256').update(readFileSync(source)).digest('hex'), line.path).toBe(line.sha256)
+    }
   })
 })

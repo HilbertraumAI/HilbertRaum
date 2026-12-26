@@ -186,7 +186,7 @@ export function registerEvidenceReviewsIpc(ctx: AppContext): void {
     const detail = createEvidenceReviewFromMessage(ctx.db, id, {
       appVersion: app.getVersion(),
       modelDisplayName: (modelId) =>
-        findManifestById(ctx.manifestsDir, modelId)?.displayName ?? null
+        findManifestById(ctx.manifestSources, modelId)?.displayName ?? null
     })
     ctx.audit?.('evidence_review_created', 'Evidence review created', {
       reviewId: detail.id,

@@ -6,6 +6,7 @@ import {
   createSettingsHashStore,
   findManifestById,
   knownFileVerdict,
+  type ManifestSources,
   type ModelStartCheck
 } from './models'
 import { developerLeniency } from './policy'
@@ -16,8 +17,8 @@ import { log } from './logging'
 // (`compose-services.ts`, `VisionServiceDeps`); `main/index.ts` builds it here, once.
 
 export interface ModelStartCheckDeps {
-  /** The drive's model manifests (re-read per check: a download may have changed one). */
-  manifestsDir: string | null
+  /** The model manifests, the bundle and the drive's overlay (re-read per check: a download may have changed one). */
+  manifestSources: ManifestSources
   /** The drive root (weight paths) and the config folder (the drive policy). */
   paths: { rootPath: string; configPath: string }
   /** A dev build: developer mode, unless the drive policy says no. */
@@ -50,7 +51,7 @@ export function createModelStartCheck(deps: ModelStartCheckDeps): ModelStartChec
   return async (modelId, { hash, signal, manifest: bound }) => {
     // The composers bind the manifest their service was built from (#913 code review), so a transcription
     // reads no manifest folder; vision names its model per status read and looks it up here.
-    const manifest = bound ?? findManifestById(deps.manifestsDir, modelId)
+    const manifest = bound ?? findManifestById(deps.manifestSources, modelId)
     if (!manifest) return 'ok'
     const developerMode = developerLeniency(deps, deps.getSettings()?.developerMode ?? false)
     const verdict = (): ReturnType<typeof knownFileVerdict> | null => {

@@ -18,6 +18,9 @@ import { englishTranslator, type Translator } from './translator'
 // shared component: the screen supplies the re-check (`onRecheck`), this renders its outcome.
 // #532: for damaged engine files the screen may also supply an "Install … again" control (it owns
 // the engine job, its progress and the download gate); it leads the actions, Check again follows.
+// App-update T8.8 E13 (§6.6 "The lookup"): an update's pin folder that lost a file (`problem.pinFolder`) while the
+// engine runs on from the current copy: the new engine's files are damaged (its own title), the reason, then that the
+// app keeps working until then; no demo line, as the engine answers.
 
 /** #532: the reinstall the screen offers beside Check again (design-guidelines §11.17 #532 amendment). */
 export interface EngineProblemReinstall {
@@ -60,6 +63,8 @@ export function EngineProblemNotice({
   const [outcome, setOutcome] = useState<string | null>(null)
   const copy = engineProblemCopy(problem, { reinstall: reinstall?.policyAllows === true })
   const reason = t(copy.key, copy.params)
+  const pinFolder = problem.pinFolder === true
+  const keepsWorking = pinFolder ? <p className="hint mt-0">{t('models.engineProblem.pinKeepsWorking')}</p> : null
 
   const recheck = async (): Promise<void> => {
     setChecking(true)
@@ -107,8 +112,9 @@ export function EngineProblemNotice({
     return (
       <div className="engine-problem-hint">
         <p className="hint">
-          {t('models.engineProblem.voiceTitle')} {reason}
+          {t(pinFolder ? 'models.engineProblem.pinVoiceTitle' : 'models.engineProblem.voiceTitle')} {reason}
         </p>
+        {keepsWorking}
         <p className="hint mt-0" role="status">
           {outcome}
         </p>
@@ -120,9 +126,10 @@ export function EngineProblemNotice({
   return (
     <Banner tone="warning" t={t}>
       <div className="engine-install">
-        <strong>{t('models.engineProblem.title')}</strong>
+        <strong>{t(pinFolder ? 'models.engineProblem.pinTitle' : 'models.engineProblem.title')}</strong>
         <p className="hint hint-lede">{reason}</p>
-        {demoNote && <p className="hint mt-0">{t('models.engineProblem.demoNote')}</p>}
+        {keepsWorking}
+        {demoNote && !pinFolder && <p className="hint mt-0">{t('models.engineProblem.demoNote')}</p>}
         {outcome && <p className="hint mt-0">{outcome}</p>}
         {actions}
       </div>

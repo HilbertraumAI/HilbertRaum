@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, posix } from 'node:path'
+import { parse as parseYaml } from 'yaml'
 import {
   buildModelList,
   estimateGraphicsNeedMib,
@@ -23,7 +24,8 @@ import { committedManifests, committedRuntimeSources } from '../helpers/catalog'
 import { docTableRows } from '../helpers/doc-tables'
 import { CATALOG_MANIFESTS } from '../helpers/gpu-fixtures'
 import { validManifest } from '../helpers/manifest-fixtures'
-import { modelManifestDocs } from '../helpers/repo-files'
+import { bundleOnly } from '../helpers/manifest-sources'
+import { DESKTOP_ROOT, modelManifestDocs, REPO_ROOT } from '../helpers/repo-files'
 
 // The COMMITTED model-manifests/ tree is what a real drive is provisioned from. These tests
 // assert invariants directly against the on-disk catalog (mirrors the committed
@@ -126,6 +128,49 @@ function flatField(text: string, key: string): string {
   return ''
 }
 
+/**
+ * The scripts' read of the two keys their skip rule needs (W-62 (b), app-update wave T2.10): the first line that starts
+ * with the key at column 0, so a key nested in a block never answers; a quoted value unwrapped, an unquoted one cut at
+ * ` #`; a YAML null (`~`, `null`) reads as no value.
+ */
+function topField(text: string, key: string): string {
+  for (const line of text.split(/\r?\n/)) {
+    const hit = new RegExp(`^${key}[ \\t]*:(.*)$`).exec(line)
+    if (!hit) continue
+    const raw = hit[1].trim()
+    const quoted = /^(["'])(.*?)\1/.exec(raw)
+    if (quoted) return quoted[2].trim()
+    const value = raw.replace(/\s+#.*$/, '').trim()
+    return ['~', 'null', 'Null', 'NULL'].includes(value) ? '' : value
+  }
+  return ''
+}
+
+/** The keys whose flat read (`flatField`, `topField`) differs from the YAML parser's value: what would poison the scripts. */
+function flatReadDisagreements(text: string, doc: Record<string, unknown>): string[] {
+  const download = (doc.download ?? {}) as Record<string, unknown>
+  const review = (doc.license_review ?? {}) as Record<string, unknown>
+  const parsed: Record<string, unknown> = {
+    id: doc.id,
+    local_path: doc.local_path,
+    sha256: doc.sha256,
+    runtime: doc.runtime,
+    format: doc.format,
+    url: download.url,
+    size_bytes: download.size_bytes,
+    license: doc.license,
+    license_url: download.license_url,
+    status: review.status,
+    withdrawn: download.withdrawn,
+    bundled_on_preconfigured_drive: doc.bundled_on_preconfigured_drive
+  }
+  const top: Record<string, unknown> = { role: doc.role, min_app_version: doc.min_app_version }
+  return [
+    ...Object.entries(parsed).filter(([key, value]) => flatField(text, key) !== String(value ?? '')),
+    ...Object.entries(top).filter(([key, value]) => topField(text, key) !== String(value ?? ''))
+  ].map(([key]) => key)
+}
+
 describe('committed catalog — rules over every manifest', () => {
   it('a placeholder hash marks a local-test stub: no download block, rank 0, no legacy profile', () => {
     const stubs = committedManifests().filter((m) => !isRealSha256(m.sha256))
@@ -187,30 +232,65 @@ describe('committed catalog — rules over every manifest', () => {
     }
   })
 
+  // App-update F-29 (T8.2; record docs/app-updates.md §6.3 "App-owned chat manifests, all or nothing"), a release rule:
+  // the reconcile refreshes the app-owned chat manifests as one group, and the group is every owned path under
+  // model-manifests/chat/. A chat manifest bundled anywhere else would be refreshed on its own, so one file with
+  // `recommendation_rank_gpu` could flip the whole role to card ranking on a drive whose other chat files the user kept.
+  it('every bundled manifest whose role is chat lies under model-manifests/chat/ (the reconcile\u{2019}s chat group, §6.3)', () => {
+    const chat = modelManifestDocs().filter(({ doc }) => doc.role === 'chat')
+    expect(chat.length).toBeGreaterThan(0)
+    for (const { path, doc } of chat) {
+      expect(posix.normalize(path.slice(REPO_ROOT.length + 1).split('\\').join('/')), String(doc.id)).toMatch(/^model-manifests\/chat\/.+\.ya?ml$/)
+    }
+  })
+
+  // App-update F-32 (T8.10; record docs/app-updates.md §6.9 "`updates/after-update.txt`, the card's facts"), a release
+  // rule: a fact line names its model by an id of this form, and the reader skips a line whose id is of another, so a
+  // bundled id outside it could never reach the "After the update" card.
+  it('every bundled id matches [a-z0-9][a-z0-9._-]{0,63} (the facts file\u{2019}s <id>, §6.9)', () => {
+    const docs = modelManifestDocs()
+    expect(docs.length).toBeGreaterThan(0)
+    for (const { path, doc } of docs) expect(doc.id, path).toMatch(/^[a-z0-9][a-z0-9._-]{0,63}$/)
+  })
+
+  // App-update F-32 (T8.10; record §6.4 "The part"), a release rule: every `download` block of a bundled manifest (the
+  // main file's, the mmproj's, each files[] member's) carries a positive integer size_bytes, so no line of the card lacks
+  // a size. Read from the YAML as written, a block of a manifest with no top-level block included.
+  it('every download block of a bundled manifest carries a positive integer size_bytes (§6.4 "The part")', () => {
+    const blocks = modelManifestDocs().flatMap(({ path, doc }) => {
+      const mmproj = doc.mmproj as { download?: Record<string, unknown> } | undefined
+      const files = (doc.files ?? []) as Array<{ local_path?: unknown; download?: Record<string, unknown> }>
+      return [
+        { at: `${path} download`, block: doc.download as Record<string, unknown> | undefined },
+        { at: `${path} mmproj.download`, block: mmproj?.download },
+        ...files.map((f) => ({ at: `${path} files[${String(f.local_path)}].download`, block: f.download }))
+      ].filter((b) => b.block !== undefined)
+    })
+    expect(blocks.length).toBeGreaterThan(0)
+    for (const { at, block } of blocks) {
+      const size = block!.size_bytes
+      expect(Number.isInteger(size) && (size as number) > 0, `${at}: size_bytes ${String(size)}`).toBe(true)
+    }
+  })
+
   // The key-order rule (shared/manifest.ts `files`): fetch-models and verify-models read a manifest flat, first match wins,
   // because they must run with no Node. A nested local_path / sha256 placed above the top-level one would poison them, and a
   // " #" in a value would truncate it. Since #767 fetch-models reads url, size_bytes and license_url from the top-level
   // `download:` block instead (a projector's size reached the primary); the flat read of those three still agrees here.
+  // App-update wave T2.10 (W-62 (b)): every top-level key the four scripts read, runtime and format (verify-models) and the
+  // skip rule's role and min_app_version (read at column 0) included. Release 1's scripts read every later manifest so.
   it('the flat first-match parser of the scripts reads what the YAML parser reads, on every committed manifest (#310 key order)', () => {
     for (const { path, text, doc } of modelManifestDocs()) {
-      const download = (doc.download ?? {}) as Record<string, unknown>
-      const review = doc.license_review as Record<string, unknown>
-      const parsed: Record<string, unknown> = {
-        id: doc.id,
-        local_path: doc.local_path,
-        sha256: doc.sha256,
-        url: download.url,
-        size_bytes: download.size_bytes,
-        license: doc.license,
-        license_url: download.license_url,
-        status: review.status,
-        withdrawn: download.withdrawn,
-        bundled_on_preconfigured_drive: doc.bundled_on_preconfigured_drive
-      }
-      for (const [key, value] of Object.entries(parsed)) {
-        expect(flatField(text, key), `${path}: ${key}`).toBe(String(value ?? ''))
-      }
+      expect(flatReadDisagreements(text, doc), path).toEqual([])
     }
+  })
+
+  // T2.10 (round 2 added the second probe, every flat key nested first): the keys each golden makes the scripts misread.
+  const F23_SET = join(DESKTOP_ROOT, 'tests', 'fixtures', 'readers', 'f23-manifests')
+  const { flatRead } = JSON.parse(readFileSync(join(F23_SET, 'verdicts.json'), 'utf8')) as { flatRead: Array<{ file: string; disagree: string[] }> }
+  it.each(flatRead.map((p) => [p.file, p] as const))('the same comparison fails on the golden manifest %s, on exactly its nested keys (T2.10)', (_file, probe) => {
+    const text = readFileSync(join(F23_SET, ...probe.file.split('/')), 'utf8')
+    expect(flatReadDisagreements(text, parseYaml(text) as Record<string, unknown>)).toEqual(probe.disagree)
   })
 })
 
@@ -724,7 +804,7 @@ describe('committed catalog — §6.6 rule C graphics-memory pick (PR #308 audit
     const rootPath = mkdtempSync(join(tmpdir(), 'hilbertraum-catalog-rulec-'))
     try {
       const star = async (extra: Partial<Parameters<typeof buildModelList>[0]>) => {
-        const { models } = await buildModelList({ manifestsDir: CATALOG_MANIFESTS, rootPath, developerMode: false, machineRamGb: 32, ...extra })
+        const { models } = await buildModelList({ manifestSources: bundleOnly(CATALOG_MANIFESTS), rootPath, developerMode: false, machineRamGb: 32, ...extra })
         return models.find((m) => m.role === 'chat' && m.recommended)?.id
       }
       expect(await star({})).toBe('gemma4-26b-a4b-it-qat-q4')
@@ -785,6 +865,15 @@ describe('committed catalog — Qwen3.8 wave (2026-08-16 promotion, §9.4)', () 
       // existing drives carry, and that copy still verifies against this manifest.
       expect(dl.url, `${id} url kept`).toContain('huggingface.co/unsloth/Qwen3.8-27B-GGUF')
       expect(dl.sizeBytes, `${id} size kept`).toBeGreaterThan(0)
+    }
+  })
+
+  // #1087: on 2026-11-10 the publisher replaced these three files under their old names, so `resolve/main` serves bytes
+  // the pins refuse after a 16 to 22 GB download. Only the named revision still holds the pinned ones: never back to `main`.
+  it('the three UD successors download from the revision that holds the pinned bytes (#1087)', () => {
+    const byId = Object.fromEntries(committedManifests().map((m) => [m.id, m]))
+    for (const id of ['qwen3.8-27b-ud-q4km', 'qwen3.8-27b-ud-q5km', 'qwen3.8-27b-ud-q6k']) {
+      expect(byId[id].download!.url, id).toContain('/resolve/4ca720788d1e01f1bff70c033e0d0028fd02e502/')
     }
   })
 
@@ -1349,7 +1438,7 @@ describe('committed catalog — variant grouping as the library renders it (PR #
     const rootPath = mkdtempSync(join(tmpdir(), 'hilbertraum-catalog-group-'))
     try {
       const { models } = await buildModelList({
-        manifestsDir: CATALOG_MANIFESTS,
+        manifestSources: bundleOnly(CATALOG_MANIFESTS),
         rootPath,
         developerMode: false,
         machineRamGb: RAM_16_GB

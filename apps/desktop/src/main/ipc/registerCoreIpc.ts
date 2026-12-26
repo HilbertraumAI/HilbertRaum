@@ -14,6 +14,7 @@ import { runPreflight } from '../services/preflight'
 import { machineRamGb } from '../services/models'
 import { log, readLogFull } from '../services/logging'
 import { engineProblems } from '../services/runtime/engine-load'
+import { activeModelUnlisted } from './registerModelIpc'
 import { saveTextExport } from './save-export'
 import { notifyPerformanceChanged, PERFORMANCE_SETTINGS_KEYS } from './performance-notify'
 import { RERANKER_POSTURE_SETTINGS_KEYS, rerankerPostureInputsChanged } from '../services/rag/device-posture'
@@ -104,6 +105,10 @@ export function registerCoreIpc(ctx: AppContext): void {
       offlineMode: policy.offlineMode,
       networkAllowed: policy.networkAllowed,
       activeModelId: s?.activeModelId ?? null,
+      // W-70: a model this version cannot list is never started; Home shows its no-model state for it. One manifest
+      // walk per unlocked session and model id (`activeModelUnlisted` keeps the verdict), never one per poll.
+      activeModelUnavailable:
+        typeof s?.activeModelId === 'string' && s.activeModelId !== '' ? activeModelUnlisted(ctx, s.activeModelId) : false,
       // Real, persisted profile from the hardware benchmark; UNKNOWN until first run.
       hardwareProfile: s?.lastBenchmark?.profile ?? 'UNKNOWN',
       workspaceMode: ws.mode ?? 'plaintext_dev',
@@ -179,6 +184,15 @@ export function registerCoreIpc(ctx: AppContext): void {
   ipcHandle(IPC.getSettings, () => {
     requireUnlocked()
     return getSettings(ctx.db)
+  })
+
+  // App-update T7.9 part C (docs/app-updates.md §5.7 "The older-than-drive notice"; part B review S-1): "Quit
+  // HilbertRaum" in an unlocked workspace's notice slot starts the app's normal quit, the one File → Exit starts: the
+  // close guard saves before the window closes (`before-quit`, close-guard.ts). Only while the workspace admits work:
+  // in place of the unlock screen the page closes its own window, and main quits on that close.
+  ipcHandle(IPC.quitApp, () => {
+    requireUnlocked()
+    app.quit()
   })
 
   ipcHandle(IPC.updateSettings, (_e, raw: unknown) => {

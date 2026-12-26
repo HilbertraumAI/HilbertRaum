@@ -12,9 +12,15 @@ import type {
   PreflightResult,
   RuntimeStatus
 } from '@shared/types'
+import { AfterUpdateCard } from './updates/AfterUpdateCard'
+import { useUpdateImport } from './updates/ImportControl'
+import { UpdateNoticeSlot, type AfterLink } from './updates/UpdateNotice'
 
 interface Props {
   onNavigate: (screen: string) => void
+  /** `UPD-FALLBACK`'s "Try again" (app-update T7.9 part C, rulings Q13): App opens Settings → Updates by the navigation
+   *  target `updates` and hands that tab one request to start the import. */
+  onTryImport?: () => void
 }
 
 // Home as a readiness hub (guidelines §2): answers "is everything ready?"
@@ -32,7 +38,7 @@ function sameRuntime(a: RuntimeStatus | null, b: RuntimeStatus | null): boolean 
   return a != null && b != null && a.running === b.running && a.modelId === b.modelId && a.backend === b.backend
 }
 
-export function HomeScreen({ onNavigate }: Props): JSX.Element {
+export function HomeScreen({ onNavigate, onTryImport }: Props): JSX.Element {
   const { t, tCount, lang } = useT()
   const [status, setStatus] = useState<AppStatus | null>(null)
   const [runtime, setRuntime] = useState<RuntimeStatus | null>(null)
@@ -43,6 +49,20 @@ export function HomeScreen({ onNavigate }: Props): JSX.Element {
   const [preflight, setPreflight] = useState<PreflightResult | null>(null)
   /** §5 item 22 (a): what the moved-drive check did this session, or null when nothing to say. */
   const [moved, setMoved] = useState<MovedDriveNotice | null>(null)
+  // The update notice's status (app-update T6.4b): a read that fails means no notice, and Home as it was. T7.9 part C:
+  // the state of Home's own hand-off calls too (the offers' buttons and "Try again on this computer" in its slot, record
+  // §5.7 "Where the offers show"). Home reads at its mount; then every 250 ms (UPDATE_STATUS_POLL_MS) while the status it
+  // last read shows the drive check, a run or a hand-off, and while its own call goes; a read that fails ends the
+  // repeated reads and keeps what Home shows (blast-radius D35, as fix round 1 U-3 rules it). So a code 29 the check
+  // finds after Home opened shows here, where the user is (T6.9b F1b, lens 1 m-5; record §3.5 "The sweep's notice,
+  // once"), and an offer a run or a hand-off holds comes free when it ends, whoever started it. It never takes an
+  // answer kept for an import place (`notice`), and adds no read for `updated` (Q11).
+  const updates = useUpdateImport(true, 'notice')
+  const updatesStatus = updates.status
+  // T8.10: the slot's word to the card below it, whether it shows a failure, an outcome or UPD-APP-DAMAGED, so the
+  // card's part (1) waits (record §6.9); `slotTurned` only renders Home again when the slot turned on its own.
+  const [, slotTurned] = useState(false)
+  const [afterLink] = useState<AfterLink>(() => ({ hidesUpdated: false, turned: slotTurned }))
   // #530: the chat engine is on the drive but the OS refused to start it — the top unmet
   // prerequisite, above the model itself (live: the startup check may land after this mounts).
   const chatEngineProblem = useEngineProblems()?.find((p) => p.family === 'llama_cpp') ?? null
@@ -151,13 +171,16 @@ export function HomeScreen({ onNavigate }: Props): JSX.Element {
 
   const modelRunning = running
   const indexedCount = docs?.filter((d) => d.status === 'indexed').length ?? null
+  // W-70 (owner 2026-11-25: reuse "Choose a model"): an active model this version cannot list is never started (the
+  // unlock's notice says why), so it reads as no model selected: "Getting ready…" / "Starting" would wait for ever.
+  const selectedModelId = status?.activeModelUnavailable === true ? null : (status?.activeModelId ?? null)
 
   // The hero CTA is adaptive (D-UI3): it leads with the action that unblocks the user.
   // `needsModel` is the SAME signal the model row's warning badge renders from (no model
   // running AND none selected) — so the loud primary becomes "Choose a model" instead of
   // a "Start chatting" that dead-ends at the no-model empty state. Guarded on a loaded
   // status so we don't flash "Choose a model" before we know there isn't one.
-  const needsModel = status != null && !modelRunning && !status.activeModelId
+  const needsModel = status != null && !modelRunning && !selectedModelId
   // #530: the engine can't run here, so whatever "runs" is the demo runtime — the loud primary
   // leads to the AI Model screen, where the engine banner says what to install (D-UI3: the action
   // that unblocks the user leads; chatting stays a secondary, never hard-disabled).
@@ -176,7 +199,7 @@ export function HomeScreen({ onNavigate }: Props): JSX.Element {
       ? demoRunning
         ? t('home.headline.almost')
         : t('home.headline.ready')
-      : status?.activeModelId
+      : selectedModelId
         ? t('home.headline.starting')
         : t('home.headline.almost')
 
@@ -248,11 +271,11 @@ export function HomeScreen({ onNavigate }: Props): JSX.Element {
           </Badge>
         )
       }
-    : status?.activeModelId
+    : selectedModelId
       ? {
           icon: 'brain',
           label: t('home.model.label'),
-          value: t('home.model.selected', { model: status.activeModelId }),
+          value: t('home.model.selected', { model: selectedModelId }),
           badge: (
             <Badge tone="neutral" icon="○">
               {t('home.model.badgeStarting')}
@@ -413,6 +436,20 @@ export function HomeScreen({ onNavigate }: Props): JSX.Element {
           <p>{movedNote.text}</p>
         </Banner>
       )}
+
+      {/* One update notice at a time (app-update T6.4b; copy deck §3.3; record §5.7): the reminders and, once per
+          start, the sweep's notice; since T7.9 part C the outcomes, the offers and the older-than-drive notice, by rank.
+          A status read that failed shows none. T8.10: "Updated to version" is the "After the update" card's part (1),
+          directly below the slot (record §6.9), which waits while the slot shows a failure, an outcome or
+          UPD-APP-DAMAGED. */}
+      <UpdateNoticeSlot
+        place="home"
+        status={updatesStatus}
+        updates={updates}
+        onTryAgain={onTryImport}
+        afterLink={afterLink}
+      />
+      <AfterUpdateCard place="home" status={updatesStatus} slot={afterLink} onNavigate={onNavigate} />
 
       <div className="card readiness-card">
         <ReadinessRow {...workspaceRow} />

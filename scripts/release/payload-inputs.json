@@ -1,0 +1,7 @@
+{
+  "engine_min": {
+    "llama_cpp": "b12110",
+    "whisper_cpp": "v1.8.6",
+    "kiwix_tools": "3.8.1"
+  }
+}

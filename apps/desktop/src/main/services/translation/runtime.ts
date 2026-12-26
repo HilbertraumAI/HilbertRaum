@@ -3,8 +3,10 @@ import {
   combineSignals,
   isBindRaceError,
   isStartAbortError,
+  programPath,
   waitUnlessAborted,
-  type LlamaServerOptions
+  type LlamaServerOptions,
+  type ProgramPath
 } from '../runtime/sidecar'
 import { isEngineCannotRunError, isEngineFilesUnreadableError } from '../runtime/engine-load'
 import { RuntimeUnresponsiveError, isRuntimeUnresponsiveError } from '../runtime/llama'
@@ -266,7 +268,8 @@ export type TranslationRuntimeDeps = Pick<LlamaServerOptions, 'spawn' | 'fetchIm
 export interface TranslationRuntimeOptions extends TranslationRuntimeDeps {
   /** The translation model id (the manifest id). */
   modelId: string
-  binPath: string
+  /** The `llama-server` program; a resolver is read at each start attempt (T8.8 E1, `ProgramPath`). */
+  binPath: ProgramPath
   /** Absolute path to the GGUF weight. */
   modelPath: string
   contextTokens?: number
@@ -653,7 +656,7 @@ export class TranslationRuntime {
     /** Set once the start lands: whether a crash of this child takes the GPU fallback (#671). */
     let ranOnProcessor = device === 'cpu'
     const server = new LlamaServer({
-      binPath: this.opts.binPath,
+      binPath: programPath(this.opts.binPath),
       modelPath: this.opts.modelPath,
       contextTokens: this.ctxTokens,
       // NO `--jinja` (the #20305 regression, plan §2 D2) and NOT CHAT_SERVER_ARGS. `--parallel 1`

@@ -17,6 +17,7 @@ import { getSettings, updateSettings } from '../../src/main/services/settings'
 import type { ContextUsage } from '../../src/shared/types'
 import { openFreshDb } from '../helpers/db-fixtures'
 import { manifestsDirWith, rawManifest } from '../helpers/manifest-fixtures'
+import { bundleOnly, NO_MANIFEST_SOURCES } from '../helpers/manifest-sources'
 import { WIDE_WINDOW, appendTurns, compactionRuntime } from '../helpers/compaction-fixtures'
 import { recordingRuntime } from '../helpers/scripted-runtime'
 
@@ -35,12 +36,12 @@ describe('getConversationContextUsage (§5.1)', () => {
     const rt = compactionRuntime({ window: 8000 })
 
     appendTurns(db, conv.id, 4, 20)
-    const small = getConversationContextUsage(db, rt, null, conv.id)
+    const small = getConversationContextUsage(db, rt, NO_MANIFEST_SOURCES, conv.id)
     expect(small.window).toBe(8000)
     expect(small.usedTokens).toBeGreaterThan(0)
 
     appendTurns(db, conv.id, 10, 50)
-    const bigger = getConversationContextUsage(db, rt, null, conv.id)
+    const bigger = getConversationContextUsage(db, rt, NO_MANIFEST_SOURCES, conv.id)
     expect(bigger.window).toBe(8000)
     expect(bigger.usedTokens).toBeGreaterThan(small.usedTokens)
   })
@@ -62,7 +63,11 @@ describe('getConversationContextUsage (§5.1)', () => {
     updateSettings(db, { activeModelId })
     const conv = createConversation(db, { modelId: 'm' })
     appendTurns(db, conv.id, 14, 200) // ~5.6k estimated tokens: more than the default 4096 window keeps
-    return { db, manifestsDir, read: (dir) => getConversationContextUsage(db, null, dir, conv.id) }
+    return {
+      db,
+      manifestsDir,
+      read: (dir) => getConversationContextUsage(db, null, dir === null ? NO_MANIFEST_SOURCES : bundleOnly(dir), conv.id)
+    }
   }
 
   it("uses the active model's recommended window when no model is running, and fits the history to it (#779)", () => {

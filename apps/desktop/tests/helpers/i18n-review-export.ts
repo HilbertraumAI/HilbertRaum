@@ -139,7 +139,290 @@ export const SECURITY_TEXT: readonly string[] = [
   'chat.skill.confirm.redactionScope',
   'skills.redactionRouting.scan',
   'skills.info.document-redaction.what',
-  'skills.info.share-safe-review.limits'
+  'skills.info.share-safe-review.limits',
+  // App-update copy deck part 1 (T2.6): the legal-sensitive texts release 1 keeps for ever, what it says about a
+  // workspace, model, skill, pack or stored text a newer version made. Exact keys, so no sibling comes along
+  // (`skills.reconcile.needsNewerApp` is a plural base: its forms only; `skills.tool.note` also covers
+  // `skills.tool.note.active`, the tool-run promise beside it). `main.workspace` above already holds C01 and X01, and
+  // X01's twin while an update is to be finished, `main.workspace.newerInProgress` (T7.8 A4).
+  'common.newerVersionText',
+  'packs.state.newerFormatTitle',
+  'packs.addFailed.newerFormat',
+  'skills.reconcile.needsNewerApp',
+  'analysis.newerExtractorNote',
+  'models.newerApp.hint',
+  'skills.incompatible.title',
+  'main.skills.incompatible',
+  'skills.tool.note',
+  'skills.import.note.allowedToolsIgnored',
+  'chat.packs.outcome.newer-format',
+  // Copy deck part 1, P3's legal-sensitive texts (T3.9), also exact keys: the notice after unlock when the selected
+  // model is one this version can't list (C09), and the two AI engine "another program is using a file" refusals
+  // (X05, X06). The Diagnostics row's label and value (C10, C11) claim nothing and stay out.
+  'main.models.activeUnavailable',
+  'main.engine.filesUnreadable',
+  'main.engine.filesInUse',
+  // Copy deck part 2, PR-6b's legal-sensitive texts (T6.6), exact keys; `gate` above already holds `gate.updates.*`.
+  // Settings → Updates: the support end, the "no online check" hint, a run's two failures, the updates folder that is
+  // not a real folder, the policy limit, the discard hint, the announcement, and the reminder's close button.
+  'updates.version.supportUntil',
+  'updates.install.hint',
+  'updates.run.expired',
+  'updates.run.failed',
+  'updates.drive.folderNotReal',
+  'updates.policy.maxVersion',
+  'updates.staged.discardHint',
+  'updates.arrive.announce',
+  'updates.reminder.dismiss',
+  // The import's answers, codes 1 to 28 (codes 15 and 16 are not legal-sensitive), and the three system names
+  // codes 13 and 14 quote.
+  'updates.import.notAvailable.text',
+  'updates.import.notAvailable.help',
+  'updates.import.tooNew.text',
+  'updates.import.tooNew.help',
+  'updates.import.damaged.text',
+  'updates.import.damaged.help',
+  'updates.import.notGenuine.text',
+  'updates.import.notGenuine.help',
+  'updates.import.unknownSigner.text',
+  'updates.import.unknownSigner.help',
+  'updates.import.forNewerHilbertRaum.text',
+  'updates.import.forNewerHilbertRaum.help',
+  'updates.import.notAnUpdate.text',
+  'updates.import.notAnUpdate.help',
+  'updates.import.wrongChannel.text',
+  'updates.import.wrongChannel.help',
+  'updates.import.needsInBetween.text',
+  'updates.import.needsInBetween.help',
+  'updates.import.sameOrOlder.text',
+  'updates.import.sameOrOlder.help',
+  'updates.import.aboveMaxVersion.text',
+  'updates.import.aboveMaxVersion.help',
+  'updates.import.cantCheckLinuxFloor.text',
+  'updates.import.cantCheckLinuxFloor.help',
+  'updates.import.osTooOld.text',
+  'updates.import.osTooOld.help',
+  'updates.import.otherSystemFloor.text',
+  'updates.import.otherSystemFloor.help',
+  'updates.system.win32',
+  'updates.system.darwin',
+  'updates.system.linux',
+  'updates.import.downloadIncomplete.text',
+  'updates.import.downloadIncomplete.help',
+  'updates.import.noHelper.text',
+  'updates.import.noHelper.help',
+  'updates.import.pathTooLong.text',
+  'updates.import.pathTooLong.help',
+  'updates.drive.readOnly.text',
+  'updates.drive.readOnly.help',
+  'updates.import.fileTooBigForDrive.text',
+  'updates.import.fileTooBigForDrive.help',
+  'updates.import.cantReadFile.text',
+  'updates.import.cantReadFile.help',
+  'updates.import.cantWriteDrive.text',
+  'updates.import.cantWriteDrive.help',
+  'updates.import.inProgress.text',
+  'updates.import.inProgress.help',
+  'updates.policy.managed.text',
+  'updates.policy.managed.help',
+  'updates.policy.invalid.text',
+  'updates.policy.invalid.help',
+  'updates.drive.full.text',
+  'updates.drive.full.sizes',
+  'updates.drive.full.help',
+  'updates.import.notADrive.text',
+  'updates.import.notADrive.help',
+  // The notices, codes 29 to 34; the two reminder texts with a count are plural bases (their forms only), and the
+  // Mac notice's two button labels stay out.
+  'updates.restart.damagedOnDrive.text',
+  'updates.restart.damagedOnDrive.help',
+  'updates.reminder.age.text',
+  'updates.reminder.age.help',
+  'updates.reminder.supportEnded.text',
+  'updates.reminder.supportEnded.help',
+  'updates.reminder.supportEndedLongAgo.text',
+  'updates.reminder.supportEndedLongAgo.help',
+  'updates.policy.unreadable.text',
+  'updates.policy.unreadable.help',
+  'updates.import.macCacheCopy.title',
+  'updates.import.macCacheCopy.text',
+  'updates.import.macCacheCopy.help',
+  // App-update T7.9 part B: the older-than-drive notice (`UPD-OLDER-THAN-DRIVE`; legal-sensitive in the approved deck,
+  // T7.14 keys-en-de.json): its title, text and help.
+  'updates.offer.olderThanDrive',
+  // App-update T7.6 part A, PR-7b's other legal-sensitive texts by exact key (buttons, label and "none" stay out):
+  // the ready notice's help when it has no discard button (`UPD-READY`);
+  'updates.offer.ready.helpNoDiscard',
+  // the restart step's lines (no deck code): confirmation no longer valid, can't be started, can't be installed now;
+  'updates.restart.expired',
+  'updates.restart.failed',
+  'updates.restart.recheckLead',
+  // the restart question (`UPD-RESTART`): its text, help and Mac line;
+  'updates.restart.dialog.text',
+  'updates.restart.dialog.help',
+  'updates.restart.dialog.mac',
+  // a task still running (`UPD-RESTART-TASK-RUNNING`): the OCR, translation and several-tasks texts, and the help;
+  'updates.restart.taskRunning.text.ocr',
+  'updates.restart.taskRunning.text.translation',
+  'updates.restart.taskRunning.text.several',
+  'updates.restart.taskRunning.help',
+  // unsaved work (`UPD-RESTART-UNSAVED`): text and help;
+  'updates.restart.unsaved.text',
+  'updates.restart.unsaved.help',
+  // not the copy Start HilbertRaum opens (`UPD-NOT-DRIVE-APP`): text and help;
+  'updates.restart.notDriveApp.text',
+  'updates.restart.notDriveApp.help',
+  // the HilbertRaum folder kept in sync online (`UPD-SYNCED-FOLDER`): text and help;
+  'updates.drive.syncedFolder.text',
+  'updates.drive.syncedFolder.help',
+  // "Continue the update" (`UPD-CONTINUE`): text and help;
+  'updates.offer.continue.text',
+  'updates.offer.continue.help',
+  // the sentence before "Continue the update" beside a line other than UPD-IN-PROGRESS (S-9, owner 2026-12-13);
+  'updates.offer.continue.stillFinish',
+  // the helper blocked (`UPD-HELPER-BLOCKED`): the notice's text and help, the main-process dialog's title and text;
+  'updates.outcome.helperBlocked.text',
+  'updates.outcome.helperBlocked.help',
+  'main.dialog.helperBlocked.title',
+  'main.dialog.helperBlocked.text',
+  // the outcome notices and "Updated to version" (T7.9 part C, blast-radius D44; `UPD-UPDATED`): text and help of each;
+  'updates.outcome.ioError.text',
+  'updates.outcome.ioError.help',
+  'updates.outcome.timeout.text',
+  'updates.outcome.timeout.help',
+  'updates.outcome.fallback.text',
+  'updates.outcome.fallback.help',
+  'updates.outcome.fallbackAgain.text',
+  'updates.outcome.fallbackAgain.help',
+  'updates.outcome.blocked.text',
+  'updates.outcome.blocked.help',
+  'updates.outcome.restored.text',
+  'updates.outcome.restored.help',
+  'updates.outcome.incomplete.text',
+  'updates.outcome.incomplete.help',
+  'updates.outcome.wentBack.text',
+  'updates.outcome.wentBack.help',
+  'updates.outcome.unknownResult.text',
+  'updates.outcome.unknownResult.help',
+  'updates.outcome.updated.text',
+  'updates.outcome.updated.help',
+  // the "Last update attempt" line's eleven outcome values.
+  'updates.lastAttempt.applied',
+  'updates.lastAttempt.fallback',
+  'updates.lastAttempt.wentBack',
+  'updates.lastAttempt.incomplete',
+  'updates.lastAttempt.timeout',
+  'updates.lastAttempt.ioError',
+  'updates.lastAttempt.syncedFolder',
+  'updates.lastAttempt.helperBlocked',
+  'updates.lastAttempt.blocked',
+  'updates.lastAttempt.restored',
+  'updates.lastAttempt.unknown',
+  // "Copy update details for support": what the copied text holds, and the support contact line beside the button.
+  'updates.support.what',
+  'updates.support.contact',
+  // App-update T8.7a part A, PR-8a's legal-sensitive texts by exact key (legal-sensitive in the approved P8 deck,
+  // T8.C keys-en-de.json; headings, buttons, the busy and checking lines and the new-models lines stay out). The
+  // "Updated to version" help that names the downloads (`UPD-UPDATED`);
+  'updates.outcome.updated.helpWithNews',
+  // the "After the update" card's model lines: download again (with and without the size), why, withdrawn, shadowed;
+  'updates.after.models.redownload',
+  'updates.after.models.redownloadNoSize',
+  'updates.after.models.redownloadHint',
+  'updates.after.models.withdrawn',
+  'updates.after.models.shadowed',
+  // the go-back card's text, and its lines: confirmation no longer valid, can't go back right now;
+  'updates.goBack.text',
+  'updates.goBack.expired',
+  'updates.goBack.failed',
+  // the go-back question: its text, what goes back, what it costs, the Mac line;
+  'updates.goBack.dialog.text',
+  'updates.goBack.dialog.kept',
+  'updates.goBack.dialog.cost',
+  'updates.goBack.dialog.mac',
+  // a task still running: the OCR, translation and several-tasks texts, and the help;
+  'updates.goBack.taskRunning.text.ocr',
+  'updates.goBack.taskRunning.text.translation',
+  'updates.goBack.taskRunning.text.several',
+  'updates.goBack.taskRunning.help',
+  // unsaved work: text and help;
+  'updates.goBack.unsaved.text',
+  'updates.goBack.unsaved.help',
+  // the refusal's lead sentence, and not the copy Start HilbertRaum opens (`UPD-GO-BACK-NOT-DRIVE-APP`): text and help;
+  'updates.goBack.refusedLead',
+  'updates.goBack.notDriveApp.text',
+  'updates.goBack.notDriveApp.help',
+  // going back blocked (`UPD-GO-BACK-BLOCKED`): the notice's text (with and without the version) and help, the
+  // main-process dialog's title and text;
+  'updates.goBack.blocked.text',
+  'updates.goBack.blocked.textNoVersion',
+  'updates.goBack.blocked.help',
+  'main.dialog.goBackBlocked.title',
+  'main.dialog.goBackBlocked.text',
+  // files on the drive couldn't be changed (`UPD-GO-BACK-IO-ERROR`): text and help;
+  'updates.goBack.ioError.text',
+  'updates.goBack.ioError.help',
+  // HilbertRaum didn't close in time (`UPD-GO-BACK-TIMEOUT`): text and help, each with and without the version;
+  'updates.goBack.timeout.text',
+  'updates.goBack.timeout.textNoVersion',
+  'updates.goBack.timeout.help',
+  'updates.goBack.timeout.helpNoVersion',
+  // the HilbertRaum folder kept in sync online (`UPD-GO-BACK-SYNCED`): text and help;
+  'updates.goBack.synced.text',
+  'updates.goBack.synced.help',
+  // "Continue going back": text (with and without the version), help, and the sentence beside another line;
+  'updates.goBack.continue.text',
+  'updates.goBack.continue.textNoVersion',
+  'updates.goBack.continue.help',
+  'updates.goBack.continue.stillFinish',
+  // going back started and not finished (`UPD-IN-PROGRESS`): text, and help with and without the version;
+  'updates.goBack.inProgress.text',
+  'updates.goBack.inProgress.help',
+  'updates.goBack.inProgress.helpNoVersion',
+  // HilbertRaum on the drive damaged or incomplete (`UPD-APP-DAMAGED`): text, help, help when it can't go back;
+  'updates.outcome.appDamaged.text',
+  'updates.outcome.appDamaged.help',
+  'updates.outcome.appDamaged.helpNoGoBack',
+  // the "Last update attempt" line's four go-back values.
+  'updates.lastAttempt.goBackBlocked',
+  'updates.lastAttempt.goBackIoError',
+  'updates.lastAttempt.goBackTimeout',
+  'updates.lastAttempt.goBackSynced',
+  // App-update T8.7b, PR-8b's legal-sensitive texts by exact key (legal-sensitive in the P8 deck, T8.C keys-en-de.json;
+  // the two buttons, the installing line, the file window's title and filter, the copying line and the activity-log
+  // label stay out). The
+  // engine part of the "After the update" card: the new AI engine, the two ways to get it, an install cut short;
+  'updates.engine.text',
+  'updates.engine.how',
+  'updates.engine.interrupted',
+  // the engine consent: the model keeps answering, this system only, the file check, the other-computer way;
+  'updates.engine.confirm.note',
+  'updates.engine.confirm.perSystem',
+  'updates.engine.confirm.fileHint',
+  'updates.engine.confirm.fileHow',
+  // install from files, the files chosen: not an engine file (one, several, help), files missing (text, help), unused;
+  'updates.engine.file.wrongFile.text',
+  'updates.engine.file.wrongFile.textMany',
+  'updates.engine.file.wrongFile.help',
+  'updates.engine.file.missing',
+  'updates.engine.file.missing.help',
+  'updates.engine.file.ignored',
+  // install from files refused or failed: locked, already running, not offered, no checksum, not unpacked, copied file
+  // gone, not read or copied, drive files not changed, something went wrong.
+  'updates.engine.file.locked',
+  'updates.engine.file.alreadyRunning',
+  'updates.engine.file.notOffered',
+  'updates.engine.file.placeholderHash',
+  'updates.engine.file.incomplete',
+  'updates.engine.file.fileMissing',
+  'updates.engine.file.copy',
+  'updates.engine.file.install',
+  'updates.engine.file.internal',
+  // #1118: the same refusals and failures when the voice engine alone is installed from files: not an engine file (one,
+  // several, help), files missing (text, help), unused, locked, already running, in use, not offered, no checksum, not
+  // unpacked, copied file gone, drive files not changed, something went wrong. The entry is the whole prefix, so the
+  // voice engine's running lines and its button, which stay out as the AI engine's do, are `updates.engine.voice.*`.
+  'updates.engine.file.voice'
 ]
 
 const isSecurityText = (key: string): boolean =>

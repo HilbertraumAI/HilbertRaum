@@ -1,0 +1,27 @@
+{
+  "contract": "The form of the text \"Copy details for support\" copies (F-14, W-16; app-update task T6.10a; record docs/app-updates.md 5.9, table B.10 and \"The channel's values\", rows \"The block's form\" and \"A root that is no prepared drive (V5)\"): ASCII English, every line ending in LF, the first line `firstLine`, then one line per field of `labels` in this order, `<label>: <value>`; a field of `lineFields` is `<label>:` alone on its line, then its lines, each after two spaces, or `<label>: <value>` with its one value when it has no line. On a root that is no prepared drive every field but the first three reads `notAPreparedDrive`. Release 1 copies this form for ever",
+  "firstLine": "HilbertRaum support details",
+  "labels": [
+    "Reference",
+    "App version",
+    "System",
+    "Apps on the drive",
+    "Start files",
+    "Drive release record",
+    "Support end",
+    "Update policy",
+    "Staged update",
+    "Update in progress",
+    "Unconfirmed",
+    "Last update results",
+    "Update log (last 40 lines)",
+    "Free space",
+    "Drive writable"
+  ],
+  "lineFields": [
+    "Last update results",
+    "Update log (last 40 lines)"
+  ],
+  "lineIndent": "  ",
+  "notAPreparedDrive": "not a prepared drive"
+}

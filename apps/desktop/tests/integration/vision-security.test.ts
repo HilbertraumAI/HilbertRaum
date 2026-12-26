@@ -35,6 +35,7 @@ import { until, untilValue } from '../helpers/hang-budget'
 import { fakeSpawn, sseBody } from '../helpers/fake-sidecar'
 import { pngHeader } from '../helpers/image-fixtures'
 import { workspaceStandIn } from '../helpers/workspace-stand-in'
+import { NO_MANIFEST_SOURCES } from '../helpers/manifest-sources'
 
 const handlers = ipcState.handlers as unknown as IpcHandlers
 
@@ -64,7 +65,7 @@ function ctxFor(
     trustedSenders: ANY_SENDER,
     paths: { rootPath, workspacePath: rootPath },
     db: openDatabase(join(rootPath, 'hilbertraum.sqlite')),
-    manifestsDir: null,
+    manifestSources: NO_MANIFEST_SOURCES,
     isDev: false,
     workspace: workspaceStandIn({ documentCipher: cipher }),
     audit

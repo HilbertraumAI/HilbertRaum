@@ -5,9 +5,11 @@ import {
   errnoCode,
   findFreePort,
   guardChildStdio,
+  programPath,
   registerSidecarChild,
   unregisterSidecarChild,
   type ChildProcessLike,
+  type ProgramPath,
   type SpawnFn
 } from '../runtime/sidecar'
 import { spawn as nodeSpawn } from 'node:child_process'
@@ -222,7 +224,8 @@ export interface ChildRecord {
 }
 
 export interface KiwixServerOptions {
-  binPath: string
+  /** kiwix-serve; a resolver is read at each child start (T8.8 E1, `ProgramPath`). */
+  binPath: ProgramPath
   spawn?: SpawnFn
   findPort?: () => Promise<number>
   /** Probe seam: true when the server answers on `port`. Default hits /catalog/v2/root.xml. */
@@ -405,12 +408,14 @@ export class KiwixServer {
 
   private async doStart(libraryXmlPath: string, signal: AbortSignal): Promise<KiwixServerStart> {
     const generation = this.allocateGeneration()
+    // T8.8 E1 (F-31): the program through the lookup at this start; checked and spawned as read here.
+    const binPath = programPath(this.opts.binPath)
     // Same pre-spawn integrity rule as every sidecar: a packaged-build tamper refuses
     // to spawn; dev/legacy installs resolve skip-* and proceed (binary-verifier.ts). #1012: so do
     // a missing program or library (review R-1, R-6: the loader would look for a missing library in
     // the library folder this child starts in) and a file that cannot be read just now. Code review
     // round 7: it starts on `missing-other` (below), so it asks for every present file to be hashed.
-    const verdict = await verifyBinaryBeforeSpawn(this.opts.binPath, { startsOnMissingOther: true })
+    const verdict = await verifyBinaryBeforeSpawn(binPath, { startsOnMissingOther: true })
     if (verdict === 'mismatch') throw new KiwixServeStartError('integrity')
     // (Code review round 3: its own kinds — a missing or locked file is no tamper. Round 5: a file that
     // cannot be read JUST NOW is a kind of its own, which the service never latches.)
@@ -473,7 +478,7 @@ export class KiwixServer {
     const launch = kiwixLibraryLaunch(libraryXmlPath)
     let child: ChildProcessLike
     try {
-      child = this.spawnFn(kiwixCommand(this.opts.binPath), this.buildArgs(record, launch), {
+      child = this.spawnFn(kiwixCommand(binPath), this.buildArgs(record, launch), {
         cwd: launch.cwd,
         stdio: ['ignore', 'ignore', 'pipe'],
         windowsHide: true

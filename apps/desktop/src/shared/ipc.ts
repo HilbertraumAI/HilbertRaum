@@ -14,6 +14,14 @@ export const IPC = {
    * itself, and it must answer while the workspace is locked too.
    */
   saveBeforeCloseDone: 'app:saveBeforeCloseDone',
+  /**
+   * App-update T7.9 part C (docs/app-updates.md §5.7 "The older-than-drive notice"; part B review S-1): "Quit
+   * HilbertRaum" in an unlocked workspace's notice slot asks main for the app's normal quit (`app.quit()`: the close
+   * guard saves first, as at every quit). No argument, no answer. Registered only on the unlocked surface
+   * (`registerCoreIpc`, behind its `requireUnlocked()`): no channel of F-14's locked list, so F-14 stays seven. In place
+   * of the unlock screen the gate keeps the page's own `window.close()`.
+   */
+  quitApp: 'app:quit',
   getDriveStatus: 'app:getDriveStatus',
   getSettings: 'settings:get',
   updateSettings: 'settings:update',
@@ -52,6 +60,12 @@ export const IPC = {
    * stops work that is already running and touches no database.
    */
   cancelModelVerify: 'models:cancelVerify',
+  /**
+   * App-update T8.10 (docs/app-updates.md §6.9 "The \"After the update\" card", F-32): the card's facts; no argument.
+   * Null, or `AfterUpdateInfo`: what `updates/after-update.txt` names for the running version, with the bundle's names
+   * and sizes, a new or repointed model that reads `installed` by the app's own check left out. Unlocked surface only.
+   */
+  afterUpdate: 'models:afterUpdate',
   startRuntime: 'runtime:start',
   /**
    * The Models screen's one primary action per installed chat card (beta #27, D70): make a
@@ -235,6 +249,13 @@ export const IPC = {
   getEnginePlan: 'engine:plan',
   /** Start fetching + extracting the host's llama-server build (gated: policy ∧ setting). */
   downloadEngine: 'engine:download',
+  /**
+   * App-update §6.5 "The file way" (T8.5b): after the consent, open the system's file window and
+   * install the families named (`{ families }`, the consent's) from the files chosen there. Answers
+   * `EngineFilesAnswer`: `started` with the job, `cancelled`, or `refused` with a closed word. Uses no
+   * network; refused `locked` while the workspace does not admit work. Not on F-14's list.
+   */
+  installEngineFromFiles: 'engine:installFromFiles',
   /** Poll the engine-download job's progress/status. */
   getEngineJob: 'engine:getJob',
   /** Cancel an in-flight engine download. */
@@ -383,7 +404,8 @@ export const IPC = {
   /**
    * Structural summary of the last disk reconcile's discovery errors — `SkillReconcileStatus`
    * (SKA-32, skills audit 2026-07-03, U7). Counts + fixed reason codes ONLY (never folder names or
-   * package content — §22-M1); drives the Settings → Skills "N folders could not be read" notice.
+   * package content — §22-M1); drives the Settings → Skills "N folders could not be read" notice
+   * and (W-65) the separate "N skills … made for a newer version" one (`needsNewerAppCount`).
    */
   skillReconcileStatus: 'skills:reconcileStatus',
   // Tier-2 app-orchestrated tool runs (skills plan §12.2/§16, S11b). Generic `skills:*` shape (NOT
@@ -483,7 +505,29 @@ export const IPC = {
   createWorkspace: 'workspace:create',
   lockWorkspace: 'workspace:lock',
   /** Change the encrypted vault's password. Runs unlocked only. */
-  changeWorkspacePassword: 'workspace:changePassword'
+  changeWorkspacePassword: 'workspace:changePassword',
+  // ---- App-update F-14 (T6.3; docs/app-updates.md §3.5): the update channels callable while the workspace is locked,
+  // and in a start that failed (W-82). Registered by main/ipc/registerUpdatesIpc.ts; the argument and answer shapes are
+  // shared/updates/import-types.ts's. No channel takes a path: main opens the file dialog itself.
+  /** Run one update file's import: no argument (opens main's file dialog), or `{ confirmToken }` (the old-file answer). */
+  updatesImportFile: 'updates:importFile',
+  /** The update state: the running version, the run's state, the drive part (no argument). */
+  updatesStatus: 'updates:status',
+  /** Stop the run at its next check point (no argument). */
+  updatesCancel: 'updates:cancel',
+  /** Remove a merely staged update: `{ version }`, compared byte for byte, never a path. */
+  updatesDiscardStaged: 'updates:discardStaged',
+  /** "Copy details for support" (PR-6b, T6.10a; record §5.9): `{ reference }`, kept only when it is one of the closed
+   *  support codes; answers the block as text. Never a path. */
+  updatesSupportDetails: 'updates:supportDetails',
+  /** "Restart and update" and "Continue the update" (PR-7b, T7.1; record §5.4 "The hand-off channel"): `{ action }` with
+   *  `restart` (and the staged `version`), `continue`, `confirm` or `abort` (each with the dialog's `confirmToken`);
+   *  answers codes and parameters only. Never a path. */
+  updatesHandoff: 'updates:handoff',
+  /** A notice the window showed or closed (PR-7b, T7.9; record §5.7 "The notice channel"): `{ event, code }`, `event`
+   *  `shown` or `closed`, `code` one of the channel's closed list; answers `noted` or `ignored`. Never a path. */
+  updatesNotice: 'updates:notice'
+  // ---- end of F-14's block
 } as const
 
 // Renderer-bound streaming event channels (main -> renderer).
@@ -646,5 +690,10 @@ export const EVENTS = {
    * not to run on this computer, or "Check again" found that it runs now. Broadcast to every live
    * window; a mounted screen re-reads `AppStatus.engineProblems`.
    */
-  engineProblemsChanged: 'engine:problemsChanged'
+  engineProblemsChanged: 'engine:problemsChanged',
+  /**
+   * Payload-free (app-update T8.10, docs/app-updates.md §6.9): the post-update hook's (2b) and (2c) have ended, so
+   * `afterUpdate` may answer otherwise. Broadcast to every live window; a mounted "After the update" card reads it again.
+   */
+  afterUpdateChanged: 'models:afterUpdateChanged'
 } as const

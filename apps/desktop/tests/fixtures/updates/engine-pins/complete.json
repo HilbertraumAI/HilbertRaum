@@ -1,0 +1,640 @@
+{
+  "contract": "F-31, \"complete\" (record 6.6 \"Complete\"; 1.6 F-31). Written from the record alone (docs/app-updates.md at d2d2241b). Every case resolves one family's program on version 1.1.0 (pins b13000, v1.8.7) and reads whether its pin folder is complete and which folder the program then comes from (lookup.json says the lookup itself)",
+  "schema": "schema.md",
+  "cases": [
+    {
+      "id": "cp01-complete",
+      "why": "6.6 \"Complete\": a real folder, the marker parses, every key of its `binaries` map a file inside, its `version` equal to <P>",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000": {
+            "copy": "llama-{rt}-b13000"
+          },
+          "runtime/llama.cpp/{rt}@b13000/cpu": {
+            "copy": "llama-{rt}-cpu-b13000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          }
+        }
+      },
+      "event": {
+        "resolve": "llama_cpp"
+      },
+      "expect": {
+        "complete": true,
+        "runsFrom": {
+          "llama_cpp": "runtime/llama.cpp/{rt}@b13000/llama-server{exe}"
+        }
+      }
+    },
+    {
+      "id": "cp02-empty-folder",
+      "why": "6.6 \"Complete\": \"An empty `<os>@<P>/` beside a complete `<os>/` is not complete\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000": {
+            "dir": true
+          }
+        }
+      },
+      "event": {
+        "resolve": "llama_cpp"
+      },
+      "expect": {
+        "complete": false,
+        "runsFrom": {
+          "llama_cpp": "runtime/llama.cpp/{rt}/llama-server{exe}"
+        }
+      }
+    },
+    {
+      "id": "cp03-no-marker",
+      "why": "6.6 \"Complete\": \"the marker parses\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000": {
+            "copy": "llama-{rt}-b13000",
+            "marker": "absent"
+          },
+          "runtime/llama.cpp/{rt}@b13000/cpu": {
+            "copy": "llama-{rt}-cpu-b13000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          }
+        }
+      },
+      "event": {
+        "resolve": "llama_cpp"
+      },
+      "expect": {
+        "complete": false,
+        "runsFrom": {
+          "llama_cpp": "runtime/llama.cpp/{rt}/llama-server{exe}"
+        }
+      }
+    },
+    {
+      "id": "cp04-marker-does-not-parse",
+      "why": "6.6 \"Complete\": \"the marker parses\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000": {
+            "copy": "llama-{rt}-b13000",
+            "marker": {
+              "text": "{\"version\":\"b13000\","
+            }
+          },
+          "runtime/llama.cpp/{rt}@b13000/cpu": {
+            "copy": "llama-{rt}-cpu-b13000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          }
+        }
+      },
+      "event": {
+        "resolve": "llama_cpp"
+      },
+      "expect": {
+        "complete": false,
+        "runsFrom": {
+          "llama_cpp": "runtime/llama.cpp/{rt}/llama-server{exe}"
+        }
+      }
+    },
+    {
+      "id": "cp05-recorded-file-gone",
+      "why": "6.6 \"Complete\": \"every key of its own `binaries` map is a file inside\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000": {
+            "copy": "llama-{rt}-b13000",
+            "drop": [
+              "llama-server{exe}"
+            ]
+          },
+          "runtime/llama.cpp/{rt}@b13000/cpu": {
+            "copy": "llama-{rt}-cpu-b13000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          }
+        }
+      },
+      "event": {
+        "resolve": "llama_cpp"
+      },
+      "expect": {
+        "complete": false,
+        "runsFrom": {
+          "llama_cpp": "runtime/llama.cpp/{rt}/llama-server{exe}"
+        }
+      }
+    },
+    {
+      "id": "cp06-recorded-file-is-a-folder",
+      "why": "6.6 \"Complete\": \"is a file inside\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000": {
+            "copy": "llama-{rt}-b13000",
+            "replace": {
+              "llama-server{exe}": {
+                "dir": true
+              }
+            }
+          },
+          "runtime/llama.cpp/{rt}@b13000/cpu": {
+            "copy": "llama-{rt}-cpu-b13000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          }
+        }
+      },
+      "event": {
+        "resolve": "llama_cpp"
+      },
+      "expect": {
+        "complete": false,
+        "runsFrom": {
+          "llama_cpp": "runtime/llama.cpp/{rt}/llama-server{exe}"
+        }
+      }
+    },
+    {
+      "id": "cp07-another-pins-copy",
+      "why": "6.6 \"Complete\": \"the marker's `version`, trimmed, equals <P> byte for byte\" (\"so a folder renamed by hand to another pin is not taken\")",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000": {
+            "copy": "llama-{rt}-b12110"
+          },
+          "runtime/llama.cpp/{rt}@b13000/cpu": {
+            "copy": "llama-{rt}-cpu-b12110",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          }
+        }
+      },
+      "event": {
+        "resolve": "llama_cpp"
+      },
+      "expect": {
+        "complete": false,
+        "runsFrom": {
+          "llama_cpp": "runtime/llama.cpp/{rt}/llama-server{exe}"
+        }
+      }
+    },
+    {
+      "id": "cp08-version-other-case",
+      "why": "6.6 \"Complete\": \"byte for byte\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000": {
+            "copy": "llama-{rt}-b13000",
+            "markerSet": {
+              "version": "B13000"
+            }
+          },
+          "runtime/llama.cpp/{rt}@b13000/cpu": {
+            "copy": "llama-{rt}-cpu-b13000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          }
+        }
+      },
+      "event": {
+        "resolve": "llama_cpp"
+      },
+      "expect": {
+        "complete": false,
+        "runsFrom": {
+          "llama_cpp": "runtime/llama.cpp/{rt}/llama-server{exe}"
+        }
+      }
+    },
+    {
+      "id": "cp09-version-padded",
+      "why": "6.6 \"Complete\": \"the marker's `version`, trimmed\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000": {
+            "copy": "llama-{rt}-b13000",
+            "markerSet": {
+              "version": " b13000 "
+            }
+          },
+          "runtime/llama.cpp/{rt}@b13000/cpu": {
+            "copy": "llama-{rt}-cpu-b13000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          }
+        }
+      },
+      "event": {
+        "resolve": "llama_cpp"
+      },
+      "expect": {
+        "complete": true,
+        "runsFrom": {
+          "llama_cpp": "runtime/llama.cpp/{rt}@b13000/llama-server{exe}"
+        }
+      }
+    },
+    {
+      "id": "cp10-backend-os-arch-not-compared",
+      "why": "6.6 \"Complete\": \"`backend`, `os` and `arch` are not compared\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000": {
+            "copy": "llama-{rt}-b13000",
+            "markerSet": {
+              "backend": "other",
+              "os": "other",
+              "arch": "other"
+            }
+          },
+          "runtime/llama.cpp/{rt}@b13000/cpu": {
+            "copy": "llama-{rt}-cpu-b13000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          }
+        }
+      },
+      "event": {
+        "resolve": "llama_cpp"
+      },
+      "expect": {
+        "complete": true,
+        "runsFrom": {
+          "llama_cpp": "runtime/llama.cpp/{rt}@b13000/llama-server{exe}"
+        }
+      }
+    },
+    {
+      "id": "cp11-unrecorded-file-added",
+      "why": "6.6 \"Complete\": only the keys of the map are tested",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000": {
+            "copy": "llama-{rt}-b13000",
+            "add": {
+              "extra.txt": {
+                "t": "keep"
+              }
+            }
+          },
+          "runtime/llama.cpp/{rt}@b13000/cpu": {
+            "copy": "llama-{rt}-cpu-b13000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          }
+        }
+      },
+      "event": {
+        "resolve": "llama_cpp"
+      },
+      "expect": {
+        "complete": true,
+        "runsFrom": {
+          "llama_cpp": "runtime/llama.cpp/{rt}@b13000/llama-server{exe}"
+        }
+      }
+    },
+    {
+      "id": "cp12-net-absent",
+      "why": "6.6 \"Complete\": \"`engineFolderComplete` holds for the family's main plan moved into it\"; the net is the lookup's (lookup.json lk02)",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000": {
+            "copy": "llama-{rt}-b13000"
+          }
+        }
+      },
+      "event": {
+        "resolve": "llama_cpp"
+      },
+      "expect": {
+        "complete": true,
+        "runsFrom": {
+          "llama_cpp": "runtime/llama.cpp/{rt}@b13000/llama-server{exe}"
+        }
+      }
+    },
+    {
+      "id": "cp13-junction-or-link",
+      "why": "6.6 \"Complete\": \"its entry is a real folder by the test of the row 'Every removal ...' ...: a link or a junction is never complete\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000": {
+            "linkTo": "elsewhere/llama-b13000"
+          },
+          "elsewhere/llama-b13000": {
+            "copy": "llama-{rt}-b13000"
+          },
+          "elsewhere/llama-b13000/cpu": {
+            "copy": "llama-{rt}-cpu-b13000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          }
+        }
+      },
+      "event": {
+        "resolve": "llama_cpp"
+      },
+      "expect": {
+        "complete": false,
+        "runsFrom": {
+          "llama_cpp": "runtime/llama.cpp/{rt}/llama-server{exe}"
+        }
+      }
+    },
+    {
+      "id": "cp14-junction-outside-the-drive",
+      "why": "6.6 \"Complete\": as cp13, the target outside the drive",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000": {
+            "linkTo": "llama-b13000",
+            "outside": true
+          }
+        }
+      },
+      "event": {
+        "resolve": "llama_cpp"
+      },
+      "expect": {
+        "complete": false,
+        "runsFrom": {
+          "llama_cpp": "runtime/llama.cpp/{rt}/llama-server{exe}"
+        }
+      },
+      "outsideHolds": {
+        "llama-b13000": {
+          "copy": "llama-{rt}-b13000"
+        }
+      }
+    },
+    {
+      "id": "cp15-marker-is-a-folder",
+      "why": "6.6 \"Complete\": \"the marker parses\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000": {
+            "copy": "llama-{rt}-b13000",
+            "marker": "folder"
+          },
+          "runtime/llama.cpp/{rt}@b13000/cpu": {
+            "copy": "llama-{rt}-cpu-b13000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          }
+        }
+      },
+      "event": {
+        "resolve": "llama_cpp"
+      },
+      "expect": {
+        "complete": false,
+        "runsFrom": {
+          "llama_cpp": "runtime/llama.cpp/{rt}/llama-server{exe}"
+        }
+      }
+    },
+    {
+      "id": "cp16-marker-held",
+      "why": "6.6 \"Complete\": \"A marker that cannot be read at that moment (held by another program) makes the folder not complete for that resolve only; no verdict is kept\"",
+      "host": {
+        "os": [
+          "win32"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000": {
+            "copy": "llama-{rt}-b13000"
+          },
+          "runtime/llama.cpp/{rt}@b13000/cpu": {
+            "copy": "llama-{rt}-cpu-b13000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          }
+        }
+      },
+      "event": {
+        "resolve": "llama_cpp",
+        "given": "another process holds `.hilbertraum-runtime.json` of the pin folder open with no sharing (a read fails), then lets it go",
+        "resolves": 2
+      },
+      "expect": {
+        "first": {
+          "complete": false,
+          "runsFrom": {
+            "llama_cpp": "runtime/llama.cpp/{rt}/llama-server{exe}"
+          }
+        },
+        "second": {
+          "complete": true,
+          "runsFrom": {
+            "llama_cpp": "runtime/llama.cpp/{rt}@b13000/llama-server{exe}"
+          }
+        }
+      }
+    },
+    {
+      "id": "cp17-whisper",
+      "why": "6.6 \"Complete\" for another family",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/whisper.cpp/{rt}@v1.8.7": {
+            "copy": "whisper-{rt}-v1.8.7"
+          }
+        }
+      },
+      "event": {
+        "resolve": "whisper_cpp"
+      },
+      "expect": {
+        "complete": true,
+        "runsFrom": {
+          "whisper_cpp": "runtime/whisper.cpp/{rt}@v1.8.7/whisper-cli{exe}"
+        }
+      }
+    }
+  ],
+  "notAsserted": [
+    "a marker without a `binaries` map: \"every required file of that build\" names files of the plan as built, which the record does not list",
+    "a key a case does not hold is not asserted"
+  ]
+}

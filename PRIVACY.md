@@ -53,7 +53,8 @@ folder):
   workspace like any other document, in `workspace/documents/`)
 - Generated outputs
 - Local debug/audit logs
-- App settings- Hardware check history (up to eight records of the computers this drive has been checked on —
+- App settings
+- Hardware check history (up to eight records of the computers this drive has been checked on —
   processor, memory, graphics card, the model that was recommended, and when — plus the
   graphics-card probe and where each model last landed; no computer names, user names or serial
   numbers; nothing is sent anywhere)
@@ -64,7 +65,8 @@ folder):
   language and file location are stored as workspace metadata, inside the encrypted
   database in encrypted mode, like the rest of your settings. The kiwix-tools programs that
   read and serve packs (`kiwix-serve`, `kiwix-manage`) are a separate, optional download
-  (GPL-3.0-or-later, from `download.kiwix.org`) — offered from the **Knowledge packs** panel's
+  (GPL-3.0-or-later; on Windows from `download.kiwix.org`, on macOS and Linux from the project's
+  files-only release `engines-1` on GitHub) — offered from the **Knowledge packs** panel's
   tools-missing notice or a mirror on the **AI Model** screen the first time you need them, and
   SHA-256-verified like every other download; or you can place the binaries on the drive
   yourself. While unlocked, the app also
@@ -215,17 +217,75 @@ data key sealed under your password. None of these reveal your password or your 
 text, chunks, embeddings, settings — the **stored copies of your imported documents**
 (`workspace/documents/`), the **analyzed-image history** (`workspace/images/`), and the **local
 diagnostics log** (`logs/app.log.enc`) — all encrypted with the same vault key. The log never contains document contents or chat text, but may contain
-file names or paths, which is why it is encrypted too. (Lines written *before* you unlock are kept
-in memory only and never reach disk.) What you copy or save from Settings → Diagnostics shows the
+file names or paths, which is why it is encrypted too. (Lines of this diagnostics log written
+*before* you unlock are kept in memory only and never reach disk. The drive's support log below is
+the exception: it is written before you unlock, which is why it holds no file names, paths or text.)
+What you copy or save from Settings → Diagnostics shows the
 drive and your home folder as `<drive>` and `<home>`, this computer's account name as `<user>`
 wherever it appears, and account names in the usual folder paths from another computer as `<user>`
 too; the log on the drive keeps the full paths. A name in an unusual place can remain, for example
 in a folder you named yourself, so read a log before you share it.
 
-**What is not encrypted:** the AI model files (public weights, not your data), the app itself, and
-the vault descriptor `config/workspace.json` (the salt, KDF parameters, verifier, and
-password-wrapped data key — it must be readable before you unlock, and holds no password or
-plaintext data).
+**What is not encrypted:** the AI model files (public weights, not your data), the app itself, the
+vault descriptor `config/workspace.json` (the salt, KDF parameters, verifier, and password-wrapped
+data key — it must be readable before you unlock, and holds no password or plaintext data), and the
+drive's support log `updates/update.log`. On a drive set up for HilbertRaum (a Kit, or a drive
+prepared with the drive scripts) the app adds one short line to that log at each start (the app
+version, the AI engine versions this app version installs, the app version and format the drive
+records, and the database engine's version), one when a start fails (why, as a fixed word, and, when
+known, the error code and the name of the system call that failed), and one after each attempt to
+unlock the workspace, wrong passwords included (the outcome as a fixed word, the workspace's format
+number and the app version that last opened it, and, when an error stopped the attempt, the error
+code and the name of the system call that failed), and one when an update file is imported (prepared,
+refused or cancelled), when a prepared update is removed and when a start tidies away an unfinished
+or damaged one (the outcome and the reference code as fixed words, the versions and counts, and, when an error
+stopped it, the error code and the name of the system call that failed), one at each step of handing
+an update over to the scripts that install it (refused, cancelled, started, or why it could not
+start, with the time the start took) and when it removes the folder of a finished or stuck update,
+one when a newly installed version first opens on a system (or finds that record stale or damaged),
+one for each step of the work HilbertRaum does on its own files after an update, after a new AI engine
+is installed and when you go back to the previous version (versions, counts and fixed words, and, when
+an error stopped it, the error code and the name of the system call that failed),
+and one when an update message is first shown (its reference code). Each of these lines carries
+its time, to the second. The start files on the drive (`Start HilbertRaum` and its Mac and Linux
+twins) and the scripts that install an update add short lines of their own: what they did at a start
+or during an update (for example that they counted a start of a newly installed version, brought
+back the previous version, or refused to start because two app versions are on the drive), with the
+versions, counts and steps involved as numbers or fixed words. Their time: on a Mac and on Linux the
+computer's clock in UTC, to the second; on Windows the date and time as the command prompt reports
+them (normally in your region's format), except that the Windows start file's lines carry the value
+of a `DATE` or `TIME` environment variable instead, if one has been set on that computer. Apart from
+such a variable's value, no line holds a file name, a path, your text, a password or a free-form
+error message, but anyone who holds the drive can read the log without your password,
+including when the app was started and when someone tried to unlock it. It stays on the drive, and
+nothing in HilbertRaum sends it anywhere.
+
+The other small files HilbertRaum keeps in the drive's `updates` folder about an update are not
+encrypted either. For example, `updates/last-result.txt` holds how each update ended, as a fixed word,
+with the version and a random number, and, when an update or a going back could not start, which system
+it was (Windows, Mac or Linux) and the time the computer was last started.
+`updates/applying/handoff.txt`, which is there while an update or a going back is being installed,
+holds versions, numbers and fixed words, which system it was (Windows, Mac or Linux) and the time the
+computer was last started. Neither holds the computer's name, a file name, a path, your text or a
+password.
+
+**Copy update details for support** (in Settings → Updates, on the unlock screen and in the update
+messages) puts plain English text on your clipboard, for you to paste into a message to support;
+nothing in HilbertRaum sends it. It holds the reference of the message you copied it from, the
+versions of HilbertRaum and of this computer's system, the HilbertRaum versions on the drive and the
+state of its start files, the drive's support period and update policy, whether an update is prepared
+or unfinished and how the last update attempts ended, the drive's free space and whether it can be
+written to, and the last lines of the support log above. What this version of HilbertRaum itself
+writes, there and in the rest of the text, holds no file path, no user or computer name and none of
+your documents, chats or passwords. The log lines and the update results come from files on the
+drive that another program or a person may also have written to: HilbertRaum removes this
+computer's user names and the folders it knows from those lines as well as it can, but some things
+can remain, for example the rest of a path or a file name, this computer's own name, a network
+server's or share's name in some forms (a share named after your user name keeps its server's
+name), a user name inside a longer word, one shorter than three letters or a common word such as
+"admin", a later word of a user, folder or drive name made of several words, and names with letters
+outside the English alphabet. Read the text before you share it.
+
 While the workspace is **unlocked**, a decrypted working copy of the
 database exists on disk (and a transient decrypted copy of a document or image exists briefly during
 re-indexing, when you open an image-analysis entry, or while a document is being translated); these

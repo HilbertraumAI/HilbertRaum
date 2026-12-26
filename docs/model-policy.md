@@ -335,7 +335,10 @@ vision role + mmproj projector" below), an optional **`files:` list** (below, #3
   §15). A missing, blank or non-string `role`, or a missing `id` / `display_name`, is still invalid. Such
   entries share the models' id space, and a manifest this app can use ALWAYS keeps its id, whatever the walk
   order (F-847-4): a same-id entry for a newer HilbertRaum is reported as a duplicate and not listed (among
-  entries for a newer HilbertRaum, the first in walk order wins). A role this build does not know includes a
+  entries for a newer HilbertRaum, the first in walk order wins). Of two or more USABLE manifests of one id,
+  the first in walk order (depth first, each folder's files and folders together in code-unit order of
+  their names, as for `default_for_role` above) is the model, and every later one is reported as a
+  duplicate and dropped, whatever either file says. A role this build does not know includes a
   typo in a hand-written manifest (`role: Chat`): it reads "Needs a newer HilbertRaum" too, since the two
   cannot be told apart. The sell gate counts every such manifest as a problem: a Kit ships its own app.
   Builds up to v0.1.65 reject these manifests, so there they still vanish.
@@ -403,6 +406,9 @@ vision role + mmproj projector" below), an optional **`files:` list** (below, #3
   forward-compat `format` marker — an older build ignores `files:` and reports shard 1 `installed`
   (today's behaviour, no worse; a marker is #311's containment decision to make). No `ModelInfo`/
   Models-screen per-file view yet.
+
+- **Release rules (W-62).** The first sold release reads every manifest a later release puts on a
+  drive, for ever: see "Release rules for changing a manifest" below.
 
 - **`local_path`** is resolved **relative to the drive root**, so a value of
   `models/chat/foo.gguf` points at `<drive-root>/models/chat/foo.gguf`.
@@ -477,6 +483,373 @@ vision role + mmproj projector" below), an optional **`files:` list** (below, #3
   are ignored), which is the cache-on behaviour it already had. Evidence: `model-benchmarks.md`
   §6.6 "#512 amendment".
 
+## The app's own manifests come first (app-update P8)
+
+Since app-update P8 the app reads the model manifests it ships inside its own bundle first, and the
+drive's `model-manifests/` only as an overlay: a manifest there whose id the bundle also has is
+shadowed, and the app lists the bundle's entry. A user who edited a built-in model entry on the drive
+therefore loses that edit; to keep it, **copy it under a new id**. The "After the update" card names
+only a file of the user's own, at a path the app does not ship, whose id the app newly ships, once, at
+the update that finds it ("save it under a different ID"); an edit inside a built-in entry, or a copy of
+one under the same id, gets no line. A manifest with a new id in the overlay is listed as before. One
+with a new id that carries `default_for_role: true` takes that role: the app picks the first flagged
+manifest of the bundle-then-overlay list, and the bundle flags only the embeddings role, so such a file
+becomes the default for its role (reranker, transcriber, translator or image model). An overlay the app
+cannot read leaves the bundle's list with one `app.log` warning. The update's reconcile still refreshes the drive's copy of the app-owned manifests
+(the mirror that release 1 and the scripts read), under the ownership rule: a file the user changed is
+kept, a file still at a shipped version is replaced. Record: [`app-updates.md`](app-updates.md) §6.2
+and §6.3.
+
+**Editing a committed manifest:** every `.yaml`, `.yml` and `README.md` file under `model-manifests/`
+is an owned file of the update. A pull request that changes one regenerates
+`scripts/release/owned-hashes.txt` with `node scripts/release/owned-hashes.mjs` (about two minutes);
+`owned-hashes-table.test.ts` fails on a stale table ([`packaging.md`](packaging.md), the release
+ritual).
+
+## Release rules for changing a manifest (W-62, F-23)
+
+The first release sold on a Kit ("release 1") is the oldest app that will ever read this folder: after
+an update it still runs on a computer that has not taken the update, and after "Go back". It reads
+every manifest a later release writes into the drive's `model-manifests/`, by the rules above, and they
+can never change in the field. So every later release keeps these rules (the record:
+[`app-updates.md`](app-updates.md) §6.11):
+
+- **New keys freely.** Release 1 ignores a key it does not know.
+- **Anything release 1 would refuse, only behind `min_app_version`:** a new value rule, a new enum value,
+  a new role, a new engine requirement, `speculative_decoding` or `disable_prompt_cache` on a role other
+  than chat. With the field release 1 lists the manifest under "Needs a newer HilbertRaum"; without
+  it, release 1 drops the file with a log line (a role it does not know alone is listed either way).
+- **`min_app_version` is exactly `MAJOR.MINOR.PATCH`.** Release 1 reads any other value as newer (a
+  null or empty value is none).
+- **The minimum only as the top-level `min_app_version`.** Release 1 ignores any other spelling or
+  place (`minAppVersion`, or `min_app_version` inside a block) as an unknown key and uses the file
+  (T2.7's F-23 review 1, MJ-6).
+- **Nothing but model manifests and `runtime-sources.yaml` under `model-manifests/`** with a `.yaml` or
+  `.yml` name (any case), at any depth: release 1 reads every other such file as a manifest, and drops
+  it, or lists it under "Needs a newer HilbertRaum" when it carries `id`, `display_name` and a minimum
+  (MJ-4).
+- **No file whose name starts with a dot under `model-manifests/`** (app-update P8, T8.9): `prepare-drive`
+  copies it to a drive, but the sell gate's copy of the release does not carry it, so the gate refuses a Kit
+  that holds one ("not a file of this release"). None exists today ([`app-updates.md`](app-updates.md)
+  §9.5).
+- **No byte-order mark.** Release 1's `.sh` flat read cannot see a key on a first line that starts with
+  one (an `id` there prints empty), while the gate reader reads past it (T2.10 round 2).
+- **A newer manifest still passes the safety checks.** Release 1 drops, instead of listing, one without
+  `id` or `display_name`, or one whose declared path leaves the drive. A `role` that is no string (a
+  number, a block) is a bad value, not a new role: release 1 drops the file.
+- **A changed rule for an existing id** ships as a second file with the same id and `min_app_version`,
+  beside the manifest release 1 uses: a usable manifest always keeps its id. Never put
+  `min_app_version` on the only manifest of an id release 1 runs.
+- **`default_for_role`:** never make the flagged manifest unusable for release 1 without flagging a
+  usable replacement in the same release, and a new default for a role release 1 runs only behind
+  `min_app_version`: of two usable flagged manifests release 1 picks the first in its walk (MN-4).
+- **Never repoint a hash in place; retire a model with `download.withdrawn`**, a non-empty string inside
+  `download` (release 1 drops a manifest whose `withdrawn` is `true` or a block, so an installed model
+  vanishes from its list, and ignores a top-level `withdrawn:`; MN-3), never by deleting a manifest
+  whose weights may be on the drive. App-owned chat manifests are refreshed all or nothing.
+- **Never withdraw a model and pin a new file for it in the same release, and never pin a new file for a
+  model withdrawn earlier.** The "After the update" card would say that the copy on the drive keeps
+  working while it now reads missing, or that a model that can no longer be downloaded must be downloaded
+  again ([`app-updates.md`](app-updates.md) §6.9 "W-32's lines").
+- **Every chat manifest lives under `model-manifests/chat/`** (app-update P8, T8.2; a
+  `committed-catalog.test.ts` row): the update's reconcile refreshes the app-owned chat manifests as one
+  group, every owned path under that folder. A chat manifest placed anywhere else would be refreshed on
+  its own, so one file with `recommendation_rank_gpu` could switch the whole chat role to the card
+  ranking on a drive whose other chat files the user kept ([`app-updates.md`](app-updates.md) §6.3).
+  The app itself ranks the bundle's chat set together with any overlay chat manifest, and one chat
+  manifest of that set with `recommendation_rank_gpu` switches the whole role to the card ranks
+  (`recommendModelIdByVram`; `model-benchmarks.md` §6.8). So a release keeps card ranks in its chat
+  set (some of its chat manifests carry one, on purpose), or, if it drops them all, knows that one
+  overlay chat manifest carrying `recommendation_rank_gpu` switches the role back to the card ranks.
+- **Never rename an app-owned manifest or give it a new id in place:** `prepare-drive` copies without
+  deleting, so both files would stay on a refreshed drive as a duplicate id. Release 1 then runs the one
+  whose path comes first in its walk and logs the other each time it reads the folder (above), so which file it uses
+  depends on the two names, never on which is newer: a new name that sorts after the old one is never
+  read by release 1.
+- **Key order for the scripts.** `fetch-models` and `verify-models` read a manifest flat, first match
+  wins (they run with no Node): no key nested in a block may come before a top-level key of the same
+  name (`id`, `local_path`, `sha256`, `url`, `size_bytes`, `license_url`, `runtime`, `format`, `license`,
+  `status`, `withdrawn`, `bundled_on_preconfigured_drive`; the golden `nested-all-first` shows a nested
+  `id` taken too, T2.10's QA N-2); `id`, `role` and `min_app_version` are top-level keys at column 0,
+  written plain: unquoted, the value on the same line, no tag (the scripts' column-0 read does not see a
+  quoted key, a mapping indented whole or a flow-style file, and skips a block-scalar `role` or a tagged
+  minimum; MN-1). `committed-catalog.test.ts` holds that read to the YAML parser on every
+  committed manifest, for every key the scripts read.
+
+**The scripts skip what their checkout's app cannot use** (W-62 (b)). Both twins of `fetch-models` and
+`verify-models` skip a manifest whose `role` is not one of the six or whose `min_app_version` is above
+the version in the checkout's `apps/desktop/package.json`, by the app's rule (exactly
+`MAJOR.MINOR.PATCH`, parts compared as whole numbers, a pre-release older than its release; any other
+value, or a checkout whose version cannot be read, counts as newer; never a `[version]` cast). Each
+skip is one line, `SKIP   <id>: needs a newer HilbertRaum (<why>)`. `fetch-models` fetches nothing of
+it and adds `| for a newer HilbertRaum <n>` to its summary line; `--only` naming a model only such a
+manifest carries exits 2. `verify-models` judges none of its files, so `--strict` ignores its weight,
+lists it nowhere in `config/checksums.json` (`--generate`), prints the count, and fails `--kit` on
+any skip: a Kit is built with its own app, so such a manifest is a defect there, and the canonical gate
+says the same. The role list is a second spelling of `shared/manifest.ts`'s (`script-drift.test.ts`).
+The two keys are read at column 0, past CRLF line ends and a leading byte-order mark. The scripts
+cannot tell a `role` that is no string from a new one, so they skip such a file as "needs a newer
+HilbertRaum" where the app drops it as a bad value: neither uses it, and `--kit` fails on it either way.
+
+**The golden set** `apps/desktop/tests/fixtures/readers/f23-manifests/` holds manifests written from
+these rules and what release 1 does with each: accepts, lists, drops or ignores, at its own version, at
+a pre-release of it and with no known version, and what the scripts do. A verdict there never changes.
+
+## Release rules for an engine or definitions change (W-30, W-62, T5.13)
+
+What the release owner checks when a release changes an engine pin, `runtime-sources.yaml`, a model
+manifest, an app skill or the OCR data. The steps of a release are in [`packaging.md`](packaging.md)
+"The release ritual (app-update W-23)"; the design, and what each tool checks, is in
+[`app-updates.md`](app-updates.md) §2.4, §6.5 to §6.8, §6.11 and §9.3. Each rule names its source. A
+rule that rests on something not built names the phase that builds it, and until then it is the
+owner's own check. A point nobody has decided is marked `(open: …)`. "Release 1" is the first release
+sold on a Kit, as in the section above. (App-update plan T5.13.)
+
+### Every release: release 1 still reads what the release ships
+
+- **The rule** (W-62): no release puts a manifest, a skill or a yaml block on a drive that release 1
+  drops, unless the manifest carries `min_app_version` or the skill is of a new kind and only bundled.
+  The manifest rules are the section above; the skill and yaml rules are `app-updates.md` §6.11.
+- **What holds it today:**
+  - the golden sets under `apps/desktop/tests/fixtures/readers/` (`f23-manifests`,
+    `f24-runtime-sources`, `f24-markers`, `f25-skills`; T2.10): written cases with the verdict
+    release 1's rules give each. Today's readers run them on every pull request, and a verdict never
+    changes, so a reader that starts to answer one of those cases differently is red;
+  - `committed-catalog.test.ts`, on every pull request: today's readers over every committed manifest
+    and the committed yaml, the scripts' flat read of every manifest, and the two inventories this
+    file keeps ("Download hosts", the licence rows).
+- **What does not hold it: `check-draft`.** Its reader run reads a release's update files only
+  (`app-updates.md` §9.3 step 4), and an update file carries apps, apply scripts and start files, no
+  manifest, skill or yaml. A green `check-draft pre` says nothing about a changed definition.
+- **Not built: the run of release 1's own readers.** The plan's rule is that every release runs the
+  reader snapshot of release 1 over its manifests, skills and yaml, from the Kit tag on. A snapshot is
+  the released code itself, bundled from its tag by `scripts/release/snapshot-readers.mjs` (T2.8). One
+  exists, v0.1.60's `openDatabase`; none of a manifest, skill or yaml reader does, and none can before
+  release 1's tag. The suite that runs the snapshots on every pull request is T11.7's (P11b;
+  `app-updates.md` §6.11 "Still owed"), and release 1's import-reader snapshot, which `check-draft`
+  then runs in place of its stand-in, is T11.14's (P11c). (open: which task commits the snapshots of
+  release 1's manifest, skill and yaml readers once the tag exists; the plan names T11.7 for the suite
+  and T11.14 for the import readers only)
+- **Until then** the goldens stand for release 1 only in the cases they hold. A change to a committed
+  manifest, skill or yaml block that no golden case covers is read against the written rules by hand.
+
+### An engine pin bump
+
+A pin bump is a pull request that changes a family's `version` in `runtime-sources.yaml`. Its
+procedure stays where each family keeps it, and is not repeated here: for llama.cpp "To bump the
+release" under "`runtime-sources.yaml`" below (#512, #729) and the yaml's own header; for whisper.cpp
+"To bump the whisper.cpp release"; for kiwix-tools "To bump the release". The rules here are what the
+app-update design adds for every bump from release 1 on.
+
+1. **Every committed manifest's weights load on the new engine** (W-30's release rule; plan T5.13).
+   Each model whose engine is the bumped family is started on the new build with the app's own
+   arguments: the chat models by the checks #729 ran (the llama.cpp procedure below;
+   [`architecture.md`](architecture.md) GPU record §3 "PIN BUMPED 2026-11-07" shows a run), and the
+   embedding, reranker, vision and translation models, or the speech model for whisper.cpp, the same
+   way. A kiwix-tools bump has no manifest to load: it starts the knowledge packs on the new tools
+   instead, with the manual check `tests/manual/zim-real.test.ts` (register a real pack, serve it,
+   search it and read an article). No tool runs any of this over the catalog: it is the bump's manual
+   check, recorded in the bump's issue.
+2. **A model the new engine cannot load** goes behind `min_app_version`, with a replacement (W-30;
+   plan T5.13), by the manifest rules above: the manifest release 1 uses is never repointed, renamed
+   or deleted, and what the new engine needs ships as a file release 1 lists under "Needs a newer
+   HilbertRaum". What the user is told is W-32's post-update notice, that the model must be
+   downloaded again after the update: built in PR-8a as the "After the update" card's line "{name}
+   must be downloaded again after the update …", from a `repointed` fact of the hook
+   ([`app-updates.md`](app-updates.md) §6.9; _Was:_ "(P8; not built)"). (open: how the new version stops offering the
+   manifest its own engine cannot load while release 1 keeps using it; W-30 names the rule and no
+   task names the mechanism; P8)
+3. **The new version's arguments run on release 1's pin** (G-35 (a); `app-updates.md` §6.6; Δ-79,
+   P5 entry, row 23). Until a system's own engine is installed, the new version starts every engine
+   on the copy it finds and chooses its arguments by that copy's marker. So the check starts the new
+   version's code on release 1's engine of every family, with the same models as rule 1. **It is
+   owed by every release offered to release-1 Kits while an older pin may still be installed, not
+   only by the release that bumps** (G-35's lasting cost): a later release that changes an engine
+   argument without bumping a pin runs it too. The code that chooses the arguments by the marker is
+   the first pin-bumping release's: release 1 meets only its own pin on a Kit as sold, and a copy put
+   there by hand at another pin starts with the same arguments, as built ([`app-updates.md`](app-updates.md)
+   §6.6, the row "`engine_min` and the arguments, as built in P8"; T8.0b; _Was:_ "is P8's (W-30) and is
+   not built"). The day upstream removes a flag release 1's pin needs, the release
+   that drops it is a breaking release behind G-35 ("`engine_min`" below).
+4. **The marker keeps the upstream tag** (F-24; G-28). A family's `version`, in the yaml and in the
+   install marker, is the upstream tag byte for byte (`b12110`, `v1.8.6`, `3.8.1`), and a family
+   keeps its tag shape for ever. Release 1 orders only the build-counter and the dotted shape; any
+   other text, a suffix included, reads as `unknown` and is never updated. What else a copy is goes
+   elsewhere, never into `version`:
+   - **a build of the project's own** (the voice engines) carries `hr<n>` in its file name (T5.14
+     D7) and keeps the ordinary install marker, with no added field (D17; `app-updates.md` §6.8);
+   - **a signed Windows archive** records its signing in a new top-level marker field (G-28 (a),
+     refined; P11c, not built). Its file name is not decided: it is T5.14b's to choose.
+5. **The yaml stays one release 1 reads** (F-24; W-30): a new family is a new top-level key, a new
+   build field a new key, and no existing family block gains a new `os` or `arch` value (a new `os`
+   value makes release 1 refuse the whole file, and so run no engine). The golden set
+   `f24-runtime-sources/` holds the cases.
+6. **List each upstream archive's members against the licence record before the project hosts or
+   packs it** (Δ-85; #729's file-list diff). Before an upstream archive goes onto a project release,
+   onto a Kit or into an update file, list every member and compare the list with the previous pin's
+   and with the family's licence record below. A member the record says the project never conveys
+   stops it: the archive is not re-hosted as it is, and its yaml entry keeps upstream's address until
+   a re-made archive exists. The lesson is `llama-connect`: upstream's llama.cpp archives, re-hosted
+   byte for byte on `engines-1`, would have conveyed a program this file says the project never
+   conveys. `neverInstalled` removes it from an install, not from an archive the project serves.
+   Once T5.14b's re-made macOS and Linux llama.cpp archives exist, every later llama.cpp bump
+   re-makes them again, for as long as upstream's archives carry `llama-connect`. The tool is
+   T5.14b's change of `voice-engines.yml`'s `rehost` job (P11c; not built).
+7. **The licence record and the notices change in the same pull request.** The rows a bump edits:
+   - llama.cpp: a new "License-review record" for the tag under "`runtime-sources.yaml`", one row per
+     asset with its sha256 and bytes; the previous record marked HISTORICAL; the "Pinned to a real
+     release" note; "What these builds need from the host system" when it was re-read;
+   - whisper.cpp: the asset rows of "The whisper.cpp transcriber family" (the Windows asset and the
+     project's two builds), the source archive's line, and "What the in-app engine dialog states" when
+     an archive bundles something else;
+   - kiwix-tools: the build table, the component table, the source-tarball table and the record of
+     "Sidecar binaries — kiwix-tools"; a kiwix bump is a licence re-review;
+   - the "Download hosts" table when a URL moves to another host;
+   - the engine dialog's licence line (`SIDECAR_FAMILY_SPECS`, `assets.ts`) when an archive's content
+     changes;
+   - `DRIVE-NOTICES.md`, regenerated with `node scripts/generate-drive-notices.mjs`.
+
+   `committed-catalog.test.ts` and `drive-notices.test.ts` are red until the rows and the notices
+   match the yaml.
+8. **The update file carries no engine** (G-31 (b); `app-updates.md` §6.5). The new version offers its
+   engine after the update, as a download or from a file, and runs on release 1's engine until then.
+   So every release that brings a Kit a newer engine than the one it runs says, in its release notes,
+   in the buyer notice and on the "After the update" card, that the engine changes and is downloaded
+   once, online or from a file. That is the release that bumps a pin and every release after it,
+   while a supported Kit may still run an older pin: a Kit may skip releases. The card's engine part
+   is built (app-update P8, PR-8b): while the offer stands it says "This update also brings a new AI
+   engine." and that HilbertRaum can download it once or install it from a file, and the AI Model
+   screen's engine notice says the second part too ([`app-updates.md`](app-updates.md) §6.5; _Was:_
+   "The card is P8's (T8.10) and is not built"). The release notes and the buyer notice still say it. The buyer notice and the
+   project page's engine text are the owner's drafts, outside this repository (T5.11; plan-audit-4 §6).
+9. **The escape hatch is not built** (G-31; T5.4 Q6). One release may carry its engine archives in the
+   update file, when an engine fix must reach offline Kits. Today `build-hrupdate` refuses an engine
+   archive by name. Before a release can use the hatch these are missing: an input of `make-payload`
+   that names the archives, a flag of the builder and the members' rank, the size (such a file may
+   pass GitHub's 2 GiB and need the mirror), the apply scripts' move to `updates/engines/<version>/`
+   (P7), the new version's install from there (not built in P8, whose install takes a download or files
+   the user chooses; _Was:_ "(P8)"), and `check-draft`'s rules for such members. Kiwix
+   programs in an update file take their source tarballs with them.
+10. **The notices keep every pin a Kit may still carry** (P8 value fix round 1, G-19, BV-8; a fact
+    about the files' contents, not legal advice). After an engine install into a pin folder the app
+    writes the drive's `DRIVE-NOTICES.md` from its own bundle (`app-updates.md` §6.5, "The yaml and the
+    notices"), while release 1's `<os>/` stays on the drive for its life (§6.6). So the notices of a
+    release that bumps a pin keep the entries of every pin a supported Kit may still carry in `<os>/`.
+    Not built: `scripts/lib/drive-notices.mjs` writes each family's current pin only, and
+    `drive-notices.test.ts` holds the file to that, so the first pin-bumping release changes both.
+11. **A `kiwix_tools` pin bump makes the tools updatable in its own code** (G-19, BV-8). Today the app
+    never offers the knowledge-pack tools an update (`parseEngineDownloadRequest` refuses `update` for
+    an optional family; `updatableFamilies` leaves them out), so after such a bump the notices name the
+    newer tools while the drive keeps the older ones (`app-updates.md` §6.5's residual). **And it builds the source
+    refresh first** (owner 2026-12-17, B3): the app fetches and writes no kiwix source bundle
+    (`runtime/kiwix-tools/source/`), so before a release lets the app install newer kiwix programs it
+    builds the in-app refresh of their corresponding source, source first, as `build-commercial-drive`
+    does ([`packaging.md`](packaging.md), "The corresponding-source bundle").
+12. **A pin of at most 16 bytes** (P8 value fix round 1, G-20). A family's `version` names its pin
+    folder `<os>@<pin>`, so a short pin keeps the path-length guards (#787, #790) where they were
+    measured. The app's own bound stays 64 (F-31). No test holds it: the bump's own check.
+13. **Distinct archive names per family and system** (G-24, M5 (d)). An install downloads a family's
+    builds for one system (the main build and, for llama.cpp on Windows and Linux, the `cpu` net) side
+    by side into one `<os>@<pin>.download/`, each under the name `archiveNameFromUrl` takes from its
+    `url`'s last segment, and an address with no usable last segment falls back to one name for both
+    (`assets.ts`). So those archive names differ. No test holds it: the bump's own check.
+14. **Every engine build's `size_bytes` is its archive's length** (G-25). The file way matches a
+    chosen file by its size before its sha256, and copies at most `size_bytes` bytes (`app-updates.md`
+    §6.5, the file way's rows). A T8.5b row (`engine-file-way-golden.test.ts`) holds that every build
+    of the yaml carries a positive integer `size_bytes`; that it equals the archive's length is the
+    bump's own check, made where the pin's sha256 is checked (the archive's byte count goes into the
+    licence record's row, which `committed-catalog.test.ts` compares with the yaml).
+
+### `engine_min`
+
+`engine_min` is the release's decision, per engine family, of the oldest engine its code still
+starts. It is set in `scripts/release/payload-inputs.json` and signed with the payload
+(`app-updates.md` §2.4).
+
+- **Per family, never above the lowest pin a Kit may run** (G-35 (a)). `check-draft` compares it, in
+  F-24's order, with that family's pin in every release tag from release 1 on, each read from the
+  tag's own yaml, and refuses a value above any of them (T5.3; T5.1 review, F2). It is never above
+  the family's own pin in `engines`, and names exactly the families `engines` names (`make-payload`).
+- **So it stays at release 1's pins.** A pin bump raises `engines` and leaves `engine_min` alone.
+- **Raising it is a breaking release behind G-35.** `check-draft` refuses it and has no override. A
+  release that must raise it needs the owner's decision first (G-35: a bridge release, or holding
+  that family on that system until its engine is installed), and that needs a new payload field and a
+  tool change (`app-updates.md` §2.4, the `engines` row's limits). (open: the owner decides when the
+  case arises; G-35)
+- **A pair F-24 cannot order is refused** (a build counter against a dotted tag). A pin under another
+  shape is a new family key.
+- **A dropped or re-keyed family is a breaking release too.** A release whose `engines` lacks a
+  family that release 1 or a later tag names is refused, unless the owner confirms the break for that
+  family with `--confirm-engine-break <family>`, which prints a banner (T5.3; T5.1 re-check, N-1).
+  The flag is the owner's written decision, never a way past a mistake.
+- **The inputs row changes with the first bump.** `packaging.test.ts`'s inputs row expects
+  `engine_min` to equal `engines`, which holds while every release pins release 1's engines. The
+  first release that pins a newer engine changes that row in the same pull request, as a recorded
+  changed assertion (T5.5 Q3).
+
+### An OCR data bump
+
+An OCR data bump ships only data that release 1's bundled OCR reads (plan review 4, inventory R12).
+After "Go back", release 1 meets the newer files in `ocr/`. Its install check counts a file as
+installed only at its own pinned hash (`OCR_PINS`, `ocr-install.ts:87`; `status()`, `:308`, through
+`planOcrDownloads`, `assets.ts:688`: a present file with another hash reads `download`; the plan's
+other pointer, `ocr-install.ts:151`, is `resolveOcrSources`, which only chooses the download
+address). So release 1 shows that language as not installed and offers "Download OCR files" again,
+and an accepted download puts its own pinned file over the newer one. Until then its OCR engine
+still reads every `<lang>.traineddata.gz` it finds in `ocr/`, by name and unverified
+(`listOcrLanguages`, `ocr/factory.ts:26`). Data that the tesseract.js release 1 bundles (7.0.0
+today) and its core cannot read would therefore break OCR on a Kit that went back. The three places
+a data bump edits together are in "The OCR asset class" below.
+
+### Hosting and signing the engines (G-28 (a), refined)
+
+Decided by the owner on 2026-11-27 (Δ-79, P5 entry, rows A1, 3, 5; `app-updates.md` §6.8, §9.7).
+
+- **A new engine file goes on a new files-only release** `engines-<n>`, never onto a published one
+  (`app-updates.md` §9.7). The release's steps are `packaging.md` "An engine release".
+- **macOS and Linux: upstream's archives, byte for byte** (T5.14): under the upstream name, with the
+  upstream sha256, the project's address in `url` and upstream's in `upstream_url`. Rule 6 comes
+  first. The llama.cpp entries stay at upstream's addresses on every system until T5.14b's re-made
+  archives without `llama-connect` exist (Δ-85). The voice engine for macOS and Linux is the
+  project's own build ("The whisper.cpp transcriber family"). There is no Developer ID signature
+  (owner, 2026-11-29).
+- **Kiwix sources travel with kiwix programs:** an engine release that hosts kiwix programs carries
+  their five source tarballs beside them (GPL §6(d); not legal advice).
+- **Windows: the signing run is not built.** It is T5.14b's procedure (P11c, once the code-signing
+  certificate exists, O6). Until then the Windows entries are upstream's files at upstream's
+  addresses. Its rules, as decided:
+  - each archive is trimmed to the files the app runs or loads (kiwix keeps its full file set, and
+    Kiwix's own programs keep Kiwix's signature);
+  - each of those files is signed inside the archive, with an RFC 3161 timestamp, before any marker
+    is written, never in place on a drive. A marker records every file's sha256, so a file signed
+    after the marker was written no longer matches it;
+  - the Vulkan and the CPU archive of llama.cpp hold the same signed bytes;
+  - the signed archives get new sha256 and `size_bytes` and the project's addresses, and each one's
+    upstream original (address and sha256) is recorded where `archive-toolchain.mjs` reads it (T5.12
+    Q2).
+- **Vet each upstream release before signing it, and keep the record** (G-28 (a), refined; the G-28
+  research report, rule 5 (PA-316); Δ-79, P5 entry, row 5). Three checks, on top of rules 1 and 6 and
+  the family's bump procedure:
+  - **known vulnerabilities:** read what is published against the upstream release and the
+    components its archives bundle;
+  - **provenance:** the tag resolves to the commit the bump names, and each archive's sha256 is the
+    one upstream's release API states (its `digest`) and the one a local download gives;
+  - **a malware scan** of every archive and its members.
+
+  The record is the evidence that separates bad luck from intent, should a signed file ever turn out
+  bad: the signature puts the project's name on upstream's code. (open: where the record is kept,
+  its format, and the scanning tool)
+- **Sign the engines on a different day from the app** (G-28 (a), refined; the G-28 research report,
+  rule 6 (PA-316)), so that a revocation aimed at one day's signing certificate, after a bad engine
+  file, does not take the app's signature with it (the report's inference from the scope of such a
+  revocation, not the signing service's own guidance).
+- **The signing record is a new top-level marker field** (P11c; F-24, #1028), for the signed Windows
+  archives only. It is never a key of `binaries`, none of its own keys is named `version`,
+  `backend`, `os`, `arch` or `binaries`, and the marker stays under 64 KiB.
+- **The mirror upload** (O14): every engine release's files are copied to the release mirror and
+  checked there (`packaging.md` "An engine release", step 5; `app-updates.md` §9.9). (open: the
+  mirror's address is the owner's; no committed file names it)
+
 ## Model states (spec §7.4)
 Computed by `services/models.ts` with this precedence:
 `unsupported` → `missing` (any required file absent) → `checksum_failed` (a hash mismatch on any
@@ -532,8 +905,12 @@ non-`approved` `license_review.status`; a local-test entry, with no `download` b
 hash, says "no license URL recorded: a local-test entry; no drive ships or downloads this weight"
 in place of the upstream and the URL, #768), the full Apache-2.0 text once, and the MIT / zlib texts for the
 llama.cpp + whisper.cpp binaries and the SDL2.dll the whisper Windows archive bundles — those
-texts are **pinned in-repo under `licenses/`** at review time because the upstream release
-archives ship no license file (see `licenses/README.md`). `prepare-drive` copies
+texts are **pinned in-repo under `licenses/`** at review time, because the Windows llama.cpp and
+whisper.cpp release archives ship no llama.cpp or whisper.cpp license file, while the macOS and
+Linux llama.cpp archives and HilbertRaum's voice-engine archives carry their project's `LICENSE`,
+the same text as the pinned copy (see `licenses/README.md`; the member lists of the three pinned
+Windows archives, read 2026-11-29: both llama.cpp ones hold LLVM's `LICENSE-LLVM-OpenMP` only, the
+whisper.cpp one no license file). `prepare-drive` copies
 `LICENSE` + `THIRD-PARTY-NOTICES.md` + `DRIVE-NOTICES.md` to the drive **root**, and the sell
 gate (`assertCommercialDrive` + `build-commercial-drive.{ps1,sh}` step 7) fails a drive where
 any of the three is missing or empty. Freshness + coverage (every runtime family in
@@ -589,7 +966,12 @@ refusal, and a file without it skips that check and gets the role's ceiling as i
 `vision`). The vision manifest was the last that declared none; its two sizes were read from Hugging
 Face's LFS metadata on 2026-11-03, each file's OID equal to its pinned `sha256`, and since #768
 `committed-catalog.test.ts` compares `size_on_disk_gb` with the sum of every file's `size_bytes`
-and expects no downloadable manifest without them.
+and expects no downloadable manifest without them. Since app-update P8 it is also a release rule
+(F-32, T8.10; P8 value fix round 1, G-9), held by its own `committed-catalog.test.ts` row: every
+`download` block of a bundled manifest (the main file's, the `mmproj`'s, each `files[]` member's)
+carries a positive integer `size_bytes`. The "After the update" card adds them up for its "new
+models" and "must be downloaded again" lines, and only a file with a `download` block counts there
+([`app-updates.md`](app-updates.md) §6.4, §6.9).
 
 **Field scope: `size_bytes` is DRIFT-TOLERANT by design — it is the one manifest number the code
 does not assume is exact.** Everywhere else the rule holds without qualification (manifest numbers
@@ -676,7 +1058,20 @@ committed `download.url`:
    measured, never estimated — so it needs its own measurement wave, exactly like the successor
    of a withdrawn file (below).
 
-**Repoint in place, or enter a successor id?** The wave decides, and the two precedents differ on
+**When `main` moved on but the pinned bytes are still served,** put the revision that holds them into
+the address: `…/resolve/<40-hex commit>/<file>` in place of `…/resolve/main/<file>`. Nothing else
+changes: the hash, the size and every measured number stay, installed copies still verify, and no
+measurement wave is owed. First done for the three `qwen3.8-27b-ud-*` manifests (#1087): on
+2026-11-10 the publisher put new quantizations under the same file names, and every download from
+`main` was refused at its end. Check the new address the way step 2 says before committing it. The
+publisher can still delete a revision; step 1 of the next check finds that.
+
+**Repoint in place, or enter a successor id?** **From release 1 on, only a successor id:** the
+section "Release rules for changing a manifest" above says never repoint a hash in place (W-62), since
+every sold version reads the manifests a later release puts on a drive, and the "After the update"
+card's line for an in-place repoint can be missed ([`app-updates.md`](app-updates.md) §6.9 "W-32's
+lines"). The choice below, and its two precedents, are from before release 1 (owner, 2026-12-20).
+Before release 1 the wave decided, and the two precedents differ on
 one fact: whether the pinned file still exists upstream. Issue #196 (deleted files) used
 **successor ids** — the old manifests had to stay valid for drives that still hold those exact
 bytes. Issue #201 (a file **superseded** at the same path, 2026-08-20) repointed **in place**,
@@ -692,9 +1087,9 @@ the decision in the wave's design record. Full reasoning: model-benchmarks.md §
 CDN's own ETag, which is never the LFS OID — every HuggingFace manifest then reads as a mismatch.
 Read the OID off the `huggingface.co` 302 itself — `x-linked-etag` / `x-linked-size`, i.e. a
 request with redirects NOT followed — or ask the API
-(`https://huggingface.co/api/models/<repo>/tree/main`) and read the entry's `lfs.oid` and
-`lfs.size`. Cross-checking both ways is cheap and worth it: they are independent paths to the
-same number.
+(`https://huggingface.co/api/models/<repo>/tree/main`, or `tree/<commit>` when the address names a
+revision) and read the entry's `lfs.oid` and `lfs.size`. Cross-checking both ways is cheap and worth
+it: they are independent paths to the same number.
 
 History worth keeping: the issue-#196 blast-radius sweep checked step 1 across the whole catalog
 and step 2 for the Qwen3.6 pair only. That was enough for #196 and left one drifted manifest
@@ -742,9 +1137,12 @@ process on every start (architecture.md "In-app model downloader"):
    commercial), so the user toggle below is the effective gate on prepared drives too. A drive
    builder who wants a download-locked drive hand-edits `config/policy.json` to
    `allow_model_downloads: false`. Policy only restricts, never expands — and update checks +
-   telemetry remain **always denied** in every posture (the app never phones home).
-2. **User setting** — the spec §3.6 Settings checkbox ("Allow internet access for model
-   downloads and updates"), **default ON** for a fresh DIY/developer install
+   telemetry remain **always denied** in every posture (the app never phones home):
+   `allow_update_checks` is `false` in each, and the `updates.allow_online_check: true` a Kit's
+   policy also carries is a reserved name this version of the app never reads
+   ([`security-model.md`](security-model.md) "Policy precedence").
+2. **User setting** — the spec §3.6 Settings checkbox ("Allow internet access for downloads and
+   updates"), **default ON** for a fresh DIY/developer install
    (`DEFAULT_SETTINGS.allowNetwork: true`); the policy ceiling in gate 1 still wins — on a drive
    whose `policy.json` denies downloads, the toggle cannot re-enable them. While the workspace is
    locked the setting is unreadable and treated as off.
@@ -792,6 +1190,13 @@ GPU driver) — no new licenses enter the product. The file is validated by
 (everything except the downloaded archive + the `cpu/` safety net) so an upgrade can never mix
 two builds or keep a stale binary under a fresh marker (GPU audit round).
 
+**After an app update (app-update P8, PR-8b):** a newer pin that the app installs after an update
+goes into a pin folder of its own, `runtime/llama.cpp/<os>@<pin>/` (the net in its `cpu/`), never
+over `<os>/`, which release 1's copy keeps for the drive's life; `extract_to` still names `<os>/`,
+and the scripts (`fetch-runtime`, the sell gate) know `<os>/` only. The same holds for whisper.cpp
+(`runtime/whisper.cpp/<os>@<pin>/`); the kiwix tools are never updated in the app. The layout and its
+rules are [`app-updates.md`](app-updates.md) §6.6 (F-31) and [`drive-layout.md`](drive-layout.md).
+
 **License-review record — llama.cpp b12110 runtime assets (the CURRENT pin; status: approved,
 reviewed 2026-11-07, issue #729):** the pin was bumped b11146 → **b12110** (2026-11-04, upstream
 commit `cd959bae`), the build named by upstream's stable release **v0.9.0** (both tags resolve to
@@ -806,11 +1211,14 @@ archives do not carry. **It is never installed:** the in-app installer and both 
 delete it after extraction (`neverInstalled` in `assets.ts` `SIDECAR_FAMILY_SPECS`, mirrored in the
 scripts and held to it by `script-drift.test.ts`; the twins also sweep an install they find current),
 and the sell gate refuses a Kit that holds it anywhere under an engine folder, so a Kit never conveys it
-and no record is needed for it. Other archive changes, none licence-relevant: the macOS/Linux libraries carry new version
+and no record is needed for it; app-update T5.14b re-makes the macOS and Linux archives without it
+(`app-updates.md` §6.8). Other archive changes, none licence-relevant: the macOS/Linux libraries carry new version
 suffixes (ggml 0.25.1 → 0.29.0, llama 0.5.0 → 0.9.0; nothing in the repo names them), and the Windows
 executables embed an application manifest (UTF-8 code page, long paths; upstream #31329). All five
 SHA-256 values are the official GitHub Releases API `digest` for tag `b12110` AND were confirmed
 against a local download on 2026-11-07; `fetch-runtime` re-verifies each archive before extraction.
+All five yaml entries keep upstream's addresses, because upstream's archives carry `llama-connect`
+(the "Download hosts" note below).
 
 | Asset | SHA-256 | Bytes | Notes |
 |---|---|---|---|
@@ -957,16 +1365,53 @@ withdrawn sources included; `runtime-sources.yaml`'s are each build's `url`, eac
 | Host | Model manifests | `runtime-sources.yaml` |
 |---|---|---|
 | `huggingface.co` | every weight, projector and extra file | — |
-| `github.com` | — | the llama.cpp and whisper.cpp builds |
-| `download.kiwix.org` | — | the kiwix-tools builds; the kiwix-tools and libkiwix source tarballs |
+| `github.com` | — | every llama.cpp build and the whisper.cpp Windows build (upstream's releases); the macOS and Linux builds of whisper.cpp and kiwix-tools and the five kiwix source tarballs (the project's files-only release `engines-1`) |
+| `download.kiwix.org` | — | the kiwix-tools Windows build |
 | `cdn.jsdelivr.net` | — | the OCR language files |
-| `download.openzim.org` | — | the libzim source tarball |
-| `oligarchy.co.uk` | — | the xapian-core source tarball |
-| `dev.kiwix.org` | — | the libmicrohttpd source tarball |
 
-The source tarballs' URLs record where the maintainer's archive came from: no script downloads
-them (`install-kiwix-source-bundle.mjs` copies a local archive), and `SOURCES.md` and
-`DRIVE-NOTICES.md` print them.
+**The project's engine release (app-update T5.14; `app-updates.md` §6.8, §9.7).** Since T5.14 the
+macOS and Linux voice-engine and kiwix-tools archives and the kiwix source tarballs are served from
+`https://github.com/HilbertraumAI/HilbertRaum/releases/download/engines-1/<file>`, a files-only
+release the owner published as a pre-release; a published engine release is not changed
+(`app-updates.md` §9.7 has the rule's one exception, and why it rests on the owner). Publishing is
+not the last step of an engine release: the owner also copies its files to the release mirror and
+runs the mirror check on them (for `engines-1`, right after release 1's own post-publish check, before
+any Kit is sold); the steps are [`packaging.md`](packaging.md) "The release ritual (app-update
+W-23)", "An engine release" (app-update T5.6, T5.12; `app-updates.md` §9.9), and what a pin bump
+must check is "Release rules for an engine or definitions change" above (T5.13). The two
+voice-engine builds are the project's own (the whisper.cpp record below); every other file the yaml
+names there is upstream's, byte for byte, under its upstream name and with its upstream sha256. Each
+re-hosted entry keeps its upstream address as `upstream_url`, a plain note no reader reads, so the
+hosts only those notes name (`download.openzim.org`, `oligarchy.co.uk`, `dev.kiwix.org`) are not in
+the table: nothing fetches from them. The llama.cpp entries keep upstream's addresses on every
+system: upstream's archives carry `llama-connect`, which the project never conveys (the b12110 record
+above), so T5.14b re-makes the macOS and Linux ones without it on a later engine release
+(`app-updates.md` §6.8). The frozen addresses hold the organisation's and the repository's names; a
+rename leaves only GitHub's redirect.
+
+The source tarballs' URLs are their `engines-1` copies: the in-app installer never fetches them,
+`install-kiwix-source-bundle.mjs` copies a local archive (it downloads nothing) and prints each one's
+upstream address (`upstream_url`, else `url`) under "Upstream URL" in the `SOURCES.md` it writes, and
+`archive-toolchain.mjs` keeps a copy of each, checked against its pin, when the owner archives a Kit
+tag's toolchain.
+
+**Hosts a release uses that no committed URL names (app-update T5.13).** The table lists hosts that
+the committed manifests and yaml name, so these have no row:
+- **The app release's own files** (the three apps, the three engine zips `llama-runtime-*.zip`, the
+  signed envelope, the update files, the SBOM) are assets of the project's GitHub release
+  `v<version>`, on `github.com`. The engine zips are copies of the llama.cpp builds the yaml pins,
+  made by `release.yml` on every app release, so they change with a llama.cpp bump. The app
+  downloads none of these files: release 1 makes no update request, and a user fetches an update file in a browser, from the
+  release page or the project page (`app-updates.md` §3.1 to §3.3).
+- **The project's engine files** are the `engines-<n>` addresses above, already in the `github.com`
+  row: the project-built voice engines, the re-hosted kiwix-tools archives and the source tarballs.
+- **The release mirror** (O14) is every published release's second home, engine releases included
+  (`app-updates.md` §9.9). Nothing in the app or the scripts fetches from it; `check-draft post
+  --mirror` and the owner's upload are its only users, and its address is an argument the owner
+  gives. (open: the mirror's address, O14. It gets a row here only if a committed URL ever names it)
+
+A pin bump that moves a URL to another host edits the table in the same pull request ("Release rules
+for an engine or definitions change" above, rule 7).
 
 ## The whisper.cpp transcriber family
 
@@ -976,28 +1421,53 @@ transcriber CLI (`whisper-cli`), fetched with `fetch-runtime --family whisper_cp
 
 **License-review record — whisper.cpp v1.8.6 runtime asset (status: approved, reviewed
 2026-06-11):** whisper.cpp is **MIT** ("the ggml authors", verified in `LICENSE` at tag
-`v1.8.6`). The upstream release ships prebuilt binaries for **Windows only** (R-W1); the
-pinned asset:
+`v1.8.6`). The upstream release ships prebuilt binaries for **Windows only** (R-W1); for macOS
+arm64 and Linux x64 the project builds its own from the same pinned source (app-update T5.14, below).
+The pinned assets:
 
 | Asset | SHA-256 | Bytes | Notes |
 |---|---|---|---|
 | `whisper-bin-x64.zip` (v1.8.6) | `b07ea0b1b4115a38e1a7b07debf581f0b77d999925f8acb8f39d322b0ba0a822` | 4,093,849 | MIT; plain-CPU build; binaries nest under `Release/` (the fetch scripts flatten); ships `SDL2.dll` (zlib license — permissive, attribution-free; used only by the demo tools, redistributed as part of the upstream archive) |
+| `whisper-cli-v1.8.6-hr1-macos-arm64.tar.gz` (`engines-1`) | `477ef4fd07649b001eef6f95fa0ec5a2fb37f0fa3f8ca4ffd7a46a6169f0d792` | 1,013,231 | MIT; built by HilbertRaum from whisper.cpp v1.8.6; `whisper-cli` + whisper.cpp's `LICENSE` under one top folder; ggml's BLAS back-end on Apple's Accelerate framework (a system framework, not shipped) and the CPU; links `libSystem` and `libc++` from the system; `minos` 12.0; ad-hoc signature only |
+| `whisper-cli-v1.8.6-hr1-linux-x64.tar.gz` (`engines-1`) | `e7fb9255b1699a999a795d3c2d2f7f9b8d20c90e1b671b9ec537eb3854d43455` | 1,505,895 | MIT; built by HilbertRaum from whisper.cpp v1.8.6; `whisper-cli` + whisper.cpp's `LICENSE` under one top folder; CPU only (AVX2 baseline); `libstdc++` and `libgcc` linked in statically, glibc's `libc`, `libm` and `ld-linux` from the host (floor glibc 2.34) |
 
-mac/linux whisper builds are compiled from the same MIT source at the pinned tag by the
-drive builder (no new licenses; see `drive-layout.md`).
+**The macOS and Linux builds (app-update T5.14; `app-updates.md` §6.8 has the as-built record).**
+`.github/workflows/voice-engines.yml` builds `whisper-cli` with `scripts/build-voice-engine.sh` from
+upstream commit `23ee03506a91ac3d3f0071b40e66a430eebdfa1d` (the commit the `v1.8.6` tag names), run
+46290418885 at `88ad4902`, and the owner published both archives on the files-only release
+`engines-1`, with the source archive `whisper.cpp-v1.8.6-source.tar.gz` (`git archive` of that commit,
+8,722,754 bytes, `438b8c68de96bb142af1ef31efcb696ba9303df61a1af05426638329e79e08c5`) and the run's
+`voice-engines-pins.json`, from which the sizes and hashes above are copied. The source is the same as
+the Windows build's: whisper.cpp and its ggml (MIT), and two audio decoders that
+`examples/common-whisper.cpp` compiles into the program, behind `--help`'s flac, mp3, ogg and wav
+input: `stb_vorbis` v1.22 (MIT or public domain, at the user's choice) and `miniaudio` v0.11.24
+(public domain or MIT-0, at the user's choice), as their licence statements in the published source
+archive read (2026-11-29). Each offers a choice with no notice condition (the public-domain dedication;
+MIT-0 asks for no notice either), which the project relies on, so `DRIVE-NOTICES.md` carries no line
+for them (not legal advice). On Linux the build links GCC's `libstdc++`
+and `libgcc` in statically; both carry GPL-3.0 with the GCC Runtime Library Exception, which lets a
+program GCC compiled be passed on under terms of the project's choice, with no notice condition, so
+`DRIVE-NOTICES.md` carries no line for them. Compiling a
+copy locally stays possible for a DIY drive (`drive-layout.md`). The sell gate trusts the install
+marker, as for every engine: a hand-compiled copy without one is refused, but one with a hand-written
+marker is not caught, so a Kit is built into a fresh target (`app-updates.md` §9.5).
 
 **What the in-app engine dialog states (#843).** Installing, updating or reinstalling the engine
 from the AI Model screen first shows each archive the job will fetch: its version, size (the pin's
-`size_bytes`; both families' byte counts are the GitHub Releases API asset `size`, read
-2026-11-18 in the same call as the `digest`), full download address and licence. The licence
+`size_bytes`; both families' upstream byte counts are the GitHub Releases API asset `size`, read
+2026-11-18 in the same call as the `digest`, and the project's two voice-engine builds take theirs
+from the run's pins file), full download address (since T5.14 an `engines-1` address for the voice
+engine on macOS and Linux) and licence. The licence
 line is code-side (`SIDECAR_FAMILY_SPECS` in `assets.ts`, never the drive's yaml) and follows
 the records above: llama.cpp **MIT**, on Windows "MIT, includes Apache-2.0 WITH LLVM-exception
 (libomp.dll)"; whisper.cpp **MIT**, on Windows "MIT, includes zlib (SDL2.dll)". Its link is the
 upstream `LICENSE` at the pinned tag. Both are pre-reviewed, so the dialog asks for no
 acknowledgement (the OCR pattern; the knowledge-pack tools' GPL consent is the exception). A pin
 bump that changes what an archive bundles changes this line in the same PR. **To bump the
-whisper.cpp release:** capture the new asset's `sha256` and `size_bytes` the same way, and
-re-run the checks the yaml header lists.
+whisper.cpp release:** capture the new Windows asset's `sha256` and `size_bytes` the same way; for
+macOS and Linux run `voice-engines.yml` at the new tag's commit, have the owner publish its files on a
+new files-only release (never onto a published one), and copy the new entries from that run's pins
+file; then re-run the checks the yaml header lists.
 
 **License-review record — Whisper model weights (status: approved, reviewed 2026-06-11):**
 OpenAI's Whisper models are **MIT** (github.com/openai/whisper LICENSE). The shipped
@@ -1122,7 +1592,7 @@ distribution for 3.8.1 — the GitHub release carries source archives only — a
 SHA-256 below was **computed from a fresh download on 2026-09-06** whose MD5 matched the
 published upstream sidecar:
 
-| Build (OS/arch) | URL | Bytes | Upstream MD5 | SHA-256 (computed) |
+| Build (OS/arch) | Upstream URL | Bytes | Upstream MD5 | SHA-256 (computed) |
 |---|---|---|---|---|
 | win / x64 | `https://download.kiwix.org/release/kiwix-tools/kiwix-tools_win-x86_64-3.8.1.zip` | 18,301,924 | `95f953f726aac8f320c7038f85785df9` | `fcd01ed2b93e9a68632c7863c83b9f66bf64406a66357be1df7b8b75596f3e45` |
 | mac / arm64 | `https://download.kiwix.org/release/kiwix-tools/kiwix-tools_macos-arm64-3.8.1.tar.gz` | 10,254,751 | `300d29d6ea02a9353092f29b8fabf76a` | `222e8398ca50ac005a7e92cf0116e0c83e3c44c79cab0bb7f6537943d517e8d3` |
@@ -1130,7 +1600,11 @@ published upstream sidecar:
 | linux / x64 | `https://download.kiwix.org/release/kiwix-tools/kiwix-tools_linux-x86_64-3.8.1.tar.gz` | 21,503,420 | `ab0e372a814fde612ed79fd2a0b82d5a` | `46557f9a3c3eaada2556a957cf5bc662c07dc6286e8924e04fa3a173f83ff6dd` |
 
 (The yaml's `arch` key is HilbertRaum's own — `x64` for both win and the macOS x86_64 asset, to
-match `hostRuntimeArch()` — while the filename keeps upstream's `x86_64` spelling.) The win
+match `hostRuntimeArch()` — while the filename keeps upstream's `x86_64` spelling.) Since app-update
+T5.14 the yaml's `url` for the three macOS and Linux archives is their byte-identical copy on the
+project's files-only release `engines-1` (`…/releases/download/engines-1/<file>`), and the upstream
+address above is the entry's `upstream_url`; the Windows zip is still fetched from
+`download.kiwix.org`. The win
 build's own per-file inventory (Authenticode + per-file SHA-256, inspected 2026-09-06 on Windows
 11 with `Get-AuthenticodeSignature`; residual R-4 answered for this build): `kiwix-serve.exe`,
 `kiwix-manage.exe` and `kiwix-search.exe` are **Valid**, signer `CN=Association Kiwix,
@@ -1189,7 +1663,10 @@ binaries:
 | `xapian-core-1.4.23.tar.xz` | 3,024,644 | `30d3518172084f310dab86d262b512718a7f9a13635aaa1a188e61dc26b2288c` | `https://oligarchy.co.uk/xapian/1.4.23/` |
 | `libmicrohttpd-0.9.76.tar.gz` | 2,199,858 | `f0b1547b5a42a6c0f724e8e1c1cb5ce9c4c35fb495e7d780b9930d35011ceb4c` | `https://dev.kiwix.org/kiwix-build/` (a GNU mirror carries the same release) |
 
-All five are **in hand**, archived by the maintainer outside the repo. The on-drive bundle lands
+All five are **in hand**, archived by the maintainer outside the repo. Since app-update T5.14 the
+yaml's `url` for each is its byte-identical copy on `engines-1`, beside the macOS and Linux programs
+(GPL §6(d)'s "the same place"; not legal advice), and the upstream address above is its
+`upstream_url`. The on-drive bundle lands
 at `runtime/kiwix-tools/source/` (the owner's layout ruling, 2026-09-06, **#339 P8-4**):
 `scripts/install-kiwix-source-bundle.mjs` copies, re-verifies and writes a generated `SOURCES.md`;
 `build-commercial-drive --kiwix-source-dir <archive dir>` runs it, SOURCE FIRST, before fetching
@@ -1220,7 +1697,12 @@ conveyance.
 > four platform archives, re-verify each against its upstream `.md5` sidecar, recompute each real
 > SHA-256 and promote it into `runtime-sources.yaml`, and re-read the `COPYING` file plus the
 > per-file headers of all five copyleft source trees (re-fetching the source tarballs too) before
-> promoting any of it. A version bump here is a licence re-review, not a mechanical edit.
+> promoting any of it. The new macOS and Linux archives and source tarballs then go on a new
+> files-only release `engines-<n>`, never onto a published one: `voice-engines.yml`'s `rehost` job
+> reads each entry's `url`, so the bump first pins their new upstream addresses in `url` (as T5.14's
+> first commit did) and runs `voice-engines.yml`, then moves `url` to `engines-<n>`, keeping the
+> upstream address as `upstream_url`. A version bump here is a licence re-review, not a mechanical
+> edit.
 
 The user path is the in-app **consent dialog** (#339 P8-2, `downloadEngine({ families:
 ['kiwix_tools'] })`): the Knowledge-packs panel's tools-missing notice, or the mirror row on the

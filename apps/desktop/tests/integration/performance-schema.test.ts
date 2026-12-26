@@ -42,6 +42,7 @@ import { recordModelPlacement } from '../../src/main/services/runtime/placement'
 import { getSettings, updateSettings } from '../../src/main/services/settings'
 import type { AppSettings, BenchmarkResult, ModelPlacement } from '../../src/shared/types'
 import { modelPlacement } from '../helpers/benchmark-records'
+import { bundleOnly } from '../helpers/manifest-sources'
 import {
   closePerformanceFixture,
   ctxWith,
@@ -243,7 +244,7 @@ describe('legacy records (G3)', () => {
 
 describe('the context on the screen is the context the runtime would launch with (M5 residual)', () => {
   const contextOf = (root: string, db: Db, dir?: string): number | null =>
-    buildPerformanceSnapshot(ctxWith(root, db, dir ? { manifestsDir: dir } : {})).placement.model?.contextTokens ?? null
+    buildPerformanceSnapshot(ctxWith(root, db, dir ? { manifestSources: bundleOnly(dir) } : {})).placement.model?.contextTokens ?? null
 
   it("uses the manifest's recommended window when it states one", () => {
     const root = freshRoot()
@@ -285,16 +286,16 @@ describe('the context on the screen is the context the runtime would launch with
     const db = seededDb(root)
     const dir = manifestsDir(root, 'ctx-model', 0)
     updateSettings(db, { lastBenchmark: hereResult({ recommendedModelId: 'ctx-model' }) })
-    const withManifests = buildPerformanceSnapshot(ctxWith(root, db, { manifestsDir: dir }))
+    const withManifests = buildPerformanceSnapshot(ctxWith(root, db, { manifestSources: bundleOnly(dir) }))
     expect(withManifests.placement.recommendedContextTokens).toBe(getSettings(db).contextTokens)
 
     updateSettings(db, { contextTokensOverride: 131_072 })
-    expect(buildPerformanceSnapshot(ctxWith(root, db, { manifestsDir: dir })).placement.recommendedContextTokens).toBe(131_072)
+    expect(buildPerformanceSnapshot(ctxWith(root, db, { manifestSources: bundleOnly(dir) })).placement.recommendedContextTokens).toBe(131_072)
 
     // The figure follows the LIVE recommendation (PR #308 decision 8), not the id saved with
     // the check: a result that saved no pick still states the live pick's context…
     updateSettings(db, { lastBenchmark: hereResult({ recommendedModelId: null }) })
-    const live = buildPerformanceSnapshot(ctxWith(root, db, { manifestsDir: dir }))
+    const live = buildPerformanceSnapshot(ctxWith(root, db, { manifestSources: bundleOnly(dir) }))
     expect(live.recommendation?.modelId).toBe('ctx-model')
     expect(live.placement.recommendedContextTokens).toBe(131_072)
     // …and without a catalog there is no live pick ⇒ nothing to state.

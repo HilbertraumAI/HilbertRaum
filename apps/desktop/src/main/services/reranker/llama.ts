@@ -4,8 +4,10 @@ import {
   combineSignals,
   isBindRaceError,
   isStartAbortError,
+  programPath,
   waitUnlessAborted,
   type LlamaServerOptions,
+  type ProgramPath,
   type UnexpectedExitInfo
 } from '../runtime/sidecar'
 import { maxInputApproxTokens } from '../runtime/context-budget'
@@ -90,7 +92,8 @@ export type LlamaRerankerDeps = Pick<
 export interface LlamaRerankerOptions extends LlamaRerankerDeps {
   /** Reranker model id (the manifest id). */
   id: string
-  binPath: string
+  /** The `llama-server` program; a resolver is read at each start attempt (T8.8 E1, `ProgramPath`). */
+  binPath: ProgramPath
   /** Absolute path to the reranker GGUF weight file. */
   modelPath: string
   contextTokens?: number
@@ -493,7 +496,7 @@ export class LlamaReranker implements Reranker {
     const contextTokens = this.opts.contextTokens ?? DEFAULT_CONTEXT_TOKENS
     this.recordedPosture = posture
     const server = new LlamaServer({
-      binPath: this.opts.binPath,
+      binPath: programPath(this.opts.binPath),
       modelPath: this.opts.modelPath,
       contextTokens,
       // `--rerank` switches llama-server to embedding mode + RANK pooling and enables

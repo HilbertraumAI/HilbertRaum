@@ -1,0 +1,219 @@
+{
+  "contract": "F-29, which drive paths are owned (record 6.3 \"The owned files (drive paths)\", \"Two owned paths the reconcile never writes\", \"App-owned chat manifests, all or nothing\", \"The rule, per path\", \"Start files\"), with world.json's golden table and bundle. Written from the record alone (PROVENANCE.md)",
+  "schema": "schema.md",
+  "table": "golden",
+  "paths": [
+    {
+      "path": "LICENSE",
+      "owned": true,
+      "why": "(c)"
+    },
+    {
+      "path": "THIRD-PARTY-NOTICES.md",
+      "owned": true,
+      "why": "(c), whether or not the table lists it"
+    },
+    {
+      "path": "DRIVE-NOTICES.md",
+      "owned": true,
+      "reconcileWrites": false,
+      "why": "(c); \"Two owned paths the reconcile never writes\": refreshed with the engine install (T8.4), never saved in the previous content set"
+    },
+    {
+      "path": "docs/user-guide.md",
+      "owned": true,
+      "why": "(b)"
+    },
+    {
+      "path": "docs/troubleshooting.md",
+      "owned": true,
+      "why": "(b)"
+    },
+    {
+      "path": "docs/PRIVACY.md",
+      "owned": true,
+      "why": "(b)"
+    },
+    {
+      "path": "Start HilbertRaum.cmd",
+      "owned": true,
+      "startFile": true,
+      "why": "(d) START_FILE_NAMES; never a retired path"
+    },
+    {
+      "path": "Start HilbertRaum.command",
+      "owned": true,
+      "startFile": true,
+      "why": "(d) START_FILE_NAMES; never a retired path"
+    },
+    {
+      "path": "start-hilbertraum.sh",
+      "owned": true,
+      "startFile": true,
+      "why": "(d) START_FILE_NAMES; never a retired path"
+    },
+    {
+      "path": "READ ME FIRST.txt",
+      "owned": true,
+      "startFile": true,
+      "why": "(d) START_FILE_NAMES; never a retired path"
+    },
+    {
+      "path": "Start Private AI Drive.cmd",
+      "owned": true,
+      "why": "(d) the three names of v0.1.0 to v0.1.8: retired paths, removed when ours"
+    },
+    {
+      "path": "Start Private AI Drive.command",
+      "owned": true,
+      "why": "(d)"
+    },
+    {
+      "path": "start-private-ai-drive.sh",
+      "owned": true,
+      "why": "(d)"
+    },
+    {
+      "path": "model-manifests/README.md",
+      "owned": true,
+      "why": "(a): the table lists it"
+    },
+    {
+      "path": "model-manifests/chat/g29-a.yaml",
+      "owned": true,
+      "chatGroup": true,
+      "why": "(a): the table lists it; under model-manifests/chat/, so in the chat group"
+    },
+    {
+      "path": "model-manifests/chat/g29-old.yaml",
+      "owned": true,
+      "chatGroup": true,
+      "why": "(a): the table lists it (retired: no line marked shipped)"
+    },
+    {
+      "path": "model-manifests/legacy/g29-kept.yaml",
+      "owned": true,
+      "chatGroup": false,
+      "why": "(a): the table lists it; not under model-manifests/chat/, so not in the chat group"
+    },
+    {
+      "path": "model-manifests/runtime-sources.yaml",
+      "owned": true,
+      "reconcileWrites": false,
+      "why": "(a); \"Two owned paths the reconcile never writes\""
+    },
+    {
+      "path": "model-manifests/mine/my-model.yaml",
+      "owned": false,
+      "why": "\"any file under model-manifests/ at a path the table does not list and the bundle does not ship (the user's overlay)\""
+    },
+    {
+      "path": "model-manifests/notes.txt",
+      "owned": false,
+      "why": "(a) names the .yaml and .yml files and README.md only"
+    },
+    {
+      "path": "docs/other.md",
+      "owned": false,
+      "why": "(b) names three files only"
+    },
+    {
+      "path": "app-skills/invoice/SKILL.md",
+      "owned": false,
+      "why": "Not owned: app-skills/ (not mirrored)"
+    },
+    {
+      "path": "user-skills/x/SKILL.md",
+      "owned": false,
+      "why": "Not owned: user-skills/"
+    },
+    {
+      "path": "config/drive-release.json",
+      "owned": false,
+      "why": "Not owned: config/"
+    },
+    {
+      "path": "config/kit-support.txt",
+      "owned": false,
+      "why": "Not owned: config/"
+    },
+    {
+      "path": "config/drive.json",
+      "owned": false,
+      "why": "Not owned: config/"
+    },
+    {
+      "path": "config/policy.json",
+      "owned": false,
+      "why": "Not owned: config/"
+    },
+    {
+      "path": "models/chat/g29-a.gguf",
+      "owned": false,
+      "why": "Not owned: models/"
+    },
+    {
+      "path": "runtime/llama.cpp/win/llama-server.exe",
+      "owned": false,
+      "why": "Not owned: runtime/"
+    },
+    {
+      "path": "zim/x.zim",
+      "owned": false,
+      "why": "Not owned: zim/"
+    },
+    {
+      "path": "workspace/x",
+      "owned": false,
+      "why": "Not owned: workspace/"
+    },
+    {
+      "path": "logs/app.log",
+      "owned": false,
+      "why": "Not owned: logs/"
+    },
+    {
+      "path": "updates/update.log",
+      "owned": false,
+      "why": "Not owned: updates/"
+    },
+    {
+      "path": "LICENSE.tmp",
+      "owned": false,
+      "why": "\"<P>.tmp beside an owned path P is the reconcile's own work name\" (6.3 \"How it writes\": a file or link at that name is removed first)"
+    }
+  ],
+  "shipped": {
+    "why": "6.3 \"The rule, per path\": \"P is shipped when a line of P carries the shipped mark ... P is retired when the table has lines for P and none carries the mark\"; never read from the bundle folder (a usable table)",
+    "shippedPaths": [
+      "DRIVE-NOTICES.md",
+      "LICENSE",
+      "READ ME FIRST.txt",
+      "Start HilbertRaum.cmd",
+      "Start HilbertRaum.command",
+      "docs/PRIVACY.md",
+      "docs/troubleshooting.md",
+      "docs/user-guide.md",
+      "model-manifests/README.md",
+      "model-manifests/chat/g29-a.yaml",
+      "model-manifests/chat/g29-b.yaml",
+      "model-manifests/runtime-sources.yaml",
+      "start-hilbertraum.sh"
+    ],
+    "retiredPaths": [
+      "Start Private AI Drive.cmd",
+      "model-manifests/chat/g29-old.yaml",
+      "model-manifests/legacy/g29-gone.yaml",
+      "model-manifests/legacy/g29-kept.yaml"
+    ]
+  },
+  "noTable": {
+    "why": "6.3 \"The owned files\": \"with no usable table an owned path of (a) is a .yaml, .yml or README.md file the bundle folder holds under its manifests, read from the folder for this arm alone\"; \"The rule, per path\": with no usable table the reconcile removes nothing and only writes a file the bundle folder holds at an owned path where the drive has no entry",
+    "ownedOfA": [
+      "model-manifests/README.md",
+      "model-manifests/chat/g29-a.yaml",
+      "model-manifests/chat/g29-b.yaml",
+      "model-manifests/runtime-sources.yaml"
+    ]
+  }
+}

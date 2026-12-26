@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path'
 import type { DriveStatus } from '../../shared/types'
 import { freeBytes } from './disk-space'
 import { removeSync } from './fs-remove'
+import { driveAppVersion, readDriveRelease } from './updates/drive-release'
 import { IMAGES_DIR_NAME } from './workspace-vault'
 
 // Workspace / drive manager (spec §7.2 drive detector + §7.9 workspace manager).
@@ -51,6 +52,35 @@ export function locateDriveRoot(loc: AppLocation): { root: string | undefined; f
     findPreparedDriveRoot(ownAppImage ? dirname(ownAppImage) : undefined) ??
     findPreparedDriveRoot(dirname(loc.exePath))
   return { root: detected ?? undefined, fromOverride: false }
+}
+
+/** The facts {@link isMacCacheCopy} decides on, read once per start in `initBackend`. */
+export interface MacCacheCopyFacts {
+  /** `process.platform`. */
+  platform: NodeJS.Platform
+  /** {@link locateDriveRoot}'s `root`: `undefined` when no drive root was found. */
+  driveRoot: string | undefined
+  /** `app.getPath('exe')`. */
+  exePath: string
+  /** `os.homedir()`. */
+  home: string
+}
+
+/**
+ * "Started from the macOS cache without a drive root" (docs/app-updates.md §3.6, "The macOS notice's
+ * values", the fact; F-21, W-58): a Mac start with no drive root whose executable sits under
+ * `<home>/Library/Caches/HilbertRaum/`, the start file's one cache folder (`Start HilbertRaum.command`'s
+ * `CACHE="$HOME/Library/Caches/HilbertRaum/..."` line; a test ties the two). One trailing `/` of `home`
+ * is dropped; the rest is compared byte for byte: no case fold, no link resolved, plain string joins
+ * (never `node:path`, so the answer is the same on every OS). An empty `home`, or one of slashes only,
+ * answers false: the prefix would then be the root's own Library folder. False is the safe side: the
+ * start goes on as on any root that is no prepared drive.
+ */
+export function isMacCacheCopy({ platform, driveRoot, exePath, home }: MacCacheCopyFacts): boolean {
+  if (platform !== 'darwin' || driveRoot !== undefined) return false
+  if (/^\/*$/.test(home)) return false
+  const base = home.endsWith('/') ? home.slice(0, -1) : home
+  return exePath.startsWith(`${base}/Library/Caches/HilbertRaum/`)
 }
 
 /**
@@ -214,6 +244,9 @@ export async function buildDriveStatus(paths: ResolvedPaths): Promise<DriveStatu
     writable: isWritable(paths.workspacePath),
     freeBytes: await freeBytes(paths.rootPath),
     imagesBytes: await imagesFootprintBytes(paths.workspacePath),
+    // W-16: the version the drive's builder recorded, read at every call (no cache), so a record a builder rewrote
+    // shows at the next look. Only a prepared drive has one: a standalone install's root is the app-data folder.
+    driveAppVersion: paths.isPreparedDrive ? driveAppVersion(readDriveRelease(paths.rootPath)) : null,
     platform: process.platform,
     arch: process.arch
   }

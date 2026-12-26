@@ -1,0 +1,26 @@
+r1-app win32 startup version=0.1.66-e2e llama=b12110 whisper=v1.8.6 kiwix=3.8.1 release=absent drive_format=absent sqlite=3.54.1 t=2026-12-26T00:38:42Z
+r1-app win32 startup version=0.1.66-e2e llama=b12110 whisper=v1.8.6 kiwix=3.8.1 release=absent drive_format=absent sqlite=3.54.1 t=2026-12-26T00:42:19Z
+r1-app win32 unlock result=ok user_version=1 writer=0.1.66-e2e applied=interim t=2026-12-26T00:42:26Z
+r1-app win32 startup version=0.1.66-e2e llama=b12110 whisper=v1.8.6 kiwix=3.8.1 release=absent drive_format=absent sqlite=3.54.1 t=2026-12-26T00:50:06Z
+r1-app win32 unlock result=ok user_version=1 writer=0.1.66-e2e applied=interim t=2026-12-26T00:50:12Z
+r1-app win32 startup version=0.1.66-e2e llama=b12110 whisper=v1.8.6 kiwix=3.8.1 release=absent drive_format=absent sqlite=3.54.1 t=2026-12-26T00:52:50Z
+r1-app win32 unlock result=ok user_version=1 writer=0.1.66-e2e applied=interim t=2026-12-26T00:53:01Z
+r1-app win32 import-staged version=0.1.67-e2e stale_drive_version=no files=7 old_file=no issued_in_future=no other_floors=no t=2026-12-26T00:54:00Z
+r1-app win32 handoff-spawned version=0.1.67-e2e t=2026-12-26T00:59:41Z
+apply-0.1.67-e2e win32 started by=app d="26.12.2026  1:59:42,02"
+apply-0.1.67-e2e win32 waited attempts=436 d="26.12.2026  1:59:49,34"
+apply-0.1.67-e2e win32 journal mode=forward to=0.1.67-e2e d="26.12.2026  1:59:49,66"
+apply-0.1.67-e2e win32 moved os=win32 dir=out version=0.1.66-e2e d="26.12.2026  1:59:49,84"
+apply-0.1.67-e2e win32 moved os=win32 dir=in version=0.1.67-e2e d="26.12.2026  1:59:49,91"
+apply-0.1.67-e2e win32 launchers replaced=4 deferred=0 unsaved=0 d="26.12.2026  1:59:50,36"
+apply-0.1.67-e2e win32 result code=applied d="26.12.2026  1:59:50,50"
+apply-0.1.67-e2e win32 start os=win32 version=0.1.67-e2e d="26.12.2026  1:59:50,59"
+r1-launcher win32 counter n=1 version=0.1.67-e2e d="26.12.2026  2:04:43,82"
+r1-app win32 startup version=0.1.67-e2e llama=b12110 whisper=v1.8.6 kiwix=3.8.1 release=absent drive_format=absent sqlite=3.54.1 t=2026-12-26T01:04:59Z
+r1-app win32 confirmed version=0.1.67-e2e t=2026-12-26T01:05:00Z
+r1-app win32 reverified version=0.1.67-e2e apps=1 starts=1 damaged=0 envelope=verified t=2026-12-26T01:05:01Z
+r1-app win32 content-saved version=0.1.67-e2e saved=0 added=5 facts=written result=saved t=2026-12-26T01:05:01Z
+r1-app win32 reconciled version=0.1.67-e2e written=5 removed=0 kept=0 failed=0 chat=unchanged t=2026-12-26T01:05:01Z
+r1-app win32 release-written version=0.1.67-e2e seen=0.1.67-e2e by=hook result=written t=2026-12-26T01:05:02Z
+r1-app win32 unlock result=ok user_version=1 writer=0.1.66-e2e applied=interim t=2026-12-26T01:05:38Z
+r1-app win32 notice code=UPD-UPDATED t=2026-12-26T01:05:38Z

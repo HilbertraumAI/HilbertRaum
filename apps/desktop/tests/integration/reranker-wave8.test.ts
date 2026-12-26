@@ -13,6 +13,7 @@ import { committingRuntime } from '../helpers/chat-runtime-stub'
 import { CARDS, CATALOG_MANIFESTS } from '../helpers/gpu-fixtures'
 import { until } from '../helpers/hang-budget'
 import { FakeChild, GatedChild, exitingChild, fakeSpawn, loadingSidecar } from '../helpers/fake-sidecar'
+import { bundleOnly } from '../helpers/manifest-sources'
 
 // Wave 8 (step 4-8, resolving the scoped Opus review of step 4-7's finding C3): option B', the
 // use-time re-check (Q), the CPU request ceiling (G), and the lifecycle hardening (single-flight
@@ -602,7 +603,11 @@ const gtxPosture =
     pending: ReturnType<typeof createPendingModelSwitchCounter>
   ) =>
   (): RerankerDevice =>
-    resolveRerankerDevicePosture(GTX_SETTINGS, CATALOG_MANIFESTS, snapshotRerankerOccupancy(runtime, pending, () => null))
+    resolveRerankerDevicePosture(
+      GTX_SETTINGS,
+      bundleOnly(CATALOG_MANIFESTS),
+      snapshotRerankerOccupancy(runtime, pending, () => null)
+    )
 
 describe("Wave 8 scenarios S4, S5 (option B', the analysis §4)", () => {
   it('S4: 9B -> 4B; the FIRST ask after the commit restarts Q on the GPU', async () => {

@@ -1,0 +1,557 @@
+{
+  "contract": "F-31, the lookup (record 6.6 \"The lookup\"; 1.6 F-31). Written from the record alone (docs/app-updates.md at d2d2241b). Each case resolves a program on version 1.1.0 (or reads the engine status) and gives the path the program is resolved to (`runsFrom`), the chat engine's net (`net`) and the engine status read from the chosen folder",
+  "schema": "schema.md",
+  "cases": [
+    {
+      "id": "lk01-pin-folder-and-its-net",
+      "why": "6.6 \"The lookup\": \"the pin folder when it is complete\"; \"The chat engine's net: `<os>@<P>/cpu/llama-server[.exe]` when the pin folder was chosen and that file exists\"; the status \"read from the chosen folder\"",
+      "host": {
+        "os": [
+          "win32",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000": {
+            "copy": "llama-{rt}-b13000"
+          },
+          "runtime/llama.cpp/{rt}@b13000/cpu": {
+            "copy": "llama-{rt}-cpu-b13000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          }
+        }
+      },
+      "event": {
+        "resolve": "llama_cpp"
+      },
+      "expect": {
+        "runsFrom": {
+          "llama_cpp": "runtime/llama.cpp/{rt}@b13000/llama-server{exe}"
+        },
+        "net": "runtime/llama.cpp/{rt}@b13000/cpu/llama-server{exe}",
+        "status": {
+          "llama_cpp": {
+            "installed": "b13000",
+            "relation": "same",
+            "problem": "none"
+          }
+        }
+      }
+    },
+    {
+      "id": "lk02-pin-folder-net-from-release-1",
+      "why": "6.6 \"The lookup\": \"else `<os>/cpu/llama-server[.exe]` when it exists\"",
+      "host": {
+        "os": [
+          "win32",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000": {
+            "copy": "llama-{rt}-b13000"
+          }
+        }
+      },
+      "event": {
+        "resolve": "llama_cpp"
+      },
+      "expect": {
+        "runsFrom": {
+          "llama_cpp": "runtime/llama.cpp/{rt}@b13000/llama-server{exe}"
+        },
+        "net": "runtime/llama.cpp/{rt}/cpu/llama-server{exe}"
+      }
+    },
+    {
+      "id": "lk03-no-net-anywhere",
+      "why": "6.6 \"The lookup\": \"else none\"",
+      "host": {
+        "os": [
+          "win32",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000": {
+            "copy": "llama-{rt}-b13000"
+          },
+          "runtime/llama.cpp/{rt}/cpu": null
+        }
+      },
+      "event": {
+        "resolve": "llama_cpp"
+      },
+      "expect": {
+        "runsFrom": {
+          "llama_cpp": "runtime/llama.cpp/{rt}@b13000/llama-server{exe}"
+        },
+        "net": "none"
+      }
+    },
+    {
+      "id": "lk04-mac-has-no-net",
+      "why": "6.6 \"The lookup\"; 6.6 \"The pin folder ...\": the net is on win and linux only",
+      "host": {
+        "os": [
+          "darwin"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000": {
+            "copy": "llama-{rt}-b13000"
+          },
+          "runtime/llama.cpp/{rt}@b13000/cpu": {
+            "copy": "llama-{rt}-cpu-b13000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          }
+        }
+      },
+      "event": {
+        "resolve": "llama_cpp"
+      },
+      "expect": {
+        "runsFrom": {
+          "llama_cpp": "runtime/llama.cpp/{rt}@b13000/llama-server{exe}"
+        },
+        "net": "none"
+      }
+    },
+    {
+      "id": "lk05-not-complete-falls-back",
+      "why": "6.6 \"The lookup\": \"else `runtime/<family dir>/<os>/` as built\"; the status read from the chosen folder",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000": {
+            "dir": true
+          }
+        }
+      },
+      "event": {
+        "resolve": "llama_cpp"
+      },
+      "expect": {
+        "runsFrom": {
+          "llama_cpp": "runtime/llama.cpp/{rt}/llama-server{exe}"
+        },
+        "status": {
+          "llama_cpp": {
+            "installed": "b12110",
+            "relation": "older",
+            "problem": "none"
+          }
+        }
+      }
+    },
+    {
+      "id": "lk06-net-of-a-pin-folder-not-chosen",
+      "why": "6.6 \"The lookup\": the pin folder's net only \"when the pin folder was chosen\"",
+      "host": {
+        "os": [
+          "win32",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000": {
+            "copy": "llama-{rt}-b13000",
+            "drop": [
+              "llama-server{exe}"
+            ]
+          },
+          "runtime/llama.cpp/{rt}@b13000/cpu": {
+            "copy": "llama-{rt}-cpu-b13000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          }
+        }
+      },
+      "event": {
+        "resolve": "llama_cpp"
+      },
+      "expect": {
+        "runsFrom": {
+          "llama_cpp": "runtime/llama.cpp/{rt}/llama-server{exe}"
+        },
+        "net": "runtime/llama.cpp/{rt}/cpu/llama-server{exe}"
+      }
+    },
+    {
+      "id": "lk07-read-anew-each-time",
+      "why": "6.6 \"The lookup\": \"at every resolve of a program ..., read anew each time, never kept\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000": {
+            "copy": "llama-{rt}-b13000"
+          },
+          "runtime/llama.cpp/{rt}@b13000/cpu": {
+            "copy": "llama-{rt}-cpu-b13000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          }
+        }
+      },
+      "event": {
+        "resolve": "llama_cpp",
+        "resolves": 2,
+        "between": {
+          "set": {
+            "runtime/llama.cpp/{rt}@b13000/llama-server{exe}": null
+          }
+        }
+      },
+      "expect": {
+        "first": {
+          "runsFrom": {
+            "llama_cpp": "runtime/llama.cpp/{rt}@b13000/llama-server{exe}"
+          }
+        },
+        "second": {
+          "runsFrom": {
+            "llama_cpp": "runtime/llama.cpp/{rt}/llama-server{exe}"
+          }
+        }
+      }
+    },
+    {
+      "id": "lk08-pin-folder-lost-a-file",
+      "why": "6.6 \"The lookup\": \"when the entry at `<os>@<P>` is a real folder ..., is not complete and holds a marker, either damaged or at `<P>` with a recorded file gone ..., the status carries the damaged-files problem as built (#1012, #1028), and the window shows that notice with its reinstall in place of the offer\"; \"The program still resolves to `<os>/`\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000": {
+            "copy": "llama-{rt}-b13000",
+            "drop": [
+              "llama-server{exe}"
+            ]
+          },
+          "runtime/llama.cpp/{rt}@b13000/cpu": {
+            "copy": "llama-{rt}-cpu-b13000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          }
+        }
+      },
+      "event": {
+        "resolve": "llama_cpp",
+        "status": true
+      },
+      "expect": {
+        "runsFrom": {
+          "llama_cpp": "runtime/llama.cpp/{rt}/llama-server{exe}"
+        },
+        "status": {
+          "llama_cpp": {
+            "problem": "the damaged-files problem as built (#1012, #1028)"
+          }
+        },
+        "window": {
+          "aiModel": "the damaged-files notice with its reinstall, and no engine offer (neither part (2) nor the engine notice's after-update form)"
+        },
+        "then": "its reinstall is a job in pin-folder mode (mode.json) and writes `{rt}@b13000`"
+      }
+    },
+    {
+      "id": "lk09-pin-folder-marker-damaged",
+      "why": "6.6 \"The lookup\": \"holds a marker, either damaged or ...\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000": {
+            "copy": "llama-{rt}-b13000",
+            "marker": {
+              "text": "not a marker\n"
+            }
+          },
+          "runtime/llama.cpp/{rt}@b13000/cpu": {
+            "copy": "llama-{rt}-cpu-b13000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          }
+        }
+      },
+      "event": {
+        "resolve": "llama_cpp",
+        "status": true
+      },
+      "expect": {
+        "runsFrom": {
+          "llama_cpp": "runtime/llama.cpp/{rt}/llama-server{exe}"
+        },
+        "status": {
+          "llama_cpp": {
+            "problem": "the damaged-files problem as built (#1012, #1028)"
+          }
+        }
+      }
+    },
+    {
+      "id": "lk10-entry-without-marker-shows-nothing",
+      "why": "6.6 \"The lookup\": \"An entry there without a marker is a delete cut short and shows nothing\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000": {
+            "copy": "llama-{rt}-b13000",
+            "marker": "absent",
+            "drop": [
+              "llama-server{exe}"
+            ]
+          },
+          "runtime/llama.cpp/{rt}@b13000/cpu": {
+            "copy": "llama-{rt}-cpu-b13000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          }
+        }
+      },
+      "event": {
+        "resolve": "llama_cpp",
+        "status": true
+      },
+      "expect": {
+        "runsFrom": {
+          "llama_cpp": "runtime/llama.cpp/{rt}/llama-server{exe}"
+        },
+        "status": {
+          "llama_cpp": {
+            "installed": "b12110",
+            "relation": "older",
+            "problem": "none"
+          }
+        }
+      }
+    },
+    {
+      "id": "lk11-no-marker-read-through-a-link",
+      "why": "6.6 \"The lookup\": \"(the removal row's test, so no marker is read through a link)\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000": {
+            "linkTo": "elsewhere/llama-b13000"
+          },
+          "elsewhere/llama-b13000": {
+            "copy": "llama-{rt}-b13000",
+            "drop": [
+              "llama-server{exe}"
+            ]
+          },
+          "elsewhere/llama-b13000/cpu": {
+            "copy": "llama-{rt}-cpu-b13000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          }
+        }
+      },
+      "event": {
+        "resolve": "llama_cpp",
+        "status": true
+      },
+      "expect": {
+        "runsFrom": {
+          "llama_cpp": "runtime/llama.cpp/{rt}/llama-server{exe}"
+        },
+        "status": {
+          "llama_cpp": {
+            "problem": "none"
+          }
+        }
+      }
+    },
+    {
+      "id": "lk12-another-pins-folder-is-not-read",
+      "why": "6.6 \"What release 1 does with another pin's folders\": \"every version ... reads only its own `<os>@<P>/`\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b14000": {
+            "copy": "llama-{rt}-b14000"
+          },
+          "runtime/llama.cpp/{rt}@b14000/cpu": {
+            "copy": "llama-{rt}-cpu-b14000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          }
+        }
+      },
+      "event": {
+        "resolve": "llama_cpp"
+      },
+      "expect": {
+        "runsFrom": {
+          "llama_cpp": "runtime/llama.cpp/{rt}/llama-server{exe}"
+        },
+        "status": {
+          "llama_cpp": {
+            "installed": "b12110"
+          }
+        }
+      }
+    },
+    {
+      "id": "lk13-whisper-and-kiwix",
+      "why": "6.6 \"The lookup\": the same for `transcriber/cli.ts` and `zim/tools.ts` (kiwix_tools at 1.1.0's pin 3.8.1, with no `<os>/`)",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/whisper.cpp/{rt}@v1.8.7": {
+            "copy": "whisper-{rt}-v1.8.7"
+          },
+          "runtime/kiwix-tools/{rt}@3.8.1": {
+            "copy": "kiwix-{rt}-3.8.1"
+          }
+        }
+      },
+      "event": {
+        "resolve": [
+          "whisper_cpp",
+          "kiwix_tools"
+        ]
+      },
+      "expect": {
+        "runsFrom": {
+          "whisper_cpp": "runtime/whisper.cpp/{rt}@v1.8.7/whisper-cli{exe}",
+          "kiwix_tools": "runtime/kiwix-tools/{rt}@3.8.1/kiwix-serve{exe}"
+        }
+      }
+    },
+    {
+      "id": "lk14-another-spelling-of-the-pin",
+      "why": "6.6 \"The pin\": \"a folder at another spelling of the running pin (`v1.8.6` beside `1.8.6`, relation `same`) is neither read nor pruned\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/whisper.cpp/{rt}@1.8.7": {
+            "copy": "whisper-{rt}-v1.8.7",
+            "markerSet": {
+              "version": "1.8.7"
+            }
+          }
+        }
+      },
+      "event": {
+        "resolve": "whisper_cpp"
+      },
+      "expect": {
+        "runsFrom": {
+          "whisper_cpp": "runtime/whisper.cpp/{rt}/whisper-cli{exe}"
+        }
+      }
+    }
+  ],
+  "notAsserted": [
+    "the pre-spawn check's walk-up (6.6: \"runs on the chosen path as built\")",
+    "the status's other fields than `installed`, `relation` and `problem`, and how the build spells them",
+    "a key a case does not hold is not asserted"
+  ]
+}

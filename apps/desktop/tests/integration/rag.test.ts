@@ -41,6 +41,7 @@ import { openFreshDb } from '../helpers/db-fixtures'
 import { seedEmbeddedDoc } from '../helpers/doc-fixtures'
 import { docTaskWorld, importText } from '../helpers/doctask-fixtures'
 import { FakeChild } from '../helpers/fake-sidecar'
+import { NO_MANIFEST_SOURCES } from '../helpers/manifest-sources'
 import {
   finishScriptedRuntime,
   recordingRuntime,
@@ -620,7 +621,7 @@ describe('generateGroundedAnswer', () => {
     appendMessage(db, { conversationId: conv.id, role: 'user', content: question })
 
     const rt = runtime()
-    const resting = getConversationContextUsage(db, rt, null, conv.id)
+    const resting = getConversationContextUsage(db, rt, NO_MANIFEST_SOURCES, conv.id)
     let usage: { usedTokens: number; window: number } | null = null
     await generateGroundedAnswer(db, rt, embedder, conv.id, question, SETTINGS, {
       onPromptUsage: (u) => {

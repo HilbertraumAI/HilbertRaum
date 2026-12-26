@@ -15,6 +15,7 @@ import type { Translator } from '../../src/main/services/translation'
 import { DEFAULT_SETTINGS, type AppSettings } from '../../src/shared/types'
 import type { AppContext } from '../../src/main/services/context'
 import { CARDS, CATALOG_MANIFESTS } from '../helpers/gpu-fixtures'
+import { bundleOnly, NO_MANIFEST_SOURCES } from '../helpers/manifest-sources'
 
 // #795: `registerRagIpc` reaches `ipcMain` through `guarded-handle`. Unmocked, `electron` is the
 // real npm package, whose first load downloads the Electron binary when none is installed (Electron
@@ -36,13 +37,13 @@ describe('Wave 8 NF-1: the required-wiring type-level proof', () => {
     // @ts-expect-error — rerankerDevicePosture/rerankerRequestCeiling are REQUIRED on composeServices's
     // own signature (ComposeServicesArgs), even though the shared ComposeServicesDeps base (also used
     // by composeTranslator) keeps them optional. An omission here must be a compile error.
-    composeServices({ rootPath, manifestsDir: null, bundledManifestsDir: null, rerankerRequestCeiling: () => 48, checkModel })
+    composeServices({ rootPath, manifestSources: NO_MANIFEST_SOURCES, bundledManifestsDir: null, rerankerRequestCeiling: () => 48, checkModel })
   })
 
   it('composeServices refuses a call missing ONLY rerankerRequestCeiling', () => {
     const rootPath = mktemp()
     // @ts-expect-error — rerankerRequestCeiling alone omitted.
-    composeServices({ rootPath, manifestsDir: null, bundledManifestsDir: null, rerankerDevicePosture: () => 'cpu' as const, checkModel })
+    composeServices({ rootPath, manifestSources: NO_MANIFEST_SOURCES, bundledManifestsDir: null, rerankerDevicePosture: () => 'cpu' as const, checkModel })
   })
 
   it('composeServices refuses a call missing ONLY bundledManifestsDir (#842)', () => {
@@ -51,7 +52,7 @@ describe('Wave 8 NF-1: the required-wiring type-level proof', () => {
     // as "no build for this system" with no compile error.
     composeServices({
       rootPath,
-      manifestsDir: null,
+      manifestSources: NO_MANIFEST_SOURCES,
       rerankerDevicePosture: () => 'cpu' as const,
       rerankerRequestCeiling: () => 48,
       checkModel
@@ -64,16 +65,16 @@ describe('Wave 8 NF-1: the required-wiring type-level proof', () => {
     const rootPath = mktemp()
     composeServices({
       rootPath,
-      manifestsDir: null,
+      manifestSources: NO_MANIFEST_SOURCES,
       bundledManifestsDir: null,
       rerankerDevicePosture: () => 'cpu' as const,
       rerankerRequestCeiling: () => 48,
       checkModel
     }) // the complete call compiles
     // @ts-expect-error — checkModel alone omitted: every non-chat role would start unchecked.
-    composeServices({ rootPath, manifestsDir: null, bundledManifestsDir: null, rerankerDevicePosture: () => 'cpu' as const, rerankerRequestCeiling: () => 48 })
+    composeServices({ rootPath, manifestSources: NO_MANIFEST_SOURCES, bundledManifestsDir: null, rerankerDevicePosture: () => 'cpu' as const, rerankerRequestCeiling: () => 48 })
     // @ts-expect-error — the same for the translator a download re-composes.
-    composeTranslator({ rootPath, manifestsDir: null })
+    composeTranslator({ rootPath, manifestSources: NO_MANIFEST_SOURCES })
   })
 
   it('createRerankerCallbacks refuses a call missing any of its four required dependencies', () => {
@@ -82,7 +83,7 @@ describe('Wave 8 NF-1: the required-wiring type-level proof', () => {
       pendingModelSwitches: createPendingModelSwitchCounter(),
       getTranslator: () => null,
       getSettings: () => null,
-      manifestsDir: null
+      manifestSources: NO_MANIFEST_SOURCES
     }
     // Sanity: the fully-specified shape compiles and runs.
     const cb = createRerankerCallbacks(base)
@@ -103,7 +104,7 @@ describe('Wave 8 NF-1: the required-wiring type-level proof', () => {
     const base = {
       paths: { workspacePath: '/w' },
       isDev: true,
-      manifestsDir: null,
+      manifestSources: NO_MANIFEST_SOURCES,
       pendingModelSwitches: createPendingModelSwitchCounter()
     } as unknown as AppContext
     const acceptsContext = (_ctx: AppContext): void => {}
@@ -170,7 +171,7 @@ describe('Wave 8: the wired callbacks actually reach the sidecar (functional, no
     let postureCalls = 0
     const { reranker } = composeServices({
       rootPath: root,
-      manifestsDir,
+      manifestSources: bundleOnly(manifestsDir),
       bundledManifestsDir: null,
       rerankerDevicePosture: () => {
         postureCalls++
@@ -229,7 +230,7 @@ function callbacksWith(getTranslator: () => Translator | null): ReturnType<typeo
     pendingModelSwitches: createPendingModelSwitchCounter(),
     getTranslator,
     getSettings: () => GTX_SETTINGS,
-    manifestsDir: CATALOG_MANIFESTS
+    manifestSources: bundleOnly(CATALOG_MANIFESTS)
   }
   return createRerankerCallbacks(deps)
 }

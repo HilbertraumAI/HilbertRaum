@@ -27,6 +27,160 @@ from its first public `1.0.0` release onward.
 
 ### Changed
 
+- **HilbertRaum now recognises what a newer version left on the drive, and leaves it alone.** A workspace, AI model,
+  skill or knowledge pack from a newer version is shown as needing a newer version instead of being opened, changed
+  or called damaged, and statements and invoices that a newer version read from your documents are not read again
+  and replaced. When this version can't read a workspace's database, the lock screen no longer calls it damaged and
+  sends you to a backup: it says your password is correct, the workspace is unchanged and was probably last used
+  with a newer version, and names this version and where to get the newer one. The other messages about newer
+  versions now say the same thing the same way, and a skill's details no longer promise tools "in a later version".
+  The encrypted workspace is also stricter about its own files: it removes or replaces files only inside its own
+  folders and never through a link, and it checks what it reads before you unlock more carefully. A damaged
+  text-recognition (OCR) language file on the drive no longer makes the app crash at start; text recognition shows
+  as unavailable instead.
+- **Settings → Diagnostics (advanced) shows which app version the drive was set up with.** A new row, "Version
+  recorded on the drive", sits under "App version" and is in the copied report too; it reads "not recorded" on a
+  drive that has no such record. Kits, and drives prepared with the drive scripts on a computer with Node.js 22.18
+  or later, now carry that record (`config/drive-release.json`).
+- **A drive set up for HilbertRaum now keeps a short support log, `updates/update.log`.** The app adds one line at
+  each start, at a start that failed and after each attempt to unlock the workspace, wrong passwords included: the
+  versions involved, the outcome as a fixed word and the time. It never holds a file name, a path, your text or a
+  password, and it is not encrypted: anyone who holds the drive can read when it was started and unlocked. The
+  privacy notice describes it.
+- **An AI model this version of HilbertRaum can't use is no longer shown as starting for ever.** If the workspace's
+  active model is one this version doesn't know (for example one a newer version chose), the app doesn't start it,
+  says so once after you unlock ("… isn’t available in this version of HilbertRaum, so it wasn’t started"), and
+  Home shows "Choose a model" instead of "Getting ready…". Your choice is not changed; pick another model on the AI
+  Model screen.
+- **After compatibility mode, the graphics card gets another try when the AI engine changes.** The app now
+  remembers which build of the AI engine was running when it switched to the processor. When the drive's engine is
+  another build (after an engine update, or when the drive moves between a Mac and a Windows or Linux computer), it
+  tries the graphics card once more on its own, and switches back by itself if the trouble returns.
+- **The check every update file must pass.** This version contains the check an update file has to pass: it
+  accepts only a file signed with one of the public keys built into the app, checks it entirely offline, and
+  refuses anything else with a reason. This version carries no update key yet, so it accepts no update file
+  (importing one is described below). Each start now notes in the app's diagnostics log
+  how many update keys the app carries (a number only, never a key), and the project's release builds for
+  Windows, macOS and Linux check that the key list inside each package matches the one in the source code's key
+  file.
+- **How an update file is read and prepared on the drive.** HilbertRaum reads an update file and gets it ready on
+  the drive entirely offline, also before the workspace is unlocked: it uses nothing of the file before its
+  signature checks out, copies its parts into the drive's `updates/` folder while it checks each one, and tidies
+  away a half-copied update at the next start (where you start an import: the entry below). The drive's support
+  log notes each import and tidy-up, with codes and counts only. For maintainers:
+  each release build now records the date of the commit it was built from (the future age and end-of-support
+  reminders count from it), the release workflow checks that date inside each package, and each build first lists
+  any changed files, since a build from a changed tree records no date.
+- **An update file can now be imported and prepared on the drive** (installing it: the entry
+  "Restart and update" below). **Settings → Updates** is a new tab: this version and its date, **Install
+  update from a file…**, and the update prepared on the drive with **Don’t install this update** to
+  remove it. The import is also offered on the unlock screen without unlocking (**Updates and help…**,
+  and in the messages an update can fix) and, for some causes, on the screen shown when HilbertRaum
+  could not start. HilbertRaum checks the file entirely offline and copies it into the drive's
+  `updates/` folder, and this version still carries no update key: until it does, the button's place
+  shows "This copy of HilbertRaum can’t install update files." Home and Settings → Updates also
+  show a reminder once this version is 6 months old (**Hide for 6 months** hides it on this computer)
+  and, on a Kit, once its support period has ended. A Mac copy opened from its folder on the Mac
+  instead of from the drive now says so (**Start HilbertRaum on the drive**). **Copy update
+  details for support** puts plain text about the drive's update state on the clipboard for a support
+  request; the privacy notice says what it holds. Settings → Diagnostics (advanced) shows the prepared
+  update, and its Activity panel notes an update prepared while the workspace was unlocked. For
+  administrators: the drive's `config/policy.json` can block updates or allow them only up to a version
+  you approved (the user guide, "Managing updates (for administrators)").
+- **The start files now know what to do during an update, and the Linux AppImage no longer needs FUSE 2.** The
+  start files on the drive (`Start HilbertRaum`, `Start HilbertRaum.command`, `start-hilbertraum.sh`) can now
+  finish an update that was cut short, and bring back the previous version when a newly installed one has not
+  opened after three starts. Three smaller things change too:
+  when a start file refuses to start because it finds two app versions on the drive, it adds "If this appeared
+  after an update, do not delete anything yet."; its `--check` (`/check` on Windows) also shows the drive's support
+  log; and it adds a line to that log when it refuses two apps or acts on an update. On Linux the AppImage now
+  starts without the older FUSE 2 library (`libfuse2`), which newer distributions no longer install, and needs
+  FUSE 3 (`fuse3`) instead; started with `APPIMAGE_EXTRACT_AND_RUN=1` it keeps its unpacked copy in the temporary
+  folder for the next start. A desktop shortcut made from the AppImage now keeps Chromium's sandbox wherever the
+  system allows it. For maintainers: the two update scripts each update file will carry are in `launchers/apply/`,
+  the release workflow puts them into the update's file list, and the Windows test jobs on Node 24 run in four
+  parts instead of two.
+- **Restart and update: a prepared update is now installed from inside HilbertRaum.** **Restart and update** (in
+  Settings → Updates, on the unlock screen and on Home) checks the prepared update again, asks before it stops a
+  running document task or loses changes it could not save, and asks **Restart HilbertRaum now?** HilbertRaum then
+  locks the workspace, closes, replaces itself on the drive for every system on it and opens again by itself; this
+  can take a few minutes with no HilbertRaum window open. It then says "HilbertRaum was updated to version …", with
+  what the update changes when the file says so. An update that was cut short goes on at the next start from the
+  drive, or with **Continue the update**. When an update can't start or finish, HilbertRaum says what happened and
+  what to do, with a reference code, and your workspace is unchanged; Settings → Updates and **Updates and help…**
+  show the **Last update attempt**. A copy older than the version on the drive now says so and offers only **Quit
+  HilbertRaum**, so it never opens the drive's workspace. The troubleshooting guide on the drive lists every update
+  message with what to do, and `READ ME FIRST.txt` explains updates in English and German. The Activity panel notes
+  an installed update and a return to the previous version, and the drive's support log notes each step of an
+  update. For administrators: the user guide's "Managing updates" now covers updating drives you block, computers
+  that control which programs may run, and the files' hashes per Kit release. Where your organization manages
+  updates, **Continue the update** is still offered for an update that was already started, with "An update was
+  already started on this drive. You can still finish it." **Copy update details for support** finds the Linux
+  start file on the drive after an update. For maintainers: a manual test,
+  `apps/desktop/tests/manual/update-walk.test.ts`, builds two test versions of the Windows app, updates the
+  older to the newer on scratch drive roots, also when the update is cut short, and checks what each step left
+  on the drive; it runs only with `HILBERTRAUM_UPDATE_WALK=1`, so `npm test` skips it.
+- **After an update, the new version brings the drive up to date, and you can go back to the previous
+  version.** HilbertRaum now reads the list of AI models and the skills it ships inside the app itself, so the
+  list is never out of date after an update. A model definition you added to the drive's `model-manifests` folder
+  is still listed; one you edited under the ID of a built-in model is not used any more, so save it under a
+  different ID. After the first start of a new version, HilbertRaum checks its apps on the drive against the update
+  they came from, brings its own files on the drive up to date (the user guide, the troubleshooting guide, the list
+  of models and the license files) and keeps every file you changed as it is; a file you put back to an older
+  version HilbertRaum once shipped counts as its own and is replaced. The start files are replaced by the update
+  itself, also one you changed. On a Mac it also removes the
+  unpacked copies of older versions it left on that Mac, except the one it can go back to. A new **After the
+  update** card on Home and on the AI Model screen says that HilbertRaum was updated and lists new models you can
+  download and changes to the models on your drive, with **Go to AI Model**. **Go back to version {n}** (in
+  Settings → Updates, under **Updates and help…** on the unlock screen and on the card shown when HilbertRaum
+  could not start, once the new version has started properly on any computer) returns the whole drive to the
+  version before the update, with its own files as they were, except the start files and a file you changed;
+  your workspace, your models and the AI engine stay as they are, and to install the newer version again you need
+  its update file. It asks first, as **Restart and update** does, says what happens when going back can't start
+  or finish, and offers **Continue going back** for one that was cut short. If a new version finds its app on the
+  drive damaged or incomplete, it says so and how to repair it. All new texts are in the ten languages of the app,
+  and the troubleshooting guide and the user guide explain each message. For Kit builders: the final check now
+  requires `app-skills` and `model-manifests` on a Kit to be exactly the release's own, and refuses a leftover
+  folder of an AI-engine version in `runtime`. For maintainers: every pull request that changes a file the update
+  refreshes on the drive regenerates `scripts/release/owned-hashes.txt` with `node scripts/release/owned-hashes.mjs`.
+- **After an update, a newer AI engine can be installed by download or from files, and going back keeps a working
+  engine.** When a new version of HilbertRaum brings a newer AI engine (the program that runs the AI models) or a
+  newer voice engine, the **After the update** card and the AI Model screen offer it with two buttons: **Download
+  AI engine**, which needs internet access once, and **Install AI engine from a file…**, for a computer without
+  internet: HilbertRaum lists the files to download on another computer and where to get them, and checks each file
+  you choose against the size and checksum built into the app before it uses it. Until then HilbertRaum keeps
+  working with the engine it has. The new engine goes into a folder of its own for that version, next to the
+  engine the drive already had, so after **Go back to version {n}** the earlier version still starts the engine it
+  had. Replacing the engine is refused, with a message, while it is in use or the workspace is locked; an
+  installation that was cut short is cleaned up at the next start, and the offer then says so. After such an
+  installation HilbertRaum also brings the drive's list of engine downloads (`model-manifests/runtime-sources.yaml`)
+  and its notices file (`DRIVE-NOTICES.md`) up to date, and keeps either file if you changed it. If the new
+  engine's files are later found damaged, a notice says so ("The new AI engine's files are damaged") and you can
+  install it again either way. All new texts are in the ten languages of the app, and the troubleshooting guide and
+  the user guide explain each message.
+- **For Kit builders:** `build-commercial-drive` needs the Kit's support end, `-SupportEnd YYYY-MM`
+  (`--support-end`), on every run but `-VerifyOnly`, writes it once to `config/kit-support.txt`, and writes the
+  drive's release record as its last write before the final check; that check also refuses a Kit without these,
+  one that was started, an unrecorded file in an engine folder, an unpacked macOS `.app` and a read-only app at
+  the root.
+- **Voice dictation and audio import can now be installed on a Mac and on Linux.** The AI Model screen offers
+  **Install voice engine** on Macs with Apple Silicon (macOS 12 or newer) and on x64 Linux (glibc 2.34 or newer and
+  a processor with AVX2), as it already did on Windows. HilbertRaum builds these two voice engines itself, from the
+  same whisper.cpp source as the Windows one; before, you had to compile one by hand. On a computer there is no
+  voice engine for (an Intel Mac, Linux on ARM), the app now says that voice dictation is not available on this
+  computer. On a Linux processor without AVX2 the engine installs but cannot run, and the app only says that the
+  recording could not be transcribed (a known limitation).
+- **On macOS and Linux the knowledge-pack tools now download from HilbertRaum's own release page on GitHub.** They
+  are the same files as before, byte for byte, with the same checks; on Windows nothing changes.
+- **A release page will list a few more files.** From the next release on: an AI-engine zip for Linux beside the
+  Windows and macOS ones (for offline installs), `hilbertraum-release-payload.json` (the list of the version's files
+  for the in-app update) and `hilbertraum-release-sbom.cdx.json` (the software bill of materials). A release made
+  for HilbertRaum AI Kits also carries its signature file, `hilbertraum-release.dsse.json`, and four update files
+  (`HilbertRaum_Update_<version>.hrupdate` for all systems, and one each for Windows, macOS and Linux), which are
+  for updating a drive from inside the app. To install the app you still need only the one file for your computer.
+- **For Kit builders:** `build-commercial-drive` now also needs the release's signed file,
+  `-ReleaseEnvelope` (`--release-envelope`): a Kit is built only from a published, signed release's own apps and
+  start files, and no drive passes the final check before the project's release keys exist.
 - **Answers that are still being written show fewer stray characters, and unlocking is quicker.** The
   answer display (streamdown) moves from 2.7.1 to 2.8.1. While an answer streams in, a `__` left open
   on an earlier line (in code written outside a code block, for example) no longer adds a stray `__`
@@ -39,6 +193,14 @@ from its first public `1.0.0` release onward.
 
 ### Fixed
 
+- **Three Qwen3.8 27B models can be downloaded again.** The publisher had replaced the files behind the download
+  addresses of UD-Q4_K_M, UD-Q5_K_M and UD-Q6_K, so a download ended after 16 to 22 GB with "The downloaded file did
+  not match its expected checksum". The app now asks for exactly the files it was tested with. Copies you already have
+  are not affected (#1056, #1087).
+- **A worn or failing USB stick no longer leaves the AI engine at "try again in a minute" for ever.** When the drive
+  itself fails to read one of the AI engine's files, or its install record, the AI Model screen now says the engine's
+  files are damaged and offers **Install again**, instead of asking you to wait at every start. A file another
+  program holds for a moment still gets "try again".
 - **When HilbertRaum can't start, it now says why and what to do.** If the app could not write to its drive (for
   example a USB stick or SD card with its lock switch on), the drive was full, or something else stopped the start,
   the window showed only "The app could not start" with a technical message, and told you to look in a log file that
@@ -92,6 +254,13 @@ from its first public `1.0.0` release onward.
   password change then could not put the re-encrypted workspace in place and left that for the next
   lock, and removing an engine or skill folder that held such a file failed. A file marked read-only
   could not be deleted at all. The app now frees the name at once in each of these cases (#1112).
+- **On a Mac, a drive removed during the first start no longer leaves an app that never opens.** The
+  first start of a version unpacks the app onto the Mac. When the drive was removed during that minute,
+  or the app file on the drive was cut short or had changed, the unpacking could end without an error and
+  the start file kept the incomplete app: on that Mac, this version then ended at every start until its
+  folder was deleted by hand. The start file now checks the app file and the unpacked app before it keeps
+  the unpacked app, says what to do when something is missing, and unpacks again at the next start. The
+  first start of a version takes a few seconds longer for it.
 - **An engine update no longer stops your model while it unpacks, and never puts an incomplete
   engine in place.** The update now downloads, checks and unpacks the new AI engine beside the old
   one while your model keeps answering, and pauses the models only for the few seconds it takes to

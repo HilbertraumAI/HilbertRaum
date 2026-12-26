@@ -56,7 +56,7 @@ export const DRIVE_LAYOUT_DIRS: readonly string[] = [
   'models/translation',
   'model-manifests',
   // Committed vision manifests are discovered recursively under model-manifests/; the
-  // sub-dir keeps the role's YAML tidy (resolveManifestsDir walks recursively, no code change).
+  // sub-dir keeps the role's YAML tidy (the manifest walk is recursive, no code change).
   'model-manifests/vision',
   // Translation manifests (TranslateGemma role, TG-1) — same recursive discovery, tidy sub-dir.
   'model-manifests/translation',
@@ -84,27 +84,28 @@ export const DRIVE_LAYOUT_DIRS: readonly string[] = [
 ]
 
 /**
- * Resolve the app-shipped skills directory (skills plan §7.3, the `resolveManifestsDir`
- * precedent). Prefers `<root>/app-skills/` (where `prepare-drive` provisions it); in a dev build
- * the on-drive copy may be absent, so fall back to the committed repo `app-skills/` source dir by
- * walking up from `appPath` — exactly how model manifests resolve in dev. Returns the canonical
- * `<root>/app-skills/` path even when nothing exists yet (discovery tolerates an absent dir),
- * so the result is always a usable path. App skills are read-only and never created here.
+ * Resolve the app-shipped skills directory (skills plan §7.3; app-update F-28, docs/app-updates.md §6.2 "App skills"):
+ * the app reads its OWN skills, as it reads its own model manifests. A packaged build takes exactly
+ * `<resources>/app-skills` (the `extraResources` copy) and null when that is missing; it never reads the drive's
+ * `<root>/app-skills/`, which stays as the Kit shipped it (the sell gate and a build older than release 1 read it). A
+ * dev build takes the checkout's `app-skills/` by walking up from `appPath`, and null when there is none. Null means no
+ * app skills (discovery reads none). App skills are read-only and never created here.
  */
-export function resolveAppSkillsDir(rootPath: string, appPath?: string): string {
-  const onDrive = join(rootPath, 'app-skills')
-  if (existsSync(onDrive)) return onDrive
-  if (appPath) {
-    let dir = appPath
-    for (let i = 0; i < 8; i++) {
-      const candidate = join(dir, 'app-skills')
-      if (existsSync(candidate) && statSync(candidate).isDirectory()) return candidate
-      const parent = dirname(dir)
-      if (parent === dir) break
-      dir = parent
-    }
+export function resolveAppSkillsDir(opts: { isPackaged: boolean; resourcesPath: string; appPath: string }): string | null {
+  const isFolder = (path: string): boolean => existsSync(path) && statSync(path).isDirectory()
+  if (opts.isPackaged) {
+    const bundled = join(opts.resourcesPath, 'app-skills')
+    return isFolder(bundled) ? bundled : null
   }
-  return onDrive
+  let dir = opts.appPath
+  for (let i = 0; i < 8; i++) {
+    const candidate = join(dir, 'app-skills')
+    if (isFolder(candidate)) return candidate
+    const parent = dirname(dir)
+    if (parent === dir) break
+    dir = parent
+  }
+  return null
 }
 
 /**
@@ -191,6 +192,11 @@ export interface PolicyJson {
     require_manifest: boolean
     require_sha256_match: boolean
   }
+  /**
+   * Only on a Kit (`kit: true`): the reserved `updates.allow_online_check`, written `true` (F-8, U1 (b);
+   * docs/app-updates.md §8.1). Release 1 does not act on it; DIY and dev drives carry no `updates` key at all.
+   */
+  updates?: { allow_online_check: boolean }
 }
 
 export interface PolicyJsonOptions {
@@ -202,6 +208,13 @@ export interface PolicyJsonOptions {
    * update-checks + telemetry stay OFF — the app never phones home.
    */
   dev?: boolean
+  /**
+   * `true` → a Kit's policy: the posture above plus `"updates": { "allow_online_check": true }`, which only the Kit
+   * builders write (`build-commercial-drive` passes `prepare-drive -Kit` / `--kit` at its step 1). Default `false`: no
+   * `updates` key, so a DIY drive's policy.json is byte for byte what it was before the key existed.
+   * `network.allow_update_checks` stays `false` either way (G-14 built the simpler way).
+   */
+  kit?: boolean
 }
 
 /**
@@ -215,7 +228,7 @@ export interface PolicyJsonOptions {
  */
 export function buildPolicyJson(opts: PolicyJsonOptions = {}): PolicyJson {
   const dev = opts.dev ?? false
-  return {
+  const policy: PolicyJson = {
     // Telemetry has no knob — the app has no telemetry at all, so policy.json does not
     // carry an `allow_telemetry` field (it would only ever be false). `buildPolicyStatus`
     // hardcodes `telemetryAllowed: false`.
@@ -237,6 +250,9 @@ export function buildPolicyJson(opts: PolicyJsonOptions = {}): PolicyJson {
       require_sha256_match: !dev
     }
   }
+  // Only the Kit posture carries an `updates` key; without `kit` the key is absent, not `undefined`.
+  if (opts.kit === true) policy.updates = { allow_online_check: true }
+  return policy
 }
 
 // ---- config/checksums.json (per-weight expected hashes, from verify-models) -------

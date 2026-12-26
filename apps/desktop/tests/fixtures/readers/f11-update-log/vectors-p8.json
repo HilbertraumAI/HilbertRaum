@@ -1,0 +1,579 @@
+{
+  "contract": "F-11, the update.log lines of PR-8a's app events (app-update task T8.0g; record 1.6 (P8's new events and codes), 6.3 \"What it logs\", 6.9 \"What it logs\", 6.10 \"What it logs\", 8.5 \"What it logs\", 5.7 \"The notice channel\" and \"When a shown notice is logged\" (P8)): the seven events PR-8a registers in UPDATE_LOG_EVENTS as data (CF-41), each key in a fixed order with one token rule or a closed list, and the notice event's grown code list. The frame, the time and the token rules are vectors.json's; this file adds the events and their vectors in vectors-handoff.json's form. Written from the record alone at b41b1f61, before any event was registered (PROVENANCE-p8.md). engines-pruned and drive-definitions are PR-8b's (6.6, 6.5) and stand in no vector here",
+  "events": {
+    "reverified": {
+      "order": [
+        "version",
+        "apps",
+        "starts",
+        "damaged",
+        "envelope"
+      ],
+      "rules": {
+        "version": "V (the running version)",
+        "apps": "I (record 1.6): the root apps hashed",
+        "starts": "I (record 1.6): the start files found (an entry at the name)",
+        "damaged": "I (record 1.6): the damaged systems",
+        "envelope": "closed: verified, missing, invalid"
+      }
+    },
+    "content-saved": {
+      "order": [
+        "version",
+        "saved",
+        "added",
+        "facts",
+        "result",
+        "err",
+        "syscall"
+      ],
+      "rules": {
+        "version": "V",
+        "saved": "I (record 1.6)",
+        "added": "I (record 1.6)",
+        "facts": "closed: written, not-written",
+        "result": "closed: saved, failed",
+        "err": "E, on a failure only (T8.0g STOP S3)",
+        "syscall": "C, on a failure only"
+      }
+    },
+    "reconciled": {
+      "order": [
+        "version",
+        "written",
+        "removed",
+        "kept",
+        "failed",
+        "chat"
+      ],
+      "rules": {
+        "version": "V (the running version)",
+        "written": "I (record 1.6)",
+        "removed": "I (record 1.6)",
+        "kept": "I (record 1.6)",
+        "failed": "I (record 1.6)",
+        "chat": "closed: refreshed, skipped, unchanged"
+      }
+    },
+    "release-written": {
+      "order": [
+        "version",
+        "seen",
+        "by",
+        "result",
+        "replaced",
+        "reason",
+        "err",
+        "syscall"
+      ],
+      "rules": {
+        "version": "V, or the sentinel none (no app_version written)",
+        "seen": "V, or none",
+        "by": "closed: hook, go-back",
+        "result": "closed: written, not-written",
+        "replaced": "closed: damaged (a fresh record over a damaged one only)",
+        "reason": "closed: unreadable, not-a-file, not-a-folder, too-large, write-failed, read-back (with not-written only)",
+        "err": "E, on a failed call only (T8.0g STOP S3)",
+        "syscall": "C, on a failed call only"
+      }
+    },
+    "cache-pruned": {
+      "order": [
+        "caches",
+        "partials",
+        "kept"
+      ],
+      "rules": {
+        "caches": "I (record 1.6)",
+        "partials": "I (record 1.6)",
+        "kept": "I (record 1.6)"
+      }
+    },
+    "go-back": {
+      "order": [
+        "version",
+        "to"
+      ],
+      "rules": {
+        "version": "V (the running version, the one left)",
+        "to": "V (the target <t>)"
+      }
+    },
+    "content-restored": {
+      "order": [
+        "version",
+        "restored",
+        "removed",
+        "kept",
+        "failed"
+      ],
+      "rules": {
+        "version": "V (the target <t>)",
+        "restored": "I (record 1.6)",
+        "removed": "I (record 1.6)",
+        "kept": "I (record 1.6)",
+        "failed": "I (record 1.6)"
+      }
+    },
+    "notice": {
+      "registered": "PR-7b's event (vectors-handoff.json); P8 adds five codes to its list (1.6; 5.7 \"The notice channel\": 26 codes)",
+      "code": "closed: UPD-FILE-DAMAGED-ON-DRIVE, UPD-POLICY-UNREADABLE, UPD-AGE-REMINDER, UPD-SUPPORT-ENDED, UPD-SUPPORT-ENDED-LONG-AGO, UPD-MAC-CACHE-COPY, UPD-READY, UPD-CONTINUE, UPD-OLDER-THAN-DRIVE, UPD-UPDATED, UPD-FALLBACK, UPD-FALLBACK-AGAIN, UPD-WENT-BACK, UPD-INCOMPLETE, UPD-TIMEOUT, UPD-IO-ERROR, UPD-HELPER-BLOCKED, UPD-BLOCKED, UPD-RESTORED, UPD-UNKNOWN-RESULT, UPD-SYNCED-FOLDER, UPD-APP-DAMAGED, UPD-GO-BACK-BLOCKED, UPD-GO-BACK-IO-ERROR, UPD-GO-BACK-TIMEOUT, UPD-GO-BACK-SYNCED"
+    },
+    "handoff-refused": {
+      "registered": "PR-7b's event; its code list does not change: \"The refusal codes stay the channel's closed list, unchanged\" and \"The handoff-refused line keeps the channel's code\" (6.10); a back call's line carries UPD-NOT-DRIVE-APP, never UPD-GO-BACK-NOT-DRIVE-APP"
+    }
+  },
+  "contentFree": "6.9 \"What it logs\": \"counts, versions and closed words only, never a path, a file name, a model id or an error's text\"; 6.3: the reconcile's skips by count only, never by name or path",
+  "size": "every vector below is at most 256 bytes with its LF and its leading LF counted (`bytes`); the longest of P8's lines is p25 (release-written with every key at its cap)",
+  "counts": "record 1.6 (T8.0g STOP S4): every count <n> in these lines is token rule I ([0-9]{1,6}), as the import's counts are: a count that fails I is dropped as a field and the line is still written",
+  "emit": {
+    "how": "as vectors-handoff.json's emit",
+    "base": {
+      "platform": "win32",
+      "now": "2026-12-11T10:00:00.999Z"
+    },
+    "vectors": [
+      {
+        "name": "p1",
+        "why": "6.9 \"What it logs\": the re-verification found nothing damaged",
+        "event": "reverified",
+        "fields": {
+          "version": "1.1.0",
+          "apps": "3",
+          "starts": "3",
+          "damaged": "0",
+          "envelope": "verified"
+        },
+        "line": "r1-app win32 reverified version=1.1.0 apps=3 starts=3 damaged=0 envelope=verified t=2026-12-11T10:00:00Z",
+        "bytes": 106
+      },
+      {
+        "name": "p2",
+        "why": "damaged counts systems",
+        "event": "reverified",
+        "fields": {
+          "version": "1.1.0",
+          "apps": "3",
+          "starts": "3",
+          "damaged": "2",
+          "envelope": "verified"
+        },
+        "line": "r1-app win32 reverified version=1.1.0 apps=3 starts=3 damaged=2 envelope=verified t=2026-12-11T10:00:00Z",
+        "bytes": 106
+      },
+      {
+        "name": "p3",
+        "why": "no envelope: no check",
+        "event": "reverified",
+        "fields": {
+          "version": "1.1.0",
+          "apps": "0",
+          "starts": "0",
+          "damaged": "0",
+          "envelope": "missing"
+        },
+        "line": "r1-app win32 reverified version=1.1.0 apps=0 starts=0 damaged=0 envelope=missing t=2026-12-11T10:00:00Z",
+        "bytes": 105
+      },
+      {
+        "name": "p4",
+        "why": "an envelope that does not verify",
+        "event": "reverified",
+        "fields": {
+          "version": "1.1.0",
+          "apps": "0",
+          "starts": "0",
+          "damaged": "0",
+          "envelope": "invalid"
+        },
+        "line": "r1-app win32 reverified version=1.1.0 apps=0 starts=0 damaged=0 envelope=invalid t=2026-12-11T10:00:00Z",
+        "bytes": 105
+      },
+      {
+        "name": "p5",
+        "why": "6.9 \"What it logs\": the save",
+        "event": "content-saved",
+        "fields": {
+          "version": "1.1.0",
+          "saved": "5",
+          "added": "3",
+          "facts": "written",
+          "result": "saved"
+        },
+        "line": "r1-app win32 content-saved version=1.1.0 saved=5 added=3 facts=written result=saved t=2026-12-11T10:00:00Z",
+        "bytes": 108
+      },
+      {
+        "name": "p6",
+        "why": "6.9: a folder or link at after-update.txt",
+        "event": "content-saved",
+        "fields": {
+          "version": "1.1.0",
+          "saved": "5",
+          "added": "3",
+          "facts": "not-written",
+          "result": "saved"
+        },
+        "line": "r1-app win32 content-saved version=1.1.0 saved=5 added=3 facts=not-written result=saved t=2026-12-11T10:00:00Z",
+        "bytes": 112
+      },
+      {
+        "name": "p7",
+        "why": "6.3 \"What it logs\"",
+        "event": "reconciled",
+        "fields": {
+          "version": "1.1.0",
+          "written": "11",
+          "removed": "2",
+          "kept": "0",
+          "failed": "0",
+          "chat": "refreshed"
+        },
+        "line": "r1-app win32 reconciled version=1.1.0 written=11 removed=2 kept=0 failed=0 chat=refreshed t=2026-12-11T10:00:00Z",
+        "bytes": 114
+      },
+      {
+        "name": "p8",
+        "why": "6.3: the chat group held",
+        "event": "reconciled",
+        "fields": {
+          "version": "1.1.0",
+          "written": "1",
+          "removed": "0",
+          "kept": "1",
+          "failed": "0",
+          "chat": "skipped"
+        },
+        "line": "r1-app win32 reconciled version=1.1.0 written=1 removed=0 kept=1 failed=0 chat=skipped t=2026-12-11T10:00:00Z",
+        "bytes": 111
+      },
+      {
+        "name": "p9",
+        "why": "6.3 \"What it logs\": unchanged, the group handled and none of its paths needed a write or a removal (T8.0g STOP S8; ../../updates/owned-hashes/reconcile.json r15)",
+        "event": "reconciled",
+        "fields": {
+          "version": "1.1.0",
+          "written": "0",
+          "removed": "0",
+          "kept": "0",
+          "failed": "0",
+          "chat": "unchanged"
+        },
+        "line": "r1-app win32 reconciled version=1.1.0 written=0 removed=0 kept=0 failed=0 chat=unchanged t=2026-12-11T10:00:00Z",
+        "bytes": 113
+      },
+      {
+        "name": "p10",
+        "why": "8.5 \"What it logs\": the hook wrote",
+        "event": "release-written",
+        "fields": {
+          "version": "1.1.0",
+          "seen": "1.1.0",
+          "by": "hook",
+          "result": "written"
+        },
+        "line": "r1-app win32 release-written version=1.1.0 seen=1.1.0 by=hook result=written t=2026-12-11T10:00:00Z",
+        "bytes": 101
+      },
+      {
+        "name": "p11",
+        "why": "8.5: a fresh record over a damaged one",
+        "event": "release-written",
+        "fields": {
+          "version": "1.1.0",
+          "seen": "1.1.0",
+          "by": "hook",
+          "result": "written",
+          "replaced": "damaged"
+        },
+        "line": "r1-app win32 release-written version=1.1.0 seen=1.1.0 by=hook result=written replaced=damaged t=2026-12-11T10:00:00Z",
+        "bytes": 118
+      },
+      {
+        "name": "p12",
+        "why": "8.5: not written, and why (no failed call)",
+        "event": "release-written",
+        "fields": {
+          "version": "none",
+          "seen": "none",
+          "by": "hook",
+          "result": "not-written",
+          "reason": "not-a-file"
+        },
+        "line": "r1-app win32 release-written version=none seen=none by=hook result=not-written reason=not-a-file t=2026-12-11T10:00:00Z",
+        "bytes": 121
+      },
+      {
+        "name": "p12-unreadable",
+        "why": "8.5: the reason list",
+        "event": "release-written",
+        "fields": {
+          "version": "none",
+          "seen": "none",
+          "by": "hook",
+          "result": "not-written",
+          "reason": "unreadable"
+        },
+        "line": "r1-app win32 release-written version=none seen=none by=hook result=not-written reason=unreadable t=2026-12-11T10:00:00Z",
+        "bytes": 121
+      },
+      {
+        "name": "p12-not-a-folder",
+        "why": "8.5: the reason list",
+        "event": "release-written",
+        "fields": {
+          "version": "none",
+          "seen": "none",
+          "by": "hook",
+          "result": "not-written",
+          "reason": "not-a-folder"
+        },
+        "line": "r1-app win32 release-written version=none seen=none by=hook result=not-written reason=not-a-folder t=2026-12-11T10:00:00Z",
+        "bytes": 123
+      },
+      {
+        "name": "p12-too-large",
+        "why": "8.5: the reason list",
+        "event": "release-written",
+        "fields": {
+          "version": "none",
+          "seen": "none",
+          "by": "hook",
+          "result": "not-written",
+          "reason": "too-large"
+        },
+        "line": "r1-app win32 release-written version=none seen=none by=hook result=not-written reason=too-large t=2026-12-11T10:00:00Z",
+        "bytes": 120
+      },
+      {
+        "name": "p12-read-back",
+        "why": "8.5: the reason list",
+        "event": "release-written",
+        "fields": {
+          "version": "none",
+          "seen": "none",
+          "by": "hook",
+          "result": "not-written",
+          "reason": "read-back"
+        },
+        "line": "r1-app win32 release-written version=none seen=none by=hook result=not-written reason=read-back t=2026-12-11T10:00:00Z",
+        "bytes": 120
+      },
+      {
+        "name": "p13",
+        "why": "8.5: \"Go back\" wrote <t>; seen as the record holds it",
+        "event": "release-written",
+        "fields": {
+          "version": "1.0.0",
+          "seen": "1.1.0",
+          "by": "go-back",
+          "result": "written"
+        },
+        "line": "r1-app win32 release-written version=1.0.0 seen=1.1.0 by=go-back result=written t=2026-12-11T10:00:00Z",
+        "bytes": 104
+      },
+      {
+        "name": "p14",
+        "why": "8.5: app_version omitted (no single version): version=none",
+        "event": "release-written",
+        "fields": {
+          "version": "none",
+          "seen": "1.1.0",
+          "by": "hook",
+          "result": "written"
+        },
+        "line": "r1-app win32 release-written version=none seen=1.1.0 by=hook result=written t=2026-12-11T10:00:00Z",
+        "bytes": 100
+      },
+      {
+        "name": "p15",
+        "why": "6.9 \"What it logs\": the macOS cache prune",
+        "event": "cache-pruned",
+        "fields": {
+          "caches": "1",
+          "partials": "2",
+          "kept": "1"
+        },
+        "line": "r1-app win32 cache-pruned caches=1 partials=2 kept=1 t=2026-12-11T10:00:00Z",
+        "bytes": 77
+      },
+      {
+        "name": "p16",
+        "why": "6.10 \"What it logs\": at the confirm",
+        "event": "go-back",
+        "fields": {
+          "version": "1.1.0",
+          "to": "1.0.0"
+        },
+        "line": "r1-app win32 go-back version=1.1.0 to=1.0.0 t=2026-12-11T10:00:00Z",
+        "bytes": 68
+      },
+      {
+        "name": "p17",
+        "why": "6.10 \"Who puts it back\": version is the target",
+        "event": "content-restored",
+        "fields": {
+          "version": "1.0.0",
+          "restored": "5",
+          "removed": "3",
+          "kept": "0",
+          "failed": "0"
+        },
+        "line": "r1-app win32 content-restored version=1.0.0 restored=5 removed=3 kept=0 failed=0 t=2026-12-11T10:00:00Z",
+        "bytes": 105
+      },
+      {
+        "name": "p18",
+        "why": "5.7 \"The notice channel\" (P8): a shown UPD-APP-DAMAGED",
+        "event": "notice",
+        "fields": {
+          "code": "UPD-APP-DAMAGED"
+        },
+        "line": "r1-app win32 notice code=UPD-APP-DAMAGED t=2026-12-11T10:00:00Z",
+        "bytes": 65
+      },
+      {
+        "name": "p18-upd-go-back-blocked",
+        "why": "5.7 \"The notice channel\" (P8): a shown go-back outcome",
+        "event": "notice",
+        "fields": {
+          "code": "UPD-GO-BACK-BLOCKED"
+        },
+        "line": "r1-app win32 notice code=UPD-GO-BACK-BLOCKED t=2026-12-11T10:00:00Z",
+        "bytes": 69
+      },
+      {
+        "name": "p18-upd-go-back-io-error",
+        "why": "5.7 \"The notice channel\" (P8): a shown go-back outcome",
+        "event": "notice",
+        "fields": {
+          "code": "UPD-GO-BACK-IO-ERROR"
+        },
+        "line": "r1-app win32 notice code=UPD-GO-BACK-IO-ERROR t=2026-12-11T10:00:00Z",
+        "bytes": 70
+      },
+      {
+        "name": "p18-upd-go-back-timeout",
+        "why": "5.7 \"The notice channel\" (P8): a shown go-back outcome",
+        "event": "notice",
+        "fields": {
+          "code": "UPD-GO-BACK-TIMEOUT"
+        },
+        "line": "r1-app win32 notice code=UPD-GO-BACK-TIMEOUT t=2026-12-11T10:00:00Z",
+        "bytes": 69
+      },
+      {
+        "name": "p18-upd-go-back-synced",
+        "why": "5.7 \"The notice channel\" (P8): a shown go-back outcome",
+        "event": "notice",
+        "fields": {
+          "code": "UPD-GO-BACK-SYNCED"
+        },
+        "line": "r1-app win32 notice code=UPD-GO-BACK-SYNCED t=2026-12-11T10:00:00Z",
+        "bytes": 68
+      },
+      {
+        "name": "p19",
+        "why": "the longest go-back line: two 24-byte versions",
+        "event": "go-back",
+        "fields": {
+          "version": "10.20.30-alpha.beta.12.1",
+          "to": "10.20.30-alpha.beta.12.1"
+        },
+        "line": "r1-app win32 go-back version=10.20.30-alpha.beta.12.1 to=10.20.30-alpha.beta.12.1 t=2026-12-11T10:00:00Z",
+        "bytes": 106
+      },
+      {
+        "name": "p20",
+        "why": "the longest release-written line without a failed call",
+        "event": "release-written",
+        "fields": {
+          "version": "10.20.30-alpha.beta.12.1",
+          "seen": "10.20.30-alpha.beta.12.1",
+          "by": "go-back",
+          "result": "not-written",
+          "reason": "not-a-folder"
+        },
+        "line": "r1-app win32 release-written version=10.20.30-alpha.beta.12.1 seen=10.20.30-alpha.beta.12.1 by=go-back result=not-written reason=not-a-folder t=2026-12-11T10:00:00Z",
+        "bytes": 166
+      },
+      {
+        "name": "p21",
+        "why": "the longest reconciled line: six-digit counts",
+        "event": "reconciled",
+        "fields": {
+          "version": "10.20.30-alpha.beta.12.1",
+          "written": "999999",
+          "removed": "999999",
+          "kept": "999999",
+          "failed": "999999",
+          "chat": "refreshed"
+        },
+        "line": "r1-app win32 reconciled version=10.20.30-alpha.beta.12.1 written=999999 removed=999999 kept=999999 failed=999999 chat=refreshed t=2026-12-11T10:00:00Z",
+        "bytes": 152
+      },
+      {
+        "name": "p22",
+        "why": "the longest content-restored line",
+        "event": "content-restored",
+        "fields": {
+          "version": "10.20.30-alpha.beta.12.1",
+          "restored": "999999",
+          "removed": "999999",
+          "kept": "999999",
+          "failed": "999999"
+        },
+        "line": "r1-app win32 content-restored version=10.20.30-alpha.beta.12.1 restored=999999 removed=999999 kept=999999 failed=999999 t=2026-12-11T10:00:00Z",
+        "bytes": 144
+      },
+      {
+        "name": "p23",
+        "why": "6.9 \"What it logs\": a save that fails, \"with err=<E> syscall=<C> on a failure\" (T8.0g STOP S3)",
+        "event": "content-saved",
+        "fields": {
+          "version": "1.1.0",
+          "saved": "2",
+          "added": "0",
+          "facts": "written",
+          "result": "failed",
+          "err": "EIO",
+          "syscall": "open"
+        },
+        "line": "r1-app win32 content-saved version=1.1.0 saved=2 added=0 facts=written result=failed err=EIO syscall=open t=2026-12-11T10:00:00Z",
+        "bytes": 130
+      },
+      {
+        "name": "p24",
+        "why": "8.5 \"What it logs\": \"err=<E> syscall=<C> on a failed call\" (T8.0g STOP S3)",
+        "event": "release-written",
+        "fields": {
+          "version": "none",
+          "seen": "none",
+          "by": "go-back",
+          "result": "not-written",
+          "reason": "write-failed",
+          "err": "EPERM",
+          "syscall": "rename"
+        },
+        "line": "r1-app win32 release-written version=none seen=none by=go-back result=not-written reason=write-failed err=EPERM syscall=rename t=2026-12-11T10:00:00Z",
+        "bytes": 151
+      },
+      {
+        "name": "p25",
+        "why": "the longest release-written line: every key at its cap",
+        "event": "release-written",
+        "fields": {
+          "version": "10.20.30-alpha.beta.12.1",
+          "seen": "10.20.30-alpha.beta.12.1",
+          "by": "go-back",
+          "result": "not-written",
+          "reason": "write-failed",
+          "err": "ERR_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "syscall": "aaaaaaaaaaaaaaaa"
+        },
+        "line": "r1-app win32 release-written version=10.20.30-alpha.beta.12.1 seen=10.20.30-alpha.beta.12.1 by=go-back result=not-written reason=write-failed err=ERR_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA syscall=aaaaaaaaaaaaaaaa t=2026-12-11T10:00:00Z",
+        "bytes": 236
+      }
+    ]
+  }
+}

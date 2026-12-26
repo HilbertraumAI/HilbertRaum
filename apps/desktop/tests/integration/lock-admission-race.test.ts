@@ -71,6 +71,7 @@ import { createPlaintextOps } from '../../src/main/services/ingestion/plaintext-
 import { performShutdown } from '../../src/main/shutdown'
 import { t, type MessageKey } from '../../src/shared/i18n'
 import { CATALOG_MANIFESTS } from '../helpers/gpu-fixtures'
+import { bundleOnly } from '../helpers/manifest-sources'
 import { ANY_SENDER, invoke, type IpcHandlers } from '../helpers/ipc'
 import { deferred } from '../helpers/deferred'
 import { until } from '../helpers/hang-budget'
@@ -275,7 +276,7 @@ async function harness(opts: HarnessOptions = {}): Promise<Harness> {
     translator,
     ocrEngine: opts.ocrEngine ?? null,
     // The repo's manifest tree, so the REAL `startModelRuntime` install gate runs (#344 leg).
-    manifestsDir: opts.chatEngine ? CATALOG_MANIFESTS : null,
+    manifestSources: bundleOnly(opts.chatEngine ? CATALOG_MANIFESTS : null),
     isDev: opts.chatEngine !== undefined,
     // #477: pendingModelSwitches is required — startModelRuntime's committed-switch branch
     // (the #344 harness drives a real one below) calls it unconditionally now.

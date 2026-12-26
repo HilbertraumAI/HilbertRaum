@@ -120,8 +120,9 @@ function sourceOpts(
   root: string,
   manifests: string | null,
   bundled: string | null = null
-): { rootPath: string; manifestsDir: string | null; bundledManifestsDir: string | null } {
-  return { rootPath: root, manifestsDir: manifests, bundledManifestsDir: bundled }
+): { rootPath: string; overlayManifestsDir: string | null; bundledManifestsDir: string | null } {
+  // F-28: the drive's folder is the overlay (`overlayManifestsDir`, was `manifestsDir`).
+  return { rootPath: root, overlayManifestsDir: manifests, bundledManifestsDir: bundled }
 }
 
 function startOpts(
@@ -912,7 +913,8 @@ describe('OCR install via IPC (#410)', () => {
     const ocrInstaller = new OcrInstallManager({ fetchImpl: fetchSpy as unknown as FetchFn, pins: FAKE_PINS })
     const ctx = ctxWith(root, db, {
       paths: { rootPath: root, workspacePath: join(root, 'workspace'), configPath: join(root, 'config') },
-      manifestsDir: manifests,
+      // F-28: the app's copy is the bundle, the drive's folder the overlay.
+      manifestSources: { bundled: appManifests, overlay: manifests },
       bundledManifestsDir: appManifests,
       isDev: true,
       ocrEngine: null,

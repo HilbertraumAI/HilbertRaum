@@ -1,0 +1,65 @@
+# P11b T11.6 round 5 walk part 7, 2026-12-23T00:46:34.6280482+01:00, 64-bit True
+# env: HILBERTRAUM_UPDATE_WALK=1 HILBERTRAUM_UPDATE_WALK_AV_EXCEPTION=in HILBERTRAUM_UPDATE_WALK_FAT_PROBE=<papers>\fat-lock-probe.cmd HILBERTRAUM_UPDATE_WALK_LAST=8 HILBERTRAUM_UPDATE_WALK_MODEL=<test-drive>\models\chat\qwen3-4b-instruct-q4.gguf HILBERTRAUM_UPDATE_WALK_OLD_ENGINE=<test-drive>\runtime\llama.cpp\win HILBERTRAUM_UPDATE_WALK_PART=7 HILBERTRAUM_UPDATE_WALK_PULL=G:\HR-P11a\T11.8 HILBERTRAUM_UPDATE_WALK_RUN=09f8dd9f00a6 HILBERTRAUM_UPDATE_WALK_SPEECH=E:\HR-P11a\T11.8\sources HILBERTRAUM_UPDATE_WALK_TIMING_E=E:\HR-P11a\T11.8 HILBERTRAUM_UPDATE_WALK_USB_PORT=17 HILBERTRAUM_UPDATE_WALK_USB_SCRIPT=<papers>\usb-port-speed.ps1 HILBERTRAUM_UPDATE_WALK_VHD=V:\HR-P11a\T11.8 HILBERTRAUM_UPDATE_WALK_ZIM=E:\HR-P11a\T11.8\sources\wikipedia_en_physics_mini_2026-07.zim
+# cwd <repo>\apps\desktop; HEAD d012d8fb; status:
+# filter: -t "(G0|PF-U1|PF-U2):"
+# before: 53588393984 bytes free on E: (49,91 GB)
+# vitest output: <papers>\box-s4b.txt.vitest.txt
+# after: 53588393984 bytes free on E: (49,91 GB)
+# exit 1 after 575 s, 2026-12-23T00:56:11.0384011+01:00
+# part 7 G0: passed at 2026-12-22T23:46:51.158Z
+# part 7 R7-W: passed at 2026-12-22T00:36:16.311Z
+# part 7 S5-P2: passed at 2026-12-22T14:32:51.372Z
+# part 7 S5-P3: passed at 2026-12-22T14:34:24.132Z
+# part 7 S5-E1: passed at 2026-12-22T14:36:05.027Z
+# part 7 S5-E2: passed at 2026-12-22T14:37:43.589Z
+# part 7 S5-E3: passed at 2026-12-22T14:39:27.188Z
+# part 7 S5-E4: passed at 2026-12-22T14:41:20.942Z
+# part 7 S5-E5: passed at 2026-12-22T14:44:19.499Z
+# part 7 M2D6: passed at 2026-12-22T23:20:32.194Z
+# part 7 PF-U1: failed at 2026-12-22T23:51:53.210Z
+# part 7 PF-U2: passed at 2026-12-22T23:56:10.152Z
+# part 7 PF-U3: passed at 2026-12-22T23:37:20.688Z
+# part 7 PF-U4: passed at 2026-12-22T23:44:21.224Z
+
+ RUN  v4.1.12 <repo>/apps/desktop
+2026-12-22 23:46:41.182Z F8: the builds' commit 8b1c6d93bec0d4c300fa92108c4f36de731be530, HEAD d012d8fb4ede3b46fa0da5b2b9ae8bf4dbcf8ee3; changed since in the shipped code, the start files and the build inputs: nothing
+2026-12-22 23:46:41.488Z row G0 begins
+2026-12-22 23:46:49.221Z HF: part 7: HKLM:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2026-12-22 23:46:49.229Z HF: part 7: HKLM:\Software\WOW6432Node\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2026-12-22 23:46:49.255Z HF: part 7: HKCU:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: absent (no key)
+2026-12-22 23:46:49.278Z HF: part 7: cmd.exe file version: 10.0.26100.9818 (product 10.0.26100.9818)
+2026-12-22 23:46:49.288Z HF: part 7: OS: Windows 10 Pro, 26H2, build 26300.10253, AMD64
+2026-12-22 23:46:49.582Z HF: part 7: the walk process 32384 in a job: yes
+2026-12-22 23:46:51.156Z row G0 CLEAN: clean
+2026-12-22 23:46:51.157Z time - row G0: 9673 ms
+2026-12-22 23:46:51.162Z row PF-U1 begins
+2026-12-22 23:48:40.003Z PF-U1: the hook on the vAp root: ["r1-app win32 reverified version=0.1.67-e2e apps=1 starts=1 damaged=0 envelope=verified","r1-app win32 content-saved version=0.1.67-e2e saved=0 added=5 facts=written result=saved","r1-app win32 reconciled version=0.1.67-e2e written=5 removed=0 kept=0 failed=0 chat=unchan […]
+2026-12-22 23:49:34.786Z PF-U1: the engine job b68cee10-7e3d-48c3-b75b-a57471d8191a: done
+2026-12-22 23:49:36.737Z PF-U1: runtime\llama.cpp PF-U1: the standing pin folder: win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole)
+2026-12-22 23:49:56.677Z PF-U1: pf-u1-1: the runtime before the verdict: not running on undefined; stopped
+2026-12-22 23:51:51.553Z HF: part 7 row PF-U1 root P: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-22 23:51:53.208Z row PF-U1 CLEAN: clean
+2026-12-22 23:51:53.209Z time - row PF-U1: 302049 ms
+2026-12-22 23:51:53.229Z row PF-U1 FAILED: Error: the engine files dialog: no-dialog / no-dialog; the app answered {"answer":"refused","word":"notOffered"}
+2026-12-22 23:51:53.233Z row PF-U2 begins
+2026-12-22 23:53:37.753Z PF-U2: the hook on the vAp root: ["r1-app win32 reverified version=0.1.67-e2e apps=1 starts=1 damaged=0 envelope=verified","r1-app win32 content-saved version=0.1.67-e2e saved=0 added=5 facts=written result=saved","r1-app win32 reconciled version=0.1.67-e2e written=5 removed=0 kept=0 failed=0 chat=unchan […]
+2026-12-22 23:54:34.669Z PF-U2: the owner: pull the stick G: (PF-U2, the pull right after (d), try 1 of 3), after 6.2 s
+2026-12-22 23:54:35.288Z PF-U2: the engine job 5cdb3c91-123f-4f39-9cb8-97a456b7049f: done
+2026-12-22 23:54:59.665Z PF-U2: the owner: plug the stick G: back in, after 12.5 s
+2026-12-22 23:55:03.851Z PF-U2: runtime\llama.cpp PF-U2, the pull right after (d), try 1 of 3: after the re-plug: win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole); win@b12110.download\ (1 files, no marker)
+2026-12-22 23:55:03.853Z PF-U2: PF-U2, the pull right after (d), try 1 of 3: pulled 6193 ms after the moment was seen; the drive-definitions line not written: the moment is reached
+2026-12-22 23:55:03.857Z HF: part 7 PF-U2: after a pull right after (d) the drive definitions read {"DRIVE-NOTICES.md":"absent","DRIVE-NOTICES.md.tmp":"absent","model-manifests/runtime-sources.yaml":"3d31dafa741f8d53e194eaf0fde8a1b641d4a1bcd02f659f27edcb4a9cbda6d3","model-manifests/runtime-sources.yaml.tmp":"absent"}
+2026-12-22 23:55:20.847Z PF-U2: runtime\llama.cpp at the row’s end: win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole)
+2026-12-22 23:56:03.203Z PF-U2: a model start (PF-U2: the row’s end on b12110): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":57909,"healthy":true,"message":"llama-server ready on 127.0.0.1:57909","startRequested":true,"backend":"; running, healthy on gpu after 42001 ms (llama-server ready on 127.0.0.1:57909)
+2026-12-22 23:56:08.221Z HF: part 7 row PF-U2 root P: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-22 23:56:10.149Z row PF-U2 CLEAN: clean
+2026-12-22 23:56:10.151Z time - row PF-U2: 256919 ms
+     ✓ G0: the guards, the pull stick and the host facts  9676ms
+     × PF-U1: a pull between the switch’s (c) and (d) 302074ms
+     ✓ PF-U2: a pull right after the switch’s (d)  256927ms
+ FAIL  part 7: the pulls, the re-plugs and the write protection, with the owner (Windows only) > PF-U1: a pull between the switch’s (c) and (d)
+Error: the engine files dialog: no-dialog / no-dialog; the app answered {"answer":"refused","word":"notOffered"}
+ Test Files  1 failed (1)
+      Tests  1 failed | 2 passed | 114 skipped (117)
+   Start at  00:46:38
+   Duration  572.73s (transform 1.58s, setup 150ms, import 1.97s, tests 570.15s, environment 0ms)

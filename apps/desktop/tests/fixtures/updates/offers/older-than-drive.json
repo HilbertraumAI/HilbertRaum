@@ -1,0 +1,99 @@
+{
+  "contract": "F-19, older than the drive: the check, the start that answers it (the third start mode), the same answer later in a run, and the notice (app-update task T7.0g; record docs/app-updates.md 5.7 \"Older than the drive\" (table B.8), and under \"PR-7b's offer and notice values\": \"Older than the drive (owner 2026-12-10, Q6; CF-81)\", \"The older-than-drive notice\", \"Which systems 'have a root artifact'\"; 4.5 \"The start step\" (0), \"Order of an import\" (0); 3.5 \"`updates:discardStaged`\"; 5.4 \"Order before the lock\"). Written from the record alone at 2fc75dba, before the check existed; brought to a865d9a1 after the review (`confirm` and `abort`: `expired` after a later \"yes\", UPD-OLDER-THAN-DRIVE in the third start mode)",
+  "schema": "schema.md",
+  "check": {
+    "why": "\"Older than the drive\": one pure function: the highest version, in F-4's order, that a root artifact of this system carries (the globs and case rule of \"Which systems 'have a root artifact'\"; a root *.app and a name whose version part is no SemVer never count), when it is above the running version; else null. \"Which systems 'have a root artifact'\": win32 HilbertRaum-*-portable.exe, darwin a *.app folder or HilbertRaum-*-mac-arm64.app.zip, linux HilbertRaum-*.AppImage; win32 after an ASCII case fold, darwin and linux byte for byte; a hidden Windows file counts, a link does not",
+    "vectors": [
+      {"id":"otd-win-newer-beside-the-running","platform":"win32","running":"1.0.0","root":["HilbertRaum-1.0.0-portable.exe","HilbertRaum-1.1.0-portable.exe"],"answer":{"version":"1.1.0"}},
+      {"id":"otd-win-only-the-newer","platform":"win32","running":"1.0.0","root":["HilbertRaum-1.1.0-portable.exe"],"answer":{"version":"1.1.0"}},
+      {"id":"otd-win-highest-of-two","platform":"win32","running":"1.0.0","root":["HilbertRaum-1.1.0-portable.exe","HilbertRaum-1.2.0-portable.exe"],"answer":{"version":"1.2.0"}},
+      {"id":"otd-win-two-digit-minor","platform":"win32","running":"1.9.0","root":["HilbertRaum-1.9.0-portable.exe","HilbertRaum-1.10.0-portable.exe"],"answer":{"version":"1.10.0"}},
+      {"id":"otd-win-same-version","platform":"win32","running":"1.0.0","root":["HilbertRaum-1.0.0-portable.exe"],"answer":null},
+      {"id":"otd-win-older-version","platform":"win32","running":"1.0.0","root":["HilbertRaum-0.9.0-portable.exe"],"answer":null},
+      {"id":"otd-win-no-artifact","platform":"win32","running":"1.0.0","root":["READ ME FIRST.txt","Start HilbertRaum.cmd"],"answer":null},
+      {"id":"otd-win-other-systems-are-newer","why":"a root artifact of this system","platform":"win32","running":"1.0.0","root":["HilbertRaum-1.0.0-portable.exe","HilbertRaum-1.1.0.AppImage","HilbertRaum-1.1.0-mac-arm64.app.zip"],"answer":null},
+      {"id":"otd-win-other-letter-case","why":"win32 after an ASCII case fold","platform":"win32","running":"1.0.0","root":["hilbertraum-1.1.0-PORTABLE.EXE"],"answer":{"version":"1.1.0"}},
+      {"id":"otd-win-hidden-file-counts","platform":"win32","running":"1.0.0","root":[{"name":"HilbertRaum-1.1.0-portable.exe","hidden":true}],"answer":{"version":"1.1.0"}},
+      {"id":"otd-win-link-does-not-count","platform":"win32","running":"1.0.0","root":[{"name":"HilbertRaum-1.1.0-portable.exe","kind":"link"}],"answer":null},
+      {"id":"otd-win-version-part-no-semver","why":"a name whose version part is no SemVer never counts","platform":"win32","running":"1.0.0","root":["HilbertRaum-1.1-portable.exe","HilbertRaum-latest-portable.exe","HilbertRaum-2-portable.exe"],"answer":null},
+      {"id":"otd-linux-newer","platform":"linux","running":"1.0.0","root":["HilbertRaum-1.0.0.AppImage","HilbertRaum-1.1.0.AppImage"],"answer":{"version":"1.1.0"}},
+      {"id":"otd-linux-other-letter-case","why":"linux byte for byte","platform":"linux","running":"1.0.0","root":["hilbertraum-1.1.0.appimage"],"answer":null},
+      {"id":"otd-linux-other-systems-are-newer","platform":"linux","running":"1.0.0","root":["HilbertRaum-1.0.0.AppImage","HilbertRaum-1.1.0-portable.exe"],"answer":null},
+      {"id":"otd-darwin-newer-zip","platform":"darwin","running":"1.0.0","root":["HilbertRaum-1.0.0-mac-arm64.app.zip","HilbertRaum-1.1.0-mac-arm64.app.zip"],"answer":{"version":"1.1.0"}},
+      {"id":"otd-darwin-root-app-never-counts","why":"a root *.app never counts","platform":"darwin","running":"1.0.0","root":[{"name":"HilbertRaum.app","kind":"folder"},"HilbertRaum-1.0.0-mac-arm64.app.zip"],"answer":null},
+      {"id":"otd-darwin-other-letter-case","why":"darwin byte for byte","platform":"darwin","running":"1.0.0","root":["hilbertraum-1.1.0-mac-arm64.app.zip"],"answer":null}
+    ]
+  },
+  "atAStart": {
+    "why": "\"Older than the drive\" (table B.8): UPD-OLDER-THAN-DRIVE with Quit as the action, writing nothing; checked at a drive-aware start before ensureWorkspaceDirs and workspace.init(). \"The third start mode\": the start writes nothing: no ensureWorkspaceDirs, no workspace.init(), no `startup` or `start-failed` line, no app.log file, no probe; initBackend builds the update service (step (0): nothing more of the start step runs) and registers what the failure state registers, except that the workspace state it answers is { state: 'locked', olderThanDrive: { version } }, never start_failed; the gate shows the notice in place of the unlock screen and never the unlock form beneath it; neither an unlock nor a create channel is registered in this mode. \"The channels in that mode\": `status` with `staged` null, `offer` null and `olderThanDrive`; importFile, discardStaged and updates:handoff refused UPD-OLDER-THAN-DRIVE, no line; `cancel` `idle`; supportDetails its block, with `Drive writable: not checked` (no probe runs); updates:notice writes nothing. In the third start mode every updates:handoff call, `confirm` and `abort` included, answers UPD-OLDER-THAN-DRIVE, since no token was ever live there, and that difference from a later \"yes\" is meant (record at a865d9a1). On a prepared drive only",
+    "cases": [
+      {
+        "id": "otd-start",
+        "drive": {"base":"staged","set":{"{artifact:1.2.0}":{"file":"app-own-1.2.0"},"updates/applying":{"file":"stray"},"updates/unconfirmed.txt":{"text":"0.9.0 271828182845\n"},"updates/last-result.txt":{"text":"\nfallback 1.1.0 314159265358\n"}}},
+        "event": {"start":true},
+        "expect": {
+          "workspaceState": {"state":"locked","olderThanDrive":{"version":"1.2.0"}},
+          "log": [],
+          "lastResult": [],
+          "after": {"rest":"unchanged"},
+          "notWritten": ["a `startup` line","a `start-failed` line","an app.log file","updates/.write-probe","workspace folders (ensureWorkspaceDirs)","updates/confirmed/","updates/last-result.seen"],
+          "notRegistered": ["the unlock channel","the create channel"],
+          "window": {"inPlaceOf":"the unlock screen","code":"UPD-OLDER-THAN-DRIVE","unlockFormBeneath":false},
+          "calls": [
+            {"channel":"updates:status","expect":{"status":{"staged":null,"offer":null,"olderThanDrive":{"version":"1.2.0"}}}},
+            {"channel":"updates:importFile","expect":{"answer":"refused","code":"UPD-OLDER-THAN-DRIVE","log":[],"fileDialog":false}},
+            {"channel":"updates:discardStaged","arg":{"version":"1.1.0"},"expect":{"answer":"refused","code":"UPD-OLDER-THAN-DRIVE","log":[],"after":{"rest":"unchanged"}}},
+            {"channel":"updates:handoff","arg":{"action":"restart","version":"1.1.0"},"expect":{"answer":"refused","code":"UPD-OLDER-THAN-DRIVE","log":[]}},
+            {"channel":"updates:handoff","arg":{"action":"continue"},"expect":{"answer":"refused","code":"UPD-OLDER-THAN-DRIVE","log":[]}},
+            {"channel":"updates:handoff","arg":{"action":"confirm","confirmToken":"6f1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"},"expect":{"answer":"refused","code":"UPD-OLDER-THAN-DRIVE","log":[]}},
+            {"channel":"updates:handoff","arg":{"action":"abort","confirmToken":"6f1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"},"expect":{"answer":"refused","code":"UPD-OLDER-THAN-DRIVE","log":[]}},
+            {"channel":"updates:cancel","expect":{"answer":"idle"}},
+            {"channel":"updates:supportDetails","expect":{"blockLine":"Drive writable: not checked","after":{"rest":"unchanged"}}},
+            {"channel":"updates:notice","arg":{"event":"shown","code":"UPD-OLDER-THAN-DRIVE"},"expect":{"log":[],"after":{"rest":"unchanged"}}},
+            {"channel":"updates:notice","arg":{"event":"closed","code":"UPD-FALLBACK"},"expect":{"log":[],"after":{"rest":"unchanged"}}}
+          ]
+        }
+      },
+      {"id":"otd-start-not-a-prepared-drive","why":"the start calls the check on a prepared drive only","host":{"prepared":false},"given":"the root holds this system's artifact with version 1.2.0 and no config/drive.json","event":{"start":true},"expect":{"workspaceState":{"olderThanDrive":"absent"},"window":{"code":null}}},
+      {"id":"otd-start-same-version","why":"else null: an ordinary start","drive":{"base":"staged"},"event":{"start":true},"expect":{"workspaceState":{"olderThanDrive":"absent"},"status":{"olderThanDrive":null,"staged":{"version":"1.1.0"}}}}
+    ]
+  },
+  "laterInARun": {
+    "why": "\"Later in a run\": the service makes the check itself, from one listing of the root, at the start of every importFile, discardStaged and updates:handoff call (after `busy`, as step (0)) and whenever `status` reads the drive (the 250 ms rule), as well as at main's three moments, second-instance, activate and before each unlock attempt; the first \"yes\" from any of them is kept for the rest of the run. The check before an unlock attempt answers before the attempt counts: the attempt is not made and no `unlock` line is written. A first \"yes\" spends a live hand-off token. From it on the answers above hold for the rest of the run, except that a `confirm` or an `abort` answers `expired` (the \"yes\" spent its token), with nothing done and no line (record at a865d9a1; 5.4 \"`busy` and the token\": the answer is not UPD-OLDER-THAN-DRIVE), and nothing more is written by the update service (no line, no last-result.seen, no probe); the gate shows the notice in place of the unlock screen; an unlocked workspace stays unlocked and shows the notice in its slot, in the offer rank, on Home and in Settings > Updates. Q6: refuse for the rest of the run; no line is written",
+    "how": "each case starts from an ordinary start on the base `staged`; then this system's artifact with version 1.2.0 comes to the root (`{artifact:1.2.0}`); `first` is the first thing that happens after it. A `given` may name what happened before the artifact came: `T1` is the token a `restart` call answered then (`confirm`, version 1.1.0), and a `confirmToken` of `T1` stands for that token's text",
+    "cases": [
+      {"id":"otd-later-import-call","first":{"channel":"updates:importFile"},"expect":{"answer":"refused","code":"UPD-OLDER-THAN-DRIVE","log":[],"fileDialog":false,"after":{"rest":"unchanged"}}},
+      {"id":"otd-later-discard-call","first":{"channel":"updates:discardStaged","arg":{"version":"1.1.0"}},"expect":{"answer":"refused","code":"UPD-OLDER-THAN-DRIVE","log":[],"after":{"paths":{"updates/staging/1.1.0":{"unchanged":true}},"rest":"unchanged"}}},
+      {"id":"otd-later-hand-off-call","first":{"channel":"updates:handoff","arg":{"action":"restart","version":"1.1.0"}},"expect":{"answer":"refused","code":"UPD-OLDER-THAN-DRIVE","log":[],"after":{"rest":"unchanged"},"shutdown":"none"}},
+      {"id":"otd-later-status-read","first":{"channel":"updates:status"},"given":"the last drive reads are older than 250 ms","expect":{"status":{"olderThanDrive":{"version":"1.2.0"},"offer":null,"staged":null},"log":[]}},
+      {"id":"otd-later-second-instance","first":"a `second-instance` event","expect":{"status":{"olderThanDrive":{"version":"1.2.0"},"offer":null,"staged":null},"log":[]}},
+      {"id":"otd-later-activate","first":"an `activate` event","expect":{"status":{"olderThanDrive":{"version":"1.2.0"},"offer":null,"staged":null},"log":[]}},
+      {"id":"otd-later-before-an-unlock-attempt","host":{"workspace":"locked"},"first":"an unlock attempt","expect":{"unlockAttemptMade":false,"log":[],"window":{"inPlaceOf":"the unlock screen","code":"UPD-OLDER-THAN-DRIVE"},"status":{"olderThanDrive":{"version":"1.2.0"}}}},
+      {"id":"otd-later-kept-for-the-run","why":"the first \"yes\" is kept for the rest of the run","first":{"channel":"updates:status"},"given":"after that first answer the newer artifact is taken off the root again","expect":{"then":{"calls":[{"channel":"updates:importFile","expect":{"answer":"refused","code":"UPD-OLDER-THAN-DRIVE","log":[]}},{"channel":"updates:status","expect":{"status":{"olderThanDrive":{"version":"1.2.0"},"offer":null,"staged":null}}}]}}},
+      {"id":"otd-later-unlocked-workspace","host":{"workspace":"unlocked"},"first":{"channel":"updates:status"},"expect":{"workspaceStays":"unlocked","window":{"places":["Home","Settings > Updates"],"slot":"the notice slot, in the offer rank","code":"UPD-OLDER-THAN-DRIVE"},"log":[]}},
+      {"id":"otd-later-closing-an-outcome-writes-nothing","why":"nothing more is written by the update service (no line, no last-result.seen, no probe)","given":"updates/last-result.txt holds `fallback 1.1.0 314159265358` as its last valid line and the window had reported UPD-FALLBACK shown before the newer artifact came","first":{"channel":"updates:status"},"expect":{"then":{"calls":[{"channel":"updates:notice","arg":{"event":"closed","code":"UPD-FALLBACK"},"expect":{"log":[],"after":{"paths":{"updates/last-result.seen":{"absent":true}},"rest":"unchanged"}}}]}}},
+      {"id":"otd-later-confirm-answers-expired","why":"(record at a865d9a1) a first \"yes\" spends a live hand-off token; from it on a `confirm` answers `expired`, with nothing done and no line, and a new `restart` is refused UPD-OLDER-THAN-DRIVE. The token's own sequences: ../handoff/token.json","given":"before the newer artifact came, a `restart` call answered `confirm` with the token T1; the last drive reads are older than 250 ms","first":{"channel":"updates:status"},"expect":{"then":{"calls":[{"channel":"updates:handoff","arg":{"action":"confirm","confirmToken":"T1"},"expect":{"answer":"expired","log":[],"after":{"rest":"unchanged"},"shutdown":"none"}},{"channel":"updates:handoff","arg":{"action":"restart","version":"1.1.0"},"expect":{"answer":"refused","code":"UPD-OLDER-THAN-DRIVE","log":[]}}]}}},
+      {"id":"otd-later-abort-answers-expired","why":"(record at a865d9a1) an `abort` after a later \"yes\" answers `expired` too: nothing is done and no line is written (no handoff-aborted line)","given":"before the newer artifact came, a `restart` call answered `confirm` with the token T1; the last drive reads are older than 250 ms","first":{"channel":"updates:status"},"expect":{"then":{"calls":[{"channel":"updates:handoff","arg":{"action":"abort","confirmToken":"T1"},"expect":{"answer":"expired","log":[],"after":{"rest":"unchanged"},"shutdown":"none"}}]}}},
+      {"id":"otd-later-confirm-is-the-first-call","why":"\"Later in a run\": the service makes the check itself at the start of every updates:handoff call. This `confirm` is the first thing after the artifact came: its own check gives the first \"yes\", which spends the token, and the call answers `expired` (record at a865d9a1: a `confirm` or an `abort` answers `expired`, the \"yes\" spent its token); nothing is done, no line, no quit","given":"before the newer artifact came, a `restart` call answered `confirm` with the token T1","first":{"channel":"updates:handoff","arg":{"action":"confirm","confirmToken":"T1"}},"expect":{"answer":"expired","log":[],"after":{"rest":"unchanged"},"shutdown":"none","status":{"olderThanDrive":{"version":"1.2.0"},"offer":null,"staged":null}}}
+    ]
+  },
+  "notice": {
+    "why": "\"The older-than-drive notice\": UPD-OLDER-THAN-DRIVE (updates.offer.olderThanDrive, {version} the drive's version and {runningVersion} the running one, the approved deck's names; T7.9 sheet Q14, was {n}): its title, its text and its help open (its help holds the action), one button \"Quit HilbertRaum\" (updates.import.macCacheCopy.quit's text), no second button; its heading takes the focus when it shows (a heading with tabIndex -1), and no button does, so Enter quits nothing. Quit: in place of the unlock screen, window.close(), and main quits when the main window closes while the workspace state is not `unlocked`; in an unlocked workspace's slot, a normal quit (the close guard asks and saves as at every quit). The copy button: yes: its \"Details for support\" carries \"Copy update details for support\" with Reference: UPD-OLDER-THAN-DRIVE; the block's probe does not run. 5.7 \"One notice at a time\" (an offer: older than the drive); 5.8 (prefix updates.offer.olderThanDrive)",
+    "code": "UPD-OLDER-THAN-DRIVE",
+    "keys": {"title":"updates.offer.olderThanDrive.title","text":"updates.offer.olderThanDrive.text","help":"updates.offer.olderThanDrive.help","quit":"updates.import.macCacheCopy.quit"},
+    "params": {"version":"the drive's version (`olderThanDrive.version`)","runningVersion":"the running app's version"},
+    "helpOpen": true,
+    "buttons": ["updates.import.macCacheCopy.quit"],
+    "focusOnShow": "the heading",
+    "enterQuits": false,
+    "copyButton": true,
+    "reference": "UPD-OLDER-THAN-DRIVE",
+    "blockLine": "Drive writable: not checked",
+    "rank": "offer",
+    "quit": [
+      {"where":"in place of the unlock screen","does":"window.close(); main quits when the main window closes while the workspace state is not `unlocked`"},
+      {"where":"in an unlocked workspace's slot","does":"a normal quit: the close guard asks and saves as at every quit"}
+    ],
+    "logged": "5.7 \"When a shown notice is logged\": in a run that answers older than the drive nothing is written"
+  }
+}

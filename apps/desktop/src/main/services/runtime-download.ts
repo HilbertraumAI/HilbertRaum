@@ -1,8 +1,18 @@
-import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, renameSync } from 'node:fs'
-import { lstat, mkdir, readdir, readlink, rm, stat, statfs } from 'node:fs/promises'
+import {
+  chmodSync,
+  constants as fsConstants,
+  createReadStream,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  renameSync
+} from 'node:fs'
+import { copyFile, lstat, mkdir, readdir, readlink, rm, stat, statfs } from 'node:fs/promises'
 import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { basename, dirname, isAbsolute, join, relative, resolve, sep, win32 } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep, win32 } from 'node:path'
 import { parse as parseYaml } from 'yaml'
 import { mainUiLanguage, tMain } from './i18n'
 import { fmt1, unitJoin } from '../../shared/format'
@@ -31,6 +41,8 @@ import {
   planInFolder,
   planRuntimeDownload,
   readRuntimeMarker,
+  readRuntimeMarkerState,
+  recordedFilePath,
   requiredInstallFiles,
   runtimeBinaryPresent,
   runtimeInstallCurrent,
@@ -49,7 +61,7 @@ import {
   type SidecarFamilySpec,
   type RuntimeDownloadPlan
 } from './assets'
-import { archiveMembers, extractedArchiveBytes, isMacMetadataName } from './archive-size'
+import { archiveMemberSizes, archiveMembers, extractedArchiveBytes, isMacMetadataName } from './archive-size'
 import { freeBytes } from './disk-space'
 import { removeSync } from './fs-remove'
 import { removeRetry, renameMayClear, renameWithRetry } from './fs-retry'
@@ -57,7 +69,21 @@ import { sha256File } from './models'
 import { invalidateBinaryVerification } from './binary-verifier'
 import { assertDownloadAllowed, NetworkSwitch, type DownloadGates } from './downloads'
 import { holdEngineSpawns } from './runtime/spawn-gate'
+import { guardChildStdio } from './runtime/sidecar'
 import type { EngineProblemBuilds } from './runtime/engine-load'
+import {
+  clearEngineInstallInterrupted,
+  engineLookup,
+  enginePinMode,
+  engineStageCleanupSettled,
+  NODE_ENGINE_PIN_FS,
+  realEngineFolder,
+  removePinEntry,
+  renamePinFolder,
+  type EnginePinFolders,
+  type EnginePinFs
+} from './engine-pins'
+import type { EngineArchiveSource } from './engine-files'
 
 // In-app engine (prebuilt sidecar binary) downloader. The model downloader fetches model
 // WEIGHTS; the ENGINE binaries (the llama.cpp chat server, the whisper.cpp transcriber)
@@ -167,9 +193,10 @@ interface EnginePlan {
 }
 
 /**
- * Every engine family that HAS a prebuilt build for this host (so it is fetchable). A
- * family with no host build (e.g. whisper.cpp on macOS/Linux, which ships Windows-only
- * prebuilt binaries) is simply absent — the drive builder compiles those from source.
+ * Every engine family that HAS a build for this host (so it is fetchable). A family with no
+ * host build is simply absent: since app-update T5.14 that is whisper.cpp on an Intel Mac or
+ * Linux arm64 only (the pin lists upstream's Windows x64 build and the project's own macOS
+ * arm64 and Linux x64 builds), where a DIY drive can still carry a hand-compiled copy.
  */
 function availableEngines(
   rootPath: string,
@@ -212,6 +239,27 @@ function availableEngines(
     })
   }
   return out
+}
+
+/**
+ * App-update F-31 (record §6.6 "The lookup"; T8.5a): `availableEngines` read from the folder the lookup chooses, so the
+ * status (installed, the relation, damage) and the job's selection describe the copy that runs: each main plan moved into
+ * the pin folder when it is complete, and the `cpu` net into `<os>@<P>/cpu/` when the pin folder was chosen and its net is
+ * there, else release 1's `<os>/cpu/`. Outside a complete pin folder the plans stay release 1's, as built.
+ */
+function chosenEngines(
+  rootPath: string,
+  manifestsDir: string | null,
+  platform: NodeJS.Platform = process.platform,
+  arch: string = process.arch
+): EnginePlan[] {
+  return availableEngines(rootPath, manifestsDir, platform, arch).map((e) => {
+    const chosen = engineLookup(rootPath, e.family, { platform, arch, bundledDir: manifestsDir })
+    if (!chosen.pinFolder) return e
+    const pinNet = e.cpuNet ? planInFolder(e.cpuNet, join(chosen.dir, 'cpu')) : undefined
+    const cpuNet = pinNet && existsSync(pinNet.binaryPath) ? pinNet : e.cpuNet
+    return { ...e, plan: planInFolder(e.plan, chosen.dir), ...(cpuNet ? { cpuNet } : {}) }
+  })
 }
 
 /**
@@ -296,7 +344,8 @@ export function engineStatus(
   platform: NodeJS.Platform = process.platform,
   arch: string = process.arch
 ): EngineStatus {
-  const engines = availableEngines(rootPath, manifestsDir, platform, arch)
+  // F-31 (T8.5a): read from the folder the lookup chooses (§6.6 "The lookup").
+  const engines = chosenEngines(rootPath, manifestsDir, platform, arch)
   const required = engines.filter((e) => !e.optional)
   const missingRequired = required.filter((e) => !existsSync(e.plan.binaryPath))
   const missingOptional = engines.filter((e) => e.optional && !existsSync(e.plan.binaryPath))
@@ -326,7 +375,9 @@ export function engineStatus(
           relation: runtimeInstallRelation(e.plan, marker),
           ...(net
             ? { cpuNet: { installed: netMarker?.version ?? null, pinned: e.version, relation: runtimeInstallRelation(net, netMarker) } }
-            : {})
+            : {}),
+          // T8.8 E14: the mode a job for this family would read now, for the offer's net-only rule (shared/engine-offer.ts).
+          ...(enginePinMode(rootPath, manifestsDir, e.family, platform).kind === 'pinFolder' ? { writesPinFolder: true } : {})
         }
       }),
     missingOptionalFamilies: missingOptional.map((e) => e.family),
@@ -445,6 +496,42 @@ function tarExtractArgs(archivePath: string, destDir: string): string[] {
 /** What starts the extractor's child: `child_process.spawn`'s shape (a seam for the #999 rows). */
 export type ExtractSpawn = (command: string, args: string[], options: SpawnOptions) => ChildProcess
 
+/** F-33's Windows variables beside `PATH` (record §6.7 "What each child is given" (2)), compared without case. */
+const TAR_WINDOWS_VARIABLES = new Set(['PATH', 'SYSTEMROOT', 'SYSTEMDRIVE', 'WINDIR', 'TEMP', 'TMP'])
+
+/**
+ * The environment of both OS `tar` children, the extract and the link listing (app-update F-33; record §6.7 "P8's change
+ * to this install: the OS `tar`'s environment", "What each child is given"; T8.5a): a new object holding only (1) `PATH`,
+ * on every system; (2) on Windows also `SystemRoot`, `SystemDrive`, `windir`, `TEMP` and `TMP`; (3) on macOS and Linux
+ * also `LC_ALL` set to `C`, not copied. A kept variable is copied under the spelling the parent holds it in (`Path` on
+ * Windows); names are compared without case (ASCII) on Windows and byte for byte elsewhere; one the parent lacks is left
+ * out. Everything else is left out: `TAR_OPTIONS`, `TAPE`, `POSIXLY_CORRECT`, `GZIP`, every `LD_*` and `DYLD_*`, every
+ * `LANG` and `LC_*` but the one set, and the app's own variables. A variable held with an empty value is held, so copied
+ * (a reading: T8.0h left it unasserted). Pure.
+ */
+export function tarChildEnv(env: NodeJS.ProcessEnv, platform: NodeJS.Platform): NodeJS.ProcessEnv {
+  const out: NodeJS.ProcessEnv = {}
+  const windows = platform === 'win32'
+  for (const [name, value] of Object.entries(env)) {
+    if (typeof value !== 'string') continue
+    const kept = windows ? TAR_WINDOWS_VARIABLES.has(name.replace(/[a-z]/g, (c) => c.toUpperCase())) : name === 'PATH'
+    if (kept) out[name] = value
+  }
+  if (!windows) out.LC_ALL = 'C'
+  return out
+}
+
+/**
+ * #1045: tar ran to its end and failed (a non-zero exit code), as opposed to a child that was stopped (a cancel, the
+ * deadline, a signal) or never started. Only this failure may be mended (`mendTarFailure`): a stopped tar may have cut
+ * the member it was writing short.
+ */
+class TarExitError extends Error {
+  constructor(readonly exitCode: number) {
+    super(`tar exited with code ${exitCode}`)
+  }
+}
+
 export interface TarExtractorOptions {
   /** Default `child_process.spawn`. */
   spawn?: ExtractSpawn
@@ -479,6 +566,8 @@ export function makeTarExtractor(options: TarExtractorOptions = {}): ExtractFn {
         // The target: the archive's `./` name resolves against it and the files land in it, and
         // the child never inherits a possibly attacker-influenced cwd.
         cwd: destDir,
+        // F-33 (T8.5a): only the variables tar needs, never the app's whole environment.
+        env: tarChildEnv(process.env, process.platform),
         windowsHide: true
       })
       let settled = false
@@ -540,7 +629,10 @@ export function makeTarExtractor(options: TarExtractorOptions = {}): ExtractFn {
       })
       child.on('close', (code: number | null) => {
         if (stopError) return onGone()
-        settle(() => (code === 0 ? resolvePromise() : reject(new Error(`tar exited with code ${code}`))))
+        settle(() => {
+          if (code === 0) resolvePromise()
+          else reject(code === null ? new Error('tar exited with code null') : new TarExitError(code))
+        })
       })
     })
 }
@@ -556,6 +648,35 @@ export interface EngineDownloadDeps {
   verifyImpl?: typeof verifyDownloadedFile
   extractImpl?: ExtractFn
   log?: (msg: string, meta?: unknown) => void
+  /** F-31 (T8.5a): the file-system calls of the pin folder's install, its switch and its removals (default node's). */
+  pinFs?: EnginePinFs
+}
+
+/**
+ * F-31 (record §6.6 "The switch"; T8.5a): what the switch of a job in pin-folder mode asks the engine's users. The IPC layer
+ * hands them in (`registerEngineIpc`); without them nothing counts as busy and nothing is paused.
+ */
+export interface PinSwitchHooks {
+  /** #516's busy test for these families (`engineUpdateBusy`): an answer, an import, a translation, a document task. */
+  busy(families: readonly EngineFamily[]): boolean
+  /** Whether the workspace no longer admits work (a lock landed during the download or the unpack). */
+  locked(): boolean
+  /**
+   * T8.8 E2: which of these families a process still runs (the chat engine or a helper, a dictation, the knowledge-pack
+   * tools), as #516's update asks after its pause (`registerEngineIpc`'s `beforeReplace`). Asked before an entry the
+   * switch would remove: at (a) for the knowledge-pack tools (no pause stops them), and after the pause, before (c).
+   */
+  stillRunning(families: readonly EngineFamily[]): EngineFamily[]
+  /** Pause the families' idle users, as #516's update pauses them (`pauseEngineUsers`). */
+  pause(families: readonly EngineFamily[]): Promise<void>
+  /** Step (f): resume what `pause` stopped; called on every end of a switch that paused. */
+  resume(): Promise<void>
+  /**
+   * App-update §6.5 "The yaml and the notices (T8.4, B3)": refresh the drive's yaml and notices from the app's bundle
+   * (updates/drive-definitions.ts). Called once, before the job settles, when a job that wrote a pin folder ended with
+   * every family installed; never rejects, so it never fails the install.
+   */
+  driveDefinitions?(): Promise<void>
 }
 
 export interface StartEngineDownloadOptions {
@@ -587,6 +708,12 @@ export interface StartEngineDownloadOptions {
    * `main.engine.nothingToUpdate`.
    */
   update?: boolean
+  /**
+   * App-update §6.5 "The file way: the window and the files" (T8.5b): the files the user chose fill the job's
+   * `.download/` folders in place of the download. Pin-folder jobs only (a step outside a pin folder refuses the start);
+   * the job reads `way: 'file'`, uses no network, and #782's stop does not stop it.
+   */
+  archiveSource?: EngineArchiveSource
   /**
    * #516: awaited once, after EVERY archive of the job downloaded, verified and (#1000) was unpacked,
    * checked and marked in its staging folder, with the spawn gate held, and before the first installed
@@ -633,6 +760,8 @@ export interface StartEngineDownloadOptions {
    * one runs. The IPC layer passes `registeredSidecarPids('kiwix_tools').length > 0` (P8-2).
    */
   kiwixToolsActive?: boolean
+  /** F-31 (T8.5a): the switch's questions for a job in pin-folder mode (see {@link PinSwitchHooks}). */
+  pinSwitch?: PinSwitchHooks
   platform?: NodeJS.Platform
   arch?: string
 }
@@ -662,6 +791,11 @@ export interface InstallStep {
    * it: the net's folder sits inside the main one, so the job recovers and guards it, and carries it over.
    */
   cpuNet?: RuntimeDownloadPlan
+  /**
+   * F-31 (record §6.6 "Pin-folder mode", "The install into the pin folder"; T8.5a): the family's pin folders when the job
+   * writes the pin folder (read once per job); absent for release 1's own install into `<os>/`, as built.
+   */
+  pin?: EnginePinFolders
 }
 
 /** What selects a job's archives: `start()`'s request without the gates and the in-use flags. */
@@ -694,7 +828,8 @@ export function planEngineSteps(opts: EngineStepRequest): EngineJobSteps {
   if (!opts.manifestsDir || !loadSourcesResult(opts.manifestsDir)) {
     throw new Error(tMain('main.engine.noSources'))
   }
-  const engines = availableEngines(opts.rootPath, opts.manifestsDir, opts.platform, opts.arch)
+  // F-31 (T8.5a): each family as the lookup chooses it (§6.6 "The lookup"), so the selection and the status agree.
+  const engines = chosenEngines(opts.rootPath, opts.manifestsDir, opts.platform, opts.arch)
   if (engines.length === 0) {
     throw new Error(tMain('main.engine.noHostBuild'))
   }
@@ -707,7 +842,8 @@ export function planEngineSteps(opts: EngineStepRequest): EngineJobSteps {
   // set up before a pin bump the "Install voice engine" button also re-installed the chat
   // engine — refused outright while a model ran, and a silent DOWNGRADE of a newer engine. An
   // engine that is on the drive changes only through an explicit update or reinstall.
-  // An explicit `families` list (the consent step) installs the named families not yet current.
+  // An explicit `families` list (the consent step) installs the named families not yet current, never one
+  // newer than the pin (T8.5c).
   // #532: a reinstall keeps the requested families even when current — and only those, so it
   // needs the explicit list; a family it names that has no build here cannot be repaired here.
   // #678: it replaces the builds the OS refused — the main build, the `cpu/` net, or both.
@@ -737,10 +873,15 @@ export function planEngineSteps(opts: EngineStepRequest): EngineJobSteps {
       if (e.optional || !wanted?.includes(e.family)) continue
       // The same presence test `engineStatus().engineVersions` uses, so a notice can never
       // offer an update this refuses (a fresh copy also restores a missing secondary file).
-      if (existsSync(e.plan.binaryPath) && runtimeInstallRelation(e.plan) === 'older') {
+      const mainRelation = existsSync(e.plan.binaryPath) ? runtimeInstallRelation(e.plan) : null
+      if (mainRelation === 'older') {
         steps.push(main(e))
       }
-      if (e.cpuNet && existsSync(e.cpuNet.binaryPath) && runtimeInstallRelation(e.cpuNet) === 'older') {
+      // T8.8 E14 (C30): in pin-folder mode the job installs the main build at the pin too, so a main copy `newer` or
+      // `unknown` (F-24: never replaced) refuses the net's update; the offer reads the same rule (`writesPinFolder`).
+      const keepsMain =
+        (mainRelation === 'newer' || mainRelation === 'unknown') && enginePinMode(opts.rootPath, opts.manifestsDir, e.family, opts.platform).kind === 'pinFolder'
+      if (e.cpuNet && existsSync(e.cpuNet.binaryPath) && runtimeInstallRelation(e.cpuNet) === 'older' && !keepsMain) {
         steps.push(net(e, e.cpuNet))
       }
     }
@@ -758,15 +899,49 @@ export function planEngineSteps(opts: EngineStepRequest): EngineJobSteps {
     // provisioned as the processor build over an older Kit's `cpu/`): nothing here can replace it.
     if (steps.length === 0) throw new Error(tMain('main.engine.noHostBuild'))
   } else {
-    const selected = engines.filter((e) =>
+    const named = engines.filter((e) =>
       wanted ? wanted.includes(e.family) && !runtimeInstallCurrent(e.plan) : !e.optional && !runtimeBinaryPresent(e.plan)
     )
+    // T8.5c (F-24: `newer` is never replaced): only a reinstall replaces an engine newer than this app's pin. A named
+    // family's newer copy used to be replaced as "not current", and the default selection's when it lacked a file this
+    // pin lists (a later release's layout). The update's presence test, so the two agree; a request left with nothing
+    // to install that way gets the update's answer.
+    const selected = named.filter((e) => !(existsSync(e.plan.binaryPath) && runtimeInstallRelation(e.plan) === 'newer'))
     if (selected.length === 0) {
-      throw new Error(tMain('main.engine.alreadyInstalled'))
+      throw new Error(tMain(named.length > 0 ? 'main.engine.nothingToUpdate' : 'main.engine.alreadyInstalled'))
     }
     steps = selected.map(main)
   }
-  return { kind: update ? 'update' : reinstall ? 'reinstall' : 'install', steps }
+  return { kind: update ? 'update' : reinstall ? 'reinstall' : 'install', steps: withPinFolders(steps, engines, opts) }
+}
+
+/**
+ * F-31 (record §6.6 "Pin-folder mode", "The install into the pin folder"; T8.5a): each selected family whose job writes
+ * the pin folder (the mode, read here once per job) installs every build of the family for this system, its main build
+ * and, for `llama_cpp` on `win` and `linux`, its `cpu` net, whatever release 1's update or reinstall would narrow it to
+ * (#678's `refusedBuilds`), so `engine:plan` and the consent name those archives. In pin-folder mode a family with no pin
+ * (no tag shape) is installed by no job. Every other family keeps the selection as built.
+ */
+function withPinFolders(steps: InstallStep[], engines: readonly EnginePlan[], opts: EngineStepRequest): InstallStep[] {
+  const out: InstallStep[] = []
+  for (const family of [...new Set(steps.map((s) => s.family))]) {
+    const mode = enginePinMode(opts.rootPath, opts.manifestsDir, family, opts.platform)
+    if (mode.kind === 'release1') {
+      out.push(...steps.filter((s) => s.family === family))
+      continue
+    }
+    const e = engines.find((x) => x.family === family)
+    if (mode.kind === 'noPin' || !e) continue
+    out.push({ family, plan: e.plan, main: true, sizeBytes: e.sizeBytes, ...(e.cpuNet ? { cpuNet: e.cpuNet } : {}), pin: mode.folders })
+    if (e.cpuNet) out.push({ family, plan: e.cpuNet, main: false, sizeBytes: e.cpuNetSizeBytes, pin: mode.folders })
+  }
+  if (out.length === 0) throw new Error(tMain('main.engine.noHostBuild'))
+  return out
+}
+
+/** F-31: a pin step as switched in: its build in the pin folder `<os>@<P>/` (the net in its `cpu/`). */
+function inPinFolder(s: InstallStep): InstallStep {
+  return { ...s, plan: planInFolder(s.plan, s.main ? s.pin!.live : join(s.pin!.live, 'cpu')) }
 }
 
 /** A tag the licence link may carry: a plain release name, never a path or a query (the yaml is data). */
@@ -837,6 +1012,12 @@ export type EngineJobEndReason =
   | 'notReplaced'
   | 'noSpace'
   | 'filesInUse'
+  // App-update §6.5 "Refusals and failures" (T8.5b): the file way's own ends — a chosen file of a fitting size with
+  // another sha256 (`wrongFiles`), an archive none of the files was (`missing`), a file that could not be read or
+  // copied (`copy`).
+  | 'wrongFiles'
+  | 'missing'
+  | 'copy'
   // A failure outside every step that records its own reason (an unexpected exception in the run).
   | 'internal'
 
@@ -956,15 +1137,21 @@ export class EngineDownloadManager {
     // #678: per build — the helpers run only the main build, so a job that replaces only the
     // `cpu/` net is refused for the chat runtime alone (rung 3 runs from there).
     // #516: an update that brings its own `beforeReplace` makes that check there, after its pause.
+    // F-31 (T8.5a): a family whose job writes the pin folder never touches the copy that runs before its switch, which
+    // asks the users itself (§6.6 "The switch"), so only release 1's own install is refused here.
+    const ownSteps = steps.filter((s) => s.pin === undefined)
+    const ownFamilies = [...new Set(ownSteps.map((s) => s.family))]
+    // T8.5b (record §6.5 "Refusals and failures"): the file way installs into pin folders only.
+    if (opts.archiveSource && ownSteps.length > 0) throw new Error(tMain('main.engine.badRequest'))
     if (!opts.beforeReplace) {
-      const llamaMain = steps.some((s) => s.family === 'llama_cpp' && s.main)
-      if (families.includes('llama_cpp') && (opts.chatRuntimeActive || (llamaMain && opts.llamaSidecarActive))) {
+      const llamaMain = ownSteps.some((s) => s.family === 'llama_cpp' && s.main)
+      if (ownFamilies.includes('llama_cpp') && (opts.chatRuntimeActive || (llamaMain && opts.llamaSidecarActive))) {
         throw new Error(tMain('main.engine.runtimeRunning'))
       }
-      if (families.includes('whisper_cpp') && opts.whisperActive) {
+      if (ownFamilies.includes('whisper_cpp') && opts.whisperActive) {
         throw new Error(tMain('main.engine.transcriptionRunning'))
       }
-      if (families.includes('kiwix_tools') && opts.kiwixToolsActive) {
+      if (ownFamilies.includes('kiwix_tools') && opts.kiwixToolsActive) {
         throw new Error(tMain('main.engine.knowledgePackToolsRunning'))
       }
     }
@@ -979,7 +1166,8 @@ export class EngineDownloadManager {
       error: null,
       families,
       reinstall,
-      update
+      update,
+      ...(opts.archiveSource ? { way: 'file' as const } : {})
     }
     this.jobs.set(job.jobId, job)
     this.previews.set(job.jobId, engineDownloadPreview(planned))
@@ -992,11 +1180,13 @@ export class EngineDownloadManager {
       ...(reinstall ? { reinstall } : {}),
       ...(update ? { update } : {})
     })
-    void this.run(job, steps, opts.rootPath, controller, opts.beforeReplace)
+    void this.run(job, steps, opts.rootPath, controller, opts.beforeReplace, opts.pinSwitch, opts.archiveSource)
       // Every expected failure sets the status and its reason where it happens. An unexpected exception
       // (one no step catches) used to leave the job reading 'downloading' or 'extracting' for good — a
       // renderer polling it never saw an end — and an unhandled rejection. It ends the job instead.
       .catch((err: unknown) => this.failUnexpectedly(job, err))
+      // §6.5 "The yaml and the notices" (T8.4): a pin-folder job that ended done refreshes the drive's two files first.
+      .then(() => (job.status === 'done' && steps.some((s) => s.pin !== undefined) ? opts.pinSwitch?.driveDefinitions?.() : undefined))
       .finally(() => {
         this.runSettled = true
         if (this.active?.jobId === job.jobId) this.active = null
@@ -1062,6 +1252,16 @@ export class EngineDownloadManager {
     }
   }
 
+  /**
+   * T8.5b (record §6.5 "Refusals and failures"): why job `jobId` ended, once its status says it has (the reason as its
+   * audit records it); null while it runs and for a job this manager does not hold.
+   */
+  endOf(jobId: string): EngineJobEnd | null {
+    const job = this.jobs.get(jobId)
+    if (!job || (job.status !== 'done' && job.status !== 'failed' && job.status !== 'cancelled')) return null
+    return this.jobEnd(job)
+  }
+
   get(jobId: string): EngineDownloadJob {
     const job = this.jobs.get(jobId)
     if (job) return { ...job }
@@ -1121,8 +1321,11 @@ export class EngineDownloadManager {
   networkSwitched(on: boolean, onStopped: () => void = () => undefined): void {
     if (on) return this.network.switchedOn()
     const active = this.active
-    this.network.switchedOff(active?.controller ?? null, onStopped)
     const job = active ? this.jobs.get(active.jobId) : undefined
+    // T8.5b (record §6.5 "The file way, the internet switch and the policy"): a file job uses no network, so #782's stop
+    // does not stop it and gives no notice.
+    if (job?.way === 'file') return this.network.switchedOff(null, onStopped)
+    this.network.switchedOff(active?.controller ?? null, onStopped)
     if (active && job && (job.status === 'queued' || job.status === 'downloading')) {
       this.stopNetworkJob(job, active.controller)
     }
@@ -1184,12 +1387,34 @@ export class EngineDownloadManager {
     steps: InstallStep[],
     rootPath: string,
     controller: AbortController,
-    beforeReplace?: () => Promise<void>
+    beforeReplace?: () => Promise<void>,
+    pinSwitch?: PinSwitchHooks,
+    archiveSource?: EngineArchiveSource
   ): Promise<void> {
     // #998 round 1: the deletes an earlier job queued (its replaced copies, the copies it staged and did not
     // swap in) finish first, so the recovery below never moves a copy that is about to be deleted into place
     // without the gate or the pause.
     await engineFolderDeletesSettled()
+    // F-31 (T8.5a; record §6.6 "The start's cleanup", §6.5 "A cut-off install"): no job runs before the start's cleanup
+    // of the running pin's work folders has ended, and a job that starts ends `interrupted`.
+    await engineStageCleanupSettled()
+    clearEngineInstallInterrupted()
+    // F-31: the families whose job writes the pin folder install first, by their own steps; release 1's own install of
+    // any other family of the job then runs as built. Nothing below this touches a pin folder.
+    const pinSteps = steps.filter((s) => s.pin !== undefined)
+    if (pinSteps.length > 0) {
+      if (!(await this.runPinFolder(job, pinSteps, controller, pinSwitch, archiveSource))) return
+      const installed = pinSteps.map(inPinFolder)
+      steps = steps.filter((s) => s.pin === undefined)
+      if (steps.length === 0) {
+        job.binaryPath = (installed.find((s) => s.main) ?? installed[0]!).plan.binaryPath
+        job.status = 'done'
+        this.notifyInstalled(installed)
+        return
+      }
+      this.notifyInstalled(installed)
+      job.status = 'queued'
+    }
     // #986 review: an earlier attempt of this session can have left the only whole copies beside an
     // install (a swap whose old copy could not be moved back) or the only `cpu/` net in a `.old` (a
     // carry that was refused). Finish or roll that back first, with the start's own rule, main build
@@ -1199,7 +1424,7 @@ export class EngineDownloadManager {
     // the main build alone must not move a net's unfinished swap (`<os>/cpu.new`, `cpu.old`) away with it.
     const logs: RecoveryLogs = { info: this.deps.log, warn: this.deps.log }
     const recovered: InstallStep[] = []
-    for (const step of steps) {
+    const recoverStep = (step: InstallStep): void => {
       const folders: Array<[RuntimeDownloadPlan, boolean]> = [[step.plan, step.main]]
       if (step.main && step.cpuNet) folders.push([step.cpuNet, false])
       for (const [plan, main] of folders) {
@@ -1214,6 +1439,22 @@ export class EngineDownloadManager {
           this.deps.log?.('Engine swap recovery failed', { family: step.family, error: String(err) })
         }
       }
+    }
+    // T8.5c round 3 (R1 N-1): unlike the start, a job the user asked for does not leave a layout whose marker it cannot
+    // read: such a refusal also caught lasting faults (a bad sector, a deny-read ACL), and every job, a reinstall too,
+    // ended `filesInUse` for good. It reads the marker again for about a second (`heldAfterRetries`); one read on a
+    // retry is used as read, one that stays unreadable counts as damaged (the copy cannot be vouched for), and the job
+    // goes on as with a damaged marker. Here, before the download, as for any marker: the archive downloads into the
+    // install folder, and the recovery moves that folder.
+    for (const step of steps) {
+      const held = await heldAfterRetries(rootPath, step, this.deps.log)
+      if (held) {
+        this.deps.log?.('Engine job: a marker still cannot be read; it counts as damaged and the job goes on', {
+          family: step.family,
+          ...held
+        })
+      }
+      recoverStep(step)
     }
     if (recovered.length > 0) this.recoveredSteps.set(job.jobId, recovered)
     const fetched: RuntimeDownloadPlan[] = []
@@ -1392,6 +1633,232 @@ export class EngineDownloadManager {
     job.binaryPath = steps.find((s) => s.main)?.plan.binaryPath ?? steps[0]?.plan.binaryPath ?? null
     job.status = 'done'
     this.notifyInstalled([...steps, ...this.takeRecovered(job.jobId)])
+  }
+
+  /**
+   * F-31 (record §6.6 "The install into the pin folder", "The switch"; T8.5a): the install of the families whose job writes
+   * the pin folder, every build of each. (1) Per family, an entry at `<os>@<P>.download` is removed by the removal row,
+   * the folder is made with one plain `mkdir`, and each archive is downloaded into it under its archive name (checked by
+   * its sha256, as built) only while it is a real folder; then #986's room check on those archives. (2) Per family,
+   * `<os>@<P>.new/` (a leftover removed first by the removal row) is staged with the main build, then the net into
+   * `<os>@<P>.new/cpu/`, by `stageEngineInstall` (every file flushed, each marker written last in its folder). (3) The
+   * switch: (a) only where an entry stands at `<os>@<P>`, a busy engine (or a lock, or the knowledge-pack tools running)
+   * refuses the job and only the stage goes (T8.0h S1); (b) per family, the users of a family whose entry (c) removes,
+   * and of one whose copy ran before when idle, are paused; then anything still running from an entry (c) would remove
+   * refuses as (a) does (T8.8 E2); (c) the entry at `<os>@<P>` is removed by the removal row; (d) `<os>@<P>.new` is
+   * renamed to `<os>@<P>`; (e) the cached verdicts of the family's programs under the pin folder and under `<os>/` go
+   * (CF-35); (f) the users are resumed on every end of a switch that paused. (4) `.download/` is removed. A failure
+   * removes `.new/` and `.download/` by the removal row, but the busy refusal (`.new/` only) and a rename still refused
+   * after its retries (`filesInUse`: both stay for the next start's cleanup). Release 1's `<os>/` and F-24's four leftover
+   * names are never touched. True when every family was switched in; else the job's status and reason are set, and the
+   * families already switched in are told (T8.8 E3).
+   */
+  private async runPinFolder(
+    job: EngineDownloadJob,
+    steps: readonly InstallStep[],
+    controller: AbortController,
+    hooks: PinSwitchHooks | undefined,
+    source?: EngineArchiveSource
+  ): Promise<boolean> {
+    const fs = this.deps.pinFs ?? NODE_ENGINE_PIN_FS
+    const families = [...new Set(steps.map((s) => s.family))]
+    const pinOf = (family: EngineFamily): EnginePinFolders => steps.find((s) => s.family === family)!.pin!
+    const inDownload = (s: InstallStep): RuntimeDownloadPlan => planInFolder(s.plan, s.pin!.download)
+    /** The family's programs in a copy at `dir`: the main build's and its net's (CF-35). */
+    const programsIn = (family: EngineFamily, dir: string): string[] =>
+      steps
+        .filter((s) => s.family === family)
+        .flatMap((s) => planInFolder(s.plan, s.main ? dir : join(dir, 'cpu')).binaryPaths)
+    /** A failure: every family's `.new/` and `.download/` removed by the removal row (`keepDownload`: the stage only). */
+    const removeWork = async (keepDownload: boolean): Promise<void> => {
+      for (const family of families) {
+        const pin = pinOf(family)
+        await removePinEntry(fs, pin.familyDir, pin.staging)
+        if (!keepDownload) await removePinEntry(fs, pin.familyDir, pin.download)
+      }
+    }
+    const stopped = async (): Promise<false> => {
+      job.status = 'cancelled'
+      await removeWork(false)
+      return false
+    }
+    const failed = async (error: unknown, keep: 'none' | 'download' | 'both' = 'none'): Promise<false> => {
+      if (keep === 'none') await removeWork(false)
+      else if (keep === 'download') await removeWork(true)
+      if (this.failStep(job, error) === 'aborted') job.status = 'cancelled'
+      return false
+    }
+    try {
+      // (1) the archives, into `<os>@<P>.download/`.
+      for (const family of families) {
+        const pin = pinOf(family)
+        await mkdir(pin.familyDir, { recursive: true }) // `runtime/<family dir>/` itself: not an F-31 folder
+        if ((await removePinEntry(fs, pin.familyDir, pin.download)) === 'failed') {
+          return await failed(new EngineStepError('filesInUse', tMain('main.engine.filesInUse')))
+        }
+        await fs.mkdir(pin.download)
+      }
+      for (const step of steps) {
+        if (!realEngineFolder(step.pin!.familyDir, step.pin!.download)) {
+          return await failed(new EngineStepError('install', tMain('main.engine.extractFailed')))
+        }
+        if (source) continue
+        job.receivedBytes = 0
+        job.totalBytes = null
+        const outcome = await this.fetchArchive(job, inDownload(step), controller)
+        if (outcome === 'aborted') return await stopped()
+        if (outcome !== 'ok') {
+          await removeWork(false)
+          return false
+        }
+        if (controller.signal.aborted) return await stopped()
+      }
+      if (source) {
+        // T8.5b (record §6.5 "The file way: the window and the files"): the chosen files fill `.download/` in place of
+        // the download; the progress counts the bytes copied of the archives' bytes. Any other end than a whole set
+        // removes every copy with the work folders, and the job ends with the fill's reason.
+        const targets = steps.map((s) => ({ dest: inDownload(s).zipDest, sizeBytes: s.sizeBytes ?? -1, sha256: s.plan.sha256 }))
+        const total = targets.reduce((sum, t) => sum + Math.max(0, t.sizeBytes), 0)
+        job.status = 'downloading'
+        job.receivedBytes = 0
+        job.totalBytes = total
+        const filled = await source.fill(targets, (copied) => (job.receivedBytes = Math.min(copied, total)), controller.signal)
+        if (filled.kind === 'aborted' || controller.signal.aborted) return await stopped()
+        if (filled.kind === 'failed') {
+          await removeWork(false)
+          job.status = 'failed'
+          this.noteEnd(job, filled.reason, undefined, filled.space)
+          return false
+        }
+      }
+      job.status = 'extracting'
+      const shortfall = await this.missingRoom(steps.map((s) => ({ ...s, plan: inDownload(s) })))
+      if (controller.signal.aborted) return await stopped()
+      if (shortfall) {
+        job.status = 'failed'
+        job.error = tMain('main.engine.notEnoughSpace', spaceFigures(shortfall))
+        this.noteEnd(job, 'noSpace', undefined, shortfall)
+        await removeWork(false)
+        return false
+      }
+      // (2) the stage: the main build into `.new/`, then the net into `.new/cpu/`.
+      for (const family of families) {
+        const pin = pinOf(family)
+        if ((await removePinEntry(fs, pin.familyDir, pin.staging)) === 'failed') {
+          return await failed(new EngineStepError('filesInUse', tMain('main.engine.filesInUse')))
+        }
+        const own = steps.filter((s) => s.family === family)
+        for (const step of [...own.filter((s) => s.main), ...own.filter((s) => !s.main)]) {
+          if (controller.signal.aborted) return await stopped()
+          await stageEngineInstall(inDownload(step), step.main ? pin.staging : join(pin.staging, 'cpu'), {
+            extract: this.deps.extractImpl,
+            signal: controller.signal,
+            log: this.deps.log
+          })
+        }
+        for (const step of steps.filter((s) => s.family === family)) {
+          if (!engineFolderComplete(planInFolder(step.plan, step.main ? pin.staging : join(pin.staging, 'cpu')))) {
+            return await failed(new EngineStepError('incomplete', tMain('main.engine.binaryMissing')))
+          }
+        }
+      }
+      if (controller.signal.aborted) return await stopped()
+    } catch (error) {
+      if (controller.signal.aborted || job.status === 'cancelled') return await stopped()
+      return await failed(error)
+    }
+    // (3) the switch: from here a cancel is too late (as a swap's first rename, #986 review 3).
+    this.swapping = job.jobId
+    const standing = new Set<EngineFamily>()
+    for (const family of families) {
+      try {
+        await fs.lstat(pinOf(family).live)
+        standing.add(family)
+      } catch {
+        // no entry at `<os>@<P>`
+      }
+    }
+    /**
+     * The busy refusal: `notReplaced` with its words, only the stage removed. The job's end is set before that removal
+     * (seconds on a stick), so a Cancel landing during it finds the job ended and keeps the refusal (T8.8 E8).
+     */
+    const refuse = async (why: Parameters<typeof tMain>[0]): Promise<false> => {
+      job.status = 'failed'
+      job.error = tMain(why)
+      this.noteEnd(job, 'notReplaced')
+      if (this.swapping === job.jobId) this.swapping = null
+      await removeWork(true)
+      return false
+    }
+    // (a) only where an entry stands: a busy engine refuses, and only the stage goes (T8.0h S1). T8.8 E2: the
+    // knowledge-pack tools, which no pause stops, running refuse with release 1's words (its start()'s "in use").
+    const replacing = families.filter((f) => standing.has(f))
+    if (replacing.length > 0 && hooks) {
+      const why = hooks.locked()
+        ? 'main.settings.locked'
+        : hooks.busy(replacing)
+          ? 'main.engine.updateBusy'
+          : replacing.includes('kiwix_tools') && hooks.stillRunning(['kiwix_tools']).length > 0
+            ? 'main.engine.knowledgePackToolsRunning'
+            : null
+      if (why !== null) return await refuse(why)
+    }
+    // (b) per family (T8.8 E2): the users of a family whose standing entry (c) removes (not busy, or (a) refused), and
+    // of a family whose copy ran before, when idle (an install with no copy before pauses nothing).
+    const hadCopy = families.filter((f) => {
+      const before = steps.find((s) => s.family === f && s.main)
+      return before !== undefined && existsSync(before.plan.binaryPath)
+    })
+    const pausing = hooks ? families.filter((f) => standing.has(f) || (hadCopy.includes(f) && !hooks.busy([f]))) : []
+    const releases = families.map((family) => holdEngineSpawns(family))
+    let paused = false
+    /** T8.8 E3: the steps of the families switched in so far, told on an end that did not switch every family. */
+    const switched: InstallStep[] = []
+    let whole = false
+    try {
+      if (pausing.length > 0) {
+        paused = true
+        await hooks!.pause(pausing)
+      }
+      // T8.8 E2: after the pause and before (c), nothing may still run from an entry (c) would remove (as #516's
+      // update asks after its pause); a user that outlived the pause ends the job as (a)'s busy refusal.
+      const running = replacing.length > 0 && hooks ? hooks.stillRunning(replacing) : []
+      if (running.length > 0) {
+        return await refuse(running.some((f) => f !== 'kiwix_tools') ? 'main.engine.updateBusy' : 'main.engine.knowledgePackToolsRunning')
+      }
+      for (const family of families) {
+        const pin = pinOf(family)
+        // (c) the entry at `<os>@<P>`, by the removal row.
+        if (standing.has(family) && (await removePinEntry(fs, pin.familyDir, pin.live)) === 'failed') {
+          return await failed(new EngineStepError('install', tMain('main.engine.filesInUse')))
+        }
+        // (d) the one rename.
+        try {
+          await renamePinFolder(fs, pin.staging, pin.live)
+        } catch (error) {
+          if (renameMayClear(error)) return await failed(new EngineStepError('filesInUse', tMain('main.engine.filesInUse'), true), 'both')
+          return await failed(error)
+        }
+        switched.push(...steps.filter((s) => s.family === family))
+        // (e) CF-35: the family's programs under the pin folder and under `<os>/`.
+        for (const program of [...programsIn(family, pin.live), ...programsIn(family, pin.release1)]) invalidateBinaryVerification(program)
+        // (4) the archives' folder.
+        await removePinEntry(fs, pin.familyDir, pin.download)
+        this.deps.log?.('Engine installed into its pin folder', { family, pin: pin.pin })
+      }
+      whole = true
+      return true
+    } finally {
+      if (this.swapping === job.jobId) this.swapping = null
+      for (const release of releases) release()
+      // (f) every end of a switch that paused.
+      if (paused) {
+        await hooks!.resume().catch((err: unknown) => this.deps.log?.('Engine users could not be resumed', String(err)))
+      }
+      // T8.8 E3: a switch that ended part-way tells the families it switched in, as release 1's path tells its replaced
+      // steps; the job's end reason stays the failure's own (a whole switch is told by run()).
+      if (!whole && switched.length > 0) this.notifyInstalled(switched.map(inPinFolder))
+    }
   }
 
   /** #986 review 3: the steps a job's recovery moved in and has not told yet (and forget them). */
@@ -1863,12 +2330,81 @@ function irreplaceableLeftover(
 
 /**
  * Does `step` find a leftover it must not delete (#986 review, `irreplaceableLeftover`) beside its install
- * folder, or, for a main build, beside its `cpu/` net's? Throws when a folder lies outside the drive root.
+ * folder, or, for a main build, beside its `cpu/` net's? A marker it cannot read is no marker here, as a damaged one
+ * (T8.5c round 3: the job read it again first, `heldAfterRetries`). Throws when a folder lies outside the drive root.
  */
 function holdsIrreplaceableLeftover(rootPath: string, step: InstallStep): boolean {
   if (irreplaceableLeftover(step.plan, engineSwapDirs(rootPath, step.plan.extractTo), step.main, step.cpuNet)) return true
   if (!step.main || !step.cpuNet) return false
   return irreplaceableLeftover(step.cpuNet, engineSwapDirs(rootPath, step.cpuNet.extractTo), false)
+}
+
+/**
+ * T8.5c (R2 M-1 = R1 F-5): the first marker of an engine family's swap layout that cannot be read just now
+ * (`readRuntimeMarkerState`'s `unreadable`: an antivirus holding it, a denied read), or null. "Complete" reads such a
+ * marker as none, so on it the start's recovery deleted the only whole copy, rolled an update back or replaced a whole
+ * `cpu/` net; as at the pre-spawn check (#1012 round 6) it is no verdict, and the start leaves the family as it is. A
+ * job the user asks for reads it again first and then goes on (`heldAfterRetries`, round 3). The layout is `plan`'s install folder
+ * with its `.new` and `.old`, and with `netPlan` the `cpu/` net's folder names inside each of the three
+ * (`NESTED_NET_FOLDERS`): every marker those may judge. Read only when a leftover lies beside the install or its
+ * net, so a start with none reads nothing more. `marker` names the copy by its folder, relative to the family's
+ * (`win.old/cpu`), and `code` is the read's errno code: content-free. Never throws.
+ */
+function heldEngineMarker(
+  rootPath: string,
+  plan: RuntimeDownloadPlan,
+  netPlan?: RuntimeDownloadPlan
+): { marker: string; code: string | null } | null {
+  let units: EngineSwapDirs[]
+  try {
+    units = [engineSwapDirs(rootPath, plan.extractTo), ...(netPlan ? [engineSwapDirs(rootPath, netPlan.extractTo)] : [])]
+  } catch {
+    return null
+  }
+  if (!units.some((d) => present(d.staging) || present(d.previous))) return null
+  const own = units[0]
+  const copies = new Set<string>()
+  for (const d of units) for (const dir of [d.live, d.staging, d.previous]) copies.add(dir)
+  if (netPlan) {
+    for (const dir of [own.live, own.staging, own.previous]) for (const n of NESTED_NET_FOLDERS) copies.add(join(dir, n))
+  }
+  for (const dir of copies) {
+    const state = readRuntimeMarkerState(dir)
+    if (state.kind === 'unreadable') return { marker: relative(dirname(own.live), dir).split(sep).join('/'), code: state.code }
+  }
+  return null
+}
+
+/** What the start logs for a family `heldEngineMarker` leaves as it is. */
+const HELD_MARKER_NOTE = 'Engine swap recovery: a marker could not be read just now; this family is left as it is'
+
+/**
+ * T8.5c round 3: how many times an engine job reads a family's markers while one cannot be read (`heldEngineMarker`),
+ * and how long it waits between: five reads, 250 ms apart, so a hold has about a second (an antivirus scan of a
+ * fresh file, an indexer) to clear.
+ */
+const HELD_MARKER_READS = 5
+const HELD_MARKER_WAIT_MS = 250
+
+/**
+ * The marker of `step`'s layout still unreadable after `HELD_MARKER_READS` reads (`heldEngineMarker`), or null once
+ * every marker reads (as a marker, absent or damaged): the job's own recovery then judges them as read. The first
+ * unreadable read is logged, content-free. The wait never holds the main thread.
+ */
+async function heldAfterRetries(
+  rootPath: string,
+  step: InstallStep,
+  log: EngineLog
+): Promise<{ marker: string; code: string | null } | null> {
+  const read = (): { marker: string; code: string | null } | null =>
+    heldEngineMarker(rootPath, step.plan, step.main ? step.cpuNet : undefined)
+  let held = read()
+  if (held) log?.('Engine job: a marker could not be read just now; it is read again', { family: step.family, ...held })
+  for (let n = 1; held && n < HELD_MARKER_READS; n++) {
+    await sleep(HELD_MARKER_WAIT_MS)
+    held = read()
+  }
+  return held
 }
 
 /**
@@ -1899,13 +2435,309 @@ export interface StageEngineOptions {
   /** A cancel: it reaches the extractor, and a stage it lands on throws. */
   signal?: AbortSignal
   log?: (msg: string, meta?: unknown) => void
+  /** F-33 (T8.5a, G-26): what starts the link listing's child (default `child_process.spawn`), a seam for its row. */
+  listSpawn?: ExtractSpawn
+}
+
+/** An archive name the link repair reads (#1045): a tar.gz, the macOS and Linux release format (fetch-runtime.sh's `case`). */
+const TAR_GZ_NAME = /\.(tar\.gz|tgz)$/i
+
+/** The most a link listing may print (#1045): a release lists some hundred members, this room tens of thousands. */
+const LINK_LISTING_MAX_BYTES = 8 * 1024 * 1024
+
+/** One link an archive lists: its name and its target, as the archive writes them; `hard` for a hard link. */
+interface ArchiveLink {
+  name: string
+  target: string
+  hard: boolean
+}
+
+/**
+ * #1045: the links the tar.gz at `archivePath` lists, read with the OS's tar (`tar -tvzf -`) as fetch-runtime.sh
+ * reads them: the archive goes in on stdin, so no path is on the command line (#767, #856) and the child holds no
+ * file on the drive. GNU tar and bsdtar print a symbolic link as `l… <name> -> <target>` and a hard link as
+ * `h… <name> link to <target>`; a name or a target holding white space is not read (as the script's `sed`). Null
+ * when the listing fails, is cancelled, runs past the extractor's deadline or prints more than `LINK_LISTING_MAX_BYTES`.
+ * A stopped listing is stopped as the extractor stops its tar (#999, T8.5c round 3): SIGTERM, then SIGKILL after
+ * `EXTRACT_KILL_GRACE_MS`, and it settles once the child has exited, or after `EXTRACT_GONE_BOUND_MS` with a log line.
+ */
+function listArchiveLinks(
+  archivePath: string,
+  cwd: string,
+  signal?: AbortSignal,
+  log?: EngineLog,
+  spawnChild: ExtractSpawn = spawn
+): Promise<ArchiveLink[] | null> {
+  return new Promise((resolvePromise) => {
+    let child: ChildProcess
+    try {
+      // F-33 (T8.5a): the listing gets the extract's environment, and a seam (`StageEngineOptions.listSpawn`) for its row.
+      child = spawnChild(resolveTarBinary(), ['-tvzf', '-'], {
+        cwd,
+        stdio: ['pipe', 'pipe', 'ignore'],
+        env: tarChildEnv(process.env, process.platform),
+        windowsHide: true
+      })
+    } catch {
+      return resolvePromise(null)
+    }
+    // #790: both pipes get an error listener before anything else (a stream error with none crashes the main process).
+    // A failed stdout leaves a listing that cannot be trusted: it is stopped, as on the deadline. A failed stdin is
+    // tar done reading before the end (past the end-of-archive blocks, or a broken archive): its exit code decides.
+    guardChildStdio(child, 'the engine archive listing', (stream) => {
+      if (stream === 'stdout') stop()
+    })
+    const source = createReadStream(archivePath)
+    const chunks: Buffer[] = []
+    let bytes = 0
+    let settled = false
+    let stopping = false
+    const timers: Array<ReturnType<typeof setTimeout>> = []
+    const later = (ms: number, fn: () => void): void => {
+      const timer = setTimeout(fn, ms)
+      timer.unref?.()
+      timers.push(timer)
+    }
+    const finish = (links: ArchiveLink[] | null): void => {
+      if (settled) return
+      settled = true
+      for (const timer of timers) clearTimeout(timer)
+      signal?.removeEventListener('abort', stop)
+      source.destroy()
+      resolvePromise(links)
+    }
+    const stop = (): void => {
+      if (settled || stopping) return
+      stopping = true
+      signal?.removeEventListener('abort', stop)
+      source.destroy()
+      later(EXTRACT_KILL_GRACE_MS, () => {
+        try {
+          child.kill('SIGKILL')
+        } catch {
+          /* already gone */
+        }
+        later(EXTRACT_GONE_BOUND_MS, () => {
+          log?.('tar did not exit after it was killed: the link listing is given up on', {
+            graceMs: EXTRACT_KILL_GRACE_MS,
+            goneBoundMs: EXTRACT_GONE_BOUND_MS
+          })
+          finish(null)
+        })
+      })
+      try {
+        child.kill()
+      } catch {
+        /* already gone */
+      }
+    }
+    later(extractDeadlineMs(), stop)
+    if (signal?.aborted) stop()
+    else signal?.addEventListener('abort', stop, { once: true })
+    source.on('error', stop)
+    if (child.stdin) source.pipe(child.stdin)
+    child.stdout?.on('data', (chunk: Buffer) => {
+      if (stopping) return
+      bytes += chunk.length
+      if (bytes > LINK_LISTING_MAX_BYTES) return stop()
+      chunks.push(chunk)
+    })
+    child.on('exit', () => {
+      if (stopping) finish(null)
+    })
+    child.on('error', (err: NodeJS.ErrnoException) => {
+      // As the extractor: a kill that could not be delivered says nothing about whether tar is gone (the SIGKILL and
+      // the bound settle it); a spawn that failed means there never was a child.
+      if (!stopping || (typeof err.syscall === 'string' && err.syscall.startsWith('spawn'))) finish(null)
+    })
+    child.on('close', (code: number | null) => {
+      if (stopping || code !== 0) return finish(null)
+      const links: ArchiveLink[] = []
+      for (const line of Buffer.concat(chunks).toString('utf8').split(/\r?\n/)) {
+        const m = /^l.*\s(\S+)\s->\s(\S+)$/.exec(line)
+        const h = m ? null : /^h.*\s(\S+)\slink to\s(\S+)$/.exec(line)
+        if (m) links.push({ name: m[1], target: m[2], hard: false })
+        else if (h) links.push({ name: h[1], target: h[2], hard: true })
+      }
+      finish(links)
+    })
+  })
+}
+
+/**
+ * #1045: does a link the archive lists leave the folder `dir` it is unpacked in, by its name or by its target (read
+ * from the link's own folder)? fetch-runtime.sh's rule (`stays_inside`): an absolute name (`/`, `\`, a drive letter)
+ * or a `..` that climbs above the folder. And, by this host's own path rules, a name that resolves outside `dir` (a
+ * `\` is a separator on Windows), as every other key the app reads from an archive or a marker (`recordedFilePath`).
+ */
+function linkLeavesFolder(dir: string, link: ArchiveLink): boolean {
+  const absolute = (p: string): boolean => /^([/\\]|[A-Za-z]:)/.test(p)
+  const climbsOut = (p: string): boolean => {
+    let depth = 0
+    for (const seg of p.split('/')) {
+      if (seg === '' || seg === '.') continue
+      depth += seg === '..' ? -1 : 1
+      if (depth < 0) return true
+    }
+    return false
+  }
+  const target = `${posix.dirname(link.name)}/${link.target}`
+  if (absolute(link.name) || absolute(link.target) || climbsOut(link.name) || climbsOut(target)) return true
+  return recordedFilePath(dir, link.name) === null || recordedFilePath(dir, target) === null
+}
+
+/**
+ * T8.5c round 3: does the folder `dir` hold a symbolic link anywhere (a junction too: Node reads one as a link)? Links
+ * are never entered. A folder that cannot be read answers true: no link can be ruled out.
+ */
+async function holdsLink(dir: string): Promise<boolean> {
+  try {
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      if (entry.isSymbolicLink()) return true
+      if (entry.isDirectory() && (await holdsLink(join(dir, entry.name)))) return true
+    }
+    return false
+  } catch {
+    return true
+  }
+}
+
+/** A failed tar `mendTarFailure` mended: what `judgeMendedTar` needs for its verdict, after the flatten. */
+interface MendedTar {
+  failure: TarExitError
+  /** The log lines' content-free fields: the pinned archive's name and tar's exit code. */
+  at: { archive: string; exitCode: number }
+  /** Each regular member's size in the archive (`archiveMemberSizes`). */
+  sizes: Map<string, number>
+  /** The members tar's own listing calls links (symbolic or hard). */
+  links: Set<string>
+  /** How many link copies were made. */
+  copies: number
+}
+
+/**
+ * #1045: mend a tar that ran to its end and failed (`TarExitError`) on a tar.gz, as fetch-runtime.sh does after its
+ * extraction. The macOS and Linux release archives carry version links (`libllama.so` → `libllama.so.0` → …), and a
+ * drive that holds no links (exFAT, the Kit's file system) makes tar fail each one; the loader needs only the names.
+ * So every symbolic link the archive lists (`listArchiveLinks`) that is missing in `dir` becomes a copy of its target,
+ * in up to four passes (links chain, listed before what they name). A link whose name or target leaves `dir`
+ * (`linkLeavesFolder`) refuses the install: it throws, and the stage's caller deletes `dir`. No mend (null) when the
+ * archive cannot be listed in-process (`members`) or sized per member (`archiveMemberSizes`), or tar cannot list its
+ * links, or when the folder holds any link at all (round 3: a drive that holds links is not the one this repairs, and
+ * a link tar made would decide where a copy goes). Runs before the flatten, so the names are the archive's. Whether
+ * the copy is whole is `judgeMendedTar`'s verdict, by the
+ * member check's own rules after the flatten. Logs content-free (the pinned archive's name, tar's exit code).
+ */
+async function mendTarFailure(
+  archivePath: string,
+  dir: string,
+  members: string[] | null,
+  failure: TarExitError,
+  opts: StageEngineOptions
+): Promise<MendedTar | null> {
+  const at = { archive: basename(archivePath), exitCode: failure.exitCode }
+  // T8.5c round 3 (R2 N-2): the repair is for a drive that holds no links. Where tar made one, its target, not the
+  // names this checks, decides where a copy reads or writes: no repair, tar's failure stands as before #1045.
+  if (await holdsLink(dir)) {
+    opts.log?.('tar failed and the folder holds a link: no repair', at)
+    return null
+  }
+  const sizes = members === null ? null : await archiveMemberSizes(archivePath)
+  const links = sizes === null ? null : await listArchiveLinks(archivePath, dir, opts.signal, opts.log, opts.listSpawn)
+  if (members === null || sizes === null || links === null) {
+    opts.log?.('tar failed and the archive could not be listed or sized: no link is copied', at)
+    return null
+  }
+  const symlinks = links.filter((link) => !link.hard)
+  for (const link of symlinks) {
+    if (linkLeavesFolder(dir, link)) {
+      throw new Error(`extracted archive member escapes the install dir: ${link.name} -> ${link.target}`)
+    }
+  }
+  const exists = (p: string): Promise<boolean> => lstat(p).then(() => true, () => false)
+  const listed = new Set(members)
+  let copies = 0
+  for (let pass = 0; pass < 4; pass++) {
+    let unresolved = 0
+    for (const link of symlinks) {
+      const to = join(dir, ...link.name.split('/'))
+      if (!listed.has(link.name) || (await exists(to))) continue
+      const from = resolve(dir, ...posix.dirname(link.name).split('/'), ...link.target.split('/'))
+      if (!(await stat(from).then((s) => s.isFile(), () => false))) {
+        unresolved++
+        continue
+      }
+      await mkdir(dirname(to), { recursive: true })
+      await copyFile(from, to, fsConstants.COPYFILE_EXCL)
+      copies++
+    }
+    if (unresolved === 0) break
+  }
+  return { failure, at, sizes, links: new Set(links.map((link) => link.name)), copies }
+}
+
+/**
+ * #1045: the verdict on a tar `mendTarFailure` mended, by the member check's own rules (#998): each member the archive
+ * lists where the flatten put it (`stagedMemberKey`), less what the family leaves out (`leftOut`, removed by now) and
+ * macOS metadata (never listed). A link is there as a link or as a copy of its target. Every other member must be a
+ * file of exactly the size the archive gives (#1045 round 2): a member tar wrote short, on an I/O error or a full
+ * drive, is there too, and would be recorded as the engine's; one the archive gives no size for, or with something
+ * other than a file in its place, cannot be sized. A member whose name tar never writes where it says (absolute, or
+ * with a `..` step) is not there: tar refused it. Anything missing or not whole: tar's own failure stands
+ * (`mended.failure` is thrown), after a content-free log line per kind (a count and up to 20 member names).
+ */
+async function judgeMendedTar(
+  dir: string,
+  members: readonly string[],
+  flattened: string,
+  leftOut: ReadonlySet<string>,
+  mended: MendedTar,
+  opts: StageEngineOptions
+): Promise<void> {
+  const missing: string[] = []
+  const unsized: string[] = []
+  for (const member of members) {
+    const key = stagedMemberKey(member, flattened)
+    if (key !== null && leftOut.has(key.toLowerCase())) continue
+    const st = key === null ? null : await lstat(join(dir, ...key.split('/'))).catch(() => null)
+    if (!st) {
+      missing.push(member)
+      continue
+    }
+    const size = mended.sizes.get(member)
+    if (size !== undefined) {
+      if (!st.isFile() || st.size !== size) unsized.push(member)
+    } else if (!mended.links.has(member) || (!st.isFile() && !st.isSymbolicLink())) {
+      unsized.push(member)
+    }
+  }
+  if (missing.length > 0) {
+    opts.log?.('tar failed and files the archive lists are still missing after the link copies', {
+      ...mended.at,
+      count: missing.length,
+      missing: missing.slice(0, 20)
+    })
+  }
+  if (unsized.length > 0) {
+    opts.log?.('tar failed and files the archive lists cannot be sized or are not the size it gives', {
+      ...mended.at,
+      count: unsized.length,
+      files: unsized.slice(0, 20)
+    })
+  }
+  if (missing.length > 0 || unsized.length > 0) throw mended.failure
+  opts.log?.('tar failed, and every member the archive lists is there with its links copied', {
+    ...mended.at,
+    copies: mended.copies
+  })
 }
 
 /**
  * Build a complete, checked, marked install of `plan` in `stagingDir` (#986), from the verified archive at
  * `plan.zipDest`, and return the plan rebased onto `stagingDir`. A leftover `stagingDir` goes first
  * (marker first; one that cannot go fails the stage). The archive is moved in (#856: tar is given only
- * `./<name>` and runs inside the folder), listed (#998: `archiveMembers`), extracted, flattened, cleared
+ * `./<name>` and runs inside the folder), listed (#998: `archiveMembers`), extracted (#1045: on a drive that holds
+ * no links, a tar.gz's links are made copies of their targets, `mendTarFailure`), flattened, cleared
  * of the family's left-out executables (#729), swept for escaping links (SEC-2), and deleted; then every
  * member the archive lists must be there (#998: an antivirus can take a fresh file; a listing that cannot
  * be read skips this with a log line), and every required file; the executables get their mode, EVERY
@@ -1930,7 +2762,17 @@ export async function stageEngineInstall(
   await renameWithRetry(plan.zipDest, staged.zipDest)
   // #998: what the verified archive holds, read from the archive itself (as its size, #986).
   const members = await archiveMembers(staged.zipDest)
-  await (opts.extract ?? extractWithTar)(staged.zipDest, stagingDir, opts.signal, opts.log)
+  /** #1045: a failed tar whose links were copied; the member check below gives its verdict. */
+  let mended: MendedTar | null = null
+  try {
+    await (opts.extract ?? extractWithTar)(staged.zipDest, stagingDir, opts.signal, opts.log)
+  } catch (err) {
+    // #1045: a tar.gz's version links on a drive that holds none fail tar every time; their copies mend it
+    // (`mendTarFailure`). Any other failure stands, and so does a tar that was stopped. The Windows archives are zips.
+    if (!(err instanceof TarExitError) || opts.signal?.aborted || !TAR_GZ_NAME.test(staged.zipDest)) throw err
+    mended = await mendTarFailure(staged.zipDest, stagingDir, members, err, opts)
+    if (!mended) throw err
+  }
   if (opts.signal?.aborted) throw new Error('engine install cancelled after the extraction')
   const flattened = await flattenNestedBinary(staged)
   // #729: what the family never keeps (`llama-connect`, the `--connect` tunnel) goes before
@@ -1963,6 +2805,8 @@ export async function stageEngineInstall(
     opts.log?.('The engine archive could not be listed: no member check', { archive: basename(staged.zipDest) })
   } else {
     const leftOut = new Set(staged.excludedPaths.map((p) => markerBinaryKey(stagingDir, p).toLowerCase()))
+    // #1045: a mended tar must also leave every regular member whole (its size), or tar's failure stands.
+    if (mended) await judgeMendedTar(stagingDir, members, flattened, leftOut, mended, opts)
     listed = new Set()
     for (const member of members) {
       const key = stagedMemberKey(member, flattened)
@@ -2206,6 +3050,8 @@ function carryCpuNetSync(
  *  (`cpu.new`, `cpu.old`) is finished or rolled back there (#986 review 2).
  *  - Else neither copy is whole: carry `.old/cpu` (the net must not go with an incomplete `.old`), then
  *    delete `.new` and `.old`.
+ * A family any of whose markers cannot be read just now (`heldEngineMarker`, T8.5c) is left as it is, net included,
+ * with a warning: such a read is no verdict, and the next start decides.
  * Renames run here, synchronously, each once: a refusal is logged and the layout left as it is, never
  * made worse. Deletes run in the background, marker first. A rename refused because the drive cannot be
  * written is where the app-update plan's "run the complete copy where it lies" (CE-F10) would hook: the
@@ -2244,6 +3090,12 @@ export function recoverEngineSwaps(
     return
   }
   for (const e of engines) {
+    // T8.5c: a marker of the family's layout that cannot be read just now leaves all of it, main build and net, as it is.
+    const held = heldEngineMarker(rootPath, e.plan, e.cpuNet)
+    if (held) {
+      logs.warn?.(HELD_MARKER_NOTE, { family: e.family, ...held })
+      continue
+    }
     recover(e.family, e.plan, true, e.cpuNet)
     if (e.cpuNet) recover(e.family, e.cpuNet, false)
   }

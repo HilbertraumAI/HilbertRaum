@@ -1,0 +1,89 @@
+{
+  "contract": "The drive states of the \"Go back\" cases (app-update task T8.0g; record 6.10 \"P8's \\\"Go back\\\" values\", 8.5 \"When \\\"Go back\\\" writes, and what\"). Running version 1.1.0, target <t> 1.0.0. Written from the record alone (PROVENANCE.md)",
+  "schema": "schema.md",
+  "bases": {
+    "ready": {
+      "note": "../hook/bases.json's done-p8 (the hook ran whole at an earlier 1.1.0 start on this system: updates/confirmed/1.1.0_{os}, the content set saved, the reconcile done) with a record of exact bytes (`record` below) and config/kit-support.txt; updates/previous/ holds the three 1.0.0 apps; nothing in progress",
+      "extends": "../hook/bases.json#done-p8",
+      "entries": {
+        "config/drive-release.json": {
+          "text": "{\n  \"format\": 1,\n  \"app_version\": \"1.1.0\",\n  \"systems\": [\n    \"darwin\",\n    \"linux\",\n    \"win32\"\n  ],\n  \"files\": [\n    {\n      \"path\": \"Start HilbertRaum.cmd\",\n      \"sha256\": \"cc284915d6b4ff6b3a100846bd088c4c805d4ce95a43a57108a113c75f75d45b\"\n    }\n  ],\n  \"kit_batch\": \"G7\",\n  \"highest_version_seen\": \"1.1.0\"\n}\n"
+        },
+        "config/kit-support.txt": {
+          "text": "kit support 2031-12-31\n"
+        }
+      }
+    },
+    "back-folder": {
+      "note": "ready, and an unfinished \"Go back\" of an earlier process on this computer and boot: updates/applying/ as its hand-off wrote it (6.10 \"`handoff.txt`\", 5.4 \"`applying/` write order\"); its app has ended; no script has started",
+      "extends": "ready",
+      "entries": {
+        "updates/applying/handoff.txt": {
+          "lines": [
+            "pid {pid.dead}",
+            "version 1.1.0",
+            "budget 30",
+            "os {os}",
+            "boot {boot}",
+            "mode back",
+            "to 1.0.0"
+          ],
+          "eol": "lf"
+        },
+        "updates/applying/apply.cmd": {
+          "bundle": "apply/apply.cmd"
+        },
+        "updates/applying/apply.sh": {
+          "bundle": "apply/apply.sh"
+        },
+        "updates/applying/finish-1": {
+          "empty": true
+        }
+      }
+    }
+  },
+  "record": {
+    "why": "8.5: the record Go back reads in `ready`: two-space JSON with a final LF, as the serializer writes it (../../readers/f13-drive-release/expected-record.json's form)",
+    "object": {
+      "format": 1,
+      "app_version": "1.1.0",
+      "systems": [
+        "darwin",
+        "linux",
+        "win32"
+      ],
+      "files": [
+        {
+          "path": "Start HilbertRaum.cmd",
+          "sha256": "cc284915d6b4ff6b3a100846bd088c4c805d4ce95a43a57108a113c75f75d45b"
+        }
+      ],
+      "kit_batch": "G7",
+      "highest_version_seen": "1.1.0"
+    },
+    "text": "{\n  \"format\": 1,\n  \"app_version\": \"1.1.0\",\n  \"systems\": [\n    \"darwin\",\n    \"linux\",\n    \"win32\"\n  ],\n  \"files\": [\n    {\n      \"path\": \"Start HilbertRaum.cmd\",\n      \"sha256\": \"cc284915d6b4ff6b3a100846bd088c4c805d4ce95a43a57108a113c75f75d45b\"\n    }\n  ],\n  \"kit_batch\": \"G7\",\n  \"highest_version_seen\": \"1.1.0\"\n}\n",
+    "sha256": "0c99c1359f4acded8bba0550f95b25a757f75551b378fc824bf7299d9904f157"
+  },
+  "recordAfterGoBack": {
+    "why": "8.5 \"When \\\"Go back\\\" writes, and what\": format 1, app_version <t>, and systems, files, highest_version_seen and every other field as the record holds them",
+    "object": {
+      "format": 1,
+      "app_version": "1.0.0",
+      "systems": [
+        "darwin",
+        "linux",
+        "win32"
+      ],
+      "files": [
+        {
+          "path": "Start HilbertRaum.cmd",
+          "sha256": "cc284915d6b4ff6b3a100846bd088c4c805d4ce95a43a57108a113c75f75d45b"
+        }
+      ],
+      "kit_batch": "G7",
+      "highest_version_seen": "1.1.0"
+    },
+    "text": "{\n  \"format\": 1,\n  \"app_version\": \"1.0.0\",\n  \"systems\": [\n    \"darwin\",\n    \"linux\",\n    \"win32\"\n  ],\n  \"files\": [\n    {\n      \"path\": \"Start HilbertRaum.cmd\",\n      \"sha256\": \"cc284915d6b4ff6b3a100846bd088c4c805d4ce95a43a57108a113c75f75d45b\"\n    }\n  ],\n  \"kit_batch\": \"G7\",\n  \"highest_version_seen\": \"1.1.0\"\n}\n",
+    "sha256": "ad2a65603d48a90439279b60e69c98cb143560dddf19341a67dac8d742edc9f3"
+  }
+}

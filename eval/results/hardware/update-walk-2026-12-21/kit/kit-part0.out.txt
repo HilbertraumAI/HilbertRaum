@@ -1,0 +1,17 @@
+# P11b T11.6 round 5 walk part 0, 2026-12-21T23:50:27.8256396+01:00, 64-bit True
+# env: HILBERTRAUM_UPDATE_WALK=1 HILBERTRAUM_UPDATE_WALK_AV_EXCEPTION=in HILBERTRAUM_UPDATE_WALK_MULTI=1 HILBERTRAUM_UPDATE_WALK_PART=0
+# cwd <repo>\apps\desktop; HEAD 8b1c6d93; status:
+# before: 55612407808 bytes free on E: (51,79 GB)
+# vitest output: <papers>\kit-part0.txt.vitest.txt
+# after: 55612407808 bytes free on E: (51,79 GB)
+# exit 0 after 1429 s, 2026-12-22T00:14:17.6897972+01:00
+# the new run: 09f8dd9f00a6
+
+ RUN  v4.1.12 <repo>/apps/desktop
+2026-12-21 23:14:05.615Z MS-C: the builds of darwin and linux came after 722 s (25 polls)
+ ✓ tests/manual/update-walk.test.ts (117 tests | 116 skipped) 1423900ms
+     ✓ builds vA, vB and the stub, signs the seven update files (macOS and Linux: two, U-B and U-S) and keeps them  1423748ms
+ Test Files  1 passed (1)
+      Tests  1 passed | 116 skipped (117)
+   Start at  23:50:31
+   Duration  1426.34s (transform 1.52s, setup 176ms, import 1.83s, tests 1423.90s, environment 0ms)

@@ -83,6 +83,27 @@ describe('t — lookup and interpolation', () => {
       expect(t('de', key, { scanned: 3 })).toMatch(/gelesen|durchsucht/i)
     }
   })
+
+  // App-update T5.14 (the owner's copy answer, 2026-11-29; class-A review F2 and R11). Where the app has no voice engine
+  // to install, the copy says "this computer": an Intel Mac runs the same system as an Apple Silicon one, which has an
+  // engine. And the knowledge-pack tools' consent names no download host, because the host differs per system (the
+  // Kiwix server on Windows, the project's engines-1 release on macOS and Linux) and the dialog shows the real address
+  // just below the text.
+  it('the voice-engine copy says "on this computer", and the knowledge-pack tools consent names no download host (T5.14)', () => {
+    for (const key of ['chat.dictation.engineUnsupported', 'chat.dictation.unavailableSystem', 'models.transcriber.engineUnsupported'] as MessageKey[]) {
+      expect(t('en', key), key).toMatch(/\bon this computer\b/i)
+      expect(t('en', key), key).not.toMatch(/operating system/i)
+    }
+    const explain = t('en', 'packs.tools.confirm.explain', { version: '3.8.1' })
+    expect(explain).toContain('from the address shown below')
+    expect(explain).not.toMatch(/server/i)
+    // No language names a host: no "Kiwix" but the programs' own name, no GitHub, no domain.
+    for (const lang of UI_LANGUAGE_CODES) {
+      const text = t(lang, 'packs.tools.confirm.explain', { version: '3.8.1' })
+      expect(text, lang).toContain('kiwix-tools 3.8.1')
+      expect(text.split('kiwix-tools').join(''), lang).not.toMatch(/kiwix|github|\.(org|com)\b/i)
+    }
+  })
 })
 
 describe('tCount — .one/.other plural pairs (n === 1 rule)', () => {
@@ -1271,6 +1292,147 @@ describe('a quoted label is the real one — the partial re-index toast (#805 W1
   })
 })
 
+describe('a quoted label is the real one — the update file dialog (app-update CF-24, T6.6a)', () => {
+  // Release 1's unlock texts C01 (`main.workspace.schemaUnreadable`) and X01 (`main.workspace.newer`) are frozen (no
+  // later update can change what release 1 says there) and tell the user to choose "Install update from a file…".
+  // Main's file dialog for an update file is titled `main.dialog.importUpdate` (docs/app-updates.md §3.5 "Who picks the
+  // file"): that label without its ellipsis, which belongs to the button that opens the dialog. So in every language
+  // the title plus the ellipsis is the label both texts name, set off as the language sets a label in a sentence: its
+  // own quotation marks (French with a no-break space inside them); English quotes it not at all and lets the label end
+  // its sentence ("choose Install update from a file… If", the M1 copy deck). The mapped type makes a newly registered
+  // language list its marks here. PR-6b's button and tab labels join this row (CF-24).
+  const TEXTS = ['main.workspace.schemaUnreadable', 'main.workspace.newer'] as const
+  const SET_OFF: { readonly [C in UiLanguage]: readonly [before: string, after: string] } = {
+    en: ['choose ', ' '],
+    de: ['„', '“'],
+    es: ['«', '»'],
+    fr: ['«\u{A0}', '\u{A0}»'],
+    it: ['«', '»'],
+    nl: ['“', '”'],
+    pl: ['„', '”'],
+    tr: ['“', '”'],
+    ru: ['«', '»'],
+    uk: ['«', '»']
+  }
+
+  it.each(UI_LANGUAGE_CODES)('%s: C01 and X01 name the dialog title plus "…"', (code) => {
+    const catalog = catalogOf(code)
+    const [before, after] = SET_OFF[code]
+    const label = `${before}${catalog['main.dialog.importUpdate']}…${after}`
+    expect(TEXTS.filter((key) => !catalog[key].includes(label)), `the texts that do not name ${label}`).toEqual([])
+  })
+
+  // PR-6b's two labels (T6.4b, rulings Q9): the import button is the label C01 and X01 name, and the Updates tab is the
+  // place the shipped "needs a newer version" texts (models, skills; every plural form) send the user to, written as
+  // `settings.title` → `settings.tab.updates` in that language.
+  const NAMES_THE_TAB = ['models.newerApp.hint', 'skills.incompatible.title', 'main.skills.incompatible']
+  it.each(UI_LANGUAGE_CODES)('%s: the import button is the dialog title plus "…", and the Updates tab is the one shipped texts name', (code) => {
+    const catalog = catalogOf(code)
+    expect(catalog['updates.import.button']).toBe(`${catalog['main.dialog.importUpdate']}…`)
+    const place = `${catalog['settings.title']} → ${catalog['settings.tab.updates']}`
+    const naming = Object.keys(catalog).filter(
+      (key) => NAMES_THE_TAB.includes(key) || key.startsWith('skills.reconcile.needsNewerApp.')
+    )
+    expect(naming.length, 'the three texts and at least two plural forms').toBeGreaterThanOrEqual(NAMES_THE_TAB.length + 2)
+    expect(naming.filter((key) => !catalog[key].includes(place)), `the texts that do not name ${place}`).toEqual([])
+  })
+})
+
+describe('a quoted label is the real one — PR-7b’s update texts (app-update T7.6; T7.1 part B review, lens A)', () => {
+  // An update help or text that tells the user to choose a button names that button's own label (copy deck T7.14 §2 and
+  // its §4 check "The glossary’s labels exactly"): the offers' "Restart and update" and "Continue the update", the
+  // restart questions' "Let it finish first", "Try again" (`main.dialog.unsavedReview.tryAgain`, the question's own
+  // button) and "Cancel the update", the fallback notice's "Try again", PR-6b's "Don’t install this update" and
+  // "Install update from a file…", and the unlock screen's sheet "Updates and help" (`gate.updates.title`). The start
+  // file "Start HilbertRaum" is named too and is never translated. English names a label unquoted; every other
+  // language quotes it in its own marks. Whatever a text quotes must be, byte for byte, one of the labels it names in
+  // the same catalog, in all ten. A language in NAMES_ITS_LABELS must also name each of its labels: each part of T7.6
+  // added its two languages when it translated, and PR-6b's "Continue the update" help joined once all ten did.
+  // PR-8a's texts (app-update T8.7a) follow the same rule: the go-back card's questions, refusals and failures name
+  // "Continue going back to version {version}" / "Continue going back", P7's "Let it finish first", "Try again" and
+  // "Not now", the sheet "Updates and help" and the start file; the "After the update" card names the AI Model screen's
+  // "Browse models" and "On this drive". A row's third entry, when it has one, stands for NAMES_ITS_LABELS: PR_8A_NAMES
+  // holds the languages T8.7a has translated, and its part B adds pl, tr, ru and uk (until then their English
+  // placeholder quotes nothing). A row's fourth entry lists labels the text may quote but need not: the stray-quote
+  // check accepts them byte for byte and the naming check ignores them, as for the AI Model screen's rail word
+  // (`nav.models`) that Russian and Ukrainian quote in a screen reference (design-guidelines §7; T8.7a B ruling 1).
+  const START_FILE = 'Start HilbertRaum'
+  type Label = MessageKey | typeof START_FILE
+  const NAMES_ITS_LABELS: readonly UiLanguage[] = ['en', 'de', 'es', 'it', 'fr', 'nl', 'pl', 'tr', 'ru', 'uk']
+  const PR_8A_NAMES: readonly UiLanguage[] = ['en', 'de', 'es', 'it', 'fr', 'nl', 'pl', 'tr', 'ru', 'uk']
+  const TO_THE_IMPORT: readonly Label[] = ['gate.updates.title', 'updates.import.button']
+  const TEXTS: ReadonlyArray<
+    readonly [text: MessageKey, labels: readonly Label[], names?: readonly UiLanguage[], mayQuote?: readonly Label[]]
+  > = [
+    ['updates.offer.ready.text', ['updates.offer.ready.button']],
+    ['updates.offer.ready.help', ['updates.staged.discard']],
+    ['updates.offer.ready.helpNoDiscard', ['gate.updates.title', 'updates.staged.discard']],
+    ['updates.restart.dialog.help', [START_FILE]],
+    ['updates.restart.taskRunning.help', ['updates.restart.taskRunning.wait']],
+    ['updates.restart.unsaved.help', ['main.dialog.unsavedReview.tryAgain', 'updates.restart.unsaved.cancel']],
+    ['updates.restart.notDriveApp.text', [START_FILE]],
+    ['updates.restart.notDriveApp.help', [START_FILE]],
+    ['updates.offer.continue.text', ['updates.offer.continue.button']],
+    ['updates.offer.continue.help', [START_FILE]],
+    ['updates.outcome.timeout.help', ['updates.offer.continue.button', START_FILE]],
+    ['updates.outcome.fallback.help', ['updates.outcome.fallback.retry']],
+    ['updates.outcome.ioError.help', TO_THE_IMPORT],
+    ['updates.outcome.restored.help', TO_THE_IMPORT],
+    ['updates.outcome.incomplete.help', TO_THE_IMPORT],
+    ['updates.outcome.wentBack.help', TO_THE_IMPORT],
+    ['updates.outcome.unknownResult.help', TO_THE_IMPORT],
+    ['updates.offer.olderThanDrive.help', [START_FILE]],
+    ['updates.import.inProgress.help', ['updates.offer.continue.button', START_FILE]],
+    // T7.8 A4: X01's twin, while an update started on the drive is to be finished, names "Continue the update" alone.
+    ['main.workspace.newerInProgress', ['updates.offer.continue.button']],
+    ['updates.after.newModels.how', ['models.library.browse'], PR_8A_NAMES, ['nav.models']],
+    ['updates.after.models.redownloadHint', ['models.library.onDrive', 'models.library.browse'], PR_8A_NAMES, ['nav.models']],
+    ['updates.goBack.taskRunning.help', ['updates.restart.taskRunning.wait'], PR_8A_NAMES],
+    ['updates.goBack.unsaved.help', ['main.dialog.unsavedReview.tryAgain', 'updates.restart.dialog.notNow'], PR_8A_NAMES],
+    ['updates.goBack.notDriveApp.text', [START_FILE], PR_8A_NAMES],
+    ['updates.goBack.notDriveApp.help', [START_FILE], PR_8A_NAMES],
+    ['updates.goBack.ioError.help', ['gate.updates.title'], PR_8A_NAMES],
+    ['updates.goBack.timeout.help', ['updates.goBack.continue.button', START_FILE], PR_8A_NAMES],
+    ['updates.goBack.timeout.helpNoVersion', ['updates.goBack.continue.buttonNoVersion', START_FILE], PR_8A_NAMES],
+    ['updates.goBack.continue.text', ['updates.goBack.continue.button'], PR_8A_NAMES],
+    ['updates.goBack.continue.textNoVersion', ['updates.goBack.continue.buttonNoVersion'], PR_8A_NAMES],
+    ['updates.goBack.continue.help', [START_FILE], PR_8A_NAMES],
+    ['updates.goBack.inProgress.help', ['updates.goBack.continue.button', START_FILE], PR_8A_NAMES],
+    ['updates.goBack.inProgress.helpNoVersion', ['updates.goBack.continue.buttonNoVersion', START_FILE], PR_8A_NAMES]
+  ]
+  /** The text inside each pair of quotation marks, any house style ("…", “…”, „…“, «…», French «\u{A0}…\u{A0}»). */
+  const quoted = (value: string): string[] =>
+    [...value.matchAll(/["“„«]([^"“”„«»]+)["”“»]/g)].map((match) => match[1].trim())
+
+  it.each(UI_LANGUAGE_CODES)('%s: each text quotes only the labels it names, as the catalog holds them', (code) => {
+    const catalog = catalogOf(code)
+    const labelOf = (label: Label): string => (label === START_FILE ? START_FILE : catalog[label])
+    for (const [text, labels, names = NAMES_ITS_LABELS, mayQuote = []] of TEXTS) {
+      const own = labels.map(labelOf)
+      const accepted = [...own, ...mayQuote.map(labelOf)]
+      const spans = quoted(catalog[text])
+      expect(spans.filter((span) => !accepted.includes(span)), `${text}: a quote that is none of "${accepted.join('", "')}"`).toEqual([])
+      if (!names.includes(code)) continue
+      const named = own.filter((label) => (code === 'en' ? catalog[text].includes(label) : spans.includes(label)))
+      expect(named, `${text} names each of its labels`).toEqual(own)
+    }
+  })
+
+  // T7.8 A4 (owner 2026-12-14 "New sentence"): X01's twin keeps X01's first two sentences word for word and ends with one
+  // sentence, which names "Continue the update" (the TEXTS row above) in place of X01's sentences on the import and
+  // the download address: no `{address}`, no import label.
+  it.each(UI_LANGUAGE_CODES)('%s: X01’s twin is X01’s first two sentences and one more, with no address (T7.8 A4)', (code) => {
+    const catalog = catalogOf(code)
+    const sentences = (value: string): string[] => value.split(/(?<=\.) /)
+    const firstTwo = sentences(catalog['main.workspace.newer']).slice(0, 2).join(' ')
+    const twin = catalog['main.workspace.newerInProgress']
+    expect(twin.startsWith(`${firstTwo} `), twin).toBe(true)
+    expect(sentences(twin.slice(firstTwo.length + 1))).toHaveLength(1)
+    expect(twin).not.toContain('{')
+    expect(twin).not.toContain(catalog['main.dialog.importUpdate'])
+  })
+})
+
 describe('house dashes — knowledge-pack copy (#301 P6, plan §9.23 (c)4)', () => {
   // A sentence-level break uses a real dash: English the em dash "—", German the em dash or
   // the en dash "–"; a bare ASCII hyphen standing in for one (space-hyphen-space) is a typo,
@@ -2062,7 +2224,9 @@ const NON_GRAMMATICAL: Readonly<Record<string, { reason: string; keys: readonly 
       'chat.sources.marker',
       'settings.localApi.status.port',
       'settings.localApi.error.portInUse',
-      'diag.app.onPort'
+      'diag.app.onPort',
+      // App-update T6.4b: "{required}" is a system's name and version (systemText, "Windows 10"), not a quantity.
+      'updates.import.osTooOld.text'
     ]
   },
   unitSymbol: {
@@ -2116,7 +2280,21 @@ const NON_GRAMMATICAL: Readonly<Record<string, { reason: string; keys: readonly 
       'packs.summary.size',
       'packs.tools.progress',
       'images.history.total',
-      'images.history.clear.body'
+      'images.history.clear.body',
+      // App-update T6.4b: the import's progress, "{pct}%", as models.download.progress writes it.
+      'updates.run.copying',
+      // App-update T7.1 part C: the hand-off's re-hash progress, "{pct}%", as updates.run.copying writes it.
+      'updates.restart.checking',
+      // App-update T6.4b: two formatted sizes (fmtDiskSize), each carrying its unit symbol.
+      'updates.drive.full.sizes',
+      // App-update T8.10: the "After the update" card's sizes, formatted as the AI Model screen's (fmtDiskGb), each
+      // carrying its unit symbol.
+      'updates.after.newModels.item',
+      'updates.after.models.redownload',
+      // App-update T8.5b: the file way's copy progress, "{pct}%", as models.engine.progress writes it (and #1118's, for
+      // the voice engine alone).
+      'updates.engine.file.copying',
+      'updates.engine.voice.copying'
     ]
   },
   amount: {

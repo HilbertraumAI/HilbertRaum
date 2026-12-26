@@ -18,6 +18,10 @@ import {
   type RuntimeStatus
 } from '../../src/shared/types'
 import { CARDS, CATALOG_MANIFESTS, idleOccupancy, UHD_770 } from '../helpers/gpu-fixtures'
+import { bundleOnly } from '../helpers/manifest-sources'
+
+/** The committed catalog as the gates read it (app-update F-28, T8.1): the bundle, no overlay. */
+const CATALOG_SOURCES = bundleOnly(CATALOG_MANIFESTS)
 
 // #473 Phase 1 (owner rulings of 2026-10-12): the two sidecar headroom gates — translation's new
 // one and the reranker's — read the running chat model's share of the card (ruling 3), and the
@@ -63,7 +67,7 @@ function measured9b(overrides: Partial<ModelPlacement> = {}): ModelPlacement {
 afterEach(() => resetModelPlacementForTests())
 
 describe('chatGraphicsShareMib — the running chat model on the card (#473 ruling 3)', () => {
-  const manifest = findManifestById(CATALOG_MANIFESTS, CHAT)!
+  const manifest = findManifestById(CATALOG_SOURCES, CHAT)!
 
   it('uses this session\'s measurement for the same model and window, plus the margin', () => {
     expect(chatGraphicsShareMib(manifest, 8192, measured9b())).toBe(5210 + 300 + 50 + 450 + CHAT_MEASURED_MARGIN_MIB)
@@ -93,15 +97,15 @@ describe('resolveTranslationDevicePosture — card only if translation fully fit
     ['an integrated-only machine (out of scope)', 'auto', withProbe(UHD_770), chat()],
     ['a locked workspace', 'auto', null, chat()]
   ] as const)('%s → %s', (_label, expected, settings, occupancy) => {
-    expect(resolveTranslationDevicePosture(settings, CATALOG_MANIFESTS, occupancy, TRANSLATION)).toBe(expected)
+    expect(resolveTranslationDevicePosture(settings, CATALOG_SOURCES, occupancy, TRANSLATION)).toBe(expected)
   })
 
   it('a measured chat footprint admits translation where the estimate would not', () => {
     // 15,200 − (6,010 + 256) = 8,934 ≥ 8,892, while 15,200 − 7,284 = 7,916 is not.
     const card = withProbe({ id: 'Vulkan0', name: 'NVIDIA GeForce RTX 4080', totalMb: 16376, freeMb: 15200 })
-    expect(resolveTranslationDevicePosture(card, CATALOG_MANIFESTS, chat(), TRANSLATION)).toBe('beside-chat')
+    expect(resolveTranslationDevicePosture(card, CATALOG_SOURCES, chat(), TRANSLATION)).toBe('beside-chat')
     recordModelPlacement(measured9b())
-    expect(resolveTranslationDevicePosture(card, CATALOG_MANIFESTS, chat(), TRANSLATION)).toBe('auto')
+    expect(resolveTranslationDevicePosture(card, CATALOG_SOURCES, chat(), TRANSLATION)).toBe('auto')
   })
 })
 
@@ -110,14 +114,14 @@ describe('the reranker gate reads the same chat share (#473 ruling 3)', () => {
     // 10,192 − 7,284 = 2,908 clears the 2,808 floor at the default window; at 32,768 tokens the
     // cache term adds 922 MiB and it no longer does.
     const card = withProbe({ id: 'Vulkan0', name: 'NVIDIA GeForce RTX 3080', totalMb: 10240, freeMb: 10192 })
-    expect(resolveRerankerDevicePosture(card, CATALOG_MANIFESTS, chat())).toBe('gpu')
-    expect(resolveRerankerDevicePosture(card, CATALOG_MANIFESTS, chat({ committedContextTokens: 32768 }))).toBe('cpu')
+    expect(resolveRerankerDevicePosture(card, CATALOG_SOURCES, chat())).toBe('gpu')
+    expect(resolveRerankerDevicePosture(card, CATALOG_SOURCES, chat({ committedContextTokens: 32768 }))).toBe('cpu')
   })
 
   it('a chat model on the processor holds nothing on the card', () => {
     const laptop = withProbe({ ...CARDS.RTX_3060_LAPTOP, id: 'Vulkan0' })
-    expect(resolveRerankerDevicePosture(laptop, CATALOG_MANIFESTS, chat())).toBe('cpu')
-    expect(resolveRerankerDevicePosture(laptop, CATALOG_MANIFESTS, chat({ committedBackend: 'cpu' }))).toBe('gpu')
+    expect(resolveRerankerDevicePosture(laptop, CATALOG_SOURCES, chat())).toBe('cpu')
+    expect(resolveRerankerDevicePosture(laptop, CATALOG_SOURCES, chat({ committedBackend: 'cpu' }))).toBe('gpu')
   })
 })
 
@@ -130,8 +134,8 @@ describe('Apple Silicon (#473 ruling 4: no new rule)', () => {
   const mac = withProbe({ id: 'MTL0', name: 'Apple M2 Pro', totalMb: 21845, freeMb: 21845 })
 
   it('the Metal device is the budget device for both gates', () => {
-    expect(resolveRerankerDevicePosture(mac, CATALOG_MANIFESTS, chat())).toBe('gpu')
-    expect(resolveTranslationDevicePosture(mac, CATALOG_MANIFESTS, chat(), TRANSLATION)).toBe('auto')
+    expect(resolveRerankerDevicePosture(mac, CATALOG_SOURCES, chat())).toBe('gpu')
+    expect(resolveTranslationDevicePosture(mac, CATALOG_SOURCES, chat(), TRANSLATION)).toBe('auto')
   })
 })
 
@@ -146,7 +150,7 @@ describe('createTranslationHeadroom — the composed callback', () => {
       status: () => ({ startingModelId: null, startRequested }) as unknown as RuntimeStatus,
       active: () => ({ modelId: CHAT, contextWindow: () => launched, backend }) as unknown as ModelRuntime
     }
-    const deps = { runtimeManager, pendingModelSwitches: pending, manifestsDir: CATALOG_MANIFESTS }
+    const deps = { runtimeManager, pendingModelSwitches: pending, manifestSources: CATALOG_SOURCES }
     const gate = createTranslationHeadroom({ ...deps, getSettings: () => withProbe(RTX_3080_TI) })
     expect(gate(TRANSLATION)).toBe('beside-chat') // the 9B is on the 12 GB card
     backend = 'cpu'

@@ -17,6 +17,27 @@ this priority:
    this way; the drive's launcher covers it.
 3. **App-data fallback** — `app.getPath('userData')` for a normal install / dev run.
 
+On macOS the drive's launcher unpacks the app into `~/Library/Caches/HilbertRaum/` (a folder named after
+the drive's `.app.zip`) and starts it from there with `HILBERTRAUM_DRIVE_ROOT` set. A copy started from
+that cache folder in another way, from the Dock for example, has no drive root and would land on the
+app-data fallback: so it shows **"Start HilbertRaum on the drive"** in place of the unlock or the create
+screen, with **Quit HilbertRaum** and **Use a workspace on this computer instead**, which goes on with the
+fallback (app-update F-21, [`app-updates.md`](app-updates.md) §3.6 "The macOS notice's values"). The
+choice is kept for that run only; nothing is written for it. A translocated copy runs from elsewhere, is
+not recognized and starts as before.
+
+That cache is shared by every start and every version on the Mac account: each version unpacks into its
+own folder (the zip's name without `.zip`, e.g. `HilbertRaum-<version>-mac-arm64.app/`), and a start's
+unpack in progress is a `<that name>.partial.<pid>` folder. The launcher removes only the dead partial
+folders of the zip it starts. Since app-update P8 (PR-8a) the app removes the older copies itself:
+after a confirmed start of an update on a Mac it removes the folders of versions older than the running
+one, except the version "Go back" would return to, and the dead partial folders of those versions; a
+partial folder whose process still runs is never touched (the contract:
+[`packaging.md`](packaging.md) "The Mac unpack cache is shared by every start and every version"; the
+rules: [`app-updates.md`](app-updates.md) §6.9 "The macOS cache prune"). With two Kits of different
+versions used under one Mac account, the newer one's start therefore removes the older one's copy, which
+unpacks again at its next start (time only; [`troubleshooting.md`](troubleshooting.md)).
+
 From the root, these paths are derived and created (idempotently) on first run:
 
 ```
@@ -43,7 +64,65 @@ From the root, these paths are derived and created (idempotently) on first run:
 │                          #   projector; translation = the TranslateGemma GGUF, its own sidecar)
 ├── logs/
 │   └── app.log[.enc]      # local rotating logs (never uploaded; .enc on an encrypted workspace)
+├── updates/               # on a prepared drive only (config/drive.json there), made by the first line
+│   │                      #   (or by an update import that finds it missing):
+│   ├── update.log         #   the plaintext, content-free support log, readable before unlock: one line
+│   │                      #   per start, failed start and unlock attempt, per update import and
+│   │                      #   start-up sweep, per step of a hand-off, per first start of a new version
+│   │                      #   and per update notice first shown (app-updates.md §8.2, §4.5, §5.4, §5.7);
+│   │                      #   over 64 KiB the app keeps the
+│   │                      #   newest 32 KiB through update.log.tmp + a rename. Since P7 the start files
+│   │                      #   (`r1-launcher`) and the update scripts (`apply-<version>` or `apply`) append
+│   │                      #   their own lines (app-updates.md §5.5, §5.6); a start file's --check prints it
+│   ├── applying/          # an update in progress (app-updates.md §5.2, §5.4, §5.5): made by the app's
+│   │                      #   hand-off ("Restart and update"; "Continue the update" rewrites handoff.txt)
+│   │                      #   with handoff.txt, finish-1..3 and the update scripts apply.cmd and apply.sh
+│   │                      #   copied from the staged update. The script adds
+│   │                      #   started (its first action), its lock (apply.lock, held open by cmd;
+│   │                      #   apply.lock.d/ with owner, bash), journal.txt (journal.tmp while written),
+│   │                      #   step-saved, step-launchers, step-result and, last, done; launch-1..3 (one
+│   │                      #   per resume a start file began) and finish-1..3 (one per hand-off) are
+│   │                      #   deleted by the script that takes the lock. The script removes the folder
+│   │                      #   at its end; while it exists a start file resumes it (rule 1)
+│   ├── previous/          #   what an update replaced: at most one app per system, the replaced start
+│   │                      #   files; a start file brings an app back from here (rule 2, the counter),
+│   │                      #   and "Go back to version {n}" returns to these apps (app-updates.md §6.10)
+│   │   └── content/       #   the drive files the new version's first start replaced or added (P8):
+│   │                      #   saved.txt (`version <v>`), files/<path> (the old bytes) and added.txt;
+│   │                      #   "Go back" puts them back (app-updates.md §6.10)
+│   ├── after-update.txt   #   the "After the update" card's facts for the version that wrote it: new
+│   │                      #   models and changed model definitions (P8; app-updates.md §6.9)
+│   ├── applied/           #   <v>.json and <v>.dsse.json: a forward update's record and its envelope
+│   ├── unconfirmed.txt    #   `<version> <token>`: the version an update installed (the script writes it
+│   │                      #   through unconfirmed.tmp), until that version opens
+│   ├── launch-count.txt   #   `<count> <version>`: the start files' launch counter for that version
+│   ├── confirmed/         #   <v>_<os>, empty: version <v> opened on system <os> (the app writes it when
+│   │                      #   its first window shows; the start files and the update scripts read it)
+│   ├── staging/           # an imported update file, staged (app-updates.md §4.2, §4.5; made by an
+│   │   │                  #   import's data pass, never earlier; "Restart and update" installs it)
+│   │   ├── <v>/           #   the staged update of version <v>, at most one: files/ (its members, each
+│   │   │                  #   under its member name), then hilbertraum-release.dsse.json (the verified
+│   │   │                  #   envelope), staged.txt (the member list the apply reads) and, last,
+│   │   │                  #   staged.json (the commit marker); each written as <name>.tmp + a rename
+│   │   └── .incoming-<v>/ #   the members of <v> while they are written and hashed; removed by the
+│   │                      #   commit, a refusal, a cancel or the next start's sweep
+│   ├── .write-probe       #   transient: the write check of an import or of "Copy update details for
+│   │                      #   support" writes one byte here and deletes it again (a file another
+│   │                      #   program holds may stay until the next check)
+│   ├── last-result.seen   #   one line: the outcome line whose notice the app showed and the user
+│   │                      #   closed; a newer line in last-result.txt shows its notice (§5.3, §5.7)
+│   └── last-result.txt    #   the update attempts' outcome lines, append-only: the update scripts write
+│                          #   applied, went-back, fallback, incomplete, timeout, io-error or
+│                          #   synced-folder, a start file's launch counter fallback, and the app
+│                          #   helper-blocked when a hand-off could not start the script; an import's
+│                          #   commit appends `cleared <v> <token>` when
+│                          #   the file still marks <v> (app-updates.md §4.5, §5.3, §5.8)
 └── config/                # drive.json / policy.json / checksums.json / workspace.json (vault descriptor)
+                           #   drive-release.json: what the drive was built with (apps, start files,
+                           #   engines; written by the drive scripts, and since P8 by the app after an
+                           #   update and by "Go back", app-updates.md §8.5)
+                           #   kit-support.txt: a Kit's support end, one line YYYY-MM, written once by
+                           #   the Kit builder, never by the app (app-updates.md §8.4)
                            #   working-copy-lost.json: only after a lock that kept the last saved state
                            #   because the working file was gone or damaged (#875), or a start that
                            #   shredded the session an unclean end left (#892); content-free, bound
@@ -58,9 +137,12 @@ From the root, these paths are derived and created (idempotently) on first run:
 > folder a power user drops into `user-skills/` is discovered but installs **disabled** (DS19); a
 > deliberate zip-import via Settings → Skills installs enabled-with-warning (DS7). Because
 > `user-skills/` is a top-level dir (not inside `workspace/`), a **workspace backup must include it**
-> (DS20). `app-skills/` is empty on a normal install until `prepare-drive` populates it; in a **dev
-> build** it falls back to the committed repo `app-skills/` source dir (`resolveAppSkillsDir`, the
-> `resolveManifestsDir` precedent).
+> (DS20). Since app-update P8 (PR-8a, [`app-updates.md`](app-updates.md) §6.2) the app reads its
+> **own bundled** app skills (`<resources>/app-skills`, `resolveAppSkillsDir`), never the drive's
+> `app-skills/`, which `prepare-drive` still fills as the Kit's copy (only the sell gate and older
+> builds read it); a packaged build without bundled skills lists none, and a **dev build** reads the
+> committed repo `app-skills/` source dir. `user-skills/` is read from the drive as before (_Was:_ "the
+> app reads the drive's `app-skills/`, empty on a normal install until `prepare-drive` populates it").
 
 `buildDriveStatus()` reports root/workspace/models/logs paths, prepared-drive flag, writability,
 free space, the size of `workspace/images/` (`0` when empty, unknown when unreadable), and OS/arch —
@@ -88,6 +170,14 @@ HILBERTRAUM/
 ├── runtime/<family>/<os>.new/, <os>.old/       # TRANSIENT (#986): an in-app install's staged copy and the copy
 │                                                #   it replaces, beside the install (and <os>/cpu.new/, cpu.old/);
 │                                                #   gone after the job, finished or rolled back at the next start
+├── runtime/<family>/<os>@<pin>/                # PIN FOLDER (app-update P8, PR-8b): an engine the app installs after
+│                                                #   an update, beside release 1's <os>/ (which stays), with its own
+│                                                #   marker and, for llama.cpp on win/linux, its cpu/ net. The lookup
+│                                                #   starts it once complete; never written by the scripts, refused
+│                                                #   by the sell gate. Older pins' folders are pruned after an update.
+├── runtime/<family>/<os>@<pin>.download/, .new/ # TRANSIENT work folders of a pin-folder install (the archives; the
+│                                                #   unpacked copy before its rename); removed at the job's end and
+│                                                #   at every start
 ├── runtime/whisper.cpp/{win,mac,linux}/        # SECOND sidecar family: the whisper-cli transcriber
 │   └── .hilbertraum-runtime.json                       # same marker scheme; win = upstream prebuilt, mac/linux = source-build (see below)
 ├── models/{chat,embeddings,reranker,transcriber,vision,translation}/ # weights (git-ignored; transcriber/ = whisper GGML .bin + the Silero VAD .bin its manifest requires since #504; vision/ = the GGUF + its mmproj projector, image understanding V1–V5; translation/ = TranslateGemma GGUF, TG wave)
@@ -131,8 +221,33 @@ HILBERTRAUM/
 │                                                #   zim-transient/ are fine (#893)
 ├── logs/                                       # app.log.enc (app.log in plaintext dev mode) — EMPTY on a sold
 │                                                #   drive, by the same sell-gate rule (#893)
+├── updates/                                    # update.log (a line per start, failed start and unlock attempt on a
+│                                                #   prepared drive, and per update import and start-up sweep;
+│                                                #   update.log.tmp only during a trim, or left by a failed one;
+│                                                #   app-updates.md §8.2); staging/ (an imported update: <v>/ with
+│                                                #   files/, hilbertraum-release.dsse.json, staged.txt and, last,
+│                                                #   staged.json, at most one; .incoming-<v>/ while its members are
+│                                                #   written and hashed; app-updates.md §4.2, §4.5); .write-probe (the
+│                                                #   one-byte write check of an import or of "Copy update details for
+│                                                #   support", deleted again unless another program holds it);
+│                                                #   last-result.txt (the update scripts', the start
+│                                                #   files' and the app's outcome lines; an import's commit
+│                                                #   appends its `cleared` line); since P7 also the update's
+│                                                #   own entries, as in the layout above: applying/ (an update
+│                                                #   in progress), previous/, applied/, unconfirmed.txt,
+│                                                #   launch-count.txt and confirmed/ (app-updates.md §5.2) — none on a sold drive: the sell
+│                                                #   gate refuses any entry in it, an empty folder included (a Kit
+│                                                #   that was started; app-update W-33, T3.8); an empty updates/
+│                                                #   itself passes
 ├── docs/                                       # user guide, privacy, troubleshooting
-└── config/{drive.json,policy.json,checksums.json}  # + workspace.json once a workspace exists, and
+└── config/{drive.json,policy.json,checksums.json}  # + drive-release.json (the record of the apps, start
+                                                #   files and engines, the build's last write; on a DIY
+                                                #   drive when node was on PATH), kit-support.txt on a Kit
+                                                #   only (its support end, YYYY-MM, written once; the sell
+                                                #   gate requires both: the record naming the version the
+                                                #   root's apps carry and holding no highest_version_seen,
+                                                #   the stamp in the builder's 8 bytes, T3.8),
+                                                #   workspace.json once a workspace exists, and
                                                 #   working-copy-lost.json only after a lock kept the last
                                                 #   saved state (#875) or a start shredded the session an
                                                 #   unclean end left (#892); a workspace created here removes a
@@ -146,25 +261,45 @@ HILBERTRAUM/
 > `contract-brief`, `deadline-obligation-finder`, `what-changed`, and `share-safe-review`), **copied wholesale from
 > the committed repo `app-skills/` tree by `prepare-drive`**, the same copy step as `model-manifests/`
 > (DS17 — text-only, never network-fetched); `user-skills/` is created empty. The S9 commercial-drive
-> gate (`assertCommercialDrive` + the build scripts) **verifies at least one app skill is present
-> (a folder with a `SKILL.md`) and asserts `user-skills/` is empty** on a sold drive — the "no user
-> data" invariant, extended to the plaintext skills area. Both dirs are plain (unencrypted) by design:
+> gate (`assertCommercialDrive` + the build scripts) **requires the drive's `app-skills/` to hold
+> exactly the release's app skills, by path and bytes, and `model-manifests/` exactly the release's
+> manifests** (the copies the gate tool carries from the checkout of the release tag; app-update P8,
+> T8.9, [`app-updates.md`](app-updates.md) §9.5; _Was:_ "verifies at least one app skill is present (a
+> folder with a `SKILL.md`)"), **and asserts `user-skills/` is empty** on a sold drive — the "no user
+> data" invariant, extended to the plaintext skills area. Since P8 the app itself reads its bundled
+> skills, never this copy (the note above). Both dirs are plain (unencrypted) by design:
 > a skill is non-secret task knowledge (DS20).
 >
 > **Integrity residual (accepted, §22-M2).** On a removable drive `app-skills/` is writable, so a
 > shipped skill's `trusted_level: app` is assigned by **location**, not a signature — "verified" means
 > build-time provisioning, not a runtime hash. A hash manifest on the same writable drive would be
 > unanchored; real integrity needs off-drive signing (a Tier-3 prerequisite). This is the same
-> accepted residual as the engine binary — see `security-model.md` / `known-limitations.md`.
+> accepted residual as the engine binary — see `security-model.md` / `known-limitations.md`. Since
+> app-update P8 the app reads the skills bundled inside the app itself, so an edit to the drive's
+> `app-skills/` no longer reaches it; the residual stays as it was in kind, since the app's own files
+> on the drive are just as writable.
 
 > **Launchers.** The `Start HilbertRaum.*` files sit at the drive root beside the
 > portable app and set `HILBERTRAUM_DRIVE_ROOT` from **their own location** every launch — never a hardcoded
 > drive letter — so the same drive continues the same encrypted workspace on any laptop (success
 > criterion #10). `tests/integration/launcher-execution.test.ts` runs each launcher in a scratch root.
+> Since P7's first half they also carry the first sold version's update rules, frozen with it
+> ([`app-updates.md`](app-updates.md) §5.6, table B.6): before the start, in this order, an update in
+> progress under `updates/applying/` is resumed (three times at most, then a message), three starts of a
+> version `updates/unconfirmed.txt` names that never opened restore the one in `updates/previous/`
+> where they can (else a message), and
+> a top level with no app gets one back from `updates/previous/`. `--check` (`/check`) skips all three
+> and moves, writes and starts nothing. The update scripts they resume live in `launchers/apply/` and
+> reach a drive only inside an update file (§5.5).
 > A **commercial (sellable) drive** ships `policy.json` in the commercial posture (encryption required,
-> plaintext off, models must verify, no phone-home — model downloads are a permitted user action, but
-> update-checks + telemetry are denied) and contains **no user data** — built + asserted
-> by `scripts/build-commercial-drive.{ps1,sh}` (canonical: `services/commercial-drive.ts`). See
+> plaintext off, models must verify, no phone-home — model downloads are a permitted user action;
+> `network.allow_update_checks` is `false` and there is no telemetry) plus the Kit's reserved
+> `"updates": {"allow_online_check": true}` (a name this version never reads, so it checks for no
+> update; below) and no `updates.max_version` below its own version, and contains **no user data** and no
+> `updates/` entry (it was never started) — built + asserted
+> by `scripts/build-commercial-drive.{ps1,sh}` (canonical: `services/commercial-drive.ts`). Its root
+> carries the macOS app as its zip, never an extracted `.app`, and no app there is read-only (release
+> 1's Windows start file would read a read-only app as running at every start). See
 > [`packaging.md`](packaging.md).
 
 > **Portability is a whole-stack property, not just the launcher (issue #188).** The launcher
@@ -185,11 +320,22 @@ HILBERTRAUM/
 > which is the source of truth:
 > - Sidecar OS sub-dirs are **`win` / `mac` / `linux`** (resolved by `services/runtime/sidecar.ts`
 >   `llamaOsDir`), **not** the spec's prose `windows/macos/linux`.
-> - Model manifests live in a **top-level `model-manifests/`** dir (discovered by
->   `services/models.ts` `resolveManifestsDir`), **not** `models/manifests/`.
+> - Model manifests live in a **top-level `model-manifests/`** dir, **not** `models/manifests/`. Since
+>   app-update P8 (PR-8a) the drive's copy is the **overlay**: the app reads its own bundled manifests
+>   first and the drive's folder for the ids the bundle lacks (`services/models.ts`
+>   `discoverModelManifests`, `resolveManifestSources`; [`app-updates.md`](app-updates.md) §6.2; _Was:_
+>   "discovered by `services/models.ts` `resolveManifestsDir`").
 > - The spec §6 sketch also shows `updates/{incoming,applied}/`, `workspace/{encrypted,
->   plaintext-dev,backups}/`, and `runtime/embeddings/` — **not shipped**: there is no update
->   mechanism yet (see *Updating a drive* below), the workspace is a single flat dir whose DB is
+>   plaintext-dev,backups}/`, and `runtime/embeddings/`. Of the two update folders, `updates/applied/`
+>   exists since app-update P7's first half: a forward update's script writes `<v>.json` there (one
+>   line: the version it installed and, per system, the version it replaced, `none` or `unknown`) and
+>   `<v>.dsse.json` (a copy of the update's signed envelope), for the new version to read; release 1
+>   reads only `<its own version>.dsse.json`, for the "Start files" line of "Copy update details for
+>   support", and for `UPD-UPDATED`'s summary at the first start of `<v>`, and never reads `<v>.json`
+>   (`app-updates.md` §5.5 "J5's records", §5.7 "`UPD-UPDATED`", §5.9 `Start files`). Since app-update
+>   P7's second half the app hands an update to the scripts ("Restart and update", see *Updating a
+>   drive* below). `incoming/` is not part of the update design and was never
+>   built: an import stages under `updates/staging/` (`app-updates.md` §4.2). The rest are **not shipped**: the workspace is a single flat dir whose DB is
 >   `hilbertraum.sqlite` or `hilbertraum.sqlite.enc` (mode is an attribute, not a directory), and the embeddings
 >   sidecar reuses the same `runtime/llama.cpp/<os>/` binary.
 >
@@ -198,17 +344,37 @@ HILBERTRAUM/
 
 ## Updating a drive (manual — spec §12.3)
 
-There is **no in-app updater** (by design: the app makes no internet calls of its own). Updating a prepared
-drive is the same flow as building it, run again from a machine with the repo:
+This version can import a signed update file offline (**Settings → Updates**, or **Updates and help…**
+on the unlock screen) and **prepare** the update on the drive, under `updates/staging/`; **Restart and
+update** then installs it: the app closes, and the update scripts it hands the update to (`updates/applying/`)
+replace the apps and the start files at the drive's top level and start the new version (design record:
+[`app-updates.md`](app-updates.md) §5; the user's steps: [`user-guide.md`](user-guide.md) §14). A copy built
+without the project's update keys (a developer build, or the pre-release 0.1.67) offers no import: the
+button's place shows "This copy of HilbertRaum can’t install update files."; no version published so far
+carries the keys. For a drive whose app offers no import, the manual update below is the way.
+Updating a prepared drive by hand is the same flow as building it, run again from a machine with the
+repo:
 
 1. `prepare-drive --target <drive>` refreshes `model-manifests/` + the bundled skills, docs and
    notices (the workspace and weights are untouched). Run it **without** `--force`: an existing
    `config/drive.json` and `config/policy.json` are kept, and `--force` would rewrite both to the
    defaults, resetting a drive owner's policy (`docs/packaging.md`, "To move a drive to the repo's pin").
+   `config/drive-release.json` is different: it is derived from what the drive holds, so every run
+   (with node on `PATH`) writes it again, keeping the fields it does not know. Run `prepare-drive`
+   again after the new build is copied in (step 3), so the record names it. `config/kit-support.txt`
+   is never touched.
 2. `fetch-models` / `fetch-runtime` download anything new (present + verified files are skipped).
    An engine that the app updated past the drive's pin is kept as it is (#873); `--allow-downgrade`
-   replaces it with the drive's pin.
+   replaces it with the drive's pin. `fetch-runtime` writes `<os>/` only, never a pin folder
+   (`<os>@<pin>/`, "Pin folders" below): on a drive that holds a complete pin folder of the running
+   version the app keeps starting that one, and a newer pin fetched into `<os>/` from a refreshed
+   drive yaml is what release 1 then finds after **Go back** (it starts it as `newer`).
    On a Kit, `fetch-models --bundled`: plain `fetch-models` would preload the whole catalog (#766).
+   A manifest the checkout's app cannot use (a `role` it does not know, or a `min_app_version` above
+   the version in `apps/desktop/package.json`) is skipped with one line,
+   `SKIP   <id>: needs a newer HilbertRaum (<why>)`, and counted in the summary line
+   (`| for a newer HilbertRaum <n>`); `--only` naming a model only such a manifest carries exits 2
+   (app-update W-62 (b), [`app-updates.md`](app-updates.md) §6.11).
 3. **Delete every prior app artifact** at the drive root — `HilbertRaum-<old>-portable.exe`,
    `HilbertRaum-<old>.AppImage`, `HilbertRaum-<old>-mac-arm64.app.zip` — and any extracted
    `HilbertRaum.app`, and only then copy the new build (and launchers) in. Two app versions on
@@ -216,19 +382,31 @@ drive is the same flow as building it, run again from a machine with the repo:
    launchers refuse to start while more than one is present and name what to delete (#235).
    Start the app and verify the version shown under Settings → Diagnostics ("App version").
 4. `verify-models --target <drive> --strict` confirms every weight still verifies; on a Kit,
-   `--kit` checks what it ships and leaves the in-app catalog alone (#766).
+   `--kit` checks what it ships and leaves the in-app catalog alone (#766). A manifest for a newer
+   HilbertRaum is skipped the same way (no file of it is judged, so `--strict` ignores its weight),
+   and `--kit` fails on any such skip: a Kit ships only manifests its own app can use.
+   `--strict` is for a drive that holds the whole catalog: on a DIY drive that holds only some of the
+   models, run `verify-models` without `--strict` and expect `MISSING` for the ones it does not hold
+   (with `--strict` it exits 1 there, with one line per missing weight and the verdict "drive is not sellable").
 
 An update does not edit your `workspace/` files itself. The first time a newer version opens the
 workspace it may upgrade the database inside it (new columns, indexes and search tables) and
 records the schema version it wrote. Versions 0.1.60 and later refuse to open a workspace whose
 schema version is newer than their own, so after an update that raises it, an older version can no
 longer open that workspace; 0.1.59 and older do not check. No release so far has raised it: it has
-been 1 since 0.1.60.
+been 1 since 0.1.60. From the first release sold on a Kit on, every open also writes which version
+opened the workspace last (`last_writer` in the database's `schema_meta` table, a hint for support
+and for later versions, `app-updates.md` §7.4), and a version that finds a workspace's vault files in
+a newer version's format, or a database it cannot read the layout of, refuses it and leaves the
+workspace's own files as they are (for a database it cannot read, after the steps that settle an
+interrupted password change, which run first; the copy it decrypted to try is removed again:
+`app-updates.md` §7.2, §7.6).
 
 ## Preparing a drive (scripts)
 
 The `scripts/` directory lays out and verifies a drive. The scripts are **self-contained**
-(no Node/npm needed to prepare a drive); their logic mirrors the unit-tested
+(no Node/npm needed to prepare a drive; with node 22.18 or later on `PATH`, `prepare-drive` also
+writes the release record, below); their logic mirrors the unit-tested
 `services/drive.ts`. See [`packaging.md`](packaging.md) for the full flow.
 
 ```powershell
@@ -246,15 +424,59 @@ scripts/prepare-drive.sh --target /Volumes/HILBERTRAUM --with-assets --accept-li
 scripts/verify-models.sh  --target /Volumes/HILBERTRAUM --generate
 ```
 
+`--generate` writes `config/checksums.json` for the manifests the checkout's app can use: a manifest
+for a newer HilbertRaum (above) is skipped with its `SKIP` line and listed nowhere in it.
+
 `prepare-drive` creates the directory tree, copies the committed manifests + user docs onto the
 drive, copies the three **root license/attribution notices** (`LICENSE`, `THIRD-PARTY-NOTICES.md`,
 `DRIVE-NOTICES.md` — LIC-1, full-audit 2026-07-12b; unconditional, dev drives get them too), and
 generates `config/drive.json` (the prepared-drive marker) + `config/policy.json`
 (no-phone-home posture — model downloads permitted, update-checks + telemetry denied; `--dev`/`-Dev`
-for a plaintext developer drive). `DRIVE-NOTICES.md` is a committed, GENERATED file
+for a plaintext developer drive; `--kit`/`-Kit`, which only `build-commercial-drive` passes, adds the
+reserved `updates` block below). `DRIVE-NOTICES.md` is a committed, GENERATED file
 (`node scripts/generate-drive-notices.mjs` — derived from `model-manifests/**` + the pinned texts
 under `licenses/`); the commercial sell gate fails a drive where any of the three is missing or
 empty (see [`packaging.md`](packaging.md) + [`model-policy.md`](model-policy.md)).
+
+**The `updates` block of `config/policy.json`** (app-update F-8, frozen: release 1 and every later
+version read these names this way; [`app-updates.md`](app-updates.md) §8.1). A DIY or developer
+drive has no `updates` key, its `policy.json` byte for byte what it was before the block existed; a
+Kit's has `"updates": {"allow_online_check": true}`. The update policy has its own reader
+(`readUpdatePolicy`, `services/policy.ts`), read from disk at each call: by the update import (every
+import, and the update status the screens show), by **Restart and update** and **Go back to version
+{version}** (never by **Continue the update**: once `updates/applying/` exists the policy no longer
+stops an update) and by the sell gate.
+
+| Key | Written by | Meaning |
+|---|---|---|
+| `updates.allow_online_check` | the Kit builder only, `true` (`prepare-drive --kit`) | a reserved name: this version reads no value of it, junk included, and never adds it to the network ceiling or the status line; `network.allow_update_checks` stays `false` |
+| `updates.allow_user_install` | an administrator, by hand | absent or `true`: installing a signed update is allowed; `false`: every install is blocked ("managed"), whatever `max_version` says; any other value, `null` included: blocked as an invalid value |
+| `updates.max_version` | an administrator, by hand | absent: no cap; a strict SemVer 2.0.0 version (at most 256 characters, ASCII, no `v`, no spaces, no leading zeros): updates up to and including it, in SemVer order; any other value: blocked as invalid. The sell gate refuses a Kit whose cap is junk or below the Kit's own version (either would block every update for good) |
+
+A present `updates` that is not an object blocks as invalid; `"updates": {}` means every key absent;
+unknown keys inside are ignored, and key names are exact (a typo blocks nothing). A **missing
+`policy.json` on a prepared drive, or a damaged one** (empty, not JSON, not an object, a folder, a read
+error, over 1 MiB, saved as UTF-16), **leaves installing allowed** and is reported as "unreadable", while a
+junk *value* blocks: a blocked update is a management control, and a damaged policy must never block
+the signed repair ([`security-model.md`](security-model.md) "Policy precedence"). A later writer
+never widens the `max_version` grammar and never changes the types of `allow_user_install` or of
+`updates`: release 1 would read the new form as invalid and block every install. How an administrator
+blocks or limits updates with these keys, what a user then sees, and the update files' names:
+[`user-guide.md`](user-guide.md) §14 "Managing updates (for administrators)".
+
+At its end `prepare-drive` writes **`config/drive-release.json`**, the record of what the drive was
+built with: the version of the apps at the root (only when exactly one app per system is there and all
+carry one version, or an existing value a root app still carries), the systems they are for, and the
+path and SHA-256 of each root app, start file and file under `runtime/` (app-update W-20,
+[`app-updates.md`](app-updates.md) §8.5). One node helper writes it,
+`scripts/lib/write-drive-release.mjs`, the same one the Kit builder runs as its last write, so it
+needs node 22.18 or later on `PATH`; without node the script says so in one line and goes on (an
+absent record means no constraint), and a helper that fails is a note, never the script's exit code.
+The record is rewritten on every run, `--force` or not, and keeps any field it does not know. With
+`--kit` (only `build-commercial-drive` passes it) the record is left to the builder, which writes it
+after the apps, start files and engines are on the drive. `prepare-drive` never writes
+`config/kit-support.txt`: a Kit's support end is written once, by `build-commercial-drive`
+(`--support-end`, [`packaging.md`](packaging.md)), and a DIY drive has none.
 
 By default it does **not** download artifacts. `--with-assets`/`-WithAssets`
 then runs `fetch-models` (weights) + `fetch-runtime` (the `llama-server` sidecar) — each download is
@@ -262,7 +484,7 @@ then runs `fetch-models` (weights) + `fetch-runtime` (the `llama-server` sidecar
 exit 1; placeholder hash → *UNVERIFIED*). For a fast setup `--with-assets` fetches a small **default
 set** — the default chat model (Ministral 3 8B) + the embeddings model + the reranker + the Whisper
 transcriber model + the vision model — plus **both sidecar runtimes** (`llama.cpp` + `whisper.cpp`, the latter
-Windows-only/best-effort); the user pulls any other models (larger chat models) from the app's AI
+listed for Windows x64, macOS arm64 and Linux x64, like the former; on any other computer, an Intel Mac or Linux arm64, the run stops at the llama.cpp step with "fetch-runtime (llama.cpp) failed."); the user pulls any other models (larger chat models) from the app's AI
 Model screen on demand. Add `--all-models`/`-AllModels` to provision every model up front (runtimes
 either way). You can still drop artifacts in by hand (R5). `verify-models`
 SHA-256s each present weight against its manifest hash, and `--generate` captures real hashes into
@@ -280,7 +502,8 @@ build comes from `model-manifests/runtime-sources.yaml`. See
 
 - **`runtime/llama.cpp/<os>/`** holds the **Vulkan full build** — it ships every CPU backend
   variant alongside the Vulkan one (dynamic backend loading), so on a machine with no usable GPU
-  it *is* the CPU build. This is the binary `services/runtime/sidecar.ts` resolves, unchanged.
+  it *is* the CPU build. This is the binary `services/runtime/sidecar.ts` resolves, unchanged
+  (after an app update, a complete pin folder `<os>@<pin>/` comes first: "Pin folders" below).
 - **`runtime/llama.cpp/<os>/cpu/`** (win/linux only) holds the **pure-CPU safety net** — used only
   if the default binary itself cannot start (the app's fallback ladder rung 3). Fetch it with
   `fetch-runtime --backend cpu`.
@@ -309,9 +532,33 @@ first. It builds the new copy in **`<os>.new/`** beside the install folder (the 
 copy in, and deletes `.old` after the job. No resolver ever reads these names. A kill, an unplug or a
 crash between the steps can leave them; the app's next start on that OS finishes or rolls back the
 swap before anything starts an engine (`recoverEngineSwaps`, `architecture.md` "In-app engine
-updates" §6), and so does the next engine job, before it downloads. Only these exact names are touched: any other folder beside the install (the app-update
-plan's `<os>@<pin>/`) is left alone. A Kit must not ship one: the sell gate and the Kit gate scripts
-refuse a leftover beside a pinned build.
+updates" §6), and so does the next engine job, before it downloads. Only these exact names are touched: any other folder beside the install (an
+app-update pin folder `<os>@<pin>/`, below) is left alone. A Kit must not ship one: the sell gate and the Kit gate scripts
+refuse a leftover beside a pinned build. Since app-update P8 (T8.9, [`app-updates.md`](app-updates.md)
+§9.5) the sell gate refuses by name every entry of a family's folder whose name, its letters folded,
+starts with `win@`, `mac@` or `linux@` (a pin folder, its `.new` and `.download` work folders, or
+anything else at such a name), and `build-commercial-drive`'s pre-flight refuses the two work folders.
+
+**Pin folders: the engine after an app update (app-update P8, PR-8b; [`app-updates.md`](app-updates.md)
+§6.5 to §6.7, F-31).** After an update to a version whose engine pin is newer than the copy on the drive,
+the app offers that engine (by download, or from files fetched elsewhere) and installs it into a folder
+of its own, **`runtime/<family>/<os>@<pin>/`** (for example `runtime/llama.cpp/win@b12110/`, the `cpu/`
+net inside it), never over `<os>/`: release 1's `<os>/` stays for the drive's life, so release 1 still
+finds its engine after **Go back** or on a computer that has not taken the update. The install
+downloads into **`<os>@<pin>.download/`**, unpacks and checks into **`<os>@<pin>.new/`**, and renames
+that to the pin folder once it is whole and marked; every start removes the running pin's two work
+folders. Every engine program the app starts (the chat engine and its helpers, the voice engine) is
+looked up at each start: the running pin's folder when it is complete (a real folder whose marker
+records `<pin>` and every file it lists is there), else `<os>/`. A job writes the pin folder whenever
+`updates/previous/` holds an app (or cannot be read) or an entry already stands at that name; otherwise
+it replaces `<os>/` as #986 does. After an update the app's post-update work prunes this system's
+folders of older pins, never `<os>/`, the running pin's or the pin "Go back" would return to. After an
+engine job that wrote a pin folder and ended done, a packaged app on a prepared drive also refreshes the
+drive's **`model-manifests/runtime-sources.yaml`** and **`DRIVE-NOTICES.md`** from its own bundle (each
+written when absent, replaced when it is still a file the app shipped, kept when changed; through
+`<path>.tmp` and a rename), since the sell gate, `fetch-runtime` and the notices read the drive's copy.
+The scripts know `<os>/` only: `fetch-runtime` and `prepare-drive` never write a pin folder, and a
+build copied into `<os>/` by hand once a complete pin folder exists is not started by that version.
 
 ### Second sidecar family: the whisper.cpp transcriber
 
@@ -326,12 +573,19 @@ distribution machinery as the llama family:
 - Fetch with **`fetch-runtime --family whisper_cpp`** (`-Family whisper_cpp` on
   PowerShell) — same verify-before-trust + `.hilbertraum-runtime.json` marker idempotency.
 - **CPU-only by design** (the E5/reranker precedent: transcription is a batch job).
-- **Upstream ships prebuilt binaries for WINDOWS ONLY** (R-W1, 2026-06-11). The
-  mac/linux dirs exist in the layout, but provisioning them means compiling the pinned
-  tag from source (`cmake -B build && cmake --build build -j --config Release`, then
-  copy `build/bin/whisper-cli` + libs into `runtime/whisper.cpp/<os>/` and write the
-  marker). A drive without a whisper binary still works fully — audio imports fail
-  per-file with friendly copy pointing at the AI Model screen.
+- **Upstream ships prebuilt binaries for WINDOWS ONLY** (R-W1, 2026-06-11). Since
+  app-update T5.14 the pin also lists the project's own **macOS arm64 and Linux x64** builds
+  of the same tag (files-only release `engines-1`; `model-policy.md` "The whisper.cpp
+  transcriber family"), fetched, verified and marked like every engine, and every Kit carries
+  all three. A DIY drive for another computer (an Intel Mac, Linux arm64) can still compile
+  the pinned tag (`cmake -B build && cmake --build build -j --config Release`, then copy
+  `build/bin/whisper-cli` + libs into `runtime/whisper.cpp/<os>/`). Such a copy has no
+  install marker unless one is written by hand: without one the app starts it unchecked and
+  reports its version as unknown, and the sell gate refuses a Kit that carries it in place of
+  the listed build. The gate trusts a marker, so it does not catch a hand-written one, and a
+  Kit is built into a fresh target (`app-updates.md` §9.5). A drive without a
+  whisper binary still works fully — audio imports fail per-file with friendly copy
+  pointing at the AI Model screen.
 - Weights are a NORMAL model manifest (`model-manifests/transcriber/`,
   `role: transcriber`) → `fetch-models` and the Phase-18 in-app downloader cover them
   with zero new code; they land in `models/transcriber/`.
@@ -381,7 +635,8 @@ carries ONLY the language data under `ocr/`:
   without its `config/workspace.json` (the lock screen says the key file is missing or can't be
   read, #807), and `config/workspace.json` alone opens nothing (the lock screen says the encrypted
   workspace file is missing, #911). The rest of `config/`
-  (`drive.json`, `policy.json`, `checksums.json`) belongs to the drive and stays (troubleshooting,
+  (`drive.json`, `policy.json`, `checksums.json`, `drive-release.json`, a Kit's `kit-support.txt`)
+  belongs to the drive and stays (troubleshooting,
   "I forgot my workspace password", #931).
 
 ### Filesystem
@@ -401,7 +656,10 @@ survives** a rollback; you never get a torn mix — so the exposure is the chang
 lock, the same window a mid-session crash already carries (see
 [`security-model.md`](security-model.md) "Lock failure & durability"). The practical
 mitigation is the ordinary one: quit the app and eject the drive safely before unplugging
-(see [`troubleshooting.md`](troubleshooting.md) "Windows asks to scan and fix the drive").
+(see [`troubleshooting.md`](troubleshooting.md) "Windows asks to scan and fix the drive"), and never
+unplug during an update. An update cut short is built to be finished, or undone to the previous
+version, at the next start from the drive ([`app-updates.md`](app-updates.md) §5.5); its manual
+crash-cut on exFAT is [`packaging.md`](packaging.md) "Manual pre-ship checklist" item 18.
 Owner decision #223 (2026-09-03) ruled this caveat **documented, not engineered around** — no
 directory flush or write-through is added — with **one manual crash-cut on an exFAT kit before
 the first kit ships** (a hard unplug during a lock on a scratch kit; after re-plug the
@@ -430,7 +688,8 @@ history). What still matters:
   `weightPath`/`resolveWithinRoot` normalize (`prefix = base.endsWith(sep) ? base : base + sep`);
   regression-tested with a real root (`parse(process.cwd()).root`).
 - **Hash promotion is durable only in the REPO manifests:** `verify-models --generate` writes
-  `config/checksums.json`, never the manifest `sha256`, and any `prepare-drive` re-run
+  `config/checksums.json` (never for a manifest it skips as needing a newer HilbertRaum), never the
+  manifest `sha256`, and any `prepare-drive` re-run
   overwrites drive-local manifest edits. Promote real hashes into the repo manifest, then
   re-sync to the drive.
 - **Broken upstream sources found by the fetch:** `qwen3-1.7b-instruct-q4` → 404 (the official

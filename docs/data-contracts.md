@@ -100,8 +100,11 @@ with the slot; `IngestionDeps`/`ParseContext` carry it to the AudioParser, and
 display-map translated; `audioNeedsTranscriber` unchanged) — no schema change. Renderer
 navigation gained the virtual target `models:voice` (the AI Model screen on Browse, Voice task).
 #539 added `models:images` and `models:translation` (the same landing, Images / Translation task);
-`NavResolution.modelsFocus` is now `ModelsFocus = 'voice' | 'images' | 'translation'` (renderer-only,
-session state, never persisted; plain `models` still resolves to exactly `{ screen: 'models' }`).
+`NavResolution.modelsFocus` is now `ModelsFocus = 'voice' | 'images' | 'translation' | 'browse'` (renderer-only,
+session state, never persisted; plain `models` still resolves to exactly `{ screen: 'models' }`). App-update
+PR-8a (T8.10) added `models:browse` → `{ screen: 'models', modelsFocus: 'browse' }`: the AI Model screen on
+Browse with every task, Browse models scrolled into view; the "After the update" card's "Go to AI Model"
+uses it while the card names new models (`app-updates.md` §6.9) (_Was:_ the union without `'browse'`).
 #530 (`architecture.md` "Engine load failures — design record"): `AppStatus` gained the
 additive-optional `engineProblems?: EngineProblem[]` — `{ family: 'llama_cpp' | 'whisper_cpp',
 reason: 'library-missing' | 'system-too-old' | 'files-damaged' | 'vc-runtime-missing' |
@@ -127,6 +130,21 @@ engine install put on the drive (session-only, like the verdict; the UI then off
 reinstall). Since #670 (§10 there) the verdict keeps it for every later `'files-damaged'` report
 until it is dropped, whichever program reports (on a Kit, the `cpu/` net); since #678 (§11) a `cpu/`
 net the reinstall replaced is a fresh copy too. The shape is unchanged.
+App-update PR-8b (T8.8 E13, owner C29; "The AI engine after an update" below): `EngineProblem` gained the
+additive-optional `pinFolder?: boolean`, a `'files-damaged'` verdict about an update's pin folder while the
+current copy runs; never set together with `afterInstall`.
+App-update W-70 (P3, T3.11; `docs/app-updates.md` §7.7): `AppStatus` gained the additive-optional
+`activeModelUnavailable?: boolean` (absent reads as `false`): `activeModelId` names a model this version
+cannot list, so the auto-start never starts it and Home shows its no-model state ("No model selected
+yet", "Needs a model", "Choose a model") instead of "Getting ready…" / "Starting". "Cannot list" = no
+entry of `discoverManifests().manifests` has the id (an id listed only as needing a newer version is not
+listed), and either the walk returned no errors or the id is in its `unsupported` list; worked out once per
+unlocked session and model id; a non-string or empty id reads `false`. The same session's auto-start
+after unlock, create or the plaintext start sends the notice `main.models.activeUnavailable` (copy deck
+C09, `{model}` = the id; `runtime:notice` target `models`, "Go to AI Model") once, starts nothing, and
+writes nothing: `activeModelId` stays byte for byte, no settings row, no audit event, no `update.log`
+line. A manual start of such a model keeps `main.models.unknown`. Settings gained
+`gpuAutoDisabledEngine` (under "Settings storage").
 The engine-downloader additions are listed under the downloader below. No new channel, no schema
 change.
 #1012 (`security-model.md` "Re-hash sidecar binaries before spawn"): a `'files-damaged'` verdict can
@@ -151,6 +169,22 @@ embedder's raw failure before #634 ("The operation timed out.", "terminated", a 
 stderr tail with the weight file's absolute path) are rewritten to them at every session start. A
 document question's `rag:ask` rejection carries the matching `main.chat.searchModel*` copy. No new
 channel, no schema change.
+**Persisted message values (app-update W-69, F-26, T2.12):** the persist-canonical English values above
+are read by one parser (`shared/persisted-messages.ts`, `parsePersistedMessage`; the renderer's
+`renderer/lib/displayMap.ts` reads it). A stored string is matched against each key's current English and
+the key's aliases (`PERSISTED_ALIASES`, append only: an old value joins it in the change that rewords a
+key, and none is ever removed; empty today). The committed fixture `tests/fixtures/display-map/values.json`
+(in the golden manifest) holds every English value each key ever had, oldest first, and marks the seven
+keys release 1 acts on (`actedOn`: `main.ingest.pdfScanDetected`, `…imageNeedsOcr`, `…fileTooLarge`,
+`…tooManyChunks`, `…unsupportedType`, `main.chat.defaultTitle`, `main.benchmark.warnSlowRead`), whose
+history stays one value long. **The coded form:** a whole string `hr:<key>` with optional
+`?<name>=<value>(&<name>=<value>)*`, the values percent-encoded as `encodeURIComponent` writes them. A
+code names a key of this build's catalog with every placeholder of its English supplied: it renders that
+key; any other well-formed code (an unknown key, a missing placeholder, a repeated parameter, a bad
+escape) shows C02 (`common.newerVersionText`); anything else is no code. A string longer than 4,096
+UTF-16 units is no persisted message and shows as it is. This build originates no code; v0.1.66 and older
+show one raw. The duties are in "Workspace data: duties of every later writer" below ("Stored
+messages").
 Phase 38: `kind: 'ocr'` on the same doc-task channels (one PDF; the target must be
 scan-detected or already OCR'd; needs the OCR engine, not the chat runtime);
 `DocumentInfo` gained the DERIVED `scanDetected` flag + optional `ocr: DocumentOcrInfo`
@@ -182,6 +216,10 @@ dir (`listDocuments(db, embedderId, storeDir)`; the docs IPC passes it), derived
 carry it, and every consumer must treat absence as unknown. Backed by the additive
 `documents.stored_name` column (the stored copy's leaf name, RELATIVE to the store dir; NULL until
 the resolver heals the row) — see architecture.md "Portable stored copies — design record".
+App-update P6 (PR-6a, T6.3; `docs/app-updates.md` §3.5): `updatesImportFile` / `updatesStatus` /
+`updatesCancel` / `updatesDiscardStaged` (`updates:importFile`, `updates:status`, `updates:cancel`,
+`updates:discardStaged`), the update channels callable while the workspace is locked and on the start-failure
+card; their shapes are in `shared/updates/import-types.ts` ("The update import" below), not `shared/types.ts`.
 (`pickDocuments` + `reindexDocument` are Phase-4 additions to the `IPC` registry beyond the spec
 §9.1 list — picker + re-index UX; `getPolicy` is a Phase-8 addition; the four `workspace:*` channels
 are Phase-9 additions.) `createConversation` now also accepts an optional `mode`
@@ -213,6 +251,239 @@ triggers that bump it on a `documents` insert, delete or change of `status`, `ti
 `document_collections` insert, delete or re-key.
 `corpusGeneration(db)` reads it (the skill-suggestion memo's key, `skills/scope-signals.ts`).
 Nothing reaches the workspace file, so an older build sees no change and `SCHEMA_VERSION` stays.
+**`extractor_version` (app-update G-34 (a), T2.13):** `bank_statements.extractor_version` and
+`invoices.extractor_version` hold the extractor number that wrote the row (`BANK_EXTRACTOR_VERSION`
+11, `INVOICE_EXTRACTOR_VERSION` 13). One SQL classifier reads it (`EXTRACTOR_VERDICT_SQL`,
+`extractorVerdict`, `skills/run.ts`): `NULL` or an integer below this build's → `reextract`; equal →
+`current`; anything else (a higher integer, a real, text, a blob) → `newer`, served as stored with C08 as
+the last line of every answer that shows the row, and never re-extracted, replaced or deleted by an
+extract or categorize path (`holdsNewerExtraction`; a document's delete and re-index still remove its
+rows, and Categorize, a category question and a check still write its labels and reconciled flags:
+`category_id`, `categorized_by_model`, `reconciled`, `totals_reconciled`, the Extractions duties
+below). SKA-26's `!==` rule is reversed. The duties are in "Workspace data: duties of every later writer"
+below ("Extractions").
+
+### Workspace data: duties of every later writer (app-update F-27, W-64)
+Release 1 (the first version sold on a Kit) is the oldest version that will ever open a workspace, and
+after a "Go back" it opens one a newer version wrote. Its code cannot be changed in the field, so every
+later version keeps the rules below. **Frozen at M1.** The full text, with what release 1 does, the code
+it lives in and the test that pins it for each line, is
+[`app-updates.md`](app-updates.md) §7.7 ("Duties of every later writer of workspace data"); the two
+lists hold the same lines in the same order, and a change to one is a change to both. "The stamp" is
+the database's `PRAGMA user_version`; "the data key" is the key a version-2 descriptor wraps.
+
+**The database schema and SQLite**
+- A foreign key onto one of release 1's tables never refuses a delete: `ON DELETE CASCADE` or
+  `SET NULL`, or no key at all for data that must outlive release 1's delete.
+- Release 1's own statements keep succeeding: below a higher stamp, its tables change only by added
+  columns that are nullable or have a default, gain no `NOT NULL`, `UNIQUE`, `CHECK`, `STRICT` or
+  raising trigger its writes can trip, and lose or rename no table or column of release 1's (a missing
+  table or added column comes back empty; a missing column of a table's first definition, a view at one
+  of its table names, or another object under one of its names fails every unlock as "Could not
+  open").
+- Every time in a column release 1 reads is `toISOString()` text: release 1 orders and compares stored
+  times as text (chat turns, the newest extraction, the activity log's prune, the reset of work in
+  progress).
+- No function, collation, virtual-table module or FTS5 tokenizer release 1's SQLite lacks in a
+  trigger, generated column, `CHECK`, index expression or partial index on a table release 1 reads or
+  writes.
+- Schema text release 1's SQLite cannot parse ships only with a higher stamp: without it release 1's
+  unlock refuses the workspace (`workspace_schema_unreadable`, W-68) and its start discards a failed
+  lock's working copy as damaged (#985). The stamp is raised only for a change release 1 must not open:
+  this one, a file-format change, a change its own statements cannot survive.
+- A database file release 1's SQLite refuses to open (header byte 19 above 2, any other SQLite-level
+  format change) also carries a higher stamp.
+- Whatever the stamp: the file starts with the SQLite magic and is at least 100 bytes long, its page
+  size is a power of two from 512 to 65,536, and its schema format number is at most 4 (release 1
+  judges these three before the stamp).
+- `documents.ocr_meta_json` keeps a valid `pageCount` and `textPageCount` on every row that has
+  `ocr_json`; otherwise release 1's open writes the sidecar again with its own fields only, as its OCR
+  run and its re-index of a photo do.
+- `schema_meta.last_writer` is at most 256 characters of printable ASCII with no space and a non-empty
+  field on each side of its first `;`. Release 1 overwrites it whole at every open, so it holds no
+  data of a later version and proves nothing about who wrote since. `schema_meta` keeps its columns
+  and gets no trigger.
+
+**The vault, the journal and stages**
+- A new vault format is one release 1 refuses: a descriptor `version` above 2, a new `kdf.algo`
+  value (in a descriptor that keeps release 1's shape: `mode`, `kdf`, `saltB64`, `verifier`, `dataKey`;
+  else raise the version), a journal `version` above 1, a frame `HRAUMEN2` to `HRAUMEN9` at `.enc` or
+  at a stage (then a higher descriptor version). Release 1 reads the frame of those files only, and a
+  stage in a new frame locks it out of the whole workspace.
+- A workspace keeps a file at `config/workspace.json`, whatever its format: with neither it nor
+  `workspace/hilbertraum.sqlite.enc` (nor a stage or journal it refuses as newer), release 1 offers to
+  create a new workspace in the same folders.
+- Stored document and image copies stay `HRAUMEN1` while the descriptor version is 2: release 1 does
+  not refuse a stored copy in another frame, it fails on that document (beside a stage in doubt it
+  leaves the stage). A new stored-copy frame needs a descriptor version above 2.
+- Under descriptor version 2 the key-derivation parameters stay inside what release 1 derives: its
+  bounds (key length 32; scrypt `N` a power of two from 1,024 to 2^22, `r` 1 to 32, `p` 1 to 16;
+  argon2id `m` 8 to 2^20 KiB, `t` 1 to 8, `p` 1 to 16; a parameter above them reads as newer) and,
+  inside them, scrypt `N`·`r` below 2^21 with `N` at most 2^15 when `r` is 1 (`maxmem` 256 MiB,
+  `N` below 2^(16·`r`)), argon2id `m` at least 8·`p` and a salt of at least 8 bytes. Anything else
+  inside the bounds is "Could not open" at every release-1 unlock.
+- No new field that matters under descriptor version 2 or journal version 1: release 1 drops a field
+  it does not know when it rewrites either file.
+- A stage counts only once the version-2 descriptor that wraps its data key is on the drive: under a
+  version-1 descriptor release 1 deletes every stage, and with no descriptor, no `.enc` and no journal
+  it deletes the database stage and its temp.
+- Every stage release 1 can roll forward with no key check (one a journal lists, or one whose target
+  is gone) is under the data key the descriptor wraps.
+- A version-1 journal entry is the stage's full path, ends `.enc.new`, and lies inside the workspace
+  folder with no link on the way; any other entry vouches for nothing (#1014).
+- Never `.enc` and a waiting database stage under the same data key, whichever was written first:
+  release 1 deletes such a stage when no journal lists it (#1027), and rolls a listed one over `.enc`.
+- No file named `*.enc.new` in `documents/` or `images/` that is not a stage, under the data key the
+  descriptor wraps, of the stored copy of that name.
+- `hilbertraum.sqlite.recovery` is a plaintext SQLite copy of the workspace that only a failed lock or
+  a crash leaves, and nothing else is ever stored under that name.
+- A session that ended without a lock (a live write-ahead log beside `.enc`) is lost at any release-1
+  start that sweeps: no promise of crash recovery on a drive release 1 may still open. So is a working
+  copy beside a staged `.enc.new` when `.enc` is missing, and one that does not read as a database after
+  its `-wal` is replayed.
+- The working database stays in WAL mode, and no session relies on `hilbertraum.sqlite-journal`:
+  release 1's unlock shreds one before it decrypts `.enc` (unless it has just rolled `.recovery`
+  forward, whose journal SQLite then plays back), and a create sets one aside with the working file;
+  never rely on a
+  `-journal` surviving a release-1 start or unlock.
+
+**File names in the workspace**
+- No stored file in `documents/` or `images/` has a name that holds `.parse` or ends `.tmp` (release
+  1's start shreds those); `repo-hygiene.test.ts` fails when a readable file type would give its stored
+  copy such a name.
+- The stored-copy columns name only that row's own copy: `documents.stored_name` is the bare name
+  `<id><ext>[.enc]`, `stored_path` a path to that same file, `documents.id` a bare name,
+  `image_sessions.stored_name` a bare name in `images/` that only that session uses. Release 1 shreds
+  the file they lead to on delete when it lies in the store folder, and its encrypted re-index shreds a
+  plaintext copy in the store after encrypting it. Never a shared copy in the store.
+- A later version removes its own orphans: release 1 deletes only the files it knows.
+- Nothing of a later version's own under a name release 1 deletes or replaces (the write temps, the
+  quarantined journal, the names a create sets leftovers aside under, `zim-transient/`, the
+  lost-session marker, the log files and their temps, `hilbertraum.sqlite-journal`: named in §7.7).
+
+**Rows release 1 reads, resets and creates again**
+- `documents.status` holds only release 1's seven values (`queued`, `extracting`, `chunking`,
+  `embedding`, `indexed`, `failed`, `deleted`): release 1 reads any other as `failed`, and hides a
+  stored `deleted` row (which it never writes) from its lists, copy and chunks kept; its search does
+  not look at the status.
+- No row is left `queued`, `extracting`, `chunking` or `embedding`, with `tree_status` `building` or
+  `extract_status` `extracting`, or as a `started` skill run, for work a later version means to resume:
+  release 1 resets them.
+- A document's title keeps its file extension: release 1 picks the parser, the MIME type and the
+  stored copy's name from it on every re-index.
+- Chunk ids do not survive a release-1 re-index (new random ids, the tree, extraction records,
+  statements and invoices gone, a set `tree_status` and `extract_status` made `stale`, the text
+  possibly changed): what a later version derives from a
+  document's text cascades from `chunks(id)` or `documents(id)`, or is keyed to the document and checked
+  against `documents.fully_chunked`.
+- A document release 1 could not have indexed (a type it has no parser for, above its size limits,
+  more than 1,000 chunks) is set `failed` by any release-1 re-index, copy and old chunks kept (a chat
+  still quotes them; whole-document reads and the skills leave it out).
+- A row of a new kind never goes into `messages`: every row whose `kind` is not `'compaction'` is a
+  chat message to release 1 (listed, searched, and sent to the model as `user` or `assistant`; any other
+  role is listed as `system`); a `'compaction'` row is only the plain summary that covers every turn up
+  to its `covers_through_rowid`.
+- `messages` rows keep their rowids (no rebuild that drops them, no `VACUUM`): release 1 orders turns
+  and anchors checkpoints by them (a `VACUUM INTO` snapshot is §7.8's question).
+- What hangs off a chat's last answer does not survive a release-1 regenerate, a failed one included:
+  release 1 deletes the row and may put it back with its own 17 columns, its `result_tables` and a new
+  rowid; a later version keys what must survive by the message `id`, with no foreign key.
+- A chat's scope narrows only through `collectionIds`, `documentIds`, `packIds`, `includeArchived` and
+  `documentsOff` in `scope_v2_json`: a scope narrowed only by another field is "All documents" to
+  release 1, and its next scope change drops that field.
+- The built-in `library` and `temporary` collections exist, and "in no collection" does not survive a
+  release-1 open: it files every unfiled `indexed` document with a `NULL` `origin_json` into the
+  Library. Any other `origin_json` keeps a document out of that backfill: a later version's new kind of
+  origin brings its own membership row, or the document stays in no collection in release 1.
+- Every place a document is filed is a `document_collections` row: "Delete project with its
+  documents" deletes every document of the project with no row for another collection.
+- A new shape of stored JSON is a new column: release 1's re-index reads `ocr_json` as `pages` with a
+  whole-number `pageNumber` and a text `text`; in any other shape it drops the scanned pages' text, and
+  fails a PDF that is all scan as a scan. The JSON columns release 1 writes whole (named in §7.7) keep
+  a later version's field only until it writes them.
+- A column release 1 reads as a closed set holds only release 1's values (`documents.lifecycle`, the
+  review status, decisions and link kinds, `conversations.mode`, `messages.role` and
+  `truncated_cause`, `documents.tree_status` and `extract_status`, `collections.type`,
+  `image_sessions`): any other reads as release 1's default, and where release 1 writes the column again
+  its own value replaces it; a document kept out of release 1's answers is `archived`, and only `builtin`
+  keeps a collection from being deleted.
+- `runtime_events` is a short log: release 1 keeps its newest 5,000 rows by `created_at`, exports
+  `message` and `metadata_json` as stored to a plaintext file, and shows an unknown type by its raw
+  name; nothing a later version needs, and no content, name, path or secret, goes there.
+
+**Stored messages**
+- A code (`hr:<key>?<name>=<value>&…`) names only a key release 1 knows and gives every placeholder
+  under release 1's name for it.
+- Release 1's whole catalog is a frozen namespace: a key that is ever coded is never renamed, removed
+  or given another meaning.
+- A plural key is coded with its concrete form; release 1 shows every value as given.
+- The seven messages release 1 acts on are never reworded (a new key instead):
+  `main.ingest.pdfScanDetected`, `main.ingest.imageNeedsOcr`, `main.ingest.fileTooLarge`,
+  `main.ingest.tooManyChunks`, `main.ingest.unsupportedType`, `main.chat.defaultTitle`,
+  `main.benchmark.warnSlowRead`.
+- The English a message was ever stored as stays readable: a changed value joins the alias table, and
+  no alias is ever removed. Release 1 shows a later version's reworded English as it is; to have it
+  translated, store the code of release 1's key.
+- A key never switches between plain text and a template (a new key instead).
+- A stored message or code fits in 4,096 UTF-16 units.
+- Release 1 originates no code, and v0.1.66 and older show a code as it is.
+- Never a failure release 1 does not know, plain or coded, whose re-index would lose something:
+  release 1 offers "Try again" on every reason it cannot name.
+- A failed document's reason never reads as one of release 1's old raw failures (the llama-server and
+  search-model texts named in §7.7): release 1 rewrites those at every engine health check.
+
+**Extractions (bank statements and invoices)**
+- The two extractor numbers only rise (release 1: bank 11, invoice 13); a number is never used again
+  for different output.
+- `extractor_version` is a plain integer, never `NULL` or a lower number on rows to keep: release 1
+  extracts those again, reuses an equal number, and serves anything else as stored (G-34 (a)).
+- Anything that hangs off a statement or invoice needs that row stamped above release 1's number
+  first.
+- A user's own choice is never kept only in `category_id`, `categorized_by_model`, `reconciled` or
+  `totals_reconciled`, which release 1 writes on a newer version's rows; a corrected figure release 1
+  should show is in the row's own column.
+- Release 1's document delete and re-index remove every statement, invoice and correction of the
+  document, at any version.
+- Corrections live in a table release 1 does not know, with no foreign key onto release 1's rows,
+  keyed by the document and a stable row identity.
+- Doubt is said only through the values release 1 knows: `text_quality` `'suspect'` and
+  `'suspect-confirmed'`, `date_order_inferred` `'default'`, a `dropped_row_count` above 0.
+- A document's newest row (`ORDER BY created_at DESC, id DESC`, as text) is the newer version's.
+- Rows pass release 1's row schemas (dates `YYYY-MM-DD`, three-capital-letter currencies, the
+  non-empty fields, integers below 2^53, at most 10,000 rows).
+
+**Settings**
+- A value under one of release 1's settings keys is one release 1 could have written, inside the
+  bounds of its write gate (`updateSettings`: the context, retrieval and port ranges, the length caps);
+  a new meaning or a wider range is a new key (release 1 leaves keys it does not know).
+- A new field in `lastBenchmark`, `benchmarkHistory`, `modelPlacements` or `gpuProbe` lasts only until
+  release 1 writes that record.
+- `local_api_token` row 1 holds the key itself in release 1's form (`hr-` and at least nine more
+  characters): release 1 serves such a value as the credential and replaces any other with a new key;
+  keys in another form, or more than one, go in a table of the later version's own.
+
+**Search**
+- `chunks_fts` and `messages_fts` keep their names, columns, default tokenizer, their five triggers
+  each (by name, with the `fts_rowid` and `new.kind` markers) and the `fts_rowid` columns.
+- A changed embedding or summary recipe changes the stored model id, and new vectors go in a table of
+  their own (`embeddings` has one row per chunk): release 1's vectors and `activeEmbeddingModelId`
+  stay while "Go back" is offered, or release 1 offers "Re-index all". `summary_cache` is a cache
+  release 1 trims (oldest rows beyond 50,000).
+
+**Knowledge packs and skills**
+- `knowledge_packs.unavailable_reason` is release 1's to overwrite at every session's reconcile; a later
+  version reads `newer_format` and any value it does not know as "judge again", and keeps no meaning of
+  its own only there.
+- The rest of a `knowledge_packs` row (`leaf`, `recorded_path`, `size_bytes`, `unavailable_at`,
+  `searchable`) is release 1's cache; `zim/` holds packs only (release 1 registers every unknown
+  `*.zim` there), and a removed pack keeps `removed_at`.
+- A pack release 1's tools cannot read carries a ZIM major above 6 (a known row whose file has another
+  magic reads as "Different archive"); no new kind of `knowledge_packs` row.
+- The outcome code `newer-format` in `messages.pack_outcomes_json` is kept for ever; release 1 drops a
+  code it does not know.
+- A skill for a newer version has frontmatter release 1 parses and a plain `MAJOR.MINOR.PATCH`
+  `compatibility.minAppVersion` above release 1 (else it counts as unreadable); a later reconcile clears
+  the `unavailable_at` release 1 set on such a row.
 
 ### Settings storage
 ✅ `src/main/services/settings.ts` — key/value rows; `getSettings` merges over `DEFAULT_SETTINGS`;
@@ -307,19 +578,40 @@ not register (a newer build's language on a shared drive) comes back as stored, 
 `'system'` (`resolveUiLanguage`, in main and in the renderer), and is never rewritten by the read,
 so the newer build still finds the choice. Before unlock the renderer cannot read it and uses its
 per-computer localStorage mirror `hilbertraum.uiLanguage` instead (D-L3).
+**The app-update wave's P3 added `gpuAutoDisabledEngine`** (W-70; `EngineBuildStamp | null`, default
+`null`, main-owned): the chat engine build `gpuAutoDisabled` was set under, `{ version, backend }` copied
+as written from the install marker of `runtime/llama.cpp/<os>/` (F-24's strings, compared as exact
+text), or `null` when that build was unknown. The GPU failure recorder (`createGpuFailureRecorder`,
+`runtime/gpu-failure.ts`) writes it before the flag in the same patch, on every set; the clears ("Try
+GPU again", the #530 clear, the re-arm) write the flag first and the stamp last. At every session
+start (unlock, create, the plaintext start, a healed "Check again"), after the #530 clear,
+`healEngineLoadState` clears a set flag, its stamp and `gpuLastError` when the drive's own
+build differs from the stamp in `version` or `backend` (`rearmGpuForOtherEngine`); a missing or
+unreadable stamp, an unknown own build (no readable marker) or no engine leaves the flag. The write gate
+and the read both take only a plain object whose own `version` and `backend` are non-empty strings of at
+most 128 characters (`engineBuildStampOf`), and keep only those two fields; any other stored shape reads
+as `null`. **Frozen for every later writer** (release 1 reads it so for life; F-27): write the stamp with
+every `gpuAutoDisabled: true`, before the flag, from the marker of the engine folder that ran, or `null`
+when unknown, never an older stamp beside a new flag; keep `gpuAutoDisabled` a JSON boolean and the stamp
+`null` or that object (anything more goes in a new key, which release 1's clear leaves behind, so it must
+never be trusted without the flag and stamp beside it); keep the marker's `version` and `backend` as F-24
+has them. `activeModelId` stays a manifest id string of at most 512 characters (release 1 names it in
+the unavailable-model notice).
 ⚠️ **Settings live INSIDE the (possibly encrypted) DB** — unreadable before unlock (Phase 9). The
 unencrypted `config/workspace.json` vault descriptor is the only pre-unlock artifact;
 `workspaceMode` is set to the active mode by the `WorkspaceController` at create, at a plaintext open and at every unlock, and the write gate accepts only `encrypted` or `plaintext_dev`. The renderer cannot set it (#858).
-**Who writes which key (#868).** `settings:update` accepts only the keys [`SETTINGS_WRITERS`](../apps/desktop/src/shared/settings-writers.ts) marks renderer-owned (`satisfies Record<keyof AppSettings, 'renderer' | 'main'>`, so a new key fails typecheck until it has an owner). A main-owned key (`workspaceMode`, `activeModelId`, `activeEmbeddingModelId`, `lastBenchmark`, `benchmarkHistory`, `modelPlacements`, `gpuAutoDisabled`, `gpuLastError`, `gpuProbe`, `checksumCache`) is dropped with a log line and the rest of the patch is saved; a key that is no setting is dropped and only counted in that line, never named. The main process writes its keys through `updateSettings(db, …)` directly (the active ids through `models:select` / `runtime:use`). The preload's `updateSettings(patch: RendererSettingsPatch)` makes a literal patch with a main-owned key fail typecheck in the renderer too. The 19 renderer-owned keys are the 14 the screens write plus the five retrieval tuning keys, which no screen writes; the write gate bounds those: `ragTopKInitial` and `ragTopKFinal` to 1–200 and `ragMaxContextTokens` to 256–131,072, each floored to a whole number and clamped, `ragMinSimilarity` clamped to 0–1, and a non-finite value of these four is dropped with the previous value kept; `contextTokens` keeps its 2,048 floor (a non-finite value still falls back to it) and is clamped to 131,072.
+**Who writes which key (#868).** `settings:update` accepts only the keys [`SETTINGS_WRITERS`](../apps/desktop/src/shared/settings-writers.ts) marks renderer-owned (`satisfies Record<keyof AppSettings, 'renderer' | 'main'>`, so a new key fails typecheck until it has an owner). A main-owned key (`workspaceMode`, `activeModelId`, `activeEmbeddingModelId`, `lastBenchmark`, `benchmarkHistory`, `modelPlacements`, `gpuAutoDisabled`, `gpuAutoDisabledEngine`, `gpuLastError`, `gpuProbe`, `checksumCache`) is dropped with a log line and the rest of the patch is saved; a key that is no setting is dropped and only counted in that line, never named. The main process writes its keys through `updateSettings(db, …)` directly (the active ids through `models:select` / `runtime:use`). The preload's `updateSettings(patch: RendererSettingsPatch)` makes a literal patch with a main-owned key fail typecheck in the renderer too. The 19 renderer-owned keys are the 14 the screens write plus the five retrieval tuning keys, which no screen writes; the write gate bounds those: `ragTopKInitial` and `ragTopKFinal` to 1–200 and `ragMaxContextTokens` to 256–131,072, each floored to a whole number and clamped, `ragMinSimilarity` clamped to 0–1, and a non-finite value of these four is dropped with the previous value kept; `contextTokens` keeps its 2,048 floor (a non-finite value still falls back to it) and is clamped to 131,072.
 
 ### Workspace/paths
 ✅ `src/main/services/workspace.ts` — `resolvePaths({envRoot,fallbackRoot})` → `ResolvedPaths`
 (rootPath, workspacePath, modelsPath, logsPath, configPath, dbPath, isPreparedDrive).
-`ensureWorkspaceDirs`, `buildDriveStatus` (adds platform/arch/free/writable, and `imagesBytes`: the size of `workspace/images/`, `0` when empty, `null` when unreadable). See `docs/drive-layout.md`.
+`ensureWorkspaceDirs`, `buildDriveStatus` (adds platform/arch/free/writable, `imagesBytes`: the size of `workspace/images/`, `0` when empty, `null` when unreadable, and `driveAppVersion`: on a prepared drive the valid `app_version` of `config/drive-release.json`, read through `updates/drive-release.ts` at every call, else `null`, Diagnostics' "Version recorded on the drive", W-16). See `docs/drive-layout.md`.
 
 ### Core IPC (Phase 1 live)
 ✅ `getAppStatus`, `getDriveStatus`, `getSettings`, `updateSettings` registered in
-`src/main/ipc/registerCoreIpc.ts`, invoked from `initBackend()` in `main/index.ts`.
+`src/main/ipc/registerCoreIpc.ts`, invoked from `initBackend()` in `main/index.ts`; app-update P7 (T7.9 part C)
+adds `quitApp` (`app:quit`, behind `requireUnlocked()`: "The app's hand-off, confirmation and outcome notices"
+below).
 
 **#888 — save before the window closes** ([`security-model.md`](security-model.md) "App-shell gate &
 lifecycle"): the main→renderer event `EVENTS.saveBeforeClose` (`app:saveBeforeClose`, payload
@@ -349,7 +641,10 @@ MoE + embeddings: E5 small F16 — five; 1.7B dropped, see §9). **The live cata
 qwen2.5-vl vision, in `model-manifests/{chat,embeddings,reranker,transcriber,translation,vision}/`).
 `model-policy.md` is the authoritative catalog and manifest count — this doc no longer restates a
 hard total (the number drifted twice, see DOC-3/F-20).
-✅ **`services/models.ts`** — `resolveManifestsDir`, `discoverManifests`, `sha256File`,
+✅ **`services/models.ts`** — `discoverModelManifests` (app-update PR-8a, F-28: the one reader every
+consumer goes through, the app's own bundle first and the drive's `model-manifests/` an overlay;
+`resolveManifestSources`, `resolveBundledManifestsDir`; `resolveManifestsDir` is now the dev build's
+internal walk-up, no longer exported; `app-updates.md` §6.2), `discoverManifests` (F-23's one-folder reader), `sha256File`,
 `verifyChecksum`, `computeInstallState`, `recommendChatModelId` (dispatching to
 `recommendModelIdByRam` / `recommendModelIdByVram`; `recommendModelId` is the legacy
 profile-based fallback — PR #308 §6.6), `buildModelList`, `selectModel`. The embeddings ★ (`ModelInfo.recommended`
@@ -378,7 +673,12 @@ is newer; a pre-release app is older than its release; `manifestNeedsNewerApp`).
 (the union's one non-role member), `declaredRole?`, `needsNewerApp: true`, `state: 'unsupported'`,
 `recommended: false`, no `download`, `filesPresent` (every declared file exists; existence only). The
 sell gate reports each entry as a problem. Frozen for every later release to meet: the app-update plan's
-Appendix B.
+Appendix B, with the release rules in [`app-updates.md`](app-updates.md) §6.11. Three of them rest on how
+release 1 reads the folder (T2.7's F-23 review, T2.10): every `.yaml`/`.yml` file under `model-manifests/`
+(any case, any depth) but `runtime-sources.yaml` is read as a manifest, so nothing else goes there; the
+minimum lives only at the top-level `min_app_version` (another spelling or place is an unknown key, and
+the file is used); and a manifest is written without a byte-order mark (release 1's `.sh` scripts read a
+key on a first line that starts with one as missing).
 ✅ **`ModelManifest.files?: RequiredFileSpec[]`** (#310) — the ADDITIONAL required files of a
 weight beyond `local_path`/`sha256` (the primary — a shard set's shard 1), each
 `{ localPath, sha256, download? }`. Emitted after `local_path`/`sha256`/`download`/`mmproj` in the
@@ -1196,6 +1496,34 @@ re-reads them. An older app ignores both keys and keeps rule C on the derived es
   `policy.json`, `opts.isDev: false`, a packaged build, takes `STRICT_POLICY` on a provisioned dir and
   `STANDALONE_POLICY` on an unprovisioned one). The result is cached per config dir; each warning is
   told once, to the first reader that passes `onWarn`, whichever read found it (#752).
+  `policyFilePresent` (also `PolicyStatus`'s) is `true` once `policy.json` was found and read, a
+  malformed one included (its parse falls back to the base), `false` when it is missing or the read
+  failed: it never says the file parsed (app-update CF-29).
+- **The update policy (app-update F-8, frozen; `docs/app-updates.md` §8.1).** Its own reader beside
+  `loadPolicy`, never a `PrivacyPolicy` field (their missing-file answers are opposite on purpose):
+  **`readUpdatePolicy(configDir)`** → `UpdatePolicy { install: 'allowed' | 'managed' | 'invalid';
+  maxVersion: Semver | null; file: 'read' | 'none' | 'unreadable' }`, tokens only (no message, so
+  nothing of the file reaches a log line), from disk at every call (never the F-30 cache), never
+  throws, never logs. `install`: no `updates` key, or `allow_user_install` absent or `true` → `allowed`;
+  `false` → `managed` (whatever `max_version` says); any other value, `null` included, a present
+  `updates` that is no object, or a `max_version` that fails the strict SemVer 2.0.0 parse
+  (`updates/version.ts`: at most 256 characters, ASCII, no `v`, no spaces, no leading zeros) →
+  `invalid`. `maxVersion` is the parsed cap, and `null` whenever there is none or `install` is not
+  `allowed`. `file`: `read`; `none` when neither `policy.json` nor `drive.json` is there (a root that
+  never had one); `unreadable` when `policy.json` is missing on a prepared drive or damaged (empty,
+  not JSON, top level no object, a folder, a read error, over 1,048,576 bytes, UTF-16; invalid UTF-8
+  inside a string only reads as U+FFFD), with `install: 'allowed'` (G-14's exception: a damaged
+  policy never blocks the signed repair; a junk value blocks). Own keys only, exact names; one leading UTF-8 byte-order mark skipped; a duplicate
+  key: the last wins; a link is followed. **`updateInstallVerdict(policy, version)`** →
+  `'allowed' | 'managed' | 'invalid' | 'above-max'`: `managed` and `invalid` before the version is
+  known; with a cap, a version above it in SemVer 2.0.0 order (pre-releases ordered, build metadata
+  ignored), or one that does not parse, is `above-max`. `updates.allow_online_check` is reserved: no
+  reader reads a value of it, and nothing ORs it into `resolveNetwork`, `networkAllowedByPolicy` or
+  the status line. Its callers in this build: the update import (every import, and `updates:status`),
+  "Restart and update", "Go back to version {n}" (the last reads `install` only) and the sell gate.
+  **Later writers** never widen the `max_version` grammar and never change the types of
+  `allow_user_install` or of `updates` (release 1 would read the new form as `invalid`). Golden:
+  `tests/fixtures/readers/f8-policy/`.
 - **`resolveNetwork(policy, allowNetworkSetting)`** → `{ networkAllowedByPolicy, networkAllowed,
   offlineMode }` (effective = policy ∧ setting). **`buildPolicyStatus(configDir, allowNetworkSetting,
   onWarn?, opts?)`** → `PolicyStatus` (the `getPolicy()` IPC shape; `telemetryAllowed` hardcoded false).
@@ -1614,9 +1942,12 @@ re-reads them. An older app ignores both keys and keeps rule C on the derived es
   `WorkspaceStateInfo`; `unlockWorkspace(password)` / `createWorkspace(password, mode)` →
   **`WorkspaceActionResult`** (`{ok:true,state}` | `{ok:false, reason:'wrong_password'|
   'vault_damaged'|'vault_missing'|'vault_descriptor_missing'|'vault_descriptor_unreadable'|'vault_open_failed'|
-  'vault_recovery_blocked'|'workspace_newer'|
-  'workspace_exists'|'plaintext_not_allowed'|'refused'|'error', message}` — a
-  wrong password / policy refusal is a normal result, not a throw; `vault_damaged` (#208) is the
+  'vault_recovery_blocked'|'workspace_newer'|'workspace_schema_unreadable'|
+  'workspace_exists'|'plaintext_not_allowed'|'refused'|'error'|'older_than_drive', message}` — a
+  wrong password / policy refusal is a normal result, not a throw; `older_than_drive` (app-update P7, T7.9
+  part B) is unlock's only: the update service's older-than-drive check, made before the attempt, found a newer
+  version of HilbertRaum on the drive, so no attempt was made and no `unlock` line written (its `message` is a
+  main text the gate never shows: the gate reads the state again and shows the notice); `vault_damaged` (#208) is the
   password-verified-but-undecryptable-to-a-database unlock failure, deliberately distinct from
   `wrong_password`, and since #844 only what SQLite itself calls not a database or corrupt, plus
   (#860 V5b) a `.enc` that fails its GCM tag after the password verified;
@@ -1664,8 +1995,19 @@ re-reads them. An older app ignores both keys and keeps rule C on the derived es
   carries that file error's code for the log line, and `WorkspaceController.recoveryBlockedCode()`
   the start's) — retry once the hold clears, nothing lost;
   `workspace_newer` (#247, PR #289) is the unlock or create refused because the database was
-  written by a NEWER build — nothing written, update the app; since #845 also the unlock refused
-  because the vault format itself is a newer build's, see "Vault format versions"). Since the 2026-11 UI languages
+  written by a NEWER build — nothing written; its copy (X01, `main.workspace.newer`, app-update T2.6)
+  reads "This workspace was last used with a newer version of HilbertRaum, so this version can’t open
+  it. Your workspace is unchanged. To open it, install the newer version: choose Install update from a
+  file… If you don’t have an update file for it, you can download one from {address}/from/{version}.";
+  since #845 also the unlock refused because the vault format itself is a newer build's, see "Vault
+  format versions";
+  `workspace_schema_unreadable` (W-68, app-update T2.14) is the unlock only (create's table maps it to
+  `null`) whose password verified and whose decrypted database SQLite cannot parse ("malformed database
+  schema", a CORRUPT code) on a file whose stamp is not above this build's (`VaultSchemaUnreadableError`
+  from `openFailure`): the decrypted copy is shredded, `.enc` and the descriptor stay byte for byte, and
+  the log and audit lines are fixed words; its copy is C01 (`main.workspace.schemaUnreadable`), which
+  names the newer version and the update address. The plaintext open never answers it (it opens outside
+  `openFailure`). Since the 2026-11 UI languages
   wave the lock screen renders a failed unlock or create from `reason` in its own language
   (`shared/workspace-failure-keys.ts`, one table per call; architecture.md i18n record D-L3);
   every reason a call sends has a key (create's `refused` renders `main.workspace.passwordTooShort`
@@ -1677,8 +2019,28 @@ re-reads them. An older app ignores both keys and keeps rule C on the derived es
   PRAGMA that writes: `0` (every database written before the stamp) and any lower value run the
   additive migrations and are stamped in place; an equal value skips only the stamp write — the
   additive migrations still run on every open, so an equal-stamped file missing a newer column gets
-  it, and on a complete schema a second open changes nothing; a HIGHER value throws the typed `WorkspaceNewerError` with the handle closed and the
-  file byte-identical. Bump `SCHEMA_VERSION` only for a change an older build must not open.
+  it; a HIGHER value throws the typed `WorkspaceNewerError` with the handle closed and the
+  file byte-identical. Since app-update T2.2 every open that is not refused also writes the
+  `last_writer` stamp below, so a second open on a complete schema leaves the file byte for byte only
+  when that stamp already holds this build's value (a same-value upsert in WAL mode writes no frame;
+  `db-user-version.test.ts`). Bump `SCHEMA_VERSION` only for a change an older build must not open.
+  **The `schema_meta` table and the `last_writer` stamp (app-update F-10, T2.2):** every open creates
+  `schema_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)` when it is absent (`SCHEMA_META_DDL`) and
+  upserts exactly one key, `last_writer`, overwritten whole: `<app version>;<applied_through>`
+  (`stampLastWriter`). `<app version>` is `app.getVersion()`, which `main/index.ts` hands
+  `setStampAppVersion` before any database opens; `<applied_through>` is a token without `;`, the
+  constant `LAST_WRITER_APPLIED_THROUGH`: `interim`, which release 1 ships and a later migration
+  framework (P10, T10.3, after release 1) reads as "before the framework"
+  ([`app-updates.md`](app-updates.md) §7.4). One transaction after the refusal check and the migrations,
+  best effort: a failure is rolled back and reported as a content-free code (SQLite's code, a Node code,
+  `no-app-version`, `stamp-ignored`, `stamp-in-transaction`) and never fails the open; a stamp that failed
+  is retried once at the lock and at the exit lock. `openDatabaseWithStamp` also returns the value found before the
+  overwrite (`previous`). `parseLastWriter` splits at the first `;` and answers `'unreadable'`, never an
+  error, for anything outside the grammar (over 256 characters, not printable ASCII, a space, an empty
+  field). No other key is written, no key or table it does not know is deleted, `application_id` is
+  never set. Frozen: the table's shape, never a trigger on it; the writer's vectors are the golden
+  fixture `tests/fixtures/schema-meta/f10-writer-vectors.json` (`db-schema-meta.test.ts`). The duties
+  are in "Workspace data: duties of every later writer" above.
   Builds ≤ 0.1.59 never read the stamp, so it protects only pairs whose older build is newer
   than PR #289. **Later-writer rule (#985, frozen for every later release):** schema text an older
   SQLite cannot parse (a newer clause in an index, a trigger, a generated column, a table option)
@@ -1700,9 +2062,27 @@ re-reads them. An older app ignores both keys and keeps rule C on the derived es
   `PreloadApi`.
 - **Types** (`shared/types.ts`): `WorkspaceStateName` (`uninitialized|locked|unlocked|start_failed`; the last, #1024,
   only from the start-failure state below, never from the controller),
-  `WorkspaceStateInfo { state, mode, plaintextAllowed, encryptionRequired, lockNotice?, startFailure? }`
+  `WorkspaceStateInfo { state, mode, plaintextAllowed, encryptionRequired, lockNotice?, startFailure?,
+  appVersion?, macCacheCopy?, olderThanDrive? }`
   (`lockNotice`: `working_copy_lost` | `session_not_closed` | `session_not_closed_full`, #892;
-  `encrypted_file_missing`, #911; `startFailure`: `BackendStartFailure`, #1024),
+  `encrypted_file_missing`, #911; `startFailure`: `BackendStartFailure`, #1024; `appVersion`, app-update
+  T2.6: the running version, which `getWorkspaceState` and the lock's answer carry so the gate can fill
+  X01's and C01's `{version}` before any unlock; `workspaceFailureParams` gives main and the gate the
+  same `{ min, address, version? }`, and `UPDATE_ADDRESS` (`shared/update-address.ts`) is
+  `https://hilbertraum.ai/updates`, which the lock screen shows with `/from/<version>`;
+  `macCacheCopy?: true`, app-update T6.12 (F-21, W-58; `app-updates.md`
+  §3.6 "The macOS notice's values"): a macOS copy started from the start file's cache folder with no
+  drive root, decided once per start in `initBackend` (`isMacCacheCopy`, `services/workspace.ts`) and
+  handed to `registerWorkspaceIpc` in its hooks beside `appVersion`; `getWorkspaceState` and the lock's
+  answer carry it only until this process's workspace is first `unlocked`, by any way, and never on a
+  `start_failed` state; absent otherwise (no own key), so the gate shows `UPD-MAC-CACHE-COPY` in place
+  of the unlock or the create screen; `olderThanDrive?: { version }`, app-update P7, T7.9 part B
+  (`app-updates.md` §5.7 "Older than the drive"): the drive holds a newer version of HilbertRaum than this one
+  (`version`, the drive's), so the gate shows `UPD-OLDER-THAN-DRIVE` in place of the unlock or the create
+  screen; present in the start mode that a "yes" at the start gives (`{ state: 'locked', mode: null,
+  plaintextAllowed: false, encryptionRequired: true, olderThanDrive }`, nothing written) and, after a "yes" the
+  update service kept later in the run, on the states the gate is shown (`getWorkspaceState`, the lock's
+  answer), as `macCacheCopy` rides; never on a `start_failed` state),
   `WorkspaceActionResult`.
 ✅ **`AppContext.db` is now a getter** over `workspace.requireDb()` (throws while locked) +
   `AppContext.workspace: WorkspaceController`. `main/index.ts` builds the controller from
@@ -1720,8 +2100,10 @@ re-reads them. An older app ignores both keys and keeps rule C on the derived es
   value it cannot read, and then the failure is `{ cause: 'other', code: null }`), removes every handler the partial
   start registered (`releaseGuardedHandlers`, `ipc/guarded-handle.ts`; their count is logged when there were any; a
   channel registered before the start began, `guardedChannels`, stays), and registers the failure state
-  (`ipc/registerStartFailureIpc.ts`, which takes a `StartFailureContext { trustedSenders, failure, paths, isDev }` and no
-  `AppContext`):
+  (`ipc/registerStartFailureIpc.ts`, which takes a `StartFailureContext { trustedSenders, failure, paths, isDev,
+  appVersion, updates }` and no `AppContext`; app-update P6 added `appVersion`, the running version from
+  `app.getVersion()`, and `updates`, the process's one update service for a layout: `UpdateServiceGetter`, the
+  `oneUpdateService` getter of `backend-start.ts` that `BackendStartDeps.updates` hands over):
   - `getWorkspaceState` → `{ state: 'start_failed', mode: null, plaintextAllowed: false, encryptionRequired: true,
     startFailure }`, with `startFailure: BackendStartFailure { cause, code }` (`services/start-failure.ts`): `cause` is
     `drive_not_writable` (`EROFS`, `EPERM`, `EACCES` from a write: `mkdir`, `rename`, `write`, `unlink`, `rmdir`,
@@ -1732,17 +2114,30 @@ re-reads them. An older app ignores both keys and keeps rule C on the derived es
     property of any other shape, or longer than 40 characters, reads as null). No message, no path.
   - `getLogTail` and `writeClipboard`: "Copy details for support", the same pair Diagnostics' Copy uses
     (`ipc/log-copy.ts`), with the same #975 redaction.
+  - The five update channels (app-update W-82, F-14; "The update import" below): `registerUpdatesIpc` on the narrow
+    context `{ trustedSenders, paths, isDev, appVersion }` built from this one, over `fctx.updates(fctx.paths)`: the
+    service the start built, or one built now, start step included, when the start threw before that. Registered
+    last, in a `try` of their own, all or none: a throw there is logged (`Backend start: the update channels could not
+    be registered`, `safeFailureForLog`) and leaves none of them registered, so they then answer Electron's own
+    refusal like the channels below.
   - Every other `handle` channel has no handler: Electron refuses the invoke ("No handler registered for '<channel>'",
-    the channel only). The renderer calls nothing else in this state (the engine-problems read takes the refusal).
+    the channel only). The renderer calls nothing else in this state (the engine-problems read takes the refusal); the
+    card's update import, offered in its banner for the cause `other` only (PR-6b, T6.5), calls the update channels
+    above, and reads every rejection of them, Electron's refusal included, as the generic failure.
   The gate (`WorkspaceGate.tsx`) shows the card for `start_failed`: the cause's text from `START_FAILURE_KEYS`
   (`shared/workspace-failure-keys.ts`, own-property read; an unknown cause reads as `other`), "Error code: {code}" when
   there is one, and the copy button. `index.ts` installs the offline tripwire after a failed start, always offline.
-  **Constraint for the update plan (W-82, P6 task T6.3):** F-14's update channels (and P7's hand-off channel) are
-  registered inside `registerStartFailureIpc`, so a release that cannot start can still take the update that repairs
-  it. Their registrar takes a narrow context built from `StartFailureContext` (the senders, the drive root from
-  `paths`, `isDev`, the app version), **never the full `AppContext`**: that context does not exist in this state, and
-  the same registrar call serves the normal start. P3's `update.log` line (W-14) goes in `runBackendStart`'s catch,
-  `failure.cause` and `failure.code` only.
+  **The update channels (W-82; as built in app-update P6, T6.3):** F-14's update channels are registered inside
+  `registerStartFailureIpc` (P7's hand-off channel joins the same registrar), so a release that cannot start can
+  still take the update that repairs it. Their registrar takes a narrow context built from `StartFailureContext`
+  (the senders, the layout from `paths`, `isDev`, the app version), **never the full `AppContext`**: that context does
+  not exist in this state, and the same registrar call serves the normal start. The `update.log` failed-start line (app-update W-14, F-11) is
+  written in `runBackendStart`'s catch (`writeStartFailedLine`, best-effort, never throws, only on a prepared drive
+  and only when the start had resolved its paths): `start-failed` with `version` (the app version the runner was
+  handed), `cause` (`drive_not_writable` | `drive_full` | `other`; anything else reads as `other`), `err` (the gate's
+  `code` when it passes the log's error-code rule; when the gate has none and the thrown value's code is libuv's
+  `UNKNOWN`, `err=UNKNOWN`; else left out) and `syscall` (the thrown error's bare system call, at most 16 bytes, else
+  left out). Never a message, a path or SQLite's text (`update-log.ts`, below).
   **After the back end (review M-2):** the app protocol, the menu and the window start inside `runWindowStart`
   (`main/backend-start.ts`). A throw there logs `App start failed after the back end` (`safeFailureForLog`), shows
   `dialog.showErrorBox(tMain('app.fatal.title'), tMain('gate.startFailed.other') + '\n\n' + tMain('gate.startFailed.help'))`
@@ -1787,15 +2182,23 @@ re-reads them. An older app ignores both keys and keeps rule C on the derived es
 - `DRIVE_LAYOUT_DIRS` (the list itself: see
   [`drive-layout.md`](drive-layout.md); `script-drift` holds both prepare-drive scripts to it).
 - `buildDriveJson(opts) → DriveJson` (the `config/drive.json` marker, spec §6 shape);
-  `buildPolicyJson({dev?}) → PolicyJson` (snake_case; `allow_model_downloads: true`, update checks off;
-  commercial vs dev posture). `script-drift` holds the scripts to both shapes; no app code writes them.
+  `buildPolicyJson({dev?, kit?}) → PolicyJson` (snake_case; `allow_model_downloads: true`,
+  `allow_update_checks: false`; commercial vs dev posture). `kit: true` (app-update F-8, U1 (b)) adds
+  `updates: { allow_online_check: true }`, the Kit's reserved key, which only `prepare-drive -Kit` /
+  `--kit` writes and only `build-commercial-drive` passes (its step 1); without `kit` the key is absent
+  (not `undefined`), so a DIY or dev `policy.json` is byte for byte what it was before the key existed.
+  This version reads no value of it (`services/policy.ts` above). `script-drift` holds the scripts to
+  these shapes, the Kit's included; no app code writes them.
 - `verifyDriveModels(root, manifests) → ModelVerifyResult[]` (status `verified|unverified_placeholder|
   mismatch|missing|unsupported`, reusing `models.ts` `verifyChecksum`/`isRealSha256`);
   `buildChecksumsJson(root, manifests) → ChecksumsJson` (generate-mode capture of present-weight hashes).
 ✅ **`scripts/`** (repo root, self-contained; no Node/npm needed to prep a drive):
 - `prepare-drive.{ps1,sh}` — `-Target`/`--target` (required), `-DryRun`/`--dry-run`, `-Force`/`--force`,
-  `-Dev`/`--dev`. Creates the layout, copies `model-manifests/` + user docs onto the drive, writes
-  `config/{drive,policy}.json`. Idempotent; config only (re)written with `--force`.
+  `-Dev`/`--dev`, `-Kit`/`--kit`. Creates the layout, copies `model-manifests/` + user docs onto the drive, writes
+  `config/{drive,policy}.json`; idempotent, those two only (re)written with `--force`. At its end it writes
+  `config/drive-release.json` through `scripts/lib/write-drive-release.mjs` (`node --no-warnings`, W-20) when node is on
+  `PATH`, on every run (derived from the drive, unknown fields kept); no node, or a helper that fails, is one line and
+  never the exit code; `--kit` leaves the record to the Kit builder. Never writes `config/kit-support.txt`.
 - `verify-models.{ps1,sh}` — `-Target`/`--target`, `-Generate`/`--generate`, `-Strict`/`--strict`,
   `-Kit`/`--kit`. Flat-YAML line-parses the
   manifests, SHA-256s present weights, prints `VERIFIED/UNVERIFIED/MISMATCH/MISSING/UNSUPPORTED`,
@@ -1815,6 +2218,683 @@ re-reads them. An older app ignores both keys and keeps rule C on the derived es
 ✅ **Docs** — `docs/user-guide.md` (non-technical §17 path) + `docs/troubleshooting.md` (§18) added;
   `docs/packaging.md` + `docs/drive-layout.md` extended (portable build, the scripts, win/mac/linux
   reconciliation). prepare-drive copies user-guide/troubleshooting + `PRIVACY.md` onto the drive.
+
+### The drive's support log and release record (app-update P3; `docs/app-updates.md` §5.3, §8.2, §8.4, §8.5)
+✅ **`services/updates/update-log.ts`** — `<root>/updates/update.log` (W-14, W-68; F-11, frozen: release
+1, its start files, the apply scripts and every later version append to this one file for ever, and
+support reads it before any unlock). Golden: `tests/fixtures/readers/f11-update-log/` (`vectors.json`,
+`vectors-unlock.json`).
+- **Frame:** `r1-app <os> <event> <key>=<value> … t=<YYYY-MM-DDTHH:MM:SSZ>`, one append of LF, the line,
+  LF; bytes 0x21–0x7E with one space between tokens, at most 256 bytes without the two LFs; never a CR,
+  never `d="…"`. `<os>` is `process.platform` when it matches `[a-z0-9]{1,8}`, else `unknown`; an event
+  `[a-z][a-z0-9-]{0,31}`; a key `[a-z][a-z0-9_]{0,31}`; a value 1–64 bytes of `[0-9A-Za-z._+-]`; `t` is
+  the writer's own key (UTC to the second, the milliseconds dropped, never rounded; omitted when it fails
+  its shape). A field that fails, or a second field of one key, is dropped; an invalid event, or a line
+  still over 256 bytes, is not written (skipped and counted). Release 1 parses no line and no writer token.
+- **Token rules:** V SemVer 2.0.0 of at most 24 bytes (`updates/version.ts`'s parse); P
+  `[0-9A-Za-z][0-9A-Za-z._+-]{0,15}` holding a digit; I `[0-9]{1,6}` (from JSON only an integer); S
+  `[0-9]{1,3}(\.[0-9]{1,3}){2,3}`; E `E[A-Z0-9]{1,30}`, `ERR_[A-Z0-9_]{1,36}`, `SQLITE_[0-9]{1,5}` or
+  libuv's `UNKNOWN`, at most 40 bytes; C a bare system call of at most 16 bytes; N `-?[0-9]{1,10}`; A
+  `[0-9A-Za-z._-]{1,16}`. The sentinels `unknown`, `absent`, `unreadable`, `none` hold no digit, and a key
+  admits only the ones its schema names.
+- **The typed event table** (`UPDATE_LOG_EVENTS`, frozen; Δ-66: content-free by each event's typed
+  fields). `appendUpdateLogLine(paths, event, fields)` writes only a registered event, each key of its
+  schema in order with the first value its rule (or closed list) admits; an unregistered event is no
+  line (`unregistered-event`, counted). `formatUpdateLogLine` is the frame alone and writes nothing.
+
+  | Event | Keys, in order (rule; the sentinels it admits) | Written |
+  |---|---|---|
+  | `startup` | `version` (V; `unknown`), `llama`, `whisper`, `kiwix` (P; `absent`, `unreadable`), `release` (V; `absent`, `unreadable`), `release_format` (I), `drive_format` (I; `absent`, `unreadable`), `sqlite` (S; `unknown`) | once per start, `writeStartupLine` in `initBackend`, after logging exists and before the policy and the workspace's start (perf mark `update_log_startup`) |
+  | `start-failed` | `version` (V; `unknown`), `cause` (`drive_not_writable`, `drive_full`, `other`), `err` (E), `syscall` (C) | `writeStartFailedLine`, in `runBackendStart`'s catch ("Start failure (#1024)" above) |
+  | `unlock` | `result` (`ok`, `wrong_password`, `vault_damaged`, `workspace_schema_unreadable`, `vault_open_failed`, `vault_missing`, `vault_descriptor_missing`, `vault_descriptor_unreadable`, `vault_recovery_blocked`, `workspace_newer`, else `error`), `user_version` (N), `writer` (V; `none`, `unreadable`), `applied` (A), `damage` (`failed-authentication`, `not-a-database`), `what` (`database`, `descriptor`, `kdf`, `frame`, `journal`), `found` (I), `err` (E), `syscall` (C) | `writeUnlockLine`, after every unlock attempt the handler answers (`ipc/registerWorkspaceIpc.ts`, whose `updateLog` option is the startup line's drive), and at the start's plaintext open (developer builds only) |
+  | `import-refused` (P6) | `code` (the 27 codes an import answers: `UPD-NOT-AVAILABLE`, `UPD-NOT-A-DRIVE`, `UPD-POLICY-MANAGED`, `UPD-POLICY-INVALID`, `UPD-IN-PROGRESS`, `UPD-DRIVE-READ-ONLY`, `UPD-DRIVE-FULL`, `UPD-TOO-NEW`, `UPD-FILE-DAMAGED`, `UPD-NOT-GENUINE`, `UPD-UNKNOWN-SIGNER`, `UPD-FOR-NEWER-HILBERTRAUM`, `UPD-NOT-AN-UPDATE`, `UPD-WRONG-CHANNEL`, `UPD-NEEDS-IN-BETWEEN`, `UPD-SAME-OR-OLDER`, `UPD-ABOVE-MAX-VERSION`, `UPD-CANT-CHECK-LINUX-FLOOR`, `UPD-OS-TOO-OLD`, `UPD-DOWNLOAD-INCOMPLETE`, `UPD-NO-HELPER`, `UPD-PATH-TOO-LONG`, `UPD-FILE-TOO-BIG-FOR-DRIVE`, `UPD-CANT-READ-FILE`, `UPD-CANT-WRITE-DRIVE`, `UPD-OLD-FILE`, and P7's `UPD-SYNCED-FOLDER`, the import's refusal by the app's synced-folder check), `version` (V; `unknown`), `stale_drive_version` (`yes`, `no`), `err` (E), `syscall` (C), `link` (`updates`, `staging`, `version`, `incoming`, `probe`) | by the update service (`services/updates/service.ts`): one line for a run that read the file and ended refused, or by asking (`UPD-OLD-FILE`), and for a run a check before the file dialog refused, except while the last import line this process wrote was the same code from such a check; none for `closed`, `busy`, `expired`, a cancel before the file was read, P7's `UPD-OLDER-THAN-DRIVE`, or any answer off a prepared drive (so none for `UPD-NOT-A-DRIVE`, which stands in the closed list only) |
+  | `import-staged` (P6) | `version` (V; `unknown`), `stale_drive_version` (`yes`, `no`), `files` (I: the `files[]` members staged, member 0 not counted), `old_file` (`confirmed`, `no`), `issued_in_future` (`yes`, `no`), `other_floors` (`yes`, `no`) | by the update service, once for a run that staged its update |
+  | `import-cancelled` (P6) | `version` (V; `unknown`) | by the update service, once for a run the user cancelled after the file was read (`version` when the payload was accepted before the cancel) |
+  | `staging-swept` (P6) | `n` (I), `reason` (`incoming`, `no-marker`, `invalid-marker`, `member-missing`, `not-a-folder`, `link`), `code` (`UPD-FILE-DAMAGED-ON-DRIVE`, with `member-missing` only) | by the start step's sweep (`services/updates/staging.ts`'s `sweptLogFields`), after its removals: one line per reason that counted an entry, in that order |
+  | `staging-discarded` (P6) | `version` (V; `unknown`) | by the update service, after "Don't install this update" (`updates:discardStaged`) removed the staged update |
+  | `handoff-refused` (P7) | `version` (V; `unknown`), `reason` (`read-only`, `full`, `cant-write`, `cant-read`, `policy-managed`, `policy-invalid`, `damaged`, `recheck`, `synced-folder`, `not-available`, `in-progress`, `lock-failed`, `working-copy-lost`, `not-drive-app`), `code` (the 20 codes a hand-off refuses with before the lock: `UPD-DRIVE-READ-ONLY`, `UPD-DRIVE-FULL`, `UPD-CANT-WRITE-DRIVE`, `UPD-POLICY-MANAGED`, `UPD-POLICY-INVALID`, `UPD-FILE-DAMAGED-ON-DRIVE`, the ten of `RecheckRefusal`, `UPD-SYNCED-FOLDER`, `UPD-NOT-AVAILABLE`, `UPD-IN-PROGRESS`, `UPD-NOT-DRIVE-APP`; none with `lock-failed` and `working-copy-lost`), `err` (E), `syscall` (C) | by the update service, for "Restart and update" or "Continue the update" (`updates:handoff`) refused before the lock, or by a lock that ran; `err` and `syscall` only with `read-only`, `full`, `cant-write` and `cant-read` |
+  | `handoff-aborted` (P7) | `version` (V; `unknown`) | by the update service, for an answer that stops the hand-off before the lock ("Let it finish first", "Cancel the update", "Not now", a cancel) |
+  | `handoff-spawned` (P7) | `version` (V; `unknown`) | by the update service, after a spawn of the update script that succeeded |
+  | `handoff-started` (P7) | `version` (V; `unknown`), `ms` (I: from the spawn to the poll that found `applying/started`), `ack` (`stale`) | by the update service, when the script's start acknowledgement is found |
+  | `handoff-no-ack` (P7) | `version` (V; `unknown`), `code` (`UPD-HELPER-BLOCKED`) | by the update service, when no acknowledgement came within its wait |
+  | `handoff-failed` (P7) | `version` (V; `unknown`), `class` (`cwd-too-long`, `cwd-missing-or-too-long`, `blocked`, `no-shell`, `spawn-failed`, `finish-cap`, `write-failed`), `code` (`UPD-HELPER-BLOCKED`) | by the update service: a spawn that failed, by its class; the three-hand-offs cap (`finish-cap`); a write after the teardown that failed (`write-failed`) |
+  | `applying-removed` (P7) | `version` (V; `unknown`), `reason` (`done`, `no-script`, `no-version`, `stuck`, `not-a-folder`) | by the update service's step (1) (at a start, or at "Continue the update"), once a finished or dead `updates/applying/` is gone |
+  | `confirmed` (P7) | `version` (V; `unknown`) | by the confirmation at window up (`services/updates/confirm.ts`), only when it newly made `updates/confirmed/<version>_<os>` |
+  | `unconfirmed-stale` (P7) | `version` (V; `unknown`), `reason` (`stale`, `damaged`) | by the confirmation, after it deleted a stale or damaged `updates/unconfirmed.txt` |
+  | `notice` (P7) | `code` (the notice channel's 26 codes, `UPDATE_NOTICE_CODES` in `services/updates/outcome.ts`: P7's 21, then PR-8a's `UPD-APP-DAMAGED` (T8.3) and the four go-back outcomes `UPD-GO-BACK-BLOCKED`, `UPD-GO-BACK-IO-ERROR`, `UPD-GO-BACK-TIMEOUT`, `UPD-GO-BACK-SYNCED` (T7.5b), appended so each earlier code keeps its place; _Was:_ 21) | by the update service, at the first `updates:notice` `shown` of a code in a process, only when that notice holds by main's own reads (a code main cannot check, the reminders and `UPD-MAC-CACHE-COPY`, is written as reported) |
+  | `reconciled` (P8) | `version` (V), `written`, `removed`, `kept`, `failed` (I), `chat` (`refreshed`, `skipped`, `unchanged`) | by the post-update hook's reconcile (`services/updates/reconcile.ts`, T8.2), one line per run: counts and words only, never a path or a file name (`app-updates.md` §6.3 "What it logs"); none when the app has no bundled manifests |
+  | `release-written` (P8) | `version` (V; `none`), `seen` (V; `none`), `by` (`hook`, `go-back`), `result` (`written`, `not-written`), `replaced` (`damaged`), `reason` (`unreadable`, `not-a-file`, `not-a-folder`, `too-large`, `write-failed`, `read-back`), `err` (E), `syscall` (C) | by the app's writer of `config/drive-release.json` (`drive-release.ts`, T8.2): the hook's step (6) and "Go back" after the lock; `version` the written `app_version`, `seen` the written `highest_version_seen` (`none`: omitted, or nothing written); `replaced` only over a damaged record; `reason` only with `not-written` (§8.5 "What it logs") |
+  | `reverified` (P8) | `version` (V), `apps`, `starts`, `damaged` (I), `envelope` (`verified`, `missing`, `invalid`) | by the hook's step (2a) (`post-update.ts`, T8.3): the root apps hashed, the start files of their systems at whose name an entry stands, the damaged systems (all three 0 with no check) |
+  | `content-saved` (P8) | `version` (V), `saved`, `added` (I), `facts` (`written`, `not-written`), `result` (`saved`, `failed`), `err` (E), `syscall` (C) | by the hook's step (2b) (T8.3): the save of the previous content set and how `updates/after-update.txt` ended (a failed save logs the counts a saved one would) |
+  | `cache-pruned` (P8) | `caches`, `partials`, `kept` (I) | by the hook's step (5b) on macOS (`mac-cache-prune.ts`, T8.6), only when an entry of this Mac's app cache was removed or kept: the older versions' folders removed, the dead partials removed, the entries whose listing, rename or removal failed |
+  | `go-back` (P8) | `version` (V), `to` (V) | by the update service at a redeemed `confirm` of "Go back" (T7.5b), before the teardown and the lock: the running version (the one left) and the target |
+  | `content-restored` (P8) | `version` (V), `restored`, `removed`, `kept`, `failed` (I) | by "Go back"'s restore of the previous content set after the lock (`go-back.ts`, T7.5b): `version` the target; none when the restore reads nothing (`saved.txt` names another version) |
+  | `engines-pruned` (P8) | `removed`, `failed` (I) | by the hook's step (5a), the engine prune (`enginePruneStep`, `services/engine-pins.ts`, T8.5a), only when it removed or failed something: the older pin folders and work folders removed, and the entries it would have removed that were not real folders or whose removal failed (`app-updates.md` §6.6 "The prune") |
+  | `drive-definitions` (P8) | `written`, `kept`, `failed` (I) | by the refresh of the drive's `model-manifests/runtime-sources.yaml` and `DRIVE-NOTICES.md` after an engine job that wrote a pin folder and ended done (`services/updates/drive-definitions.ts`, T8.4), one line per refresh, also when every count is 0 (both paths already equal the bundle's); only in a packaged build on a prepared drive (`app-updates.md` §6.5 "The yaml and the notices") |
+
+- **`startup`'s sources:** `version` from `app.getVersion()`; the pins from the app's own bundled
+  `runtime-sources.yaml` (`absent`: no file or no block; `unreadable`: a read error, text that does not
+  parse or validate, a pin failing P); `release` from `readDriveRelease` (`absent`: no file or no valid
+  `app_version`; `unreadable`: a read error, a damaged file, or a valid version over 24 bytes);
+  `release_format` only when the record was read and its `format` passes I; `drive_format` from
+  `config/drive.json`'s `drive_format_version` (`absent`: missing or not an integer; `unreadable`: no
+  file, a read error, no JSON object, over 65,536 bytes, an integer failing I); `sqlite` from
+  `process.versions.sqlite`. Every start-file read is one `lstat` and one open checked on its descriptor.
+- **`unlock`'s fields per result:** `ok` `user_version`, `writer`, `applied`; `vault_damaged`
+  `user_version`, `damage`; `workspace_schema_unreadable` `user_version`; `vault_open_failed`
+  `user_version`, `writer`, `applied`, `err`; `vault_recovery_blocked` `err`; `workspace_newer`
+  `user_version`, `what`, `found`; `error` `user_version`, `writer`, `applied`, `err`, `syscall`; the
+  other refusals `result` alone. `user_version` is the workspace file's own, from its SQLite header after
+  the decrypt and before the migrations (only under SQLite's magic), or a newer database's version;
+  `writer` the `last_writer` stamp found before the overwrite, through `parseLastWriter` (`none`: no stamp,
+  also one stored as a BLOB or a number; `unreadable`: it does not parse, or its version is no V), with
+  its second field as `applied` when that passes A; `writer` is left out when the open never got as far
+  as the stamp. `result=error` with a `writer` key means the workspace did open (inside the vault every
+  failure after the stamp is another result). No line for an unlock of a workspace already open, or for
+  a password that is not a string; a create writes none. The plaintext start's newer-database line has
+  no `found`. A refused unlock's only write is this line. Each event's line fits 256 bytes by its actual
+  fields: `startup` (longest 252 bytes, golden `s46`) and `start-failed` by their whole schema, `unlock`
+  per result (all nine keys at their caps would not fit; the longest real line is 210 bytes, golden `u61`), and
+  P6's import events by their whole schema (the longest, `import-refused` with every key at its cap and an 8-byte
+  OS token, is 226 bytes: golden `i54` of `vectors-import.json`), and P7's ten by their whole schema too (golden
+  `vectors-handoff.json`: `handoff-refused` with every key at its cap is 214 bytes, vector `h28`).
+- **P7's events** (record §5.4 "The hand-off's `update.log` events", §5.7 "When a shown notice is logged"; golden
+  `tests/fixtures/readers/f11-update-log/vectors-handoff.json`): one more rule, the service's, held by the cases of
+  `tests/fixtures/updates/handoff/`: a `handoff-*` line is written only when the last hand-off line this process wrote
+  was not the same event with the same reason, class and code; and a `notice` line once per code and process.
+- **P8's events of PR-8a** (app-update PR-8a, `feat/updates-drive-content`; record §6.3, §6.9, §6.10 and §8.5
+  "What it logs"; golden `tests/fixtures/readers/f11-update-log/vectors-p8.json`): the seven rows above from
+  `reconciled` on, each count key rule I. `handoff-failed`'s class `write-failed` is "Go back"'s too (a write
+  after the teardown that failed), and a `back` hand-off's lines carry the running version as `version`. A press
+  of "Go back" refused before the lock logs `handoff-refused` with the channel's code (`UPD-NOT-DRIVE-APP`, never
+  the reference code `UPD-GO-BACK-NOT-DRIVE-APP`); the three-hand-offs cap logs `handoff-failed class=finish-cap`.
+- **P8's events of PR-8b** (app-update PR-8b, `feat/updates-engines`; record §6.5 "The yaml and the notices", §6.6
+  "The prune"; golden `tests/fixtures/readers/f11-update-log/vectors-p8b.json`): `engines-pruned` and
+  `drive-definitions`, the last two rows above, each count key rule I, with no sentinel and no version key (_Was:_
+  "`engines-pruned` and `drive-definitions` are PR-8b's").
+- **P6's import events** (record §4.5 "`update.log` events of the import"; golden
+  `tests/fixtures/readers/f11-update-log/vectors-import.json`, 108 vectors): the service passes `unknown` itself
+  for a valid version of 25 to 64 bytes, which V cannot hold; the formatter checks each key alone and writes a
+  pairing as given (`link` beside `UPD-CANT-WRITE-DRIVE` only, `code` beside `member-missing` only: the service's
+  duty, held by its rows); a count is passed as its decimal text and kept only when it passes I. `err` and
+  `syscall` stand only beside the codes an I/O error gives (`UPD-DRIVE-READ-ONLY`, `UPD-DRIVE-FULL`,
+  `UPD-FILE-TOO-BIG-FOR-DRIVE`, `UPD-CANT-READ-FILE`, `UPD-CANT-WRITE-DRIVE`). `appendUpdateLogLine` answers
+  whether it wrote the line (`true` only once the append returned), so the repeated-refusal rule counts only lines
+  that reached the file.
+- **Data-fed keys** (a value read from a file another program or build wrote, bounded by its rule):
+  `startup`'s `release` and `release_format` (`drive-release.json`) and `drive_format` (`drive.json`);
+  `unlock`'s `writer` and `applied` (the stamp) and `user_version` and `found` (the header, a
+  newer-format refusal); P6's `staging-discarded` `version`, and the `version` of any line about a staged update
+  found at a start, from a `staged.json` under `updates/staging/` that release 1 does not verify again (a run's own
+  lines carry its verified payload's version); P7's hand-off `version` before a verification has passed
+  (`staged.json`'s, or for "Continue the update" `handoff.txt`'s), `applying-removed`'s `version` (`handoff.txt`'s)
+  and `unconfirmed-stale`'s `version` (the file's first field); P8's `release-written` `version` (the `app_version`
+  written, chosen from the drive root's app names or the record's own, or "Go back"'s target) and `seen` (the
+  record's `highest_version_seen` when that is the higher), and `go-back`'s `to` and `content-restored`'s `version`
+  ("Go back"'s target, the one version the apps under `updates/previous/` carry). The word-shaped rules: P (`Steuer_2026.xlsx` passes it) and C (`peter`) are fed
+  only from their own source (the bundled yaml's pins, an error's `syscall`); V (`1.0.0-peter`) and E
+  (`EMMA`) admit a word in their own shapes; A is word-shaped outright. `applied` is the one data-fed key
+  whose rule is neither numeric nor a closed list (release 1's exception to CF-41): release 1 writes
+  `interim`, and a later applied-through token that fails A is left out of release 1's lines for good.
+  Only someone holding the workspace key writes the stamp.
+- **Writing:** only on a prepared drive (`config/drive.json`); never through a link: `updates` a real
+  folder at its name (made with one plain `mkdir`, checked with `folderContainment`), `update.log`
+  absent or a regular file with one name, opened once (`O_RDWR|O_APPEND|O_CREAT`, plus `O_NOFOLLOW` and
+  `O_NONBLOCK` on POSIX) and checked again on its descriptor (the same file, still one name). A skip or
+  a failure is swallowed and counted and logged in `app.log` as `Update log: line skipped` with
+  `{ event, reason, code, syscall, skipped }`, never a path; nothing throws to the caller (the reasons and
+  that text are not part of F-11). An error is logged only by its code and bare system call, never a
+  message, nor `causeFailure`'s `sqlite` or `kind`. **Cap:** after an app append over 65,536 bytes, and
+  only while `updates/applying/` is proven absent, the app keeps the newest 32,768 bytes from the byte
+  after the first LF in them, copied as bytes (never decoded) through `update.log.tmp` (any old one is
+  removed by its name first) and a rename; a failed trim is tried again at the next append. Start files
+  and apply scripts only append; readers accept any size. No quit line and no line for the
+  unavailable-model notice.
+- **Later events** (as P6's five and P7's ten were; CF-41): registered in `UPDATE_LOG_EVENTS`, in this module, as
+  data, each key with one token rule or a closed list (an `UPD-*` code as the closed list of table B.9); a data-fed
+  key is named in the module's header; a new token rule is numeric-shaped or a closed list, and a golden
+  change. A later app writes its own writer token.
+
+✅ **`services/updates/drive-release.ts`** — `readDriveRelease(rootPath) → DriveReleaseRead`, the
+`config/drive-release.json` read contract (W-20; F-13, frozen; golden
+`tests/fixtures/readers/f13-drive-release/`). Sync, never throws, logs nothing, no cache:
+- `{ kind: 'absent' }` (no file: ENOENT, ENOTDIR); `{ kind: 'unreadable', code }` (there, but the read
+  failed just now: the errno token only, no constraint for that read, nothing kept; a link swapped in
+  at the open on POSIX ends here, `ELOOP`); `{ kind: 'damaged', fault }` with `not-a-file` (anything but
+  a regular file at the name, by `lstat` and again on the open descriptor: a folder, a pipe, a link or
+  junction, never followed or opened), `empty` (0 bytes), `too-large` (over 1,048,576 bytes, never
+  opened; exactly that size is read), `not-json`, `not-an-object`; `{ kind: 'record', appVersion, format,
+  highestVersionSeen }`, each `absent`, `invalid` or `valid` with its value. A `config/` that is itself a
+  link is followed.
+- One leading UTF-8 byte-order mark is removed (a second, or one after any other byte, is not JSON);
+  decoded leniently (non-UTF-8 bytes in an unknown field do no harm, in `app_version` they make it
+  invalid); own fields only (a field under an own `__proto__` key is none); a duplicate key: the last
+  counts; keys compared byte for byte. `app_version` and `highest_version_seen`: valid only as SemVer
+  2.0.0, ASCII, at most 64 bytes, never trimmed (`null` included, anything else is `invalid`, which counts
+  as absent). `format`: a safe integer ≥ 1 (`1.0` reads as 1).
+- Only `app_version` reaches a decision (`driveAppVersion(read)`: its valid value, else `null`, no
+  constraint); `format` and `highest_version_seen` are returned for the log only, so a record with
+  `format` 2 or 99 has its `app_version` read as usual. In this build the readers are the startup line,
+  Diagnostics' "Version recorded on the drive" (`DriveStatus.driveAppVersion`) and the sell gate; since
+  app-update P6 and P7 the update service (the import's and the hand-off's version rule, "Copy update
+  details for support"); and since PR-8a the post-update hook (whether its per-drive part is done,
+  `docs/app-updates.md` §6.9), "Go back"'s record check before the lock and the app's own writers'
+  read-back (below) (_Was:_ "the startup line, Diagnostics' … and the sell gate").
+- `rootArtifactOf` / `rootApps` / `chooseAppVersion` (frozen with F-18's root-glob half in P6, CF-33): which
+  app per system is at a root and its version, each system's name compared as its own start file finds it: a
+  `win32` name after an ASCII fold of the glob's fixed parts (`hilbertraum-1.4.0-PORTABLE.EXE` carries `1.4.0`;
+  the version segment taken as written), a `darwin` or `linux` name byte for byte; the star matches any
+  characters, line ends included; a version only when the whole segment is one (never by prefix or substring); a
+  folder `*.app` (not starting with a dot) is a macOS app of no known version; a file named `*.app`, a folder
+  named like an app file and a link are no app (record §4.4 "The root globs release 1 reads"; golden
+  `f13-drive-release/vectors.json`). The import's version rule reads `rootApps` (record §2.5).
+✅ **The app's own writes of the record** (app-update PR-8a, T8.2 `7278d518`; `docs/app-updates.md` §8.5
+"P8's in-app writes"; golden `tests/fixtures/readers/f13-drive-release/writes-p8.json`) —
+`drive-release.ts`'s `writeDriveReleaseAfterUpdate` (the post-update hook's step (6): `format` 1,
+`app_version` by `chooseAppVersion`, `systems` by `rootSystems`, `files` by the helper's rule below, then the
+existing record's other own fields in `JSON.parse`'s order with `highest_version_seen` raised where it stands,
+or last; a damaged record is replaced, `replaced=damaged`; a record that is not a regular file, one the reader
+cannot read just now and a `config/` that is not a real folder are not written) and `writeDriveReleaseForGoBack`
+("Go back"'s write after the lock: only over a record whose `app_version` is valid and other than the target,
+`app_version` set to the target and every other field kept; nothing written for no record, a damaged one or an
+invalid `app_version`; a record that cannot be read now or a `config/` that is not a real folder ends the
+hand-off). Both write the helper's byte form under the same 1 MiB cap, never through a link, and log
+`release-written` (the update.log table above). A dev build never writes.
+✅ **`scripts/lib/write-drive-release.mjs`** — the builders' writer of the record (the app's own writes
+are the entry above; T8.Da, _Was:_ "the one writer of the record"), run by `prepare-drive` and
+the Kit builder as `node --no-warnings` (node 22.18 or later), only lines starting `drive-release.json`
+shown. Writes UTF-8 without a byte-order mark, LF, two-space indent: its own fields first (`format: 1`,
+`app_version`, `systems`, `files`), then every other field of an existing record in `JSON.parse`'s
+own-key order (`highest_version_seen` and an own `__proto__` included; the helper never writes
+`highest_version_seen`); never over 1,048,576 bytes. `app_version` for a writer that did not place the
+apps: the one version when every root app carries it, otherwise an existing valid value a root app
+carries by exact name (a root `*.app` never carries one), otherwise left out. `systems`: the systems with
+an app at the root, sorted. `files`: path + lower-case SHA-256 of the root apps, the four start files and
+every regular file under `runtime/` (links never followed, `runtime/` itself included; `._*` and
+`.DS_Store` skipped; nothing from `config/`, `models/`, `docs/`, `logs/`, `workspace/`, `updates/`), paths
+sorted by UTF-16 code units. A damaged existing record is replaced and its unknown fields are lost. A
+reader module that cannot load ends it with one line (`drive-release.json: the reader could not be loaded
+(<code>); nothing written`) and exit 1; a record that cannot be read back as written exits 1 with its own
+line. **Frozen for every later writer:** the same byte form and the 1 MiB cap; an older builder's helper
+may rewrite `format`, `app_version`, `systems` and `files` in release 1's shape at any time (with `format`
+back to 1), so a later shape takes new field names, `format` stays informational and a breaking layout
+takes a new file name; a later writer's own fields survive a round trip through an IEEE double parser
+(integers beyond ±(2^53 − 1) and wide values go in strings; no duplicate keys; no meaning in key order,
+number spelling or whitespace), since release 1's helper rewrites them through `JSON.parse` /
+`JSON.stringify`.
+✅ **`services/updates/kit-support.ts`** — `config/kit-support.txt`, a Kit's support end (W-17, G-13 (b);
+F-13's other half, frozen). The file holds one month `YYYY-MM` (four ASCII digits, a hyphen, `01`–`12`).
+Only the Kit builder writes it, once per Kit (`scripts/lib/write-kit-support.mjs`: the month and one LF,
+8 bytes, ASCII, no byte-order mark, created exclusively, never through or over a link or an existing
+file); `prepare-drive`, the app and every later version never write, rewrite or delete it.
+`readKitSupport(rootPath)` (sync, never throws, no cache, logs nothing) accepts a regular file (a link
+of any kind, a folder or a pipe at the name is `damaged`, never followed or opened; a `config/` that is
+a link is followed) of at most 64 bytes: one leading UTF-8 byte-order mark or none, the month, then
+nothing, one LF or one CR LF. Anything else is `damaged` (`not-a-file`, `empty`, `too-large`,
+`not-a-month`), a failed read `unreadable` with its errno token, no file (ENOENT, ENOTDIR) `absent`;
+otherwise `month`. It checks the form only: whether the month is past is the support computation's
+(P6). `formatKitSupport(month)` gives the builder's bytes, the only ones the sell gate accepts.
+
+### The update trust core: envelope, payload, version rule, embedded keys (app-update P4; `docs/app-updates.md` §2)
+✅ **`services/updates/{envelope,payload,version,member-name,keys,bundle-check}.ts`** — what decides
+whether an update file is genuine, current and applicable (W-1, W-2, W-3, W-63, W-75; F-1–F-4 and F-18's
+member names, frozen: release 1 applies them to every update file for ever). The record's §2 is the
+exact rule; this entry is the shape P5 and P6 build on. Verdicts are typed (`shared/updates/types.ts`): a
+reference code of record §5.8 with its parameters, never copy and never an address; record §2.10 lists
+every code, the stage that gives it, its parameters and the four flags. Goldens:
+`tests/fixtures/updates/vectors/` (`spec/`, `negative/`, `positive/`; record §10.7). Main reads the
+embedded set for the startup line (`log.info('Update keys', { count, valid })` in `index.ts`: a count and
+a flag, never a key or an id) and, since P6's first half, hands its keys to the update service, whose
+reader calls the verifier and the payload check (`services/updates/bundle.ts`, "The update import"
+below).
+
+- **The payload** (record §2.4), read from the verified bytes with the envelope's JSON rules (strict
+  UTF-8, no byte-order mark, one object, own keys only, the last of a duplicate key, unknown keys
+  ignored). A payload that does not read is `UPD-TOO-NEW` (a known key signed it).
+
+  | Field | What release 1 reads | Absent or anything else |
+  |---|---|---|
+  | `format` | the number 1 (`=== 1` after `JSON.parse`, so `1.0` passes) | `UPD-TOO-NEW` |
+  | `product` | exactly `"hilbertraum"` | `UPD-NOT-AN-UPDATE` |
+  | `kind` | exactly `"release"` | `UPD-FOR-NEWER-HILBERTRAUM` |
+  | `channel` | exactly `"stable"` | `UPD-WRONG-CHANNEL` |
+  | `version` | SemVer 2.0.0 of at most 64 bytes (`isReleaseVersion`, F-13's bound) | `UPD-TOO-NEW` |
+  | `min_upgrade_from` | optional; a version as `version` is; above the running version → `UPD-NEEDS-IN-BETWEEN` | present but no such version (`null` included): `UPD-TOO-NEW` |
+  | `requires` | optional object; only its own keys `win32`, `darwin`, `linux`, each a floor: components of 1–9 ASCII digits joined by single dots, at most 64 bytes | no object: `UPD-TOO-NEW`; a `linux` floor outside the grammar `UPD-CANT-CHECK-LINUX-FLOOR`, a `win32` or `darwin` one `UPD-TOO-NEW`, on every system; this system below its floor `UPD-OS-TOO-OLD` (on Linux, an unreadable glibc with a `linux` floor named: `UPD-CANT-CHECK-LINUX-FLOOR`) |
+  | `issued` | optional; exactly `YYYY-MM-DDTHH:MM:SSZ`, a real UTC time from 2000 to 9999 | never a refusal: no date shown and no clock notice |
+  | `summary` | optional object: a UI language code → 1 to 400 code points without a lone surrogate | ignored |
+  | `files` | an array of 0 to 4,096 objects | `UPD-TOO-NEW` |
+  | `files[].name` | the member-name rule (`isMemberName`, record §4.4); no two names equal after folding `A`–`Z` | `UPD-TOO-NEW` |
+  | `files[].size` | a safe integer from 0 to 8,589,934,591 (`-0` is carried as 0) | `UPD-TOO-NEW` |
+  | `files[].sha256` | 64 hex characters in either case, carried lower-cased | `UPD-TOO-NEW` |
+  | `files[].group` | optional; a string of at least one character | `UPD-TOO-NEW` (`null` and `""` included) |
+  | `files[].install_as` | anything; carried as `installAs` when it is a string, else null | never a refusal |
+  | `files[].role` | never read | — |
+  | every other field (the engine fields included) | ignored | — |
+
+- **The check order** (record §4.5), the first failure deciding: the reading, `format`, `product`, `kind`,
+  `channel`, `version`, `min_upgrade_from`, the version rule (`UPD-SAME-OR-OLDER`), the policy's cap
+  (`UPD-ABOVE-MAX-VERSION`), `requires` (the `linux`, `win32` and `darwin` forms in that order, then this
+  system's floor), `issued`, `files`. An accepted payload carries `version`, `issued`, the `summary`
+  shown, `files` in payload order and the flags `otherSystemFloors`, `issuedInFuture`, `oldFile` and
+  `staleDriveVersion`; every refusal carries `staleDriveVersion` too, false for one before the version
+  rule, and P6 logs it (record §2.10).
+- **`keys.json` and the embedded form** (record §2.7): `apps/desktop/src/main/services/updates/keys.json`
+  is one object whose `key_set` string is the marker `hilbertraum-key-set-1:` followed by zero or more
+  Ed25519 public keys joined by `,`, each its 44-byte DER SubjectPublicKeyInfo in standard base64 with
+  padding (60 characters); other fields are ignored. A key's id is the lower-case hex SHA-256 of its 44
+  bytes, the `keyid` the release tools write. The committed set is the empty one until the owner's key
+  ceremony. The app embeds `key_set` through the bundler's JSON import, as one plain string literal in
+  the main bundle, where the release guard finds it; no other file under `src/` spells the marker with
+  its colon. Only `keys.ts` imports `keys.json`; the release guard and the repository rule read it as a
+  file (`readKeysFile`), and the release tools (P5) and the walk are to call the same function.
+- **The functions P5 and P6 call** (pure; none throws):
+  - `verifyEnvelope(bytes, keys, runningVersion)` (`envelope.ts`) → `{ verified: true, payload }` (the
+    payload bytes as signed, a `Buffer` of their own) or `{ verified: false, refusal }` (record §2.3).
+    `keys` is `parseKeySet`'s `.keys` (in main, `embeddedKeySet.keys` from `keys.ts`), never the whole
+    read result: a `keys` that is no array refuses as `UPD-NOT-AVAILABLE`.
+  - `parseKeySet(keySet)` (`envelope.ts`) → `{ valid: true, keys }` (each `{ id, key }`, `key` a
+    `KeyObject`) or `{ valid: false, fault }` (`not-a-string`, `marker`, `too-many`, `not-base64`,
+    `not-ed25519-spki`, `weak-key`, `unloadable`, `repeated`); the one place a key's id is computed, so
+    P5's signer writes that id as `keyid`.
+  - `checkPayload(verified, input)` (`payload.ts`) → `{ accepted: true, payload }` or
+    `{ accepted: false, refusal, staleDriveVersion }`. `input` (`PayloadInput`): `runningVersion` (a
+    parsed version), `driveAppVersion`, `rootApps` (or null when the root could not be listed),
+    `maxVersion` (`readUpdatePolicy`'s), `now` (milliseconds), `uiLanguage` (one of the ten codes), and
+    by system `os` with `osVersion` (`process.getSystemVersion()` on Windows and macOS, null on Linux)
+    and `glibc` (`glibcVersionRuntime` on Linux, or null; null elsewhere). That `verified` came from
+    `verifyEnvelope` is the caller's duty.
+  - `readPayloadFiles(verified)` (`payload.ts`) → the `files[]` read as `checkPayload` reads them, with
+    no other check, or null when the payload or any entry does not read (the support details then say
+    `not checked`, record §5.9).
+  - `checkVersionRule(version, running, driveAppVersion, rootApps)` (`version.ts`) → accepted or
+    `UPD-SAME-OR-OLDER`, both with `staleDriveVersion` (record §2.5); `checkPayload` calls it in its
+    order.
+  - `isMemberName(name)` (`member-name.ts`) → whether a name keeps table A.3's rule (record §4.4), with
+    `foldMemberName` and `hasFoldedDuplicate` for the `A`–`Z` fold and uniqueness; P5's writer and P6's
+    staging import them, never copy them.
+  - `checkBundleKeys(files, committedKeysJson)` (`bundle-check.ts`) → `{ ok: true, path, keyCount }` or
+    `{ ok: false, failure }` with its `reason` (`committed-unreadable`, `marker-not-found`,
+    `marker-repeated`, `marker-not-in-code`, `marker-not-quoted`, `embedded-unreadable`, `keys-differ`
+    with both id lists); `files` are the main bundle's files under `out/main`, each its path and bytes.
+  - `readKeysFile(bytes)` (`bundle-check.ts`) → `{ valid: true, value, keys }` or `{ valid: false, fault }`
+    (`not-json-object` or a `parseKeySet` fault): `keys.json` as the file readers read it, never an empty
+    set for a file that does not read.
+- **Type stripping** (the release tools, `.mjs`): `envelope.ts`, `payload.ts`, `version.ts`,
+  `member-name.ts`, `bundle-check.ts` and `drive-release.ts` load in plain Node through its own type
+  stripping, with `scripts/lib/ts-sibling-imports.mjs`'s `registerTsSiblingImports()` (P3's precedent,
+  `scripts/lib/write-drive-release.mjs`). So they use extension-less relative value imports of their
+  siblings and `import type` freely; no `@shared` alias, no JSON import, no `electron` import, only
+  TypeScript that stripping can erase (no `enum`, no `namespace`, no parameter property); `envelope.ts`
+  takes the key set as an argument and never imports `keys.ts`; host values are arguments, never read
+  inside them. `member-name.ts` imports nothing and `version.ts` no value, so both also load without the
+  hook. Each module has a load row in its test file. P6's reader, `bundle.ts`, keeps the same rule (siblings,
+  `import type` and `node:*` only; its load row in `updates-bundle.test.ts`), for release 1's import-reader
+  snapshot (W-53).
+
+### The update import: channels, reader, staging, build date (app-update P6, PR-6a; `docs/app-updates.md` §3.5, §4, §5.10, §8.4)
+✅ **`ipc/registerUpdatesIpc.ts` over `services/updates/service.ts`** — the update channels callable while the
+workspace is locked, also in a start that failed (W-4, W-82; F-14's PR-6a list, the one PR-6b adds and P7's two,
+seven in all, frozen: the channels, what each does to the drive and the codes it answers; golden
+`tests/fixtures/updates/import/f14-locked-channels.json`, `pr6a`, then `pr6b`, then `pr7b`; P7's two channels are
+the next entry's). The
+argument and answer shapes are this build's own contract between its main process and its renderer
+(`shared/updates/import-types.ts`, types only), which ship together. Record §3.5 is the exact rule; this entry is
+the shape.
+- **Registration:** `registerUpdatesIpc(uctx, service)`, `uctx: UpdatesIpcContext { trustedSenders, paths:
+  ResolvedPaths | null, isDev, appVersion }`, never `AppContext`, so a channel cannot reach `workspace/` or the
+  database; `service` is `UpdateChannels`, `Pick<UpdateService, 'importFile' | 'status' | 'cancel' | 'discardStaged' |
+  'supportDetails' | 'handoff' | 'notice'>` (P7 added the last two), so the registrar cannot reach the audit sink,
+  the hand-off's quit or its questions. Each channel goes through `guardedHandleFor({ trustedSenders })` (#252)
+  and calls no `requireUnlocked()`; `registerUpdatesIpc` stands in `ipc-lock-coverage.test.ts`'s
+  `COVERED_ELSEWHERE`, its own rows in `updates-ipc.test.ts`. `initBackend` calls it right after the `Update keys`
+  line on the process's one service (`oneUpdateService` in `backend-start.ts`, from `updateServiceDepsFor` in
+  `main/update-service-deps.ts`), and `registerStartFailureIpc` calls it again ("Start failure (#1024)" above). A
+  service method that rejects reaches the renderer as `UpdateChannelError` with an empty message; `app.log` gets
+  `Update channel: a call failed` with `{ channel, code }` (an errno-shaped code or null), never the message.
+- **Preload** (`window.api`): `updatesImportFile(argument?)`, `updatesStatus()`, `updatesCancel()`,
+  `updatesDiscardStaged(argument)`, `updatesSupportDetails(argument?)` (PR-6b, T6.10a), and P7's
+  `updatesHandoff(argument)` and `updatesNotice(argument)` (the next entry), each handing its argument on untouched.
+
+  | Channel | Argument | Answer |
+  |---|---|---|
+  | `updates:importFile` | `ImportFileArgument`: none, or `{ confirmToken: string }`; only an own `confirmToken` is read, any other value opens main's file dialog (one file, the `hrupdate` filter and "All files", no default folder); no argument carries a path | `ImportFileAnswer`, one per call when its run ends: `{ kind: 'staged', update, notices }`; `{ kind: 'confirm', token, update, notice, notices }` (`notice` the old-file question `UPD-OLD-FILE`, `token` one-time, minted in main); `{ kind: 'refused', refusal: ImportRefusal }`; `{ kind: 'cancelled' \| 'closed' \| 'busy' \| 'expired' }`. `update` is `ImportUpdateFacts { version, issued \| null, summary \| null }`, `notices` the warnings `UPD-ISSUED-IN-FUTURE` and `UPD-OTHER-SYSTEM-FLOOR` with their parameters |
+  | `updates:status` | none (any is ignored) | `UpdatesStatus { runningVersion, available, import, buildDate, drive, handoff }`: `import` is `ImportRunStatus` (`{ state: 'idle' \| 'checking' \| 'choosing' }`, `{ state: 'copying', done, total, update, notices }` or `{ state: 'committing', update, notices }`), `buildDate` the build date or null, `handoff` P7's `HandoffRunStatus` (next entry), `drive` `{ kind: 'none' }` off a prepared drive, else `{ kind: 'prepared', updatesFolder: 'real' \| 'not-real', policy: { install: 'allowed' \| 'managed' \| 'invalid', maxVersion, file: 'read' \| 'none' \| 'unreadable' }, inProgress, staged: { version } \| null, notice, sweeping, supportEnd, offer, updated, outcome, lastAttempt, olderThanDrive }`, `notice` the sweep's `UPD-FILE-DAMAGED-ON-DRIVE` or null, `supportEnd` `{ state: 'month', month }` or `{ state: 'absent' \| 'unreadable' }`; P7's five drive fields are the next entry's |
+  | `updates:cancel` | none | `CancelAnswer { kind: 'stopping' \| 'committing' \| 'idle' }`; every answer spends a live confirmation token |
+  | `updates:discardStaged` | `DiscardStagedArgument { version: string }`: an own string, compared byte for byte with the staged version, never a path | `DiscardStagedAnswer`: `{ kind: 'not-staged' \| 'busy' }`, `{ kind: 'discarded', version }`, or `{ kind: 'refused', refusal }` with `UPD-NOT-A-DRIVE`, `UPD-IN-PROGRESS`, `UPD-CANT-WRITE-DRIVE` or P7's `UPD-OLDER-THAN-DRIVE` |
+  | `updates:supportDetails` (PR-6b) | `SupportDetailsArgument`: none, or `{ reference?: string }`; only an own data property `reference` equal byte for byte to one of `SUPPORT_REFERENCE_CODES` (`shared/updates/support-reference.ts`) is copied, anything else gives `none`; no argument carries a path | `SupportDetailsAnswer { kind: 'details', text }`, never a refusal: record §5.9's block (ASCII, every line ending in LF), built in main by `services/updates/support-details.ts`; one block at a time, its drive read at most once per 250 ms; its probe of `updates/` counts as a run while it goes (an import or a discard answers `busy`; `status`'s `import` stays `idle`) |
+
+- **The codes** (`import-types.ts`): `ImportRefusal` is P4's `UpdateRefusal` (`shared/updates/types.ts`,
+  unchanged) or one of P6's twelve, `ImportOnlyRefusal`: `UPD-DOWNLOAD-INCOMPLETE`, `UPD-NO-HELPER`,
+  `UPD-PATH-TOO-LONG`, `UPD-DRIVE-READ-ONLY`, `UPD-FILE-TOO-BIG-FOR-DRIVE`, `UPD-CANT-READ-FILE`,
+  `UPD-CANT-WRITE-DRIVE`, `UPD-IN-PROGRESS`, `UPD-POLICY-MANAGED` and `UPD-POLICY-INVALID` with no parameters;
+  `UPD-DRIVE-FULL { requiredBytes, freeBytes }`, integers from 0 to 2^53 − 1, both null after an `ENOSPC`;
+  `UPD-NOT-A-DRIVE { runningVersion }`; and P7's two, `UPD-SYNCED-FOLDER` with no parameters and
+  `UPD-OLDER-THAN-DRIVE { version, runningVersion }` (the newer version the drive holds and the running one; the
+  import, the discard and the hand-off refuse by it and write no line). The sweep's notice `UPD-FILE-DAMAGED-ON-DRIVE` has none. Every parameter
+  is a number or text the reader or the service computed or the payload signed, never a path and never user text;
+  the renderer turns a code into copy. The file also holds the reader's and staging's own verdict shapes
+  (`ContainerEnd`, `StagingEnd`, `StagingRefused`, `SweepFacts`, `DiscardEnd`), main's alone.
+- **What the four do, in brief** (record §3.5, §4.5): one run at a time, from the call to its answer, the dialog's
+  time included; a second `importFile` or a discard meanwhile answers `busy`, and so does a call while the start
+  step's sweep outlasts the channels' 10 s wait (`START_WAIT_MS`); every method waits for that sweep at most until
+  then. A refusal known before the file is read comes before the dialog. `status`'s drive reads (`updatesFolder`,
+  `policy`, `inProgress`, `supportEnd`) are taken at most once per 250 ms by a monotonic clock (`DRIVE_READS_MS`)
+  and not at all while a run or a discard goes; `staged`, `notice` and `sweeping` are the service's own state. Off a
+  prepared drive, or in a failure state with no layout, `status` answers `{ kind: 'none' }`, `discardStaged` refuses
+  `UPD-NOT-A-DRIVE`, and `importFile` refuses `UPD-NOT-A-DRIVE` (in a build that embeds no key, `UPD-NOT-AVAILABLE`
+  instead, which it checks first; a call that carries a `confirmToken` answers `expired` before either, since no token
+  is ever live there), reading and writing nothing under the root (F-21).
+✅ **`services/updates/bundle.ts`** — the update file's reader (F-16's reader side, frozen; golden
+`tests/fixtures/updates/golden.hrupdate`, `golden-win32-only.hrupdate` and `import/cases.json`, record §10.8).
+`readUpdateFile(path, options)` → `{ kind: 'checked', file }` or a `ContainerEnd` (`refused` with its
+`ContainerRefusal` and the thrown error's `{ code, syscall }`, or `cancelled`; both with the facts the run's log line
+takes: the accepted payload or null, `staleDriveVersion` or null). The open is asynchronous, read-only,
+`O_NONBLOCK` on macOS and Linux, a regular file by `fstat` on its descriptor; member 0 is read whole (at most
+4 MiB) and verified on this thread (`verifyEnvelope`, CF-47); `checkPayload` gets `verifyEnvelope`'s own result in
+the same turn (CF-51); then the header walk and this system's apply script. `file.stage(...)` then runs the data
+pass into the two folders the caller made, 1 MiB at a time through one reused buffer (`READ_SLICE_BYTES`), each
+member hashed while written, moved on a match, and answers a `StagingEnd`. It takes every host value and the
+file-system calls (`BundleFileSystem { open, rename, unlink }`) as arguments, logs nothing and never throws.
+✅ **`services/updates/staging.ts` + `services/updates/last-result.ts`** — staging on the drive (F-5, frozen;
+goldens `import/f5-staged.json`, `import/last-result.json`): `checkDriveBeforeDialog` (`updates/` found or made,
+`updates/staging/`, `updates/applying/`, the probe `updates/.write-probe`, the 64 MiB margin `MARGIN_BYTES`),
+`checkBeforeDataPass` (the Windows path length, the two staging folders, free space), `startDataPass`,
+`commitStaged` (the `cleared` line through `last-result.ts`'s `clearMarkOf`, then `hilbertraum-release.dsse.json`,
+`staged.txt` and, last, `staged.json`, each through its `.tmp` name), `removeStagingFolders`, the sweep's
+`planSweep` and `carryOutSweep`, and `discardStaged`. Typed, stateless, never a throw, never a path in an answer;
+nothing listed, read, written or removed through a link under `updates/` (record §4.5 "Links under `updates/`");
+the bytes of `staged.txt` and `staged.json` and `staged.json`'s cap (`STAGED_JSON_MAX_BYTES`, 4,063,232) are record
+§4.6's. `last-result.ts` reads `updates/last-result.txt` by table B.2's grammar (`readLastValidLine`,
+`marksVersion`) and appends `cleared <v> <16 hex>`; P7 extends it (CF-53).
+✅ **`services/updates/build-date.ts` + `apps/desktop/build-date-plugin.ts`** — the build date (W-17; F-12's input;
+record §5.10). The build step writes `src/main/services/updates/build-date.json` (git-ignored):
+`{"commit_date":"YYYY-MM-DDTHH:MM:SSZ"}` or `{"commit_date":null}`, one LF, ASCII, no space; `embeddedBuildDate`
+is its `commit_date` when that reads as §2.4's `issued` grammar, else null; `updates:status` answers it as
+`buildDate`. The release guard's `checkBundleBuildDate(files, committerDate)` (`bundle-check.ts`) → `{ ok: true, … }`
+or `{ ok: false, failure }` with `check: 'build-date'` and its `reason` (`expected-unreadable`, `date-not-found`,
+`date-repeated`, `date-not-in-code`, `date-not-quoted`).
+✅ **`shared/updates/support.ts`** — `supportNotice(input) → SupportNotice | null` (F-12, frozen; golden
+`import/f12-support-dates.json`): `SupportInput { buildDate, supportMonth, today: CalendarDate, dismissed }`, the
+answer `{ code: 'UPD-AGE-REMINDER', params: { ageMonths } }`, `{ code: 'UPD-SUPPORT-ENDED', params: { supportEnd } }`
+or `{ code: 'UPD-SUPPORT-ENDED-LONG-AGO', params: { supportEnd, ageMonths } }`. Pure, imports nothing, never throws;
+record §8.4's table is the exact rule. Its one caller (PR-6b, T6.4b): the renderer's
+`screens/updates/update-reminders.ts` (`readReminder`), for Home's notice slot and Settings → Updates alike, with
+`updates:status`'s `buildDate` and support month, the local date and the dismissals kept under the `localStorage`
+key `hilbertraum.updates.dismissedReminders` (_Was:_ "No caller yet (PR-6b's notices)").
+
+### The update scripts and the start files' update rules (app-update P7, PR-7a; `docs/app-updates.md` §5.2–§5.6, §5.8)
+What PR-7a writes and reads on the drive, by file. Record table B is the exact contract (B.1 names, B.2 grammars under
+§5.1's G0 text rules, B.4–B.7); this entry is the shape. The app's side (the hand-off that writes `updates/applying/`,
+`handoff.txt` and `finish-<n>`, the confirmation that writes `confirmed/<v>_<os>`, the notices that read
+`last-result.txt`) is PR-7b's: the next entry.
+✅ **`launchers/apply/apply.cmd`, `launchers/apply/apply.sh`** — the update scripts every update file carries
+(replaceable, record §5.5; release 1's frozen side counts on the `R1` and `R1 (the duty)` rows only). Golden
+`tests/fixtures/updates/journal-states/`, run by `tests/helpers/apply-harness.ts`.
+- **Start:** `apply.cmd <pid>` / `apply.sh <pid>` (from an app's hand-off) or `… resume` (from a start file's rule 1),
+  in `<root>/updates/applying/`; no path argument (the root is the script's folder's grandparent); any other argument
+  list, or another folder, exits 0 having written nothing.
+- **In `updates/applying/`:** `started` (empty, its first action), the lock (`apply.lock` held open by cmd's handle
+  9; bash `apply.lock.d/` with `owner`: `pid`, `os`, `boot`, `lstart` lines), `journal.txt` through `journal.tmp`
+  (`key value` lines in this order: `journal 1`, `version`, `mode` `forward`/`back`/`fallback`, `to`, `from-win32`,
+  `from-darwin`, `from-linux`, each a version, `none` or `unknown`; CR LF from cmd, LF from bash; written once, never
+  rewritten), the empty step files `step-saved`, `step-launchers`, `step-result`, then `done` before its terminal
+  start and the folder's removal. The instance that takes the lock deletes every `launch-<n>` and `finish-<n>`; one
+  that finds a live holder deletes only the marker its own start caused.
+- **Elsewhere under `updates/`:** `unconfirmed.txt` (`<to> <token>`, forward only, before the first move, through
+  `unconfirmed.tmp`), `previous/` (at most one app per system and the replaced start files), `applied/<to>.json`
+  (one line, `{"format":1,"version":"<to>","from":{"win32":"…","darwin":"…","linux":"…"}}`) and
+  `applied/<to>.dsse.json` (a byte copy of the staged envelope), forward only; a record that cannot be written is
+  logged and the apply goes on.
+- **`last-result.txt`:** the line of the run's end, `<code> <version> <token>` after an empty line, `<code>` one of
+  `applied`, `went-back`, `fallback` (J5), `incomplete`, `io-error`, `synced-folder` (their ends) and `timeout` (a
+  wait that ran out); none for the other aborted ends, for "nothing to resume", or without a usable own version.
+  `<version>` is the apply's own; `<token>` three `%RANDOM%` / `$RANDOM` draws.
+- **`update.log`:** writer `apply-<version>` (when it fits 32 bytes) or `apply`, then `<os>`, the event, its fields,
+  and cmd's `d="…"` or bash's `t=<UTC>`; the events `started`, `lock-busy`, `waited`, `timeout`, `journal`, `moved`,
+  `launchers`, `io-error`, `aborted`, `not-recorded`, `result`, `start`, `no-bash`, each with the fields of record
+  §5.5's table; no path, file name or free text.
+✅ **`launchers/Start HilbertRaum.cmd`, `Start HilbertRaum.command`, `start-hilbertraum.sh`: the update rules**
+(F-7, frozen in release 1; record §5.6, table B.6). Golden `tests/fixtures/updates/start-file-cases/`, run by the same
+harness; `tests/integration/launcher-frozen-text.test.ts` holds record §5.6's fenced text against the three files.
+- **Reads:** `updates/applying/` and this system's script in it, `applying/launch-1`…`launch-3`;
+  `updates/unconfirmed.txt` (`UV`: the first field of the first non-empty line when that line has two or more fields
+  and the field is 1 to 64 of `[0-9A-Za-z.+-]`); `updates/launch-count.txt` (the count for `UV`);
+  `updates/confirmed/<UV>_*` (any entry counts); the apps in `updates/previous/`. `/check` (`--check`) reads none of
+  them and writes nothing.
+- **Writes:** one `launch-<n>` per resume (the lowest free one); `launch-count.txt`, rewritten whole as `<n> <UV>`
+  (`n` 1 to 3); at the third count, when it can fall back, `last-result.txt`'s `fallback <UV> <token>` before its two
+  moves, then it deletes `unconfirmed.txt` and `launch-count.txt`; rule 2's move of an app from `previous/` to the
+  root. Never `updates/` itself (every write into a missing folder fails and is ignored).
+- **`update.log`:** writer `r1-launcher`, `<os>` `win32`, `darwin` or `linux`; the events `launcher-fallthrough`
+  (`reason`, `code=UPD-LAUNCH-FALLTHROUGH`), `counter-skip`, `counter`, `counter-stop` (with `code=UPD-LAUNCH-CANT-START`
+  or `code=UPD-LAUNCH-NOTHING-TO-RESTORE` where it prints that message), `counter-fallback`, `launcher-restore`,
+  `launcher-restore-in-place`, `launcher-two-apps`, each with the fields of record §5.6's table; no line with
+  `/check`, none on a plain start.
+- **Printed:** table B.7's English lines (the three `UPD-LAUNCH-*` messages, rule 3's two added lines, `/check`'s
+  `Update log :` block); the `.cmd` pauses after the counter's two messages, the bash files never wait.
+
+### The app's hand-off, confirmation and outcome notices (app-update P7, PR-7b; `docs/app-updates.md` §5.3, §5.4, §5.7, §5.8)
+What PR-7b's app adds to the update service and writes on the drive. Record §5.4 ("PR-7b's hand-off values") and §5.7
+(table B.8, "PR-7b's offer and notice values") are the exact rules, table B.2 (§5.3) the grammars; this entry is the
+shape. The types are `shared/updates/import-types.ts`'s, the channels' list the `pr7b` key of
+`tests/fixtures/updates/import/f14-locked-channels.json` (F-14, final at seven channels).
+✅ **`updates:handoff`** (`IPC.updatesHandoff`, `window.api.updatesHandoff`, the service's `handoff`; behind "Restart and
+update" and "Continue the update"; `services/updates/handoff.ts`, `handoff-spawn.ts`, `kept-envelope.ts`). Registered
+with the other update channels (no `requireUnlocked()`, `guardedHandle`, both start states).
+- **Argument** `HandoffArgument`: `{ action: 'restart', version }` (the staged version), `{ action: 'continue' }`, or
+  `{ action: 'confirm' \| 'abort', confirmToken }`; only own data properties are read, anything else answers `none`;
+  no argument carries a path.
+- **Answer** `HandoffAnswer`, one per call: `{ kind: 'none' \| 'busy' \| 'aborted' \| 'expired' \| 'quitting' }`,
+  `{ kind: 'refused', refusal: HandoffRefusal, recheck }` (`recheck` true only for the verification's kind 2, shown
+  under `updates.restart.recheckLead`), or `{ kind: 'confirm', token, version, mac }` (every check passed and the
+  questions were answered to go on; `token` one-time, minted in main; `version` null for a `continue` that names none;
+  `mac` true when the call's listing of the root holds a macOS app, or could not be read, so the restart dialog adds
+  its Mac sentence). A `confirm` call with a live token answers `quitting`: the quit starts at once.
+- **`HandoffRefusal`**, 23 codes: `UPD-NOT-A-DRIVE`, `UPD-NOT-AVAILABLE`, `UPD-IN-PROGRESS`, `UPD-SYNCED-FOLDER`,
+  `UPD-CANT-WRITE-DRIVE`, `UPD-DRIVE-READ-ONLY`, `UPD-DRIVE-FULL`, `UPD-POLICY-MANAGED`, `UPD-POLICY-INVALID`,
+  `UPD-OLDER-THAN-DRIVE` (with the import's parameters), `UPD-NOT-DRIVE-APP`, `UPD-HELPER-BLOCKED`,
+  `UPD-FILE-DAMAGED-ON-DRIVE` (no parameters), and `RecheckRefusal`'s ten import codes with their parameters
+  (`UPD-OS-TOO-OLD`, `UPD-CANT-CHECK-LINUX-FLOOR`, `UPD-ABOVE-MAX-VERSION`, `UPD-SAME-OR-OLDER`, `UPD-UNKNOWN-SIGNER`,
+  `UPD-NEEDS-IN-BETWEEN`, `UPD-TOO-NEW`, `UPD-FOR-NEWER-HILBERTRAUM`, `UPD-WRONG-CHANNEL`, `UPD-NO-HELPER`).
+- **Progress:** `UpdatesStatus.handoff` is `HandoffRunStatus`: `{ state: 'checking', done, total }` while the prepared
+  update is checked again, `{ state: 'asking' }` while #935's task question or #888's unsaved question is up, else
+  null; `import` stays `idle` meanwhile. `updates:cancel` stops a hand-off call at its next check point.
+- **On the drive** (golden key `drive`): before the lock, only its own `update.log` lines, the write probe, the cap's
+  markers and `helper-blocked` line, a damaged `updates/staging/<v>/` (removed), and a finished or dead
+  `updates/applying/` (removed); after a `confirm` with a live token, the lock and the teardown, then
+  `updates/applying/` with `handoff.txt`, `apply.cmd`, `apply.sh` (byte copies of the staged members `staged.json`
+  lists, written from the bytes the re-hash read) and `finish-<n>`, the deletion of `applying/started` before a
+  "Continue the update" spawn, the spawn of this system's script, and on a failure a `helper-blocked` line (and the
+  removal of an `applying/` this hand-off created that holds no `started`). Nothing for `none`, `busy`, `expired`,
+  `UPD-NOT-A-DRIVE` or `UPD-OLDER-THAN-DRIVE`.
+✅ **`updates:notice`** (`IPC.updatesNotice`, `window.api.updatesNotice`, the service's `notice`; `services/updates/outcome.ts`):
+the window reports a notice it shows or closes. **Argument** `NoticeArgument { event: 'shown' \| 'closed', code }`, only
+own data string properties read, `code` one of `UpdateNoticeCode`'s 21 (`UPD-FILE-DAMAGED-ON-DRIVE`,
+`UPD-POLICY-UNREADABLE`, the three reminders, `UPD-MAC-CACHE-COPY`, `UPD-READY`, `UPD-CONTINUE`,
+`UPD-OLDER-THAN-DRIVE`, `UPD-UPDATED` and the eleven `UpdateOutcomeCode`s); **answer** `NoticeAnswer { kind: 'noted' \|
+'ignored' }`, never a refusal. `shown` writes one `notice` line per code and process; `closed` of an outcome the last
+`status` answer carried writes `updates/last-result.seen` (that line after G0's trimming, then LF), and `closed` of
+`UPD-UPDATED` clears `drive.updated`; nothing else is written.
+✅ **`app:quit`** (`IPC.quitApp`, `window.api.quitApp()`; `ipc/registerCoreIpc.ts`): no argument, no answer. Registered
+on the unlocked surface only, behind `requireUnlocked()`, through the main window's guarded handler: "Quit HilbertRaum"
+in an unlocked workspace's older-than-drive notice starts the app's normal quit (`app.quit()`, so the close guard saves
+first). It is no F-14 channel; in place of the unlock screen the page closes its own window instead.
+✅ **`UpdatesStatus.drive` on a prepared drive, P7's five fields** (record §5.7 "`updates:status`'s PR-7b fields"):
+- `offer: UpdateOffer \| null`: `{ kind: 'continue', version }` while `updates/applying/` exists after step (1)
+  (`version` `handoff.txt`'s usable one, or null), `{ kind: 'ready', version }` for a staged version "Restart and
+  update" may be offered for, else null.
+- `updated: UpdatesUpdated \| null`: `{ version, summary }` in the start that newly made `updates/confirmed/<V>_<os>`,
+  until the process ends or the window reports `UPD-UPDATED` closed; `summary` (`UpdateSummaryMap`, the ten UI
+  languages' texts) from the kept envelope `updates/applied/<V>.dsse.json`, verified again, or null. No file records it.
+- `outcome: UpdateOutcome \| null`: the notice of the last valid `last-result.txt` line while that line is new (differs
+  from `last-result.seen`), `{ code, version, params }` with `code` an `UpdateOutcomeCode` (`UPD-FALLBACK`,
+  `UPD-FALLBACK-AGAIN`, `UPD-WENT-BACK`, `UPD-INCOMPLETE`, `UPD-TIMEOUT`, `UPD-IO-ERROR`, `UPD-HELPER-BLOCKED`,
+  `UPD-BLOCKED`, `UPD-RESTORED`, `UPD-UNKNOWN-RESULT`, `UPD-SYNCED-FOLDER`), `params` `{ code }` for
+  `UPD-UNKNOWN-RESULT` (the line's own code), `{ retry }` for `UPD-HELPER-BLOCKED`, else `{}`.
+- `lastAttempt: UpdateLastAttempt \| null`: `{ code, version }` of the newest valid `last-result.txt` line that is not
+  `cleared`, whatever `last-result.seen` holds ("Last update attempt").
+- `olderThanDrive: { version } \| null`: the newer version a root app of this system carries; while it is set,
+  `staged` and `offer` are null.
+✅ **The files the app writes or deletes** (record table B.1, B.2):
+- **`updates/applying/handoff.txt`**: `key value` lines, LF, through `handoff.txt.tmp`, fsync, rename; the app writes
+  `pid` (decimal), `version` (the staged version), `budget` (`30`), `os` (the system token), `boot` (decimal epoch
+  seconds), in that order, no host name, user name or path. "Continue the update" rewrites it with a new `pid`,
+  `budget 30`, `os` and `boot`, the kept `version` line in its place and every other line kept in its order; the
+  `mode` and `to` keys are later writers' (PR-8a's "Go back" writes them, the entry below).
+- **`updates/applying/finish-1` … `finish-3`**: empty, one per hand-off of a version; a fourth finds no free marker and
+  is refused (`handoff-failed class=finish-cap`).
+- **`updates/last-result.txt`**: the app appends `helper-blocked <v> <token> os=<os> boot=<boot>` after a failed spawn,
+  a missing acknowledgement or the cap (P6's `cleared <v> <token>` at a re-import stays); a valid line is
+  `<code> <version> <token> [<field>…]`, the last valid line wins, nothing ever shortens the file.
+- **`updates/last-result.seen`**: one line, the last valid `last-result.txt` line the app showed, then LF; written when
+  that outcome notice is closed, never on render. A write that fails is not retried in that process, so on a drive
+  that cannot be written the notice shows again at the next start.
+- **`updates/confirmed/<v>_<os>`**: empty, made by the confirmation at window up when `updates/unconfirmed.txt` names
+  the running version (`<os>` the system token); the confirmation then deletes `updates/launch-count.txt` and every
+  `updates/launch-count-*.txt`, and `updates/unconfirmed.txt` once every system with a root app has its marker. A
+  stale or damaged `unconfirmed.txt` (`<version> <token> [<field>…]`, only the first non-empty line counts) is deleted,
+  with `launch-count.txt`, only while `updates/applying/` is absent. Nothing is read or written while
+  `updates/applying/` exists, in a start whose back end failed, or by an app that is not the drive's own.
+- **`updates/staging/<v>/staged.txt`** is P6's (record §4.6): one `<size> <name>` line per staged member, in
+  `files[]` order, `<size>` decimal with no sign or leading zero, LF from the app; the apply checks each member's size
+  against it as text and never hashes. The hand-off's verification compares its lines with `staged.json` and writes
+  nothing there.
+
+### The drive's content after an update, "Go back" and the "After the update" card (app-update P8, PR-8a; `docs/app-updates.md` §6.2–§6.4, §6.9, §6.10, §8.5)
+What PR-8a's app adds (branch `feat/updates-drive-content`). Record §6.9 ("P8's post-update values") and §6.10 ("P8's
+"Go back" values") are the exact rules; this entry is the shape. The update channels' additions are the `pr8a` key of
+`tests/fixtures/updates/import/f14-locked-channels.json` (F-14 stays at seven channels); the types are
+`shared/updates/import-types.ts`'s and, for the card, `shared/types.ts`'s.
+✅ **`updates:handoff` gains `{ action: 'back' }`** ("Go back to version {n}", T7.5b): no other key (main works out the
+target `<t>` itself). It answers as `restart` does (`confirm` with a token, `version` `<t>` and `mac`; `busy`, also while
+the post-update hook's per-drive part runs; `refused` with a code; `none`), in §6.10's order, and the same `confirm` and
+`abort` finish it. A `confirm` whose re-test of the offer's conditions fails answers `none`: the token is spent, nothing
+is written, no `go-back` line. A refusal keeps the channel's codes (`HandoffRefusal` unchanged); the window shows
+`UPD-NOT-DRIVE-APP` with the reference code `UPD-GO-BACK-NOT-DRIVE-APP` and `UPD-HELPER-BLOCKED` with
+`UPD-GO-BACK-BLOCKED`. After a live `confirm`: the `drive-release.json` write (`by=go-back`), the content set put back,
+then `updates/applying/` as for `restart`, with `handoff.txt`'s seven lines (`pid`, `version` the running version,
+`budget 30`, `os`, `boot`, `mode back`, `to <t>`) and the running version's bundled `apply.cmd` and `apply.sh`.
+"Continue the update" keeps `mode` and `to`. A blocked spawn after the lock shows the box "Going back couldn’t start."
+(`main.dialog.goBackBlocked.*`).
+✅ **`UpdatesStatus.drive` on a prepared drive, PR-8a's fields and changes:**
+- `appDamaged: { systems: UpdateSystem[] } \| null` (T8.3): the systems whose root app or start file's name this
+  process's hook found damaged, in the order `win32`, `darwin`, `linux`; null when none or no check. It drives the
+  notice `UPD-APP-DAMAGED`.
+- `goBack: { version } \| null` (T7.5b): `<t>` while "Go back to version {n}" is offered by §6.10's conditions alone
+  ("not the drive's app" and "older than the drive" are refusals and do not hide it), from the offer's reads (up to
+  250 ms old, as the other drive reads; the cache keys on the hook's state, so a read after the hook moved is fresh,
+  T8.8a fix round 1). On a failed start it needs only a `confirmed/<running>_<s>` entry, no hook step (owner
+  2026-12-20, C22).
+- `offer`'s `continue` gains `mode: 'forward' \| 'back'` and `to: string \| null`: `back` when `applying/handoff.txt`'s
+  `mode` line reads `back`, with its usable `to` (or null), else `forward` and null.
+- `lastAttempt` gains `mode` and `to` alike: `back` for a line read as a reverse apply's, with the target it names.
+- `outcome`'s `code` gains `GoBackOutcomeCode` (`UPD-GO-BACK-BLOCKED`, `UPD-GO-BACK-IO-ERROR`, `UPD-GO-BACK-TIMEOUT`,
+  `UPD-GO-BACK-SYNCED`, fifteen outcome codes in all), with `params` `{ to: string \| null, retry }` for
+  `UPD-GO-BACK-BLOCKED`, `{ to: string \| null }` for `UPD-GO-BACK-TIMEOUT` and `{ to: string }` for
+  `UPD-GO-BACK-IO-ERROR` and `UPD-GO-BACK-SYNCED` (read only while the folder test finds the target).
+✅ **`updates:notice`**: `UpdateNoticeCode` gains `UPD-APP-DAMAGED` and the four go-back outcome codes: 26 codes, each
+earlier code in its place (_Was:_ 21). `SUPPORT_REFERENCE_CODES` gains six (`UPD-APP-DAMAGED` and the five
+`UPD-GO-BACK-*`).
+✅ **`models:afterUpdate`** (T8.10; `IPC.afterUpdate`, `window.api.afterUpdate()`; `services/updates/after-update.ts`):
+registered by `registerModelIpc` on the unlocked surface (never on F-14's list), no argument. **Answer**
+`AfterUpdateInfo \| null`: `{ version, newModels: AfterUpdateNewModel[], changes: AfterUpdateChange[] }`, where
+`AfterUpdateNewModel` is `{ id, name, sizeBytes }` (`sizeBytes` the sum of the bundled `download` blocks' sizes) and
+`AfterUpdateChange` is `{ kind: 'repointed' \| 'withdrawn' \| 'shadowed', id, name, sizeBytes }` (`sizeBytes` a number
+for `repointed`, else null; a `shadowed` change's `name` is its id). Null when `updates/after-update.txt` is missing,
+larger than 65,536 bytes, unreadable, inside an `updates/` that is not a real folder, or names another version. A new
+or repointed model that reads `installed` by the app's own check at the call is left out; a fact already taken is not
+taken again.
+✅ **`EVENTS.afterUpdateChanged`** (`models:afterUpdateChanged`; preload `window.api.onAfterUpdateChanged(cb)`, which
+returns an unsubscribe function): payload-free, sent by main to every live window once the hook's (2b) and (2c) have
+ended; a mounted card reads `models:afterUpdate` again, and every mounted user of `useUpdateImport` reads
+`updates:status` again (T8.8a fix round 1, record §6.9's card row). Not sent after a (2b) that failed or had nothing
+to plan.
+✅ **The files the app writes on the drive** (record §6.9, §6.10, §8.5):
+- **`updates/after-update.txt`** (the hook's (2b)): ASCII, LF, one LF at the end, through `after-update.txt.tmp` and
+  a rename; line 1 `version <running>`, then `new <id>`, `repointed <id> <bytes>`, `withdrawn <id>`, `shadowed <id>`
+  lines in that order.
+- **`updates/previous/content/`** (the hook's (2b)): `saved.txt` (`version <v>`, LF), `files/<P>` (each owned path's
+  bytes from before the reconcile) and `added.txt` (one drive path per line, code-unit order); written as
+  `content.new/` and renamed; "Go back" puts it back and removes `saved.txt`.
+- **The reconcile** (the hook's (2c), `reconcile.ts`): the owned drive files (the mirror `model-manifests/`, the start
+  files, `READ ME FIRST.txt`, `docs/user-guide.md`, `docs/troubleshooting.md`, `docs/PRIVACY.md`, `LICENSE`,
+  `THIRD-PARTY-NOTICES.md`) replaced, added or removed only by the owned-hash table's rule; mode 0755 on the two POSIX
+  start files, set on the work file `<P>.tmp` before the rename (record §6.2 "The execute bit", T8.8a fix round 1).
+- **`config/drive-release.json`**: the app's two writes (the drive-release entry above).
+- On macOS, outside the drive: the older versions' folders and dead partials in `~/Library/Caches/HilbertRaum/`
+  (the hook's (5b), §6.9).
+
+### The AI engine after an update: pin folders, the offer, the file way (app-update P8, PR-8b; `docs/app-updates.md` §6.5–§6.7, §6.11)
+What PR-8b's app adds (branch `feat/updates-engines`). Record §6.5 ("P8's engine values after an update"), §6.6 ("P8's
+engine-folder values", F-31) and §6.7 (F-33) are the exact rules; this entry is the shape. The types are
+`shared/types.ts`'s; the offer's rule is `shared/engine-offer.ts`'s, which main's refusals and the window share.
+✅ **The pin folder (F-31)**: `runtime/<family dir>/<os>@<P>/` (with `cpu/` for `llama_cpp` on `win` and `linux`)
+beside release 1's `runtime/<family dir>/<os>/`; `<P>` is the family's `version` in the app's **bundled**
+`runtime-sources.yaml`, used only in one of F-24's two tag shapes (`b` and 1 to 9 digits, or an optional `v` and
+dot-joined parts of 1 to 9 digits; at most 64 bytes). Its two work folders, `<os>@<P>.download/` (the archives, or a
+chosen file's copy as `incoming-<n>`) and `<os>@<P>.new/` (the stage), are removed when the job ends. Its markers are
+F-24's (`.hilbertraum-runtime.json`, `version` `<P>`). A job writes the pin folder (pin-folder mode) when
+`updates/previous/` holds an app, or cannot be read (C31), or any entry stands at `<os>@<P>`; otherwise it is release
+1's own install into `<os>/`. Every program is resolved through the lookup at each start of its process: the pin folder
+when complete, else `<os>/`. **The duties F-31 puts on every later version** (record §6.11 "Duties the pin folders put
+on every later version"): treat `<os>@<pin>/` as shared by every version with that pin and write it as that version
+would, or not at all; spell it `<os>@<pin>` with the yaml's `version` byte for byte and keep one spelling of a pin for
+ever; give a build that must reach updated Kits a new `version`; give a pin of another tag shape a new family key and
+a new family folder; keep nothing needed at `<os>@<x>.new` or `<os>@<x>.download`; never move, write or delete
+`runtime/<family>/<os>/` while `updates/previous/` holds an app, except to finish or undo release 1's own cut swap at
+F-24's four leftover names (C32), and never prune `<os>/`.
+✅ **`EngineStatus` gains two fields** (T8.5a; `engine:status` now answers through `readEngineStatus`,
+`services/engine-offer.ts`):
+- `afterUpdate?: boolean`: the offer's first two conditions, worked out live at every read: for this system the
+  post-update trigger holds (`updates/confirmed/<running>_<system>` exists, or no `updates/unconfirmed.txt` names the
+  running version; no `updates/applying/`) and `updates/previous/` holds an app that was read there. Fails closed: an
+  unreadable `unconfirmed.txt` or `previous/` gives false.
+- `interrupted?: boolean`: this process's start removed a cut-off stage of the running pin (a `.new`, or a
+  `.download` while the pin folder is not complete), and no engine job has started since; in memory only, read once
+  the start's cleanup has ended.
+✅ **`EngineVersionInfo.writesPinFolder?: boolean`** (T8.8 E14): true when a job for this family now writes its pin
+folder; then the `cpu` net alone is never offered over a main copy whose relation is `newer` or `unknown`. Absent in
+release 1's mode.
+✅ **`EngineProblem.pinFolder?: boolean`** (T8.8 E13, owner C29): a `files-damaged` verdict about the pin folder
+(not complete, its marker damaged or a recorded file gone) while the lookup runs `<os>/`. Its notice is
+`models.engineProblem.pinTitle` (voice: `pinVoiceTitle`), the reason `filesDamagedReinstall`, then
+`pinKeepsWorking`, with both reinstalls (download and the file way); "Check again" tests the pin folder's program.
+Never `afterInstall`; absent otherwise.
+✅ **`EngineDownloadPreview.otherSystems?: boolean`** (T8.5b): true in `engine:plan`'s preview when the drive's root
+holds an app of this system and of at least one other (`rootSystems`), so the consent says the engine is installed
+for this system only.
+✅ **`engine:installFromFiles`** (`IPC.installEngineFromFiles`; preload `window.api.installEngineFromFiles({ families
+})`; `registerEngineIpc`, T8.5b): an invoke on the unlocked surface, never on F-14's list; its argument the consent's
+families (only `llama_cpp`, `whisper_cpp`, deduplicated; main works out the kind, always `update`). Main tests the
+refusals, opens the system's file window, tests them again, then starts the job. **Answer** `EngineFilesAnswer`:
+`{ answer: 'started', job: EngineDownloadJob }`, `{ answer: 'cancelled' }` (the window closed with no file), or
+`{ answer: 'refused', word: EngineFileRefusal }` with `word` one of `locked`, `alreadyRunning`, `updateBusy`,
+`notOffered`, `noSources`, `noHostBuild`, `placeholderHash`, tested in that order. No network: neither the internet
+switch nor the policy gates it.
+✅ **`EngineDownloadJob` gains three fields** (T8.5b): `way?: 'file'` (a file job; absent for a download);
+`ignored?: string[]` (the chosen files whose size fits no needed archive, or that are not regular files: base names
+only, at most 20, each its first 128 UTF-16 code units, in the file window's order); `fileEnd?: EngineFileEnd` (a
+file job's end once it has one). `EngineFileEnd` is `{ reason: EngineFileEndReason, files?, missing?, why?, space? }`:
+`reason` one of `wrongFiles`, `missing`, `copy`, `cancelled`, `noSpace`, `incomplete`, `install`, `filesInUse`,
+`fileMissing`, `internal`, `notReplaced`; `files` the wrong files' base names (as `ignored` is cut); `missing` the
+archive names still missing, in the plan's order; `why` `busy` or `locked` (for `notReplaced`); `space`
+`{ neededBytes, freeBytes }` (for `noSpace`). The window picks every text from the word and its values; main never
+picks one for this way. The workspace's lock drops `files` and `ignored` from main's memory (T8.8 E9), so
+`engine:getJob` after a lock names none of the user's files; `missing` stays. No name is ever written to a log.
+✅ **`EngineJobEnd.reason`** (main's `EngineJobEndReason`, the audit's `reason`) gains `wrongFiles`, `missing` and
+`copy`, the file way's own ends.
+✅ **The files the app writes on the drive** (record §6.5, §6.6):
+- **The pin folder and its two work folders** (above); a job in pin-folder mode never writes, moves or deletes
+  anything under `<os>/` or at F-24's four leftover names.
+- **`model-manifests/runtime-sources.yaml` and `DRIVE-NOTICES.md`** (T8.4, `services/updates/drive-definitions.ts`):
+  after an engine job that wrote a pin folder and ended done, in a packaged build on a prepared drive, each from the
+  app's bundle by §6.3's rule for one path (written when absent, replaced when the owned-hash table lists its hash,
+  kept otherwise), through `<path>.tmp`, a flush and a rename. Then one `drive-definitions` line (the `update.log`
+  table above).
+- **The prune** (the hook's step (5a), `enginePruneStep`): an older pin's folders of this system, never `<os>/`, the
+  running pin's or `W`'s; one `engines-pruned` line when it removed or failed something.
+- **The start's cleanup**: the running pin's `<os>@<P>.new/` and `<os>@<P>.download/`, at every start.
 
 ### Provisioning / asset loader (Phase 12 live)
 ✅ **Schema** — `shared/manifest.ts` `DownloadSpec` + optional `ModelManifest.download` (validated only
@@ -1871,9 +2951,10 @@ re-reads them. An older app ignores both keys and keeps rule C on the derived es
     models; the user pulls the rest (larger chat models) from the app on demand. `-AllModels`/`--all-models` restores fetch-everything
     (one `fetch-models` call, no `--only`); the runtimes are fetched either way. The default id list is
     a `$DefaultModelIds`/`DEFAULT_MODEL_IDS` constant at the top of each script (keep in sync with
-    `model-manifests/`). The whisper.cpp runtime fetch is **best-effort**: prebuilt binaries are
-    Windows-only, so on a mac/linux host the "no build" miss is a warning, not a failure (those drives
-    build whisper.cpp from source). The commercial build (`build-commercial-drive`) calls `fetch-models`
+    `model-manifests/`). The whisper.cpp runtime fetch tolerates **exactly one miss**: a computer the
+    yaml lists no build for (since app-update T5.14 it lists Windows x64, macOS arm64 and Linux x64;
+    `fetch-runtime`'s "No runtime build for os=…" with exit 2) is a note, and any other failure fails
+    the run as the llama.cpp step does. The commercial build (`build-commercial-drive`) calls `fetch-models`
     directly, so it still pre-loads every model — unaffected.
 ✅ **In-app downloader (the provisioning plan's deferred item)** — ~~deferred~~ **shipped in Phase 18** (see the contract
   section below). **Real downloads + USB-drive launch = manual (R5).**
@@ -1985,6 +3066,40 @@ re-reads them. An older app ignores both keys and keeps rule C on the derived es
   (the labels say "engine or tools"). An end that is still in the recorder's memory buffer (workspace
   locked) when the app quits is lost. The names are permanent: an in-app updater records the same types
   with its own `trigger`.
+✅ **The engine after an update (app-update PR-8b, T8.5b; `docs/app-updates.md` §6.5 "The audit events"):** a job
+  that writes a pin folder records the same three types, still with `trigger: 'user'` (every such job is confirmed
+  in the consent), and adds `target: 'pinFolder'` to each of its events, either way. The file way's start is a new
+  type, `engine_install_file_started` (label key `diag.audit.engine_install_file_started`; fixed English message
+  `Engine install from a file started: <families>`), recorded once `start()` has resolved, with the same metadata;
+  its end is `engine_install_finished` or `engine_install_failed` with `source: 'file'`. A failure's `reason` gains
+  the file way's three: `wrongFiles` (a chosen file of a fitting size with another sha256), `missing` (an archive no
+  chosen file was) and `copy` (a chosen file that could not be read or copied). Never a file's name, a path or what
+  the user chose; a refusal before a job exists records nothing. While a pin-folder job's refresh of the drive's yaml
+  and notices runs (record §6.5 "The yaml and the notices"), its `engine_install_finished` row waits for it.
+✅ **The update import (app-update W-18; PR-6b, T6.10b; `docs/app-updates.md` §8.6):** `update_staged`,
+  label key `diag.audit.update_staged` ("Update prepared"), once per import that commits. Message: the fixed
+  English "An update was prepared on the drive". Metadata: `{ version }` only (the staged version), never a
+  path, the update file's name or anything the user typed. The update service hands it to its audit hook
+  (`UpdateAuditHook`, `services/updates/service.ts`) after the drive's `update.log` has its `import-staged`
+  line; `services/updates/audit-hook.ts`'s `updateAuditHook(record, admitsWork)` writes it through the
+  `AuditRecorder` only while `admitsWork()` answers true when the event fires: `initBackend` sets it, as its
+  last statement, with `() => workspaceAdmitsWork(workspace)` (the AUD-02 predicate), and the start-failure
+  state sets none. While the workspace is locked or a lock tears down, the event is dropped, never put in
+  the recorder's locked-vault buffer; the `import-staged` line stays the import's record. So the Activity
+  card shows "Update prepared: An update was prepared on the drive" for an import made while unlocked and
+  nothing for one made from the unlock screen; the version is shown in Diagnostics' "Prepared update" row,
+  not in the entry.
+✅ **The hand-off's outcomes (app-update P7, PR-7b, T7.5a part A2 and T7.9 part A; `docs/app-updates.md` §8.6):**
+  `update_applied`, label key `diag.audit.update_applied` ("Update installed"), message "An update was installed
+  on the drive", when the start confirmation newly made `updates/confirmed/<V>_<os>` (after its `confirmed`
+  line); and `update_rolled_back`, label key `diag.audit.update_rolled_back` ("Previous version restored"),
+  message "An update did not start, and the previous version was used again", when the window's counted
+  `closed` of `UPD-FALLBACK`, `UPD-FALLBACK-AGAIN` or `UPD-BLOCKED` wrote `updates/last-result.seen`. Metadata:
+  `{ version }` only (the installed version; for `update_rolled_back` the one that did not start). The same hook
+  and the same `admitsWork()` rule as `update_staged`, which answers whether it wrote: a dropped
+  `update_applied` or `update_rolled_back` (the workspace locked when it fired) is kept in memory, the last one
+  of each event, and handed to the hook again once at the process's first unlock or create; `update_staged`
+  stays dropped.
 ✅ **`services/offlineGuard.ts` seam (additive):** `AssertOfflinePostureDeps.onViolation?(host)`.
 ✅ **IPC** `ipc/registerAuditIpc.ts` — `getAuditEvents`, `exportAuditLog` (JSON, save-dialog
   pattern). **Renderer:** Diagnostics Activity card (on-demand, type filter, paging, export).
@@ -1996,43 +3111,115 @@ re-reads them. An older app ignores both keys and keeps rule C on the derived es
   HilbertRaum.cmd` (`%~dp0` → set `HILBERTRAUM_DRIVE_ROOT` → spawn `HilbertRaum-*-portable.exe`), `Start
   HilbertRaum.command` (macOS, exec the `.app` binary with the env exported), `start-hilbertraum.sh`
   (Linux, next to the AppImage), `READ ME FIRST.txt` (friendly first-run + SmartScreen/
-  Gatekeeper "Run anyway" copy).
+  Gatekeeper "Run anyway" copy). Since app-update P7 (PR-7a) the three start files carry release 1's update rules
+  before that start, and `launchers/apply/` holds the update scripts an update file carries, never copied to a drive
+  by the pipeline ("The update scripts and the start files' update rules" above).
 ✅ **`services/preflight.ts`** — `runPreflight({ rootPath, measureSpeed? }) →
   PreflightResult { rootPath, writable, freeBytes, slowDriveWarning, problems[] }` (spec §11.4 tone;
   non-blocking). Reuses `buildDriveStatus` + `measureDriveSpeed`/`buildWarnings`. `LOW_FREE_SPACE_BYTES
   = 2 GB`. `PreflightResult` lives in `shared/types.ts`. IPC `runPreflight` (`preflight:run`) in
   `registerCoreIpc` → preload `api.runPreflight`; **HomeScreen** shows a non-blocking note.
 ✅ **`services/commercial-drive.ts`** — the sell gate `assertCommercialDrive(rootPath, manifests, runtimeSources?,
-  whisperSources?, ocrSources?, opts?: { platforms, appVersion, families? }) → Promise<CommercialAssertion { ok,
-  problems[], checks{ policyCommercial, networkDenied, weightsVerified, licensesApproved, noUserData, runtimeCurrent,
-  runtimeHashed, optionalRuntimesConsistent, kiwixSourceBundle, ocrAssetsVerified, appSkillsPresent, userSkillsEmpty,
-  licenseArtifactsPresent, platformMatrixDeclared, appArtifactsPresent, launchersPresent }, modelResults }>`. Never
-  throws; every failed check adds a `problems[]` line. `noUserData` (#893) is a rule, not a list of names: no entry
-  directly in `workspace/` or `logs/` (`USER_DATA_DIRS`; a file or a link, never followed, is named `<dir>/<name>`, a
-  non-empty folder `<dir>/<name>/*`, an empty folder passes) and no `config/workspace.json*` or
+  whisperSources?, ocrSources?, opts?: { platforms, appVersion, families?, releaseEnvelope?, releaseKeys?,
+  kitDefinitions?, kitCopies? }) → Promise<CommercialAssertion { ok, problems[], checks{ policyCommercial, networkDenied,
+  kitUpdatesKey, weightsVerified, licensesApproved, noUserData, runtimeCurrent, runtimeHashed,
+  optionalRuntimesConsistent, kiwixSourceBundle, ocrAssetsVerified, appSkillsPresent, userSkillsEmpty,
+  licenseArtifactsPresent, platformMatrixDeclared, appArtifactsPresent, launchersPresent, releaseRecordCurrent,
+  supportEndStamped, releaseEnvelopeVerified, releaseFilesMatch, readMeFirstPresent, windowsAppTimestamped,
+  kitDefinitionsMatch, kitManifestsMatch, gateToolVersionMatch }, modelResults }>` (26 checks; the three T3.8 ones,
+  the five T5.10 ones and the two T8.9 ones added for app updates; _Was:_ 24). **T8.9 (W-33's M2 half,
+  `app-updates.md` §9.5 "As built in PR-8a"):** `kitCopies` is `KitCopies { manifests, appSkills, appVersion }`
+  (each null for none: the checkout's `model-manifests/` and `app-skills/` files by drive path and bytes, and
+  `apps/desktop/package.json`'s `version`, which the gate tool carries from `main/tools/kit-copies.ts`'s three `?raw`
+  globs). `kitManifestsMatch`: the drive's `model-manifests/` holds exactly the carried files, each a regular file of
+  the carried bytes (one line per path that is missing, different, a link or folder, or not carried; a non-empty
+  folder the tool does not carry names each file in it); `gateToolVersionMatch`: the carried version equals
+  `--app-version` and the signed payload's `version`; `appSkillsPresent` now means exactly the release's
+  `app-skills/` by path and bytes (its line for an empty folder kept; _Was:_ "at least one app skill"). Under
+  `runtimeCurrent` and `optionalRuntimesConsistent`, every entry of a family's folder whose name, its ASCII letters
+  folded, starts with `win@`, `mac@` or `linux@` is refused by name (a Kit for sale has no pin folder). Never throws; every failed check adds a `problems[]` line, or depends on one that did, and `ok` is no
+  problem and every check true. **T5.10 (W-33's envelope half; `app-updates.md` §9.5 "As built in P5"):**
+  `releaseEnvelope` is the path of the release's `hilbertraum-release.dsse.json`, which the gate reads (a regular file,
+  at most `ENVELOPE_MAX_BYTES`); `releaseKeys` is `ReleaseKeySet { keys: UpdateKey[]; valid }` (keys.ts's
+  `embeddedKeySet` shape; absent = empty); `kitDefinitions` is `KitDefinitions { runtimeSources, driveNotices }`
+  (`Uint8Array | null` each, the tool's copies of `model-manifests/runtime-sources.yaml` and `DRIVE-NOTICES.md`;
+  `KIT_DEFINITION_FILES`). `releaseEnvelopeVerified`: the set is not empty and reads, the envelope verifies under its
+  keys (`verifyEnvelope`) and its payload is a stable release (`format`, `product`, `kind`, `channel`, `files[]` by
+  `readPayloadFiles`, no two root names one after the A-Z fold) of the Kit's version; `releaseFilesMatch`: each
+  declared platform's app, its start file, a start file of an undeclared platform present in any letter case (after
+  the A-Z fold; T5.10 review m-2) and `READ ME FIRST.txt`
+  (`READ_ME_FIRST`) are found by their root name (`install_as` else `name`) byte for byte, regular files, the payload's
+  sha256; `readMeFirstPresent`; `windowsAppTimestamped`: the declared Windows app's Authenticode signature carries an
+  RFC 3161 timestamp per signer (`updates/authenticode.ts` `authenticodeTimestamps`, shared with `check-draft`), an
+  unsigned app fails; `kitDefinitionsMatch`: the two files equal the copies byte for byte, and (T5.10 review M-2) over
+  a verified envelope and a drive yaml equal to its copy, the engine families and versions that yaml declares
+  (`validateRuntimeSources`' `families`) equal the signed payload's `engines`, family for family, the same set (one
+  line per family that differs or is missing on either side, holding the family's name and the two versions; one line
+  for a payload whose `engines` is missing or no object). A root link (neither file
+  nor folder) named `hilbertraum-*` or `*.app` after an ASCII fold fails `appArtifactsPresent`. `noUserData` (#893) is a rule, not a list of names: no entry
+  directly in `workspace/`, `logs/` or `updates/` (`USER_DATA_DIRS`; a file or a link, never followed, is named
+  `<dir>/<name>`, a non-empty folder `<dir>/<name>/*`, an empty folder passes) and no `config/workspace.json*` or
   `config/working-copy-lost.json*` (`USER_DATA_CONFIG_FILES`, exact or `<name>.*`, any case); one sorted problem per
-  entry, `user data present on a drive meant to ship empty: <path>`. It fails closed: `workspace/`, `logs/`, `config/`
-  or a folder directly in the first two that cannot be listed (no read or enter right), and a file where one of the
-  three folders belongs, each add `user data unreadable on a drive meant to ship empty: <dir>/` or `<dir> (not a
+  entry, `user data present on a drive meant to ship empty: <path>` (for `updates/…` followed by ` — this drive was
+  started: delete the updates/ folder …`). It fails closed: `workspace/`, `logs/`, `updates/`, `config/`
+  or a folder directly in the first three that cannot be listed (no read or enter right), and a file where one of the
+  four folders belongs, each add `user data unreadable on a drive meant to ship empty: <dir>/` or `<dir> (not a
   folder)`; only a missing path (ENOENT) passes. A link is what Node's `Dirent` calls one (a symlink, a junction; a
   cloud placeholder folder is a folder). The builders' native pre-flight states the same rule (`user data present:
-  <path>`, `user data unreadable: <path>`; `script-drift.test.ts` pins both lists). The Kit rule (#766): a model SHIPS when it is bundled
+  <path>`, `user data unreadable: <path>`; `script-drift.test.ts` pins both lists). **T3.8 (app-update W-33's M1
+  half):** `kitUpdatesKey`: `policy.json` holds an own `updates` object with an own `allow_online_check: true` (read by a
+  private reader, never fed into the network ceiling) and `readUpdatePolicy(...).install` is not `invalid` (`managed`
+  passes); `releaseRecordCurrent`: `readDriveRelease` (F-13) answers `record` with a valid `app_version` equal to
+  `chooseAppVersion(rootApps(root), undefined)`'s single version; `supportEndStamped`: `readKitSupport` answers `month`
+  and the file's bytes equal `formatKitSupport(month)`; `runtimeHashed` (and `optionalRuntimesConsistent` for an
+  optional family) also fails a file in an engine folder that the copy's map does not record, by the walk
+  `installedFileKeys` records (the marker, the top-level `cpu/`, `cpu.new/`, `cpu.old/`, macOS metadata, another
+  build's nested folder and a name the #729 check reported are left out; a folder that cannot be listed fails closed),
+  checked only over a map that hashes every required file; `appArtifactsPresent` judges the root by `rootArtifactOf`
+  and also fails an extracted `*.app` folder (a hidden one included), a name whose version segment is no version, any
+  other root file named `hilbertraum-*` in any case, and a root app with no write bit (`mode & 0o222`, on Windows the
+  read-only attribute). Problem order: posture, the Kit key, weights, reviews, user data, notices, engines, source
+  bundle, OCR, skills, platform matrix, apps (root links among them), launchers, `READ ME FIRST.txt`, the definitions
+  (the two files, then the engine families), the record, the support end, the envelope, the release files, the
+  timestamp. The Kit rule (#766): a model SHIPS when it is bundled
   (`bundled_on_preconfigured_drive`) or has any file on the drive; at least one model is bundled, every shipped weight
   is VERIFIED (`weightsVerified`) and every shipped model's `license_review.status` is `approved` (`licensesApproved` —
   `--accept-license` never overrides it); a manifest with no file on the drive is the in-app catalog and is not checked.
   The runtime pins are opt-in (`runtimeCurrent` / `runtimeHashed` read each build's `.hilbertraum-runtime.json`);
   without `opts` the drive is not sellable (`platformMatrixDeclared`). The CLI `out/tools/assert-commercial-drive.mjs`
-  (`--target --platforms --app-version [--json]`; exit 0 sellable / 1 not / 2 usage, an unknown platform included) runs
-  it on a drive's own manifests and pin; `--json` prints one `{ ok, problems, checks }` line on stdout, any log
-  line goes to stderr (#767). The TS build plan (`planCommercialDrive`/`formatPlan`) had no caller and was removed (#770).
+  (`--target --platforms --app-version [--release-envelope <path>] [--json]`; exit 0 sellable / 1 not / 2 usage, an
+  unknown platform, a `--release-envelope` without a value or given twice included) runs it on a drive's own manifests
+  and pin, with the key set (`embeddedKeySet`) and the two definitions its build embedded from its checkout (T5.10);
+  its summary names the key set (`release keys: …`, the count and each id's first 8 hex digits); `--json` prints one
+  `{ ok, problems, checks }` line on stdout, any log line goes to stderr (#767). The TS build plan (`planCommercialDrive`/`formatPlan`) had no caller and was removed (#770).
 ✅ **`scripts/build-commercial-drive.{ps1,sh}`** — self-contained dual-shell master pipeline; `-Target`/`--target`
   (req), `-AcceptLicense`, `-AppArtifact` (pre-built signed apps to copy, one per platform), `-Platforms` (default all
-  three), `-KiwixSourceDir`, `-SkipPackage`, `-VerifyOnly`, `-DryRun` (each also `--kebab-case` in the .sh).
-  Orchestrates prepare-drive (`-Force`) → fetch-models `--bundled` → fetch-runtime (every OS, `--commercial`) →
+  three), `-KiwixSourceDir`, `-SupportEnd` (`YYYY-MM`, required unless `-VerifyOnly`, a dry run included),
+  `-ReleaseEnvelope` (T5.10: the release's `hilbertraum-release.dsse.json`, handed to the gate as `--release-envelope`;
+  optional to run, required for SELLABLE: without it each builder adds its own line, `no release envelope given: pass
+  -ReleaseEnvelope / --release-envelope <path>`, whatever the gate tool answers (T5.10 review M-1); given, it must
+  exist, checked before step 1 in every mode, exit 1; the `.sh` refuses it given twice, exit 1, review m-1),
+  `-SkipPackage`, `-VerifyOnly`, `-DryRun` (each also `--kebab-case` in the .sh).
+  Orchestrates prepare-drive (`-Force -Kit`) → fetch-models `--bundled` → fetch-runtime (every OS, `--commercial`) →
   [kiwix source bundle, then kiwix_tools] → (package = manual) → copy launchers+docs → verify-models `--generate` →
-  native pre-flight (verify-models `--kit` for the weights) + the canonical gate above, which alone prints SELLABLE.
-  Before step 1 it refuses a missing `-AppArtifact` and a differently named prior app at the root (exit 1). PS uses
-  **hashtable** splatting for named params.
+  [un-numbered, the last writes: `scripts/lib/write-kit-support.mjs` writes `config/kit-support.txt` (W-17: the month
+  and one LF, 8 bytes, created exclusively; the same month kept, another refused), then
+  `scripts/lib/write-drive-release.mjs` writes `config/drive-release.json`; both `node --no-warnings`, only their own
+  lines shown, a non-zero exit stops the build] → native pre-flight (verify-models `--kit` for the weights) + the
+  canonical gate above, which alone prints SELLABLE. Before step 1 it refuses, in this order: a missing `-SupportEnd`
+  value (exit 2); an `-AppArtifact` that is not there and a differently named prior app at the root (exit 1); a
+  missing node (exit 1); then the helper's `--check`, which checks the month itself: one that is no `YYYY-MM` or is
+  before this computer's current UTC month exits 2, and a `config/kit-support.txt` that holds another month or is no
+  builder stamp exits 1; it echoes the month in words. When that check exits other than 0 and 2 having shown no line
+  of its own, the builder adds one fixed line, `write-kit-support.mjs failed (exit N) before step 1: …`, and exits 1
+  (T3.6 B-1: a helper that dies without a line of its own, such as Node's "Cannot find module", is no silent exit 1);
+  a refusal with its own line stands alone (P3 exit L-1). `-VerifyOnly` and `-DryRun`
+  write neither file. The stamp's reader and format are `src/main/services/updates/kit-support.ts` (`readKitSupport`:
+  `absent`, `unreadable` (errno token), `damaged` (`not-a-file`, `empty`, `too-large`, `not-a-month`) or `month`; F-13, golden
+  `tests/fixtures/readers/f13-drive-release/kit-support.json`). Both `prepare-drive` twins (so step 1 too) refuse, before
+  writing anything and in a dry run too, a root app (`HilbertRaum-*-portable.exe`, `-mac-arm64.app.zip`, `.AppImage`,
+  any case) with no write bit (exit 1, one line per app; W-33, T3.8). The final check hands the gate `$NodeTarget`
+  (one trim rule). PS uses **hashtable** splatting for named params.
 ✅ **Packaging/signing** — `electron-builder.yml` `win.signtoolOptions` + `mac.notarize`/
   `hardenedRuntime`/`gatekeeperAssess:false`/`entitlements: build/entitlements.mac.plist`; secrets are
   env-driven + git-ignored. The green gate does NOT sign (it never runs electron-builder).
@@ -2684,16 +3871,32 @@ whole renderer-visible surface.
   new `BinaryVerifyResult` **`marker-damaged`** (never cached; the engines refuse it as `'files-damaged'`,
   the same `EngineProblem` and "Install again" offer as #1012, so no new channel or shape; the
   knowledge-pack tools refuse it with their `files` kind). A map that records files of the copy but not
-  the program asked about is `marker-damaged` as well (`fault: 'program-unrecorded'`). The version
+  the program asked about is `marker-damaged` as well (`fault: 'program-unrecorded'`); since app-update
+  T3.12's fix round so is any non-empty map in the program's own folder without it. **At the pre-spawn
+  check a read error is judged by its code** (T3.12's fix rounds): of the marker itself, `EIO` →
+  `marker-damaged` (`fault: 'drive-read-failed'`) and a name the OS refuses (`ERR_INVALID_ARG_VALUE`,
+  `ENAMETOOLONG`, `ELOOP`, `EINVAL`) → `marker-damaged` (`'name-refused'`), while a hold (`EBUSY`, `EPERM`,
+  `EACCES`, `EAGAIN`, `EMFILE`, `ENFILE`) or an unknown code stays `unreadable`; of a recorded file, `EIO`
+  counts as the file gone, by what it is (`missing` or `missing-other`), and a refused name is
+  `marker-damaged`. `readRuntimeMarkerState` itself still answers `unreadable` with the code, for its
+  other callers. The fault words in the log line are `program-unrecorded`, `name-refused`,
+  `drive-read-failed` and `readRuntimeMarkerState`'s own. A check that throws ends as `unreadable` and
+  leaves the cache; the GPU probe then answers `null`. The version
   relation, the install skip, the status, Diagnostics and the swap's "complete" check read every state but
   a marker as "no marker" (`readRuntimeMarker` → `null`: relation `unknown`, never updated). The sell gate
   fails a damaged or unreadable marker with its own line, and only an absent one lets an optional family
   count as absent. No reader writes anything new to the drive: an older build reads the same files.
   **Frozen for every later writer** (release 1 reads markers this way for life, the in-field update plan's
-  F-24; a writer that breaks a rule gets its copy refused by release 1 as damaged engine files):
+  F-24; what release 1 does with a marker that breaks a rule, as built, is the last item):
   - `binaries` stays a map from the file's path relative to the copy (`markerBinaryKey`: `/` separators)
     to that file's **lower-case SHA-256 in hex**, and it records every file of the copy, the program
     first. A value never becomes an object, a list or another digest;
+  - (app-update F-24, Δ-61, T3.12's reviews) **every key names a regular file of the copy** (never a
+    folder or another non-file); a main marker records **no file under `cpu/`, `cpu.new/` or
+    `cpu.old/`**, for every family (a nested net has its own marker); the program is recorded under
+    **exactly the name release 1 resolves** (lower case, `llama-server.exe` on Windows), and every
+    key is spelled as the archive spells it (names are compared byte for byte, also on a file system
+    that ignores case);
   - **anything new goes into a new top-level field** (an engine signature, G-28; a second digest): never
     inside `binaries`, and never a new meaning for `version`, `backend`, `os` or `arch`, which stay strings
     (`version` keeps the upstream tag shapes, F-24);
@@ -2705,12 +3908,39 @@ whole renderer-visible surface.
     `backend`, `os`, `arch` or `binaries` anywhere but the top level** (review round 2, L-2; code review CR-4).
     Both twins read the whole object with a JSON reader of their own and judge only the top-level fields, and
     the `.sh` skip decision takes the version and backend from that reader (CR-4), so a nested one is no
-    problem for them; but the `.sh` twin still finds the recorded names and hashes with `sed`, which takes the
-    last `"binaries":{` on the line and splits the map at its commas, and the builders' native pre-flight
-    (`build-commercial-drive.{sh,ps1}`, left to the update plan's P3) still takes the last `"version"` and
-    `"backend"` on the line. A later writer that breaks one of these rules is not refused by the app, but
-    release 1's `fetch-runtime` then fetches that engine again on every run (the safe side), and the builder's
-    pre-flight may report a mismatch the canonical gate does not.
+    problem for them. The `.sh` twin still finds the recorded names and hashes with `sed`, on one line at a
+    time: the hash of a required file (`--commercial`) is the 64-hex value after that file's name in the
+    last `"binaries":{` of the line that reaches the name before a `}` (so a nested map after the top-level
+    one that records no SHA-256 for the file leaves the top-level hash found), and the recorded names (the
+    #998 check that every recorded file is there) come from the last `"binaries":{…}` of the line, split at
+    its commas. The builders' native pre-flight (`build-commercial-drive.{sh,ps1}`; the update plan's P3
+    left it as it is) still takes the last `"version"` and `"backend"` on the line, so it may report a
+    mismatch the canonical gate does not.
+  - **What release 1 does with a marker that breaks one of these rules** (as built, frozen in the update plan's
+    golden markers, `tests/fixtures/readers/f24-markers/`, T2.10). A marker the app reads as damaged (a value
+    that is no SHA-256, a field that is no string, a file over 1 MiB) stops the engine at a start with the
+    reinstall offer, and both twins fetch it again on every run. For the rest:
+    - over 64 KiB (and up to 1 MiB): the app reads it; both twins fetch the engine again on every run;
+    - a byte-order mark in front: every reader reads past it (the twins skip the copy as installed);
+    - blanks or line breaks between tokens: every reader but one reads it; the `.sh` twin with `--commercial`
+      finds no recorded hash (its lookup reads one line) and fetches the engine again on every run, while it
+      skips the copy in default mode and the `.ps1` twin skips it in both;
+    - a `{`, `}`, `,`, `\` or escaped `"` inside a string before or after the map: no reader changes its verdict;
+    - a `,` inside a recorded name: the app and the `.ps1` twin read the name; the `.sh` twin splits it, so it
+      never looks for that file. With the file there nothing changes; with the file gone the `.ps1` twin fetches
+      the engine again, the app refuses the copy at its start (`missing`), and the `.sh` twin skips it as
+      installed;
+    - a `binaries` map nested in a later field (after the top-level one): the twins skip the copy in both modes;
+      the `.sh` twin takes the recorded names from the nested map, so a file the top-level map records that is
+      gone goes unnoticed by it (skipped), where the `.ps1` twin fetches the engine again and the app refuses
+      the copy at its start (`missing`);
+    - an empty `binaries` map, or none: tolerated at a start (a hash-less marker); the twins skip the copy, and
+      fetch it again only with `--commercial`;
+    - a map that does not record the program: refused at a start (`marker-damaged`); the twins skip the copy,
+      and fetch it again only with `--commercial`.
+    In every case the app's start check reads the top-level map. Only the damaged cases and the size cap make
+    both scripts fetch the engine again on every run, and the `.sh` twin's two blind spots (a comma in a
+    name, a nested map) leave a gone file to the app's start check.
 
   `CommercialGateOptions` (the sell-gate options object) gains
   `families?: Partial<Record<RuntimeFamily, RuntimeSources | null>>` for families beyond the two
@@ -2851,6 +4081,15 @@ whole renderer-visible surface.
   `isMacMetadataName(path)`: `._*`, `__MACOSX/`, `.DS_Store`) are never recorded nor expected; a job awaits
   `engineFolderDeletesSettled()` before its recovery, and a staged copy it does not swap in loses its marker at
   once.
+  **App-update PR-8b additions** ("The AI engine after an update" above; `app-updates.md` §6.5–§6.7): the job's
+  install may go into a pin folder `runtime/<family dir>/<os>@<P>/` (`runPinFolder`, with its work folders
+  `<os>@<P>.download/` and `<os>@<P>.new/`); `StartEngineDownloadOptions` gains `archiveSource` (the file way's
+  chosen files in place of the download) and `pinSwitch` (`PinSwitchHooks`: the switch's busy, lock and
+  still-running tests, its pause and resume, and `driveDefinitions?()`, the drive's yaml and notices after a
+  pin-folder job that ended done); `engine:status` answers through `readEngineStatus` (`afterUpdate`,
+  `interrupted`, the pin folder's damage); both OS `tar` children get `tarChildEnv` (F-33); `listArchiveLinks`
+  takes a spawn seam (`StageEngineOptions.listSpawn`). Every program is resolved through `engineLookup`
+  (`engine-pins.ts`) at each child start, helpers included.
 - **In-app OCR language-file install (#410)** — its own narrow installer, NOT an engine family
   (`EngineStatus`/`EngineDownloadRequest`/the `engine:*` channels are unchanged). Four channels,
   all through `registerEngineIpc`'s guarded handler, pre-unlock like the engine ones:
@@ -2962,7 +4201,7 @@ whole renderer-visible surface.
 ### Channel-surface completion sweep (2026-08-20, docs/code audit E-1)
 
 The #138 backfill above closed the *feature* gaps. A mechanical pass over every key in
-`shared/ipc.ts` (158 channels since #888 added `app:saveBeforeCloseDone`; 157 since #530 added `engine:recheck`; 156 since #410 added the four `ocr:*` install channels — 152 before it, counted from the `IPC` keys on master `4086a4cf`, so the figure had drifted past the "148" recorded here; 148 channels since #420 added `models:cancelVerify`; 147 since #340 Tier-2 added `packs:saveArticle` — the keys of its `IPC` constant (138 at the time of this
+`shared/ipc.ts` (168 channels since app-update PR-8b added `engine:installFromFiles`, "The AI engine after an update" above, counted from the `IPC` keys at `411a5cf3`, 167 before it; 162 channels since app-update P6 added the four `updates:*` channels, "The update import" above; 158 since #888 added `app:saveBeforeCloseDone`; 157 since #530 added `engine:recheck`; 156 since #410 added the four `ocr:*` install channels — 152 before it, counted from the `IPC` keys on master `4086a4cf`, so the figure had drifted past the "148" recorded here; 148 channels since #420 added `models:cancelVerify`; 147 since #340 Tier-2 added `packs:saveArticle` — the keys of its `IPC` constant (138 at the time of this
 sweep, +7 `packs:*` keys added by #301 P7); the `STREAM` builders, `OCR_RASTER` and `EVENTS`
 (7 since #888 added `app:saveBeforeClose`; 3 at the sweep, `packs:changed` added; #530 added `engine:problemsChanged` to `EVENTS`) are separate constants, #259) against this file then found **16** that
 appeared under neither their method name nor their channel string — mostly siblings of documented
@@ -3018,7 +4257,13 @@ one's behaviour stays owned by the design record named beside it.
   `acknowledgeSkillWarning(installId): Promise<SkillInfo>` (`skills:acknowledgeWarning`, the
   enabled-with-warning DS7 path), and `getSkillReconcileStatus(): Promise<SkillReconcileStatus>`
   (`skills:reconcileStatus`) — **counts and fixed reason codes only**, never folder names or
-  human-readable lines, because those can carry a validated path (SKA-32 / §22-M1).
+  human-readable lines, because those can carry a validated path (SKA-32 / §22-M1). App-update W-65
+  (T2.14): `SkillReconcileStatus { errorCount, errorCodes, needsNewerAppCount? }` counts the folders
+  made for a newer version (discovery code `needsNewerApp`) apart; `errorCount` and `errorCodes` no
+  longer include them, and `needsNewerAppCount` is left out when it is zero (an older main sends none).
+  The import's preview and install answer `needsNewerApp` (`SKILL_IMPORT_ERRORS.needsNewerApp`) for such
+  a package, also one that fails only the file-type or depth check; `SkillInfo.unavailableReason?:
+  'needsNewerApp'` marks an unavailable row whose folder now holds one (T2.14 round 2).
 - **`EVENTS.modelVerifyProgress`** (`models:verifyProgress`) — an EVENT, not an invoke:
   `ModelVerifyProgress` pushed to the calling renderer (`event.sender`) while first-run weight
   hashing runs, so the first-run gate and the first cold Models visit show a determinate bar
@@ -3044,7 +4289,7 @@ one's behaviour stays owned by the design record named beside it.
 | Benchmark recommendation exists | ✅ Phase 7 |
 | Non-technical demo possible | ✅ documented end-to-end (user-guide.md); live run = manual (R5) |
 | No cloud API | ✅ enforced (offline guard, CSP, deny-by-default policy) |
-| No model weights in git | ✅ `.gitignore` (`models/`, `*.gguf`, `/runtime/`, `release/`) |
+| No model weights in git | ✅ `.gitignore` (`models/`, `*.gguf`, `/runtime/`, `/apps/desktop/release/`, `/release/`; anchored so `scripts/release/` stays tracked, W-81) |
 | README explains DIY | ✅ (+ user-guide + packaging + drive-layout) |
 | Commercial drive layout documented | ✅ drive-layout.md + packaging.md |
 
@@ -3063,8 +4308,10 @@ CI are unaffected.
 `packs:add` (native picker + registration in ONE main-side handler — no renderer-supplied
 archive path exists on this surface; returns `KnowledgePackAddResult` (#301 P5, finding L1):
 `{ outcome: 'cancelled' | 'success' | 'partial' | 'failure', added: KnowledgePack[], failed:
-number, failureReason: 'not-a-zim' | 'tools-missing' | 'manager' | 'path-unsupported' | 'other' |
-null }` — the invariants of §9.19 (c)1 in one sentence; codes only, never a path or a tool's
+number, failureReason: 'not-a-zim' | 'tools-missing' | 'manager' | 'path-unsupported' | 'newer-format' |
+'other' | null }` — the invariants of §9.19 (c)1 in one sentence; `'newer-format'` (W-71, app-update
+T2.14: a header major above 6, refused before `kiwix-manage` runs; the panel shows C05 only when the
+whole add failed and its first failed file is such an archive); codes only, never a path or a tool's
 stderr; a lock landing mid-add still REJECTS with the friendly locked copy. `'path-unsupported'`
 (#340, owner ruling 2026-09-06, option M) is set ONLY when the platform is win32 AND the
 manager's command line still held a non-ASCII character (`KiwixManageError.nonAsciiArgv`, #787:
@@ -3127,8 +4374,12 @@ Consumers subscribe via preload `onKnowledgePacksChanged(cb)` and ignore an even
 
 **Shapes (shared/types.ts):** `KnowledgePack` (id = archive UUID, title, language,
 zimDate, articleCount, sizeBytes, leaf, enabled, available, `unavailableReason: 'missing'
-| 'identity-mismatch' | null` — additive, #301 P3b finding M5; null whenever `available`
-is true, addedAt; `searchable?: 'yes' | 'no' | 'unknown'` / `searchableHint?: 'yes' | 'no'
+| 'identity-mismatch' | 'newer-format' | null` — additive, #301 P3b finding M5; null whenever `available`
+is true; `'newer-format'` (W-71, app-update T2.14) is a known archive whose file is now in a ZIM format
+above major 6, never handed to the tools; stored in `knowledge_packs.unavailable_reason` as `missing`,
+`identity_mismatch` or `newer_format` (`toStoredReason` / `fromStoredReason`, `zim/packs.ts`), and a
+stored value this build does not know reads as `null` until the session's reconcile overwrites it;
+v0.1.66 reads `newer_format` that way too, then clears it and serves the file; addedAt; `searchable?: 'yes' | 'no' | 'unknown'` / `searchableHint?: 'yes' | 'no'
 | null` — additive, #301 P4 finding M7, absent reads as `'unknown'`); `DocumentScope.packIds?:
 string[]` / `RetrievalScope.packIds?` (additive — a pack-less scope serializes
 byte-identically; consumed only by the ZIM retrieval arm, never by `buildScopeFilter`);
@@ -3138,10 +4389,12 @@ deny-all counterpart; NEVER derived from an empty selection, so a pre-P4 row and
 documents-on scope serialize byte-identically; see "Retrieval outcomes and searchability"
 below); `MAX_SELECTED_PACKS = 12` (#301 P4 finding M8, owner ruling §7 — the one constant
 the popover, chip, arm and outcomes all read); `KnowledgePackOutcomeStatus = 'searched' |
-'skipped' | 'failed'`, `KnowledgePackOutcomeReason` (14 codes — `selection-limit`,
+'skipped' | 'failed'`, `KnowledgePackOutcomeReason` (15 codes — `selection-limit`,
 `removed`, `disabled`, `file-missing`, `identity-mismatch`, `not-served`, `not-searchable`,
 `tools-missing`, `mode`, `search-failed`, `read-failed`, `timeout`, `deadline`,
-`server-restarted`), `KnowledgePackOutcome = { packId, title: string | null, status,
+`server-restarted`, and `newer-format`, W-71: "not searched: newer ZIM format"; kept for ever, since
+release 1 and v0.1.66 drop an element whose code they do not know, `PACK_OUTCOME_REASONS`,
+`chat.ts`), `KnowledgePackOutcome = { packId, title: string | null, status,
 reason: KnowledgePackOutcomeReason | null, found: number, admitted: number }` (#301 P4
 findings M6/M7/M8 — codes only, never a path, filename or stderr) and `Message.packOutcomes?:
 KnowledgePackOutcome[]` (additive; undefined on a legacy row — the renderer says "outcome

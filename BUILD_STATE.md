@@ -28,10 +28,7 @@
 > entries were true when written but are snapshots — as of 2026-07-10 `master` is pushed (in sync
 > with origin through `ac4f315`) and the 2026-06-30 audit branch stack is merged. Only the branches
 > named in §5's branch analysis still carry unmerged work.
-_2026-12-20 — **#1112 (code that ships removes files with `removeSync`, never `fs.rmSync`; branch `fix/1112-unlink-held-files`, on `6773d2ac`): in review.** Electron's Node builds `rmSync` on libc++, whose Windows remove leaves a held file's name "delete pending": a rename or a new file onto it fails with EPERM, a folder holding such a file stays (ENOTEMPTY), a read-only file is refused; host Node, where CI runs, frees the name at once. `fs-remove.ts` ports Node 22's JavaScript `rimrafSync` (unlink and rmdir, which ask for POSIX semantics on both runtimes), and the 33 synchronous calls in nine files moved to it. `tests/unit/fs-remove.test.ts`: the contract, the four cases in a real Electron main process (skipped in CI, #795) and a scan that fails on `rmSync` in `src/`. Under Electron 43.10.1's Node `vault-recovery-guards.test.ts` now passes 69 of 69. Owner's call, not done: the vault suites under Electron in CI. Wave DEP-9 merged 2026-12-20 (#1113, `6773d2ac`); its entry is in build-log.md. Record: architecture.md "File removal under Electron's Node — design record (#1112)", CHANGELOG._
-_2026-12-15 — **#1100 (the in-app engine install on an exFAT drive leaves the member times alone; branch `fix/1100-tar-exfat`, on `a09954c0`): in review.** On Windows the install ran `tar -xf ./<archive>`; into an exFAT folder (a Kit's drive) tar unpacked every file whole but could not set the times exFAT rejects (a zip member with no extra field, as in whisper v1.8.6's zip; `ggml-vulkan.dll`'s stored NTFS time of 0 in the b12110 vulkan zip), printed "Can't restore time" and exited 1, so the job failed with "could not be unpacked" (measured: exit 1 on exFAT, 0 on NTFS and on exFAT with `-m`, the files whole every time). Now `tarExtractArgs` gives `-xmf` (bsdtar and GNU tar alike); `extract-child.test.ts` pins the argument, as CI's NTFS cannot show the failure, and an `engine-download.test.ts` row gated on `HILBERTRAUM_EXFAT_DIR` runs the OS tar into a real exFAT folder (red on the old code). The `fetch-runtime` scripts are unaffected (.NET for zips, tar only for `.tar.gz`). Side effect: the knowledge-pack verdicts are keyed on kiwix-serve's mtime, so a reinstall of the same tools now re-probes the packs once. Records: packaging.md (the in-app engine section), architecture.md, CHANGELOG._
-_2026-12-14 — **#1043 (each start of the Windows portable exe unpacks into a folder of its own; branch `fix/1043-portable-unpack-per-start`, on `a76af787`): in review.** The exe's NSIS stub unpacked every start of one build into the same `%TEMP%` folder, and a second start of a running build emptied it under the first app (one still opening never showed its window). Now `portable.unpackDirName: true` (electron-builder 26.18.0 still gives the documented `false` a per-build folder); `packaging.test.ts` pins the boolean and re-reads the installed `NsisTarget.js` and `portable.nsi`. Cost, accepted: a killed start leaves its `%TEMP%\ns*.tmp` behind, about 1.1 GB once its app has started. Records: known-limitations.md (the #208 entry and the leftover), packaging.md, CHANGELOG._
-_2026-11-23 — **#1033 (a file hash settles only once the file is closed; branch `fix/1033-hash-settles-on-close`, on `f7f632ce`): in review.** `sha256File` resolved on the read stream's `end`, before the stream had closed its file; under load a folder rename right after the hash met the open file and Windows refused it (EPERM: 1,000 of 1,000 with one pool thread and CPU load, 0 after the fix), the `engine-swap.test.ts` flake. Now an unaborted hash settles on `close`; an abort after the read settles at once with the digest (the #420 rule; the cache stores it, so no second read), and a close that fails after a complete read keeps the digest. Records: architecture.md #420 Trap 1, CHANGELOG. Open: `archive-size.ts` `tarGzListing` resolves before its stream closes (the Linux and macOS tar.gz engines only, where nothing refuses the rename)._
+_2026-11-23 — **#1033 (a file hash settles only once the file is closed; PR #1039): merged 2026-11-23 (`fa343ce7`).** `sha256File` resolved on the read stream's `end`, before the stream had closed its file; under load a folder rename right after the hash met the open file and Windows refused it (EPERM: 1,000 of 1,000 with one pool thread and CPU load, 0 after the fix), the `engine-swap.test.ts` flake. Now an unaborted hash settles on `close`; an abort after the read settles at once with the digest (the #420 rule; the cache stores it, so no second read), and a close that fails after a complete read keeps the digest. Records: architecture.md #420 Trap 1, CHANGELOG. Open: `archive-size.ts` `tarGzListing` resolves before its stream closes (the Linux and macOS tar.gz engines only, where nothing refuses the rename)._
 _2026-11-23 — **#1028 (an engine install marker that is there but damaged no longer turns the pre-spawn check off; PR #1035): merged 2026-11-23 (`f7f632ce`).** One reading for every reader (`readRuntimeMarkerState`): a marker cut short, garbled, with a `binaries` entry that is no SHA-256, or recording files but not the program is the new verdict `marker-damaged`, never cached, with no fallback to the family marker for a `cpu/` net; the engines refuse it as `files-damaged` with "Install again", the sell gate names it, and both `fetch-runtime` twins fetch it again (review round 2: each reads it with its own JSON reader). Owner call 2026-11-23: Q1 (a), the knowledge-pack tools refuse it like a missing file (the repair is outside the app). Records: security-model.md "Re-hash sidecar binaries before spawn", architecture.md "Engine load failures" §14, data-contracts.md (the reading rule, the frozen writer rules), known-limitations.md, troubleshooting.md. Open: plan 06's F-24 split and W-62's marker fixtures (orchestrator); the `binaries`-garble residual._
 _2026-11-23 — **#1024 (a back-end start that throws; PR #1034): merged 2026-11-23 (`6d065598`).** `initBackend` runs through `runBackendStart`: a throw logs its code (no path), drops the channels the partial start registered and registers the failure state, so `getWorkspaceState` answers `start_failed` (a cause + the code) and the gate shows "The app could not start", what helps, the code and "Copy details for support". Review round 1: a masked mkdir errno is read again, a throw after the back end shows an error box and exits, the crash lines log codes. Owner calls 2026-11-23: OQ-1 (b) the copy button, OQ-2 (b) three texts. Records: data-contracts "Start failure (#1024)" (P6: the update registrar takes the narrow failure context), security-model, troubleshooting, known-limitations. Dev app: as designed; the card's text waits two frames. Open: a Narrator listen; Electron's handler swap after a late throw; review. German read done 2026-11-23: texts kept._
 _2026-11-22 — **#1027 (a v1 → v2 password change whose staged database cannot be moved into place; PR #1031): merged 2026-11-23 (`6c2fc2c8`).** The open session now wins: the change drops the stage from the rekey journal, saves `.enc` from the open database under the new key and deletes the stage; every lock of the session retries what is left; an unlock removes a stage that opens under the data key beside an `.enc` that opens too (`superseded`). A failed rollback no longer hides the change's own error or skips zeroing the new key. Owner calls 2026-11-22: OQ-1 (a) a log line and docs, no notice; G-1 refined as recommended. Records: security-model "Password change" + the #973 rule, data-contracts (rekey journal, `superseded`, the frozen constraint), known-limitations. Open: residuals R1–R3 (known-limitations); review._
@@ -202,8 +199,8 @@ the #612 entry), and the closed 2026-09-22 #410 entry on 2026-10-06 (preamble bu
 
 **Phases 0–43: all done.** The per-phase table (43 rows, every one 🟢, each pointing at the design
 record that absorbed it) was retired to [`docs/build-log.md`](docs/build-log.md) on 2026-08-20 —
-it had been a completed-history table for months. Phase 22 (signed offline update bundles) is the
-one exception and is 🔴 blocked on key-management design; it lives in §5 item 3.
+it had been a completed-history table for months. Phase 22 (in-field app updates) is built and
+merged; release 1, the first version with update keys, is still open (§5 item 3).
 
 What each phase built is in the topic docs' §-numbered design records
 ([`docs/architecture.md`](docs/architecture.md) is the index); what it cost and how it went is in
@@ -260,7 +257,7 @@ until 2026-08-20; it was never a project fact, and `package.json` `engines` +
 ## 5. Next actions (do these next) — POST-MVP
 
 **Everything shipped is summarized in §1/§3 and detailed in the design records. What remains:
-manual release acceptance, one blocked phase (22), one drafted phase (30).** In rough priority:
+manual release acceptance, release 1 of the app update (item 3), one drafted phase (30).** In rough priority:
 
 > **Definition of Done (MVP, spec §22 — folded in from the retired `docs/IMPLEMENTATION_PLAN.md`):**
 > app builds on ≥1 OS; architecture supports Win/macOS/Linux; local model chat works; local doc
@@ -346,20 +343,27 @@ manual release acceptance, one blocked phase (22), one drafted phase (30).** In 
    (events appear; export saves — the last wave-1 live-UI item); an icon/`buildResources` for
    electron-builder; the **optional** Phase-29 dev-box speed sweep (completeness only — QA +
    RSS are machine-independent).
-3. **Phase 22 — in-field app updates** (spec §12.3): 🟡 **in progress on the integration branch `feat/app-updates`** (owner
-   decisions 2026-11-22/23: merged to master once, by its final PR; **deploy stop: no release and no `v*` tag before release 1**,
-   the first version with the updater, tagged on master after that PR). Its design record (`docs/app-updates.md`) and ledger
-   live on the branch; this item is rewritten at the merge. **Release 1 freezes behaviour in these files: ask the owner before
-   changing one (each change is synced into the branch).** Under `apps/desktop/src/main/`:
-   `services/{workspace-vault,db,policy,drive,commercial-drive,workspace,models,resolve-model,assets,runtime-download}.ts`,
-   `services/{fs-retry,binary-verifier,engine-health,ocr-install,logging,log-redact,failure-for-log}.ts`,
-   `services/{security/crypto,transcriber/cli,zim/tools,zim/identity,ingestion/index}.ts`, `services/runtime/{sidecar,engine-load}.ts`,
-   `services/skills/{run,invoice-run,registry,loader,installer}.ts`, `{index,backend-start,shutdown,close-guard}.ts`,
-   `tools/assert-commercial-drive.ts`, `ipc/{registerEngineIpc,engine-recheck,registerSkillsIpc,registerStartFailureIpc}.ts`,
-   `ipc/{registerCoreIpc,registerWorkspaceIpc,log-copy}.ts`. Under `apps/desktop/src/`: `shared/{manifest,app-version,skill-manifest}.ts`,
-   `shared/i18n/{en,de,es,fr,it,nl,pl,ru,tr,uk}.ts`, `renderer/lib/displayMap.ts`, `renderer/screens/WorkspaceGate.tsx`, `preload/index.ts`.
-   Elsewhere: `apps/desktop/electron-builder.yml`, `apps/desktop/tests/fixtures/vault-golden/`, `launchers/*`, `model-manifests/**`,
-   `app-skills/**`, `scripts/{prepare-drive,build-commercial-drive,fetch-runtime,fetch-models,verify-models}.*`,
+3. **Phase 22 — in-field app updates** (spec §12.3): **built, and merged into `master` once, by the app-update wave's final pull request. Release 1 is still open.**
+   Record: [`docs/app-updates.md`](docs/app-updates.md). Release steps: `docs/packaging.md` "The release ritual (app-update W-23)". Support: `docs/update-support-runbook.md`. Known limits: the "App updates: …" sections of `docs/known-limitations.md`. The update walk and the runs on real computers: record §10.4 "As built in P11a" and "As built in P11b", and §10.5; P11b's evidence: `eval/results/hardware/update-walk-2026-12-21/`. How the wave went: the 2026-12-26 entry of `docs/build-log.md`. Still open:
+   (a) the unsigned DIY pre-release `v0.1.67` (owner 2026-12-22: the deploy stop is lifted once, for it). It has no update key and can neither import nor install an update file; it is not release 1, and no Kit is built from it. Until it is published, nothing but its bump is merged into `master` (owner 2026-12-22); Dependabot's pull requests wait. Conditions: `docs/packaging.md` "A DIY release";
+   (b) **release 1, `0.2.0`**, the first version with update keys and the first a Kit is built from: the owner's key ceremony, the Windows code-signing certificate, counsel's texts, the Kit's support end, an Electron major with at least 4 months of upstream support left (item 18 (d) is that decision), the walk on the signed files. The whole list: record §9.2 and §11.5. No other `v*` tag before it;
+   (c) the runs on real computers that come after the merge, each due before release 1 is tagged (the list with its dates: record §10.5 "The legs still open"). Allowed late by the owner on 2026-12-22: on the Windows PC with Defender only, the AI engine's install and an update file downloaded by a browser; on a Mac and on Linux, the late visits for the AI engine; on the project's used test drive (stage B, the rest of which passed on 2026-12-26), the pull. Late as well, by the owner's decision of 2026-12-26: the first visits to a real Mac and to a real Linux desktop, and Safari's download of an update file. A run that fails is fixed on `master` before release 1's tag, and each result is a docs change of its own;
+   (d) the first update after release 1: `docs/packaging.md` "The first update's checklist" (#1120 is its first row);
+   (e) after release 1, each from `master`: the online check for updates (record §3.1) and the migration framework (record §7.8), which ships before the first database change that is not additive.
+   **Every pull request that changes a file the update owns on a drive regenerates the owned-hash table** with `node scripts/release/owned-hashes.mjs`: `docs/user-guide.md`, `docs/troubleshooting.md`, `PRIVACY.md`, the root `LICENSE` and notice files (Dependabot's changes too), the start files, `model-manifests/**`.
+   **These files are frozen from release 1 on: ask the owner before
+   changing one, before release 1 too.** Under `apps/desktop/src/main/`:
+   `services/{workspace-vault,db,policy,drive,commercial-drive,workspace,models,resolve-model,assets,runtime-download,engine-pins}.ts`,
+   `services/{fs-retry,binary-verifier,engine-health,ocr-install,logging,log-redact,failure-for-log,chat,vision/history}.ts`,
+   `services/{audit,collections,retrieval-scope,evidence-reviews,local-api/token,analysis/summary-cache}.ts`, `ipc/{chat-stream,registerAuditIpc}.ts`,
+   `services/updates/{update-log,drive-release,kit-support,version,envelope,payload,keys,member-name,bundle,staging,last-result,service,build-date,support-details,handoff,handoff-spawn,confirm,outcome,older-than-drive,synced-folder,kept-envelope,audit-hook,authenticode,reconcile,post-update,after-update,go-back,mac-cache-prune}.ts` and `bundle-check.ts` (the release guard: replaceable, record §2.7), `services/updates/keys.json`, `services/{settings,runtime/gpu-failure}.ts`, `ipc/{registerModelIpc,registerBenchmarkIpc}.ts`,
+   `services/{security/crypto,transcriber/cli,zim/tools,zim/identity,zim/packs,zim/transients}.ts`, `services/runtime/{sidecar,engine-load}.ts`,
+   `services/ingestion/{index,stored-copy,stored-copy-leaf}.ts`, `services/skills/{run,invoice-run,registry,loader,installer}.ts`, `{index,backend-start,shutdown,close-guard,update-service-deps}.ts`,
+   `tools/{assert-commercial-drive,kit-copies}.ts`, `ipc/{registerEngineIpc,engine-recheck,registerSkillsIpc,registerStartFailureIpc,registerUpdatesIpc}.ts`,
+   `ipc/{registerCoreIpc,registerWorkspaceIpc,log-copy}.ts`. Under `apps/desktop/src/`: `shared/{manifest,app-version,skill-manifest,persisted-messages,update-address,workspace-failure-keys,updates/types,updates/import-types,updates/support,updates/support-reference}.ts`,
+   `shared/i18n/{en,de,es,fr,it,nl,pl,ru,tr,uk}.ts`, `renderer/lib/displayMap.ts`, `renderer/screens/WorkspaceGate.tsx`, `renderer/screens/updates/*`, `renderer/screens/settings/UpdatesTab.tsx`, `preload/index.ts`.
+   Elsewhere: `apps/desktop/electron-builder.yml`, `apps/desktop/tests/fixtures/{vault-golden,readers,display-map,schema-meta,updates}/` (+ `golden-fixtures.sha256`), `launchers/*` (`launchers/apply/`'s scripts are replaceable, record §5.5), `model-manifests/**`,
+   `app-skills/**`, `scripts/{prepare-drive,build-commercial-drive,fetch-runtime,fetch-models,verify-models}.*`, `scripts/lib/write-{drive-release,kit-support}.mjs`,
    `.github/workflows/{ci,release}.yml`, `.gitattributes`.
 4. **Embedder swap (ex-Phase-30 Track B) — deferred post-MVP; write a fresh short plan when it
    actually starts.** The 2026-06-11 big-slot plan was retired unimplemented on 2026-07-12 (file
@@ -510,7 +514,7 @@ manual release acceptance, one blocked phase (22), one drafted phase (30).** In 
       action can't recreate it); never delete it.
     - [ ] **File the known open work as GitHub issues** (good first public-tracker content; then
       add issue cross-references where the Phase-4 readability sweep left plain-language gap
-      descriptions): signed offline update bundles (item 3, blocked on key management) · big slot
+      descriptions): signed offline update bundles (built; item 3 lists what is open) · big slot
       + embeddings (item 4) · PDF→PDF output for redact/edit (item 6, #45) ·
       generic result-tables residuals (architecture.md result-tables record §6: invoice
       `TableSpec` port, derived-column eval, no-skill tabular routing, remaining §5 deferrals) ·
@@ -572,16 +576,8 @@ manual release acceptance, one blocked phase (22), one drafted phase (30).** In 
     (couple with §5 item 10); ③ LIC-2 LICENSE.txt presence in the packaged artifact rides the
     next manual R2 package smoke; ④ `.ps1`/`.sh` remain outside the hygiene-net extension
     filter (Phase-2 reviewer nit — candidate for a future net widening).
-14. **Full-audit 2026-07-16 — ROUND COMPLETE** (wave opened 2026-07-17, closed the same day;
-    **this item was still headed "REMEDIATION IN PROGRESS" until 2026-08-20** — a month after its
-    own body recorded the wave complete, which is the clearest evidence the file had grown past
-    being re-read). Baseline `4e02a48` (v0.1.50); 41 findings (0 Critical/High, 14 Medium,
-    27 Low), all 41 remediated across a nine-branch chain, merged as **PR #60**, gate
-    **4271/49**, version checkpoint **v0.1.51** tagged 2026-07-17. Durable ledger:
-    [`docs/architecture.md`](docs/architecture.md) **§50**. Wave narrative:
-    [`docs/build-log.md`](docs/build-log.md). The §50 "pending owner actions" (delete both
-    working papers + restore the CLAUDE.md doc-lifecycle sentence, open/merge the stacked PR,
-    tag the checkpoint) are all discharged — **nothing open here.**
+14. **Full-audit 2026-07-16 — ROUND COMPLETE** (closed 2026-07-17; PR #60, v0.1.51). Ledger: [`docs/architecture.md`](docs/architecture.md)
+    **§50**; nothing open. The item's text: [`docs/build-log.md`](docs/build-log.md) (retired 2026-11-25).
 
 
 15. **OCR-R wave deferrals (registered at the 2026-07-18 close-out; durable ledger =
@@ -783,6 +779,20 @@ open round's item stays the last block of §5.)
   entitlements) and driven by env vars / a git-ignored secrets file; the OV/EV Windows cert +
   Apple Developer ID cost money + lead time. The green gate does NOT sign; the DIY path uses
   the unsigned "Run anyway" fallback (`docs/troubleshooting.md`).
+- **R8 The update signing keys — OWNER.** A Kit trusts every update file signed by one of the three
+  public keys built into its app (`services/updates/keys.json`). The set is empty until the owner's
+  key ceremony, and no Kit is sellable before it. A lost key is replaced by another of the three. A
+  stolen key cannot be withdrawn from a Kit: it stays trusted until that Kit installs a release that
+  drops it. What to do: `docs/packaging.md` "The signing keys: ceremony, rotation and compromise".
+- **R9 Antivirus programs and the update.** An antivirus can hold or block the update script and the
+  first start of a new version. On 2026-12-21, during runs of unsigned test builds, Norton raised five
+  alerts ("IDP.Generic"; each answered "allow"); the rows with a pulled stick then ran in folders it did
+  not scan. On a second PC with Defender only, six updates of six went through on 2026-12-26 without an
+  alert. Five update rows passed that evening with Norton scanning; under Norton the first start of each
+  new version takes over a minute (record §10.4, group 13). The app names a blocked start
+  (`UPD-HELPER-BLOCKED`) and offers another try. Open: the AI engine's install under Defender (§5
+  item 3 (c)); a run with the signed files, and one with Smart App Control on (`docs/packaging.md`
+  "Manual pre-ship checklist", items 17 and 19), before the first Kit is sold.
 
 ---
 ## 7. Conventions

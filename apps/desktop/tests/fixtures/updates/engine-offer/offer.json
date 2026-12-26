@@ -1,0 +1,708 @@
+{
+  "contract": "The engine offer after an update (record 6.5 \"P8's engine values after an update\": \"Which families are offered\", \"When the offer stands\", \"Where it shows; one card, one primary\", \"A cut-off install\"; \"The trigger\"). Written from the record alone (docs/app-updates.md at d2d2241b); nothing here freezes (6.5: \"The offer is the running version's own\"). Each case starts the app on a drive of ../engine-pins/world.json, reads the engine status and shows the AI Model screen with the \"After the update\" card not there (no `updates/after-update.txt` and no newly confirmed run: ../after-update/card-engine.json has the card)",
+  "schema": "schema.md",
+  "cases": [
+    {
+      "id": "of01-the-offer-stands",
+      "why": "6.5 \"When the offer stands\": \"the trigger above for this system (`updates/confirmed/<running>_<system>` exists ...; no `updates/applying/`), `updates/previous/` holds an app ..., and at least one family is offered\"; 6.5 \"Which families are offered\" (b12110 and v1.8.6 are `older` than b13000 and v1.8.7); 6.5 \"Where it shows; one card, one primary\": the AI Model screen's notice \"in its after-update form: the existing title by parts (... `.bothTitle` for both), then `updates.engine.how` in place of `models.engineUpdate.explain`, then the two buttons in place of `models.engineUpdate.update`\"; the buttons \"are secondary buttons (`primary: false`)\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "event": {
+        "start": true,
+        "status": true,
+        "screen": "aiModel"
+      },
+      "drive": {
+        "base": "updated-1.1.0"
+      },
+      "expect": {
+        "status": {
+          "afterUpdate": true,
+          "interrupted": false,
+          "offered": [
+            "llama_cpp",
+            "whisper_cpp"
+          ]
+        },
+        "window": {
+          "aiModel": {
+            "form": "afterUpdate",
+            "title": "models.engineUpdate.bothTitle",
+            "keys": [
+              "updates.engine.how"
+            ],
+            "buttons": [
+              {
+                "key": "updates.engine.download",
+                "primary": false
+              },
+              {
+                "key": "updates.engine.fromFile",
+                "primary": false
+              }
+            ],
+            "notKeys": [
+              "models.engineUpdate.explain",
+              "models.engineUpdate.update"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "of02-no-unconfirmed-file-names-it",
+      "why": "6.5 \"The trigger\": \"`updates/confirmed/<version>_<system>` exists ... **or** no `updates/unconfirmed.txt` names the new version\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "event": {
+        "start": true,
+        "status": true,
+        "screen": "aiModel"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "updates/confirmed/1.1.0_{os}": null
+        }
+      },
+      "expect": {
+        "status": {
+          "afterUpdate": true,
+          "offered": [
+            "llama_cpp",
+            "whisper_cpp"
+          ]
+        },
+        "window": {
+          "aiModel": {
+            "form": "afterUpdate",
+            "title": "models.engineUpdate.bothTitle",
+            "keys": [
+              "updates.engine.how"
+            ],
+            "buttons": [
+              {
+                "key": "updates.engine.download",
+                "primary": false
+              },
+              {
+                "key": "updates.engine.fromFile",
+                "primary": false
+              }
+            ],
+            "notKeys": [
+              "models.engineUpdate.explain",
+              "models.engineUpdate.update"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "of03-applying-stands",
+      "why": "6.5 \"The trigger\": \"**never while `updates/applying/` exists**\"; 6.5 \"When the offer stands\": \"Where the offer does not stand, the existing notice (#516, `models.engineUpdate.*`) stays as built\" (brief-notes, T8.5a: T8.M finding (b), #516's notice while `applying/` stands, is kept so)",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "event": {
+        "start": true,
+        "status": true,
+        "screen": "aiModel",
+        "given": "`updates/applying/` is made after the start step ended (as ../handoff/schema.md's call cases: an update in progress), before the status is read"
+      },
+      "drive": {
+        "base": "updated-1.1.0"
+      },
+      "expect": {
+        "status": {
+          "afterUpdate": false
+        },
+        "window": {
+          "aiModel": {
+            "form": "asBuilt",
+            "why": "the existing notice (#516, `models.engineUpdate.*`), as built",
+            "notKeys": [
+              "updates.engine.how",
+              "updates.engine.download",
+              "updates.engine.fromFile",
+              "updates.engine.interrupted"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "of04-previous-holds-no-app",
+      "why": "6.5 \"When the offer stands\": \"`updates/previous/` holds an app (the first arm of 6.6's pin-folder mode)\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "event": {
+        "start": true,
+        "status": true,
+        "screen": "aiModel"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "updates/previous/HilbertRaum-1.0.0-portable.exe": null,
+          "updates/previous/HilbertRaum-1.0.0-mac-arm64.app.zip": null,
+          "updates/previous/HilbertRaum-1.0.0.AppImage": null
+        }
+      },
+      "expect": {
+        "status": {
+          "afterUpdate": false
+        },
+        "window": {
+          "aiModel": {
+            "form": "asBuilt",
+            "why": "the existing notice (#516, `models.engineUpdate.*`), as built",
+            "notKeys": [
+              "updates.engine.how",
+              "updates.engine.download",
+              "updates.engine.fromFile",
+              "updates.engine.interrupted"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "of05-an-entry-at-the-pin-is-not-the-offer",
+      "why": "6.6 \"Pin-folder mode\": \"The offer (6.5, 'When the offer stands') still tests `updates/previous/` alone\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "event": {
+        "start": true,
+        "status": true,
+        "screen": "aiModel"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "updates/previous/HilbertRaum-1.0.0-portable.exe": null,
+          "updates/previous/HilbertRaum-1.0.0-mac-arm64.app.zip": null,
+          "updates/previous/HilbertRaum-1.0.0.AppImage": null,
+          "runtime/llama.cpp/{rt}@b13000": {
+            "dir": true
+          }
+        }
+      },
+      "expect": {
+        "status": {
+          "afterUpdate": false
+        },
+        "window": {
+          "aiModel": {
+            "form": "asBuilt",
+            "why": "the existing notice (#516, `models.engineUpdate.*`), as built",
+            "notKeys": [
+              "updates.engine.how",
+              "updates.engine.download",
+              "updates.engine.fromFile",
+              "updates.engine.interrupted"
+            ]
+          }
+        },
+        "then": "a job started from that notice is in pin-folder mode (../engine-pins/mode.json md09) and writes `{rt}@b13000`"
+      }
+    },
+    {
+      "id": "of06-only-the-voice-engine",
+      "why": "6.5 \"Which families are offered\": \"An update that brings only a newer voice engine is offered like any other, under the voice titles\"; 6.5 \"Where it shows; one card, one primary\": \"`.voiceTitle` when only the voice engine\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "event": {
+        "start": true,
+        "status": true,
+        "screen": "aiModel"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000": {
+            "copy": "llama-{rt}-b13000"
+          },
+          "runtime/llama.cpp/{rt}@b13000/cpu": {
+            "copy": "llama-{rt}-cpu-b13000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          }
+        }
+      },
+      "expect": {
+        "status": {
+          "afterUpdate": true,
+          "offered": [
+            "whisper_cpp"
+          ]
+        },
+        "window": {
+          "aiModel": {
+            "form": "afterUpdate",
+            "title": "models.engineUpdate.voiceTitle",
+            "keys": [
+              "updates.engine.how"
+            ],
+            "buttons": [
+              {
+                "key": "updates.engine.download",
+                "primary": false
+              },
+              {
+                "key": "updates.engine.fromFile",
+                "primary": false
+              }
+            ],
+            "notKeys": [
+              "models.engineUpdate.explain",
+              "models.engineUpdate.update"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "of07-only-the-chat-engine",
+      "why": "6.5 \"Where it shows; one card, one primary\": \"`models.engineUpdate.title` when only the chat engine is offered\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "event": {
+        "start": true,
+        "status": true,
+        "screen": "aiModel"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/whisper.cpp/{rt}@v1.8.7": {
+            "copy": "whisper-{rt}-v1.8.7"
+          }
+        }
+      },
+      "expect": {
+        "status": {
+          "afterUpdate": true,
+          "offered": [
+            "llama_cpp"
+          ]
+        },
+        "window": {
+          "aiModel": {
+            "form": "afterUpdate",
+            "title": "models.engineUpdate.title",
+            "keys": [
+              "updates.engine.how"
+            ],
+            "buttons": [
+              {
+                "key": "updates.engine.download",
+                "primary": false
+              },
+              {
+                "key": "updates.engine.fromFile",
+                "primary": false
+              }
+            ],
+            "notKeys": [
+              "models.engineUpdate.explain",
+              "models.engineUpdate.update"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "of08-newer-and-unknown-are-not-offered",
+      "why": "6.5 \"Which families are offered\": \"A family whose chosen copy is `same`, `newer` or `unknown` is not offered (F-24: never replaced)\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "event": {
+        "start": true,
+        "status": true,
+        "screen": "aiModel"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}": {
+            "copy": "llama-{rt}-b12110",
+            "markerSet": {
+              "version": "b15000"
+            }
+          },
+          "runtime/llama.cpp/{rt}/cpu": {
+            "copy": "llama-{rt}-cpu-b12110",
+            "markerSet": {
+              "version": "b15000"
+            },
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "runtime/whisper.cpp/{rt}": {
+            "copy": "whisper-{rt}-v1.8.6",
+            "markerSet": {
+              "version": "custom"
+            }
+          }
+        }
+      },
+      "expect": {
+        "status": {
+          "afterUpdate": true,
+          "offered": []
+        },
+        "window": {
+          "aiModel": {
+            "notKeys": [
+              "updates.engine.how",
+              "updates.engine.download",
+              "updates.engine.fromFile"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "of09-no-copy-is-not-part",
+      "why": "6.5 \"Which families are offered\": \"a family with no copy is not part of the offer (the existing install banner offers it, and its job writes the pin folder by 6.6's mode)\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "event": {
+        "start": true,
+        "status": true,
+        "screen": "aiModel"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/whisper.cpp/{rt}": null
+        }
+      },
+      "expect": {
+        "status": {
+          "afterUpdate": true,
+          "offered": [
+            "llama_cpp"
+          ]
+        },
+        "window": {
+          "aiModel": {
+            "form": "afterUpdate",
+            "title": "models.engineUpdate.title",
+            "keys": [
+              "updates.engine.how"
+            ],
+            "buttons": [
+              {
+                "key": "updates.engine.download",
+                "primary": false
+              },
+              {
+                "key": "updates.engine.fromFile",
+                "primary": false
+              }
+            ],
+            "notKeys": [
+              "models.engineUpdate.explain",
+              "models.engineUpdate.update"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "of10-tools-are-never-offered",
+      "why": "6.5 \"Which families are offered\": \"The knowledge-pack tools (`kiwix_tools`, an optional family) are never offered an update ...: an update that brings only a newer tools pin offers nothing, and the installed tools keep running (OV7)\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.2.0"
+      },
+      "event": {
+        "start": true,
+        "status": true,
+        "screen": "aiModel"
+      },
+      "drive": {
+        "base": "updated-1.2.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b14000": {
+            "copy": "llama-{rt}-b14000"
+          },
+          "runtime/llama.cpp/{rt}@b14000/cpu": {
+            "copy": "llama-{rt}-cpu-b14000",
+            "onlyOn": [
+              "win32",
+              "linux"
+            ]
+          },
+          "runtime/whisper.cpp/{rt}@v1.8.8": {
+            "copy": "whisper-{rt}-v1.8.8"
+          },
+          "runtime/kiwix-tools/{rt}": {
+            "copy": "kiwix-{rt}-3.8.1"
+          }
+        }
+      },
+      "expect": {
+        "status": {
+          "afterUpdate": true,
+          "offered": []
+        },
+        "window": {
+          "aiModel": {
+            "notKeys": [
+              "updates.engine.how",
+              "updates.engine.download",
+              "updates.engine.fromFile"
+            ]
+          }
+        },
+        "runsFrom": {
+          "kiwix_tools": "runtime/kiwix-tools/{rt}/kiwix-serve{exe}"
+        }
+      }
+    },
+    {
+      "id": "of11-the-net-is-older",
+      "why": "6.5 \"Which families are offered\": \"or whose `cpu` net the lookup chooses is `older`\"; 6.6 \"The lookup\" (the pin folder's net absent: `<os>/cpu/`)",
+      "host": {
+        "os": [
+          "win32",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "event": {
+        "start": true,
+        "status": true,
+        "screen": "aiModel"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000": {
+            "copy": "llama-{rt}-b13000"
+          },
+          "runtime/whisper.cpp/{rt}@v1.8.7": {
+            "copy": "whisper-{rt}-v1.8.7"
+          }
+        }
+      },
+      "expect": {
+        "status": {
+          "afterUpdate": true,
+          "offered": [
+            "llama_cpp"
+          ]
+        },
+        "window": {
+          "aiModel": {
+            "form": "afterUpdate",
+            "title": "models.engineUpdate.title",
+            "keys": [
+              "updates.engine.how"
+            ],
+            "buttons": [
+              {
+                "key": "updates.engine.download",
+                "primary": false
+              },
+              {
+                "key": "updates.engine.fromFile",
+                "primary": false
+              }
+            ],
+            "notKeys": [
+              "models.engineUpdate.explain",
+              "models.engineUpdate.update"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "of12-each-system-its-own",
+      "why": "6.5 \"The trigger\", per system; 6.5 \"Which families are offered\": \"for this system\"; 6.6 \"The lookup\": this system's `<os>` only. The drive was used on win32, which installed its pin folders; the linux and darwin starts are offered their own",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "event": {
+        "start": true,
+        "status": true,
+        "screen": "aiModel"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/win@b13000": {
+            "copy": "llama-win-b13000"
+          },
+          "runtime/llama.cpp/win@b13000/cpu": {
+            "copy": "llama-win-cpu-b13000"
+          },
+          "runtime/whisper.cpp/win@v1.8.7": {
+            "copy": "whisper-win-v1.8.7"
+          }
+        }
+      },
+      "expectByOs": {
+        "win32": {
+          "status": {
+            "offered": []
+          }
+        },
+        "darwin": {
+          "status": {
+            "afterUpdate": true,
+            "offered": [
+              "llama_cpp",
+              "whisper_cpp"
+            ]
+          }
+        },
+        "linux": {
+          "status": {
+            "afterUpdate": true,
+            "offered": [
+              "llama_cpp",
+              "whisper_cpp"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "of13-after-a-cut-off-install",
+      "why": "6.5 \"A cut-off install\": \"the engine offer shows `updates.engine.interrupted` once, above the two buttons\"; 6.6 \"The start's cleanup\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "event": {
+        "start": true,
+        "status": true,
+        "screen": "aiModel"
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/{rt}@b13000.new/llama-server{exe}": {
+            "copyFile": "llama-{rt}-b13000",
+            "file": "llama-server{exe}"
+          }
+        }
+      },
+      "expect": {
+        "status": {
+          "afterUpdate": true,
+          "interrupted": true,
+          "offered": [
+            "llama_cpp",
+            "whisper_cpp"
+          ]
+        },
+        "window": {
+          "aiModel": {
+            "form": "afterUpdate",
+            "title": "models.engineUpdate.bothTitle",
+            "keys": [
+              "updates.engine.how",
+              "updates.engine.interrupted"
+            ],
+            "buttons": [
+              {
+                "key": "updates.engine.download",
+                "primary": false
+              },
+              {
+                "key": "updates.engine.fromFile",
+                "primary": false
+              }
+            ],
+            "notKeys": [
+              "models.engineUpdate.explain",
+              "models.engineUpdate.update"
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "how": "`status`: the engine status's `afterUpdate` and `interrupted` (6.5 \"When the offer stands\") and `offered`, the families the offer names (empty: none offered). `window.aiModel`: the AI Model screen's engine notice: `form` `afterUpdate` (its title key, then `keys` in order, then `buttons` by key, each with `primary`) or `asBuilt` (#516's notice as built, not asserted beyond `notKeys`); `notKeys`: keys not shown there. `expectByOs`: the expectation of each host system",
+  "notAsserted": [
+    "the existing notice's own keys and buttons (#516, as built)",
+    "the status's other fields",
+    "a key a case does not hold is not asserted"
+  ]
+}

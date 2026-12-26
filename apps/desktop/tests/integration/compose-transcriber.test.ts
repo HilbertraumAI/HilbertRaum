@@ -17,6 +17,8 @@ import {
   type Transcriber
 } from '../../src/main/services/transcriber'
 import type { TranscriberMissing } from '../../src/shared/types'
+import { REPO_ROOT } from '../helpers/repo-files'
+import { bundleOnly, NO_MANIFEST_SOURCES } from '../helpers/manifest-sources'
 
 // Issue #497 — the post-install transcriber re-selection, the transcriber twin of the issue-#40 translator hook
 // (compose-translator.test.ts). `composeTranscriberSlot` is the ONE construction `composeServices` (startup) and
@@ -98,10 +100,10 @@ describe('composeTranscriberSlot — the Silero VAD file as the second required 
     const { root, manifestsDir } = tempDriveWithVad()
     installBinary(root)
     installWeight(root)
-    expect(composeTranscriberSlot({ rootPath: root, manifestsDir, bundledManifestsDir: null, checkModel }).transcriber).toBeNull()
+    expect(composeTranscriberSlot({ rootPath: root, manifestSources: bundleOnly(manifestsDir), bundledManifestsDir: null, checkModel }).transcriber).toBeNull()
 
     writeFileSync(join(root, 'models', 'transcriber', VAD_NAME), 'vad-bytes')
-    const transcriber = composeTranscriberSlot({ rootPath: root, manifestsDir, bundledManifestsDir: null, checkModel }).transcriber
+    const transcriber = composeTranscriberSlot({ rootPath: root, manifestSources: bundleOnly(manifestsDir), bundledManifestsDir: null, checkModel }).transcriber
     expect(transcriber).toBeInstanceOf(WhisperCliTranscriber)
     expect((transcriber as WhisperCliTranscriber).vadModelPath).toBe(join(root, 'models', 'transcriber', VAD_NAME))
   })
@@ -117,7 +119,8 @@ function fakeTranscriber(): Transcriber {
 
 describe('refreshTranscriberSlot (#497 — the hook body both install paths share)', () => {
   function slot(root: string, manifestsDir: string | null, transcriber: Transcriber | null = null) {
-    return { transcriber, paths: { rootPath: root }, manifestsDir, bundledManifestsDir: null, isDev: false, checkModel }
+    const manifestSources = manifestsDir === null ? NO_MANIFEST_SOURCES : bundleOnly(manifestsDir)
+    return { transcriber, paths: { rootPath: root }, manifestSources, bundledManifestsDir: null, isDev: false, checkModel }
   }
 
   it('leaves a LIVE instance untouched — same object, no re-composition', () => {
@@ -139,7 +142,7 @@ describe('refreshTranscriberSlot (#497 — the hook body both install paths shar
       get paths(): { rootPath: string } {
         throw new Error('paths unreadable')
       },
-      manifestsDir: null,
+      manifestSources: NO_MANIFEST_SOURCES,
       bundledManifestsDir: null,
       isDev: false,
       checkModel
@@ -247,13 +250,62 @@ describe('engineFamilyHasHostBuild (#527)', () => {
     expect(engineFamilyHasHostBuild(manifestsDir, 'whisper_cpp', 'linux', arch)).toBe(false)
     expect(engineFamilyHasHostBuild(manifestsDir, 'whisper_cpp', 'darwin', arch)).toBe(false)
   })
+
+  // App-update T5.14 (W-78; the sheet's table 2, row 24): the voice engine for three systems, upstream's Windows x64
+  // build and the project's macOS arm64 and Linux x64 builds. The answer is the system's AND the processor's, so an
+  // Intel Mac and a Linux arm64 computer keep the engine-unsupported state (no build is fetchable there).
+  it('answers per system and processor for a three-system whisper block: win x64, mac arm64, linux x64 (T5.14)', () => {
+    const { manifestsDir } = tempDrive()
+    const build = (family: 'llama.cpp' | 'whisper.cpp', os: string, arch: string) => ({
+      os,
+      arch,
+      backend: 'cpu',
+      url: `https://example.test/${family}-${os}-${arch}.tar.gz`,
+      sha256: 'b'.repeat(64),
+      extract_to: `runtime/${family}/${os}`
+    })
+    const systems: Array<[string, string]> = [
+      ['win', 'x64'],
+      ['mac', 'arm64'],
+      ['linux', 'x64']
+    ]
+    writeFileSync(
+      join(manifestsDir, 'runtime-sources.yaml'),
+      stringify({
+        llama_cpp: { version: 'btest', builds: systems.map(([os, arch]) => build('llama.cpp', os, arch)) },
+        whisper_cpp: { version: 'v1.8.6', builds: systems.map(([os, arch]) => build('whisper.cpp', os, arch)) }
+      })
+    )
+    expect(engineFamilyHasHostBuild(manifestsDir, 'whisper_cpp', 'darwin', 'arm64')).toBe(true)
+    expect(engineFamilyHasHostBuild(manifestsDir, 'whisper_cpp', 'linux', 'x64')).toBe(true)
+    expect(engineFamilyHasHostBuild(manifestsDir, 'whisper_cpp', 'win32', 'x64')).toBe(true)
+    expect(engineFamilyHasHostBuild(manifestsDir, 'whisper_cpp', 'darwin', 'x64')).toBe(false)
+    expect(engineFamilyHasHostBuild(manifestsDir, 'whisper_cpp', 'linux', 'arm64')).toBe(false)
+  })
+
+  // T5.14's commit B (the sheet's table 2, row 24): the yaml the app bundles, and release 1 freezes, makes the voice
+  // engine fetchable on an Apple Silicon Mac and an x64 Linux computer; an Intel Mac and a Linux arm64 one keep the
+  // engine-unsupported state.
+  it('on the committed runtime-sources.yaml: true for darwin arm64 and linux x64 (and win32 x64), false for darwin x64 and linux arm64', () => {
+    const committed = join(REPO_ROOT, 'model-manifests')
+    const answers = (
+      [
+        ['darwin', 'arm64'],
+        ['linux', 'x64'],
+        ['win32', 'x64'],
+        ['darwin', 'x64'],
+        ['linux', 'arm64']
+      ] as const
+    ).map(([platform, arch]) => `${platform} ${arch} ${engineFamilyHasHostBuild(committed, 'whisper_cpp', platform, arch)}`)
+    expect(answers).toEqual(['darwin arm64 true', 'linux x64 true', 'win32 x64 true', 'darwin x64 false', 'linux arm64 false'])
+  })
 })
 
 describe('composeTranscriberSlot (#527 — the slot and its reason from one resolution)', () => {
   it('walks a fresh drive from "both missing" to "engine" to selected', () => {
     const { root, manifestsDir, appDir } = tempDrive()
     writeRuntimeSources(appDir)
-    const deps = { rootPath: root, manifestsDir, bundledManifestsDir: appDir, checkModel }
+    const deps = { rootPath: root, manifestSources: bundleOnly(manifestsDir), bundledManifestsDir: appDir, checkModel }
     expect(composeTranscriberSlot(deps)).toEqual({
       transcriber: null,
       missing: 'model-and-engine'
@@ -272,25 +324,25 @@ describe('composeTranscriberSlot (#527 — the slot and its reason from one reso
     const { root, manifestsDir, appDir } = tempDrive()
     writeRuntimeSources(appDir)
     installBinary(root)
-    expect(composeTranscriberSlot({ rootPath: root, manifestsDir, bundledManifestsDir: appDir, checkModel }).missing).toBe('model')
+    expect(composeTranscriberSlot({ rootPath: root, manifestSources: bundleOnly(manifestsDir), bundledManifestsDir: appDir, checkModel }).missing).toBe('model')
   })
 
   it('the issue’s drive: speech model installed, no engine, and no engine build for this OS', () => {
     const { root, manifestsDir, appDir } = tempDrive()
     writeRuntimeSources(appDir, otherOs())
     installWeight(root)
-    expect(composeTranscriberSlot({ rootPath: root, manifestsDir, bundledManifestsDir: appDir, checkModel })).toEqual({
+    expect(composeTranscriberSlot({ rootPath: root, manifestSources: bundleOnly(manifestsDir), bundledManifestsDir: appDir, checkModel })).toEqual({
       transcriber: null,
       missing: 'engine-unsupported'
     })
   })
 
   // #842: the reason asks the pins the in-app installer uses, the app's own, not the drive's yaml
-  // (on a launcher start `manifestsDir` is the drive's copy, which can predate the app).
+  // (the drive's copy, the F-28 overlay, can predate the app).
   it('asks the app’s engine pins whether the voice engine could be fetched, never the drive’s (#842)', () => {
     const { root, manifestsDir, appDir } = tempDrive()
     installWeight(root)
-    const deps = { rootPath: root, manifestsDir, bundledManifestsDir: appDir, checkModel }
+    const deps = { rootPath: root, manifestSources: bundleOnly(manifestsDir), bundledManifestsDir: appDir, checkModel }
     writeRuntimeSources(manifestsDir, otherOs()) // the drive's yaml: no build for this system
     writeRuntimeSources(appDir) // the app's: one
     expect(composeTranscriberSlot(deps).missing).toBe('engine')
@@ -303,7 +355,7 @@ describe('composeTranscriberSlot (#527 — the slot and its reason from one reso
     const { root } = tempDrive()
     installBinary(root)
     installWeight(root) // both pieces ARE on the drive: only the missing manifests dir keeps the slot empty
-    expect(composeTranscriberSlot({ rootPath: root, manifestsDir: null, bundledManifestsDir: null, checkModel })).toEqual({ transcriber: null, missing: 'model' })
+    expect(composeTranscriberSlot({ rootPath: root, manifestSources: NO_MANIFEST_SOURCES, bundledManifestsDir: null, checkModel })).toEqual({ transcriber: null, missing: 'model' })
   })
 
   it('composeServices carries the reason alongside the slot', () => {
@@ -312,7 +364,7 @@ describe('composeTranscriberSlot (#527 — the slot and its reason from one reso
     installWeight(root)
     const services = composeServices({
       rootPath: root,
-      manifestsDir,
+      manifestSources: bundleOnly(manifestsDir),
       bundledManifestsDir: appDir,
       rerankerDevicePosture: () => 'cpu',
       rerankerRequestCeiling: () => Infinity,
@@ -329,7 +381,7 @@ describe('refreshTranscriberSlot keeps the reason in step (#527)', () => {
       transcriber: null as Transcriber | null,
       transcriberMissing: undefined as TranscriberMissing | null | undefined,
       paths: { rootPath: root },
-      manifestsDir,
+      manifestSources: manifestsDir === null ? NO_MANIFEST_SOURCES : bundleOnly(manifestsDir),
       bundledManifestsDir,
       isDev: false,
       checkModel

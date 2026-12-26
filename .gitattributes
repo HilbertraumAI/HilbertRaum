@@ -6,6 +6,7 @@
 # to customer drives (audit M20). READ* covers "READ ME FIRST.txt" (patterns with spaces
 # are not portable in .gitattributes).
 launchers/*.cmd text eol=crlf
+launchers/apply/*.cmd text eol=crlf
 launchers/READ* text eol=crlf
 
 # Captured-real-output regression fixtures (audit L19/M-A5) are byte-for-byte snapshots of

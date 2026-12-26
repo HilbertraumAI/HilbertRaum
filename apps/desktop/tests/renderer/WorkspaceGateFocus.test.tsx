@@ -2,10 +2,11 @@
 import { describe, it, expect, vi, afterEach, type Mock } from 'vitest'
 import { render, screen, cleanup, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
 import { WorkspaceGate } from '../../src/renderer/screens/WorkspaceGate'
 import type { WorkspaceStateInfo, WorkspaceActionResult, ModelInfo } from '../../src/shared/types'
 import { t } from '../../src/shared/i18n'
-import { LOCKED_ENCRYPTED_WORKSPACE, UNLOCKED_ENCRYPTED_WORKSPACE } from '../helpers/app-shell'
+import { LOCKED_ENCRYPTED_WORKSPACE, UNLOCKED_ENCRYPTED_WORKSPACE, gateReadStubs } from '../helpers/app-shell'
 import { assertNoUnexpectedApiCalls, stubApi } from '../helpers/renderer'
 
 // F20 (audit full-audit-2026-06-29 postmerge): the CREATE flow swaps the whole card per
@@ -46,7 +47,7 @@ afterEach(() => {
 describe('WorkspaceGate — F20 phase-change focus management (WCAG 2.4.3)', () => {
   it('moves focus to the password field on welcome → password', async () => {
     const user = userEvent.setup()
-    stubApi({})
+    stubApi(gateReadStubs())
     render(<WorkspaceGate state={UNINITIALIZED} onUnlocked={vi.fn()} />)
 
     await user.click(screen.getByRole('button', { name: /get started/i }))
@@ -59,7 +60,7 @@ describe('WorkspaceGate — F20 phase-change focus management (WCAG 2.4.3)', () 
     // listModels parks → the gate stays on the 'finishing' step so focus is observable. After a successful create the
     // gate subscribes to first-run verify progress (the preload returns an unsubscribe), as in the next row.
     const listModels = vi.fn(() => new Promise<ModelInfo[]>(() => {}))
-    stubApi({ createWorkspace: okCreate(), listModels, onModelVerifyProgress: vi.fn(() => () => {}) })
+    stubApi({ ...gateReadStubs(), createWorkspace: okCreate(), listModels, onModelVerifyProgress: vi.fn(() => () => {}) })
     render(<WorkspaceGate state={UNINITIALIZED} onUnlocked={vi.fn()} />)
 
     await submitValidPassword(user)
@@ -70,6 +71,7 @@ describe('WorkspaceGate — F20 phase-change focus management (WCAG 2.4.3)', () 
   it('moves focus to the primary action on finishing → starter (no model installed)', async () => {
     const user = userEvent.setup()
     stubApi({
+      ...gateReadStubs(),
       createWorkspace: okCreate(),
       listModels: vi.fn(async (): Promise<ModelInfo[]> => []),
       onModelVerifyProgress: vi.fn(() => () => {})
@@ -79,6 +81,98 @@ describe('WorkspaceGate — F20 phase-change focus management (WCAG 2.4.3)', () 
     await submitValidPassword(user)
     const choose = await screen.findByRole('button', { name: /choose your ai model/i })
     await waitFor(() => expect(document.activeElement).toBe(choose))
+  })
+})
+
+// App-update T6.12 (orchestrator's ruling Q8): the macOS cache-copy notice's main button quits the app, so focus never
+// lands on it by itself, and an Enter press closes nothing; "Use a workspace on this computer instead" hands the focus to
+// the next card's own target. T6.9b F1a (lens 3 m7): the notice is the whole screen and no live region says it, so the
+// card's heading takes the focus at mount (a heading, `tabIndex={-1}`: Enter on it does nothing) and a screen reader
+// starts reading there. _Was:_ nothing took the focus at mount (the row asserted `<body>`).
+describe('WorkspaceGate — the macOS cache-copy notice: its heading takes the focus, no button does (app-update T6.12)', () => {
+  it('the heading takes the focus at mount, Enter quits nothing, and the unlock card’s field takes the focus after the choice', async () => {
+    const user = userEvent.setup()
+    stubApi(gateReadStubs())
+    const close = vi.spyOn(window, 'close').mockImplementation(() => undefined)
+    try {
+      render(<WorkspaceGate state={{ ...LOCKED_ENCRYPTED_WORKSPACE, macCacheCopy: true }} onUnlocked={vi.fn()} />)
+      const quit = screen.getByRole('button', { name: 'Quit HilbertRaum' })
+      const heading = screen.getByRole('heading', { level: 1, name: 'Start HilbertRaum on the drive' })
+      expect(heading).toHaveAttribute('tabindex', '-1')
+      await waitFor(() => expect(document.activeElement).toBe(heading))
+      await user.keyboard('{Enter}')
+      expect(close).not.toHaveBeenCalled()
+      expect(document.activeElement).not.toBe(quit)
+      expect(document.activeElement).toBe(heading)
+
+      await user.click(screen.getByRole('button', { name: 'Use a workspace on this computer instead' }))
+      const pw = await screen.findByPlaceholderText('Password')
+      await waitFor(() => expect(document.activeElement).toBe(pw))
+      expect(close).not.toHaveBeenCalled()
+    } finally {
+      close.mockRestore()
+    }
+  })
+})
+
+// App-update T7.9 part B (record "The older-than-drive notice"; T6.12 ruling Q8): the macOS notice's twin. The notice's
+// one button quits the app, so focus never lands on it by itself and an Enter press closes nothing; its heading takes the
+// focus at mount (`tabIndex={-1}`), where a screen reader starts reading.
+describe('WorkspaceGate — the older-than-drive notice: its heading takes the focus, no button does (app-update T7.9 part B)', () => {
+  it('the heading takes the focus at mount, and Enter quits nothing', async () => {
+    const user = userEvent.setup()
+    stubApi(gateReadStubs())
+    const close = vi.spyOn(window, 'close').mockImplementation(() => undefined)
+    try {
+      render(
+        <WorkspaceGate
+          state={{ ...LOCKED_ENCRYPTED_WORKSPACE, appVersion: '1.0.0', olderThanDrive: { version: '1.2.0' } }}
+          onUnlocked={vi.fn()}
+        />
+      )
+      const quit = screen.getByRole('button', { name: 'Quit HilbertRaum' })
+      const heading = screen.getByRole('heading', { level: 1, name: 'This drive has a newer version of HilbertRaum' })
+      expect(heading).toHaveAttribute('tabindex', '-1')
+      await waitFor(() => expect(document.activeElement).toBe(heading))
+      await user.keyboard('{Enter}')
+      expect(close).not.toHaveBeenCalled()
+      expect(document.activeElement).not.toBe(quit)
+      expect(document.activeElement).toBe(heading)
+    } finally {
+      close.mockRestore()
+    }
+  })
+
+  // Fix round 1 (B-6): the notice that comes in place of the unlock card after an unlock answered `older_than_drive`
+  // (the gate reads main's state again and its parent hands it back) takes the focus the same way: the password field
+  // held it when the unlock was sent, and the field is gone.
+  it('after an unlock answered `older_than_drive`: the heading takes the focus, and Enter quits nothing', async () => {
+    const user = userEvent.setup()
+    const locked: WorkspaceStateInfo = { ...LOCKED_ENCRYPTED_WORKSPACE, appVersion: '1.0.0' }
+    const getWorkspaceState = vi.fn(async (): Promise<WorkspaceStateInfo> => ({ ...locked, olderThanDrive: { version: '1.2.0' } }))
+    const unlockWorkspace = vi.fn(
+      async (): Promise<WorkspaceActionResult> => ({ ok: false, reason: 'older_than_drive', message: 'main’s text' } as WorkspaceActionResult)
+    )
+    stubApi({ ...gateReadStubs(), unlockWorkspace, getWorkspaceState })
+    const close = vi.spyOn(window, 'close').mockImplementation(() => undefined)
+    function Parent(): JSX.Element {
+      const [state, setState] = useState<WorkspaceStateInfo>(locked)
+      return <WorkspaceGate state={state} onUnlocked={vi.fn()} onStateChange={setState} />
+    }
+    try {
+      render(<Parent />)
+      await user.type(screen.getByPlaceholderText('Password'), 'longenough')
+      await user.keyboard('{Enter}')
+      const heading = await screen.findByRole('heading', { level: 1, name: 'This drive has a newer version of HilbertRaum' })
+      await waitFor(() => expect(document.activeElement).toBe(heading))
+      await user.keyboard('{Enter}')
+      expect(close).not.toHaveBeenCalled()
+      expect(document.activeElement).toBe(heading)
+      expect(unlockWorkspace).toHaveBeenCalledTimes(1)
+      expect(getWorkspaceState).toHaveBeenCalledTimes(1)
+    } finally {
+      close.mockRestore()
+    }
   })
 })
 
@@ -96,7 +190,7 @@ describe('WorkspaceGate — failed unlock or create: focus + announcement (SH-2/
     async (call, reason, shown) => {
       const user = userEvent.setup()
       const answer = vi.fn(async (): Promise<WorkspaceActionResult> => ({ ok: false, reason, message: 'It failed.' }))
-      stubApi(call === 'unlock' ? { unlockWorkspace: answer } : { createWorkspace: answer })
+      stubApi({ ...gateReadStubs(), ...(call === 'unlock' ? { unlockWorkspace: answer } : { createWorkspace: answer }) })
       render(<WorkspaceGate state={call === 'unlock' ? LOCKED_ENCRYPTED_WORKSPACE : UNINITIALIZED} onUnlocked={vi.fn()} />)
       if (call === 'create') await user.click(screen.getByRole('button', { name: /get started/i }))
 

@@ -235,7 +235,7 @@ describe('the "not installed" hint names the missing piece (#527)', () => {
     })
   }
 
-  it('engine-unsupported: says it is not available on this operating system, with no dead-end button', async () => {
+  it('engine-unsupported: says it is not available on this computer, with no dead-end button', async () => {
     const user = userEvent.setup()
     render(<Harness available={false} missing="engine-unsupported" onOpenModels={vi.fn()} />)
     // The mic's own name changes too: nothing is "not installed on this drive" that could be.

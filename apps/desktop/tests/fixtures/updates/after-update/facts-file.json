@@ -1,0 +1,145 @@
+{
+  "contract": "F-32, the reader of updates/after-update.txt (record 6.9 \"`updates/after-update.txt`, the card's facts\"): bytes -> the facts it takes, in file order, with world.json's bundle (the repointed cap) and a running version of 1.1.0. `facts: \"none\"`: no facts. Written from the record alone (PROVENANCE.md)",
+  "schema": "schema.md",
+  "grammar": {
+    "why": "6.9 \"`updates/after-update.txt`\": ASCII, LF line ends, one LF at the end (the reader also takes a last line with no LF); line 1 `version <running>`; then `new <id>`, `repointed <id> <bytes>`, `withdrawn <id>`, `shadowed <id>`; <id> [a-z0-9][a-z0-9._-]{0,63}; <bytes> 1 to 20 digits, written without leading zeros (0 when the sum is 0), leading zeros read as the same number; the reader takes at most 65,536 bytes and skips a line whose <id> is not in the bundle's id set (T8.0g STOP S5)",
+    "firstLine": "version <running>",
+    "id": "[a-z0-9][a-z0-9._-]{0,63}",
+    "bytes": "1 to 20 digits",
+    "order": "new, repointed, withdrawn, shadowed; each kind by <id> in code-unit order",
+    "limit": 65536
+  },
+  "read": [
+    {
+      "id": "f01-the-world",
+      "why": "the file w01 writes, each line followed by LF",
+      "bytes": {
+        "text": "version 1.1.0\nnew g32-new\nnew g32-vis\nrepointed g32-rep 300\nrepointed g32-rep2 400\nwithdrawn g32-both\nwithdrawn g32-gone\nshadowed g32-own\n"
+      },
+      "facts": [
+        "new g32-new",
+        "new g32-vis",
+        "repointed g32-rep 300",
+        "repointed g32-rep2 400",
+        "withdrawn g32-both",
+        "withdrawn g32-gone",
+        "shadowed g32-own"
+      ]
+    },
+    {
+      "id": "f02-other-version",
+      "why": "\"a first line that does not name the running version means no facts\" (the file a \"Go back\" leaves: it names the version left)",
+      "running": "1.0.0",
+      "bytes": {
+        "text": "version 1.1.0\nnew g32-new\nnew g32-vis\nrepointed g32-rep 300\nrepointed g32-rep2 400\nwithdrawn g32-both\nwithdrawn g32-gone\nshadowed g32-own\n"
+      },
+      "facts": "none"
+    },
+    {
+      "id": "f03-lines-that-do-not-match",
+      "why": "\"it skips a line that does not match\": an upper-case or empty id, an id that starts with `-` or is 65 characters, an unknown word, a repointed line without bytes or with 21 digits or a letter, a field too many, two spaces; the CR case is cr01",
+      "bytes": {
+        "text": "version 1.1.0\nnew G32-new\nnew g32-new\nnew -x\nnew \nadded g32-new\nnew g32-vis\nrepointed g32-rep2\nrepointed g32-rep2 111111111111111111111\nrepointed g32-rep2 12a\nrepointed g32-rep 300\nnew g32-new extra\nrepointed g32-rep2 400\nwithdrawn g32-gone 5\nwithdrawn g32-both\nwithdrawn g32-gone\nshadowed  g32-own\nnew aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nshadowed g32-own\n"
+      },
+      "facts": [
+        "new g32-new",
+        "new g32-vis",
+        "repointed g32-rep 300",
+        "repointed g32-rep2 400",
+        "withdrawn g32-both",
+        "withdrawn g32-gone",
+        "shadowed g32-own"
+      ]
+    },
+    {
+      "id": "f04-repointed-above-the-cap",
+      "why": "\"and a repointed line whose <bytes> is above the sum of the download.size_bytes of that id's bundled files\" (g32-rep2: 400) is skipped; 400 is taken",
+      "bytes": {
+        "text": "version 1.1.0\nrepointed g32-rep2 401\nrepointed g32-rep2 400\n"
+      },
+      "facts": [
+        "repointed g32-rep2 400"
+      ]
+    },
+    {
+      "id": "f05-at-the-limit",
+      "why": "\"The reader takes at most 65,536 bytes\"",
+      "bytes": {
+        "text": "version 1.1.0\nnew g32-new\nnew g32-vis\nrepointed g32-rep 300\nrepointed g32-rep2 400\nwithdrawn g32-both\nwithdrawn g32-gone\nshadowed g32-own\n",
+        "padTo": 65536
+      },
+      "facts": [
+        "new g32-new",
+        "new g32-vis",
+        "repointed g32-rep 300",
+        "repointed g32-rep2 400",
+        "withdrawn g32-both",
+        "withdrawn g32-gone",
+        "shadowed g32-own"
+      ]
+    },
+    {
+      "id": "f06-over-the-limit",
+      "why": "\"a larger file means no facts\"",
+      "bytes": {
+        "text": "version 1.1.0\nnew g32-new\nnew g32-vis\nrepointed g32-rep 300\nrepointed g32-rep2 400\nwithdrawn g32-both\nwithdrawn g32-gone\nshadowed g32-own\n",
+        "padTo": 65537
+      },
+      "facts": "none"
+    },
+    {
+      "id": "f07-no-fact-line",
+      "why": "a file with no fact line: the facts are empty (not \"none\")",
+      "bytes": {
+        "text": "version 1.1.0\n"
+      },
+      "facts": []
+    },
+    {
+      "id": "f08-id-not-in-the-bundle",
+      "why": "\"it skips ... a line whose <id> is not in the bundle's id set\" (T8.0g STOP S5): g32-zzz is in no manifest of world.json's bundle",
+      "bytes": {
+        "text": "version 1.1.0\nnew g32-new\nnew g32-zzz\nwithdrawn g32-zzz\nshadowed g32-own\n"
+      },
+      "facts": [
+        "new g32-new",
+        "shadowed g32-own"
+      ]
+    },
+    {
+      "id": "f09-zero-and-leading-zeros",
+      "why": "\"<bytes> is 1 to 20 digits ... (0 when that sum is 0, which the card shows as redownloadNoSize ...; the reader reads leading zeros as the same number)\" (T8.0g STOP S5): 0 and 0400 are taken as 0 and 400 (400 is g32-rep2's cap)",
+      "bytes": {
+        "text": "version 1.1.0\nrepointed g32-rep 0\nrepointed g32-rep2 0400\n"
+      },
+      "facts": [
+        "repointed g32-rep 0",
+        "repointed g32-rep2 400"
+      ]
+    },
+    {
+      "id": "f10-last-line-without-lf",
+      "why": "\"one LF at the end (the reader also takes a last line with no LF)\" (T8.0g STOP S5)",
+      "bytes": {
+        "text": "version 1.1.0\nnew g32-new\nnew g32-vis"
+      },
+      "facts": [
+        "new g32-new",
+        "new g32-vis"
+      ]
+    }
+  ],
+  "crLines": [
+    {
+      "id": "cr01",
+      "why": "\"LF line ends\": a fact line that ends in CR LF does not match and is skipped",
+      "bytes": {
+        "hex": "76657273696f6e20312e312e300a6e6577206733322d7669730d0a6e6577206733322d6e65770a"
+      },
+      "facts": [
+        "new g32-new"
+      ]
+    }
+  ],
+  "padding": "padTo: the text, then lines of the byte 0x78 (\"x\") of at most 1,000 bytes each with their LF, the last one shorter, so the file is exactly padTo bytes; a padding line does not match and is skipped"
+}

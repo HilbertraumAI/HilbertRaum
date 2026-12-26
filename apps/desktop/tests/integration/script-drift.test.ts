@@ -9,7 +9,7 @@ import {
 } from '../../src/main/services/drive'
 import { SUPPORTED_RUNTIME_FORMATS } from '../../src/main/services/models'
 import { SIDECAR_FAMILY_SPECS, compareRuntimeVersions, sidecarBinaryName, sidecarFamilySpec } from '../../src/main/services/assets'
-import { isRealSha256 } from '../../src/shared/manifest'
+import { declaresUnknownRole, isRealSha256, validateManifest } from '../../src/shared/manifest'
 import { KIT_PLATFORMS, type RuntimeFamily } from '../../src/shared/runtime-sources'
 import {
   DRIVE_LICENSE_ARTIFACTS,
@@ -17,7 +17,7 @@ import {
   USER_DATA_CONFIG_FILES,
   USER_DATA_DIRS
 } from '../../src/main/services/commercial-drive'
-import { REPO_ROOT, modelManifestDocs, repoText } from '../helpers/repo-files'
+import { REPO_ROOT, filesUnder, modelManifestDocs, repoText } from '../helpers/repo-files'
 import { extractScriptArray } from '../helpers/script-legs'
 import { MARKER_ROWS } from '../helpers/fetch-runtime-markers'
 import { committedRuntimeSources } from '../helpers/catalog'
@@ -291,6 +291,57 @@ describe('TS ↔ shell-script drift (kiwix source bundle, #339 P8-4)', () => {
   })
 })
 
+// --- The voice engine's fetch step (app-update T5.14, D16) -----------------------------
+// Since T5.14 runtime-sources.yaml lists a whisper.cpp build for Windows x64, macOS arm64 and Linux x64, and every Kit
+// carries all three (the sell gate requires every build of a required family). Each builder twin fetches them in one
+// loop over literal `os|arch` entries with an explicit arch, on the kiwix precedent. The runtime-assert matrix above
+// holds the folders the pre-flight checks; this row holds the step that fills them, so a build the yaml adds or a
+// spelling one twin drifts to is a red row here, not a Kit the gate refuses after the downloads.
+describe('TS ↔ shell-script drift (the whisper.cpp fetch step, T5.14)', () => {
+  /** The `"os|arch"` strings of the loop that starts at `header`, up to the loop's own opener `opener`. */
+  function loopEntries(rel: string, header: string, opener: string): string[] {
+    const src = repoText(rel)
+    const start = src.indexOf(header)
+    expect(start, `the whisper.cpp fetch loop ${header} in ${rel} not found`).toBeGreaterThanOrEqual(0)
+    const end = src.indexOf(opener, start)
+    expect(end, `the whisper.cpp fetch loop in ${rel} is not closed`).toBeGreaterThan(start)
+    const entries = [...src.slice(start + header.length, end).matchAll(/["']([^"'|]+)\|([^"'|]+)["']/g)].map((m) => `${m[1]}|${m[2]}`)
+    expect(entries.length, `expected the whisper.cpp fetch entries in ${rel}`).toBeGreaterThan(0)
+    return entries
+  }
+
+  // Each twin splits an entry into two variables: `halves` finds which one takes the part before the `|` (the os) and
+  // which the part after it (the arch), and `call` is the fetch's own spelling of the pair.
+  it.each([
+    [
+      'scripts/build-commercial-drive.ps1',
+      'foreach ($whisperEntry in @(',
+      ')) {',
+      (loop: string): string[] => /\$(\w+), \$(\w+) = \$whisperEntry -split '\\\|'/.exec(loop)?.slice(1) ?? [],
+      (os: string, arch: string): string => `Os = $${os}; Arch = $${arch}; Family = 'whisper_cpp'; Commercial = $true`
+    ],
+    [
+      'scripts/build-commercial-drive.sh',
+      'for whisper_entry in',
+      '; do',
+      (loop: string): string[] => [/(\w+)="\$\{whisper_entry%%\|\*\}"/.exec(loop)?.[1] ?? '', /(\w+)="\$\{whisper_entry#\*\|\}"/.exec(loop)?.[1] ?? ''],
+      (os: string, arch: string): string => `--os "$${os}" --arch "$${arch}" --family whisper_cpp --commercial`
+    ]
+  ])('%s fetches exactly the whisper_cpp builds of runtime-sources.yaml, each with its own os and arch', (rel, header, opener, halves, call) => {
+    const yaml = (committedRuntimeSources().families?.whisper_cpp?.builds ?? []).map((b) => `${b.os}|${b.arch}`)
+    expect(yaml.length).toBeGreaterThan(0)
+    expect(loopEntries(rel, header, opener).sort()).toEqual([...yaml].sort())
+    // The loop's fetch takes both halves of its entry, never the build host's arch (the kiwix step's rule): --os the
+    // entry's first half and --arch its second, never the two swapped (class-A review R7).
+    const src = repoText(rel)
+    const loop = src.slice(src.indexOf(header), src.indexOf('fetch-runtime', src.indexOf(header)))
+    const [os = '', arch = ''] = halves(loop)
+    expect([os, arch].every((name) => /^\w+$/.test(name)), `the two halves of the entry in ${rel}`).toBe(true)
+    expect(os).not.toBe(arch)
+    expect(loop).toContain(call(os, arch))
+  })
+})
+
 // --- Root license/attribution artifacts (LIC-1, full-audit 2026-07-12b) -------------
 // prepare-drive.{ps1,sh} COPY the three drive-root notice files and
 // build-commercial-drive.{ps1,sh} GATE on them — four re-spelled literals of the one
@@ -323,6 +374,25 @@ describe('TS ↔ shell-script drift (knowledge-pack tools folders, #986)', () =>
   ])('%s lists every pinned kiwix_tools install folder', (rel, header) => {
     expect(yamlKiwixDirs().length).toBeGreaterThan(0)
     expect(extractScriptArray(repoText(rel), header).sort()).toEqual(yamlKiwixDirs())
+  })
+})
+
+// --- The engine family dirs (T8.9, docs/app-updates.md §9.5, the engines row (b)) -------------
+// The Kit gate twins name a pin folder's work folder (`<os>@<x>.new` / `.download`) in every family dir, as the canonical
+// gate does in the dir of every build's `extract_to` (`runtime/<family dir>/…`). The twins spell the family dirs as a list;
+// a list behind the yaml stops naming a work folder the canonical gate refuses.
+describe('TS ↔ shell-script drift (engine family dirs, T8.9)', () => {
+  const yamlFamilyDirs = (): string[] => {
+    const dirs = Object.values(committedRuntimeSources().families ?? {}).flatMap((block) => block!.builds.map((b) => b.extractTo.split('/').slice(0, 2).join('/')))
+    return [...new Set(dirs)].sort()
+  }
+  it.each([
+    ['scripts/build-commercial-drive.ps1', '$EngineFamilyDirs = @('],
+    ['scripts/build-commercial-drive.sh', 'ENGINE_FAMILY_DIRS=(']
+  ])('%s lists the family dir of every pinned build', (rel, header) => {
+    expect(yamlFamilyDirs()).toContain('runtime/llama.cpp')
+    expect(yamlFamilyDirs().every((d) => d.startsWith('runtime/'))).toBe(true)
+    expect(extractScriptArray(repoText(rel), header).sort()).toEqual(yamlFamilyDirs())
   })
 })
 
@@ -369,12 +439,23 @@ function parseShDevBranch(src: string, dev: boolean): Record<string, string> {
   return out
 }
 
+/** The policy's `updates` piece (F-8, U1 (b)): its default and its `--kit` value, read from the script's own two
+ *  assignments. The piece is spliced at the models block's close, so without `--kit` the output is byte for byte what it
+ *  was before the key existed. The `$KIT` block sits after the `$DEV` branch: `parseShDevBranch` reads that branch up to
+ *  its first `fi`. */
+function parseShKitPiece(src: string, kit: boolean): string {
+  const m = src.match(/\nPOLICY_UPDATES='([^']*)'\nif \[\[ \$KIT -eq 1 \]\]; then\n {2}POLICY_UPDATES='([^']*)'\nfi\n/)
+  expect(m, 'prepare-drive.sh POLICY_UPDATES default + $KIT branch not found').not.toBeNull()
+  return kit ? m![2] : m![1]
+}
+
 /** Parse a bash here-doc JSON body (DRIVE_JSON/POLICY_JSON), substituting the dev-mode
  *  shell vars from the script's ACTUAL branch assignments, then JSON.parse it. */
-function parseShJson(src: string, varName: string, dev: boolean): Record<string, unknown> {
+function parseShJson(src: string, varName: string, dev: boolean, kit = false): Record<string, unknown> {
   const m = src.match(new RegExp(`${varName}=\\$\\(cat <<EOF\\n([\\s\\S]*?)\\nEOF`))
   expect(m, `${varName} here-doc not found`).not.toBeNull()
   const subs: Record<string, string> = { CREATED_AT: 'x', ...parseShDevBranch(src, dev) }
+  if (kit || m![1].includes('$POLICY_UPDATES')) subs.POLICY_UPDATES = parseShKitPiece(src, kit)
   let body = m![1]
   // Longest names first so e.g. $ALLOW_LOCAL_API is never half-replaced by a prefix var.
   for (const k of Object.keys(subs).sort((a, b) => b.length - a.length)) {
@@ -478,6 +559,58 @@ describe('TS ↔ shell-script drift (config payloads)', () => {
       expect(parsed).toEqual(buildPolicyJson({ dev }))
     })
   }
+
+  // F-8, U1 (b): the Kit switch adds the Kit's updates block, in both editions of each twin. The .ps1 keeps the block in
+  // a literal of its own and adds it on one line, so its $PolicyJson literal (above) is the DIY posture unchanged.
+  for (const dev of [false, true]) {
+    it(`prepare-drive.sh --kit policy.json matches buildPolicyJson({dev:${dev},kit:true})`, () => {
+      const parsed = parseShJson(repoText('scripts/prepare-drive.sh'), 'POLICY_JSON', dev, true)
+      expect(parsed).toEqual(buildPolicyJson({ dev, kit: true }))
+    })
+
+    it(`prepare-drive.ps1 -Kit $PolicyJson + $KitPolicyUpdates matches buildPolicyJson({dev:${dev},kit:true})`, () => {
+      const src = repoText('scripts/prepare-drive.ps1')
+      const assembly = "if ($Kit) { $PolicyJson['updates'] = $KitPolicyUpdates }"
+      const code = codeLines('scripts/prepare-drive.ps1').map((l) => l.text.trim())
+      expect(code, 'the one line that adds the Kit block').toContain(assembly)
+      expect(code.indexOf(assembly), 'after both literals').toBeGreaterThan(code.findIndex((l) => l.startsWith('$KitPolicyUpdates = ')))
+      const parsed = { ...parsePsOrdered(src, '$PolicyJson', dev), updates: parsePsOrdered(src, '$KitPolicyUpdates', dev) }
+      expect(parsed).toEqual(buildPolicyJson({ dev, kit: true }))
+    })
+  }
+})
+
+// U1 (b), F-8: a DIY drive never gets the Kit block, so only the Kit builders may pass the switch. A script that runs
+// prepare-drive is a code line naming it (a help or echo line that prints the command runs nothing).
+describe('only the Kit builders give a drive the Kit policy', () => {
+  /** Code lines of `scripts/<name>` that run prepare-drive; a comment, a .ps1's `<# … #>` help block and a printed line are not. */
+  function prepareDriveRuns(name: string): string[] {
+    let inHelp = false
+    return repoText(`scripts/${name}`)
+      .split('\n')
+      .flatMap((line) => {
+        const t = line.trim()
+        if (name.endsWith('.ps1') && t.startsWith('<#')) inHelp = true
+        const notCode = inHelp || t.startsWith('#') || /^(echo|Write-Host)\b/.test(t)
+        if (inHelp && t.endsWith('#>')) inHelp = false
+        return !notCode && /prepare-drive\.(ps1|sh)\b/.test(t) ? [`${name}: ${t}`] : []
+      })
+  }
+
+  it('the two builders are the only scripts that run prepare-drive, and each passes the Kit switch on that call', () => {
+    const runs = readdirSync(join(REPO_ROOT, 'scripts'))
+      .filter((f) => /\.(ps1|sh)$/.test(f))
+      .sort()
+      .flatMap(prepareDriveRuns)
+    expect(runs).toEqual([
+      "build-commercial-drive.ps1: Run 'prepare-drive.ps1' $prep",
+      'build-commercial-drive.sh: bash "$SCRIPT_DIR/prepare-drive.sh" "${PREP[@]}"'
+    ])
+    const ps1 = codeLines('scripts/build-commercial-drive.ps1').map((l) => l.text.trim())
+    expect(ps1.filter((l) => l.startsWith('$prep = @{'))).toEqual([expect.stringMatching(/;\s*Kit = \$true\b/)])
+    const sh = codeLines('scripts/build-commercial-drive.sh').map((l) => l.text.trim())
+    expect(sh.filter((l) => l.startsWith('PREP=('))).toEqual([expect.stringMatching(/\s--kit\b/)])
+  })
 })
 
 // --- verify-models.{ps1,sh} sha256 + supported-runtime/format gates (audit M-A1) ----
@@ -557,6 +690,52 @@ describe('TS ↔ shell-script drift (verify-models gates)', () => {
       for (const runtime of m[1].split('|')) pairs.add(`${runtime}|${m[2]}`)
     }
     expect(pairs).toEqual(canonicalRuntimeFormatPairs())
+  })
+})
+
+// App-update wave T2.10 (W-62 (b), 10.10): fetch-models and verify-models skip a manifest whose role their checkout's app
+// does not know. The role list is a second spelling of shared/manifest.ts's, taken here from the validator's own message
+// (the list it accepts), and the version they compare a min_app_version with is the checkout's apps/desktop/package.json,
+// the version the app built from it reports. What the twins then do is run, not read: script-execution.test.ts.
+describe('TS ↔ shell-script drift (the model scripts skip a manifest for a newer HilbertRaum, W-62 (b))', () => {
+  const MODEL_SCRIPTS = ['scripts/fetch-models.ps1', 'scripts/fetch-models.sh', 'scripts/verify-models.ps1', 'scripts/verify-models.sh']
+  /** The roles the app accepts, in its own order, from the error its validator gives an unknown role. */
+  const appRoles = (): string[] => {
+    const prefix = '"role" must be one of: '
+    const line = validateManifest({ role: 'no-such-role' }).errors.find((e) => e.startsWith(prefix))
+    expect(line, 'the validator names its roles').toBeDefined()
+    return line!.slice(prefix.length).split(', ')
+  }
+
+  it.each(MODEL_SCRIPTS)("%s spells the app's role list", (rel) => {
+    const roles = extractScriptArray(repoText(rel), rel.endsWith('.ps1') ? '$ModelRoles = @(' : 'MODEL_ROLES=(')
+    expect(roles).toEqual(appRoles())
+    for (const role of roles) expect(declaresUnknownRole({ role }), role).toBe(false)
+  })
+
+  // T2.7 fix round (R1 MJ-5): the app reads a manifest by its extension in any case (`K20.YAML`) and reserves
+  // runtime-sources in any case (models.ts collectManifestFiles); PowerShell's -in / -notin compare without case. The .sh
+  // twins' `find -name` did not, so `verify-models.sh --kit` passed a drive whose newer manifest was named in upper case.
+  // What the walks then find is run on both legs: script-execution.test.ts.
+  it.each(MODEL_SCRIPTS)('%s walks the manifest names the app walks, in any case', (rel) => {
+    const walk = codeLines(rel).map((l) => l.text).join('\n')
+    if (rel.endsWith('.ps1')) {
+      expect(walk).toContain("$_.Extension -in @('.yaml', '.yml') -and $_.Name -notin @('runtime-sources.yaml', 'runtime-sources.yml')")
+    } else {
+      expect(walk).toMatch(/find "\$MANIFESTS_DIR" \\\( -iname '\*\.yaml' -o -iname '\*\.yml' \\\) -type f \\\n\s+! -iname 'runtime-sources\.yaml' ! -iname 'runtime-sources\.yml' \| sort/)
+      expect(walk).not.toMatch(/ -name '/)
+    }
+  })
+
+  it.each(MODEL_SCRIPTS)("%s reads the version it compares with from the checkout's apps/desktop/package.json", (rel) => {
+    const code = codeLines(rel).map((l) => l.text).join('\n')
+    if (rel.endsWith('.ps1')) {
+      expect(code).toMatch(/\$AppPackageJson = Join-Path \$RepoRoot 'apps\/desktop\/package\.json'/)
+      expect(code).toMatch(/ConvertFrom-Json\)\.version/)
+    } else {
+      expect(code).toMatch(/APP_PACKAGE_JSON="\$REPO_ROOT\/apps\/desktop\/package\.json"/)
+      expect(code).toMatch(/"version"/)
+    }
   })
 })
 
@@ -703,6 +882,33 @@ describe('one commercial gate — builder + fetch-runtime literals (#233, #234)'
     expect(verdicts[0]).toBeGreaterThan(guardAt)
   })
 
+  // T5.10 (W-33's envelope half; D12): both builders take the release envelope's path and hand it to the gate in its one
+  // call line. The .sh array always holds the three flags, so it is never empty under Bash 3.2's `set -u`; the .ps1
+  // splats an array that is empty without the flag. The executions are script-execution.test.ts's.
+  it('both builders document the release envelope in their help (T5.10)', () => {
+    const ps1 = repoText('scripts/build-commercial-drive.ps1')
+    const ps1Help = ps1.slice(0, ps1.indexOf('#>'))
+    expect(ps1Help).toMatch(/^\.PARAMETER ReleaseEnvelope\r?$/m)
+    expect(ps1Help).toMatch(/^ {2}\.\\scripts\\build-commercial-drive\.ps1 .* -ReleaseEnvelope \S+/m)
+    const shHelp = repoText('scripts/build-commercial-drive.sh')
+      .split(/\r?\n/)
+      .filter((l) => l.startsWith('#'))
+      .join('\n')
+    expect(shHelp).toContain('[--release-envelope <path>]')
+    expect(shHelp).toMatch(/^# {3}--release-envelope /m)
+  })
+
+  it('both builders hand the gate the release envelope in its one call line (T5.10)', () => {
+    const ps1 = codeLines('scripts/build-commercial-drive.ps1').map((l) => l.text.trim())
+    expect(ps1.filter((l) => l.includes('$gateTool --target'))).toEqual([expect.stringMatching(/ @envelopeArgs$/)])
+    expect(ps1).toContain('$envelopeArgs = @()')
+    expect(ps1).toContain("if ($ReleaseEnvelope) { $envelopeArgs = @('--release-envelope', $ReleaseEnvelope) }")
+    const sh = codeLines('scripts/build-commercial-drive.sh').map((l) => l.text.trim())
+    expect(sh.filter((l) => l.includes('node "$GATE_TOOL"'))).toEqual(['node "$GATE_TOOL" "${GATE_ARGS[@]}" || GATE_EXIT=$?'])
+    expect(sh).toContain('GATE_ARGS=(--target "$TARGET" --platforms "$PLATFORMS" --app-version "$APP_VERSION")')
+    expect(sh).toContain('[[ -n "$RELEASE_ENVELOPE" ]] && GATE_ARGS+=(--release-envelope "$RELEASE_ENVELOPE")')
+  })
+
   it('build-commercial-drive.ps1 passes -Commercial to every fetch-runtime run', () => {
     const code = codeLines('scripts/build-commercial-drive.ps1').map((l) => l.text)
     const runs = code.filter((l) => l.includes("Run 'fetch-runtime.ps1'")).length
@@ -819,7 +1025,9 @@ const SHELL_SCRIPTS = [
     .filter((f) => f.endsWith('.sh'))
     .map((f) => `scripts/${f}`),
   'launchers/start-hilbertraum.sh',
-  'launchers/Start HilbertRaum.command'
+  'launchers/Start HilbertRaum.command',
+  // App-update P7 (T7.13; record §5.5 "bash rules"): stock Bash 3.2 on macOS after its re-exec, POSIX sh before it.
+  'launchers/apply/apply.sh'
 ]
 
 describe('shell scripts — runnable under macOS stock Bash 3.2', () => {
@@ -989,14 +1197,184 @@ describe('what the scripts copy onto a drive', () => {
   })
 })
 
+// The apply scripts (app-update P7, T7.13; record §5.5 "cmd rules": a .cmd is CR LF in the repo, `.gitattributes`'s
+// `launchers/apply/*.cmd text eol=crlf`, W-81; "bash rules": LF only) keep the same line ends as the start files.
 describe('launchers keep the line endings their shell needs (audit M20)', () => {
-  it.each(['launchers/Start HilbertRaum.cmd', 'launchers/READ ME FIRST.txt'])('%s is CRLF on every line', (rel) => {
+  it.each(['launchers/Start HilbertRaum.cmd', 'launchers/READ ME FIRST.txt', 'launchers/apply/apply.cmd'])('%s is CRLF on every line', (rel) => {
     const text = repoText(rel)
     expect(text.length).toBeGreaterThan(0)
     expect(text.match(/(?<!\r)\n/g) ?? []).toEqual([])
   })
 
-  it.each(['launchers/Start HilbertRaum.command', 'launchers/start-hilbertraum.sh'])('%s has no CR', (rel) => {
+  it.each(['launchers/Start HilbertRaum.command', 'launchers/start-hilbertraum.sh', 'launchers/apply/apply.sh'])('%s has no CR', (rel) => {
     expect(repoText(rel)).not.toContain('\r')
+  })
+})
+
+// App-update W-17, W-20 (T3.3b; docs/app-updates.md §8.4, §8.5): the Kit builders write config/kit-support.txt and then
+// config/drive-release.json as the build's last writes, through two node helpers every CI leg runs directly
+// (kit-support.test.ts, drive-release.test.ts). No row can run a builder's writing steps (they download first), so where
+// and how the twins call the helpers is read here as text, the one proof F1 of the T3.3b sheet leaves. prepare-drive makes
+// the same record call through the same runner and is run in script-execution.test.ts; the runner rows below hold the
+// builder's runner to prepare-drive's, byte for byte.
+describe('the Kit builders write the support end, then the release record, as their last writes (app-update W-17, W-20)', () => {
+  interface Twin {
+    rel: string
+    prep: string
+    /** The step-6 line that captures the hashes, the close of the verify-only guard, and step 1's line. */
+    generate: string
+    close: string
+    step1: string
+    /** The runner's definition line and how a call to it starts. */
+    runner: string
+    call: string
+    /** How a call names each helper's path, and the target it hands on. */
+    record: string
+    stamp: string
+    target: string
+  }
+  const TWINS: Twin[] = [
+    {
+      rel: 'scripts/build-commercial-drive.ps1',
+      prep: 'scripts/prepare-drive.ps1',
+      generate: "Run 'verify-models.ps1' @{ Target = $Target; Generate = $true }",
+      close: '} # end of steps 1-6 (skipped by -VerifyOnly)',
+      step1: "Step 1 'Lay out the drive (commercial policy: encryption required, no phone-home)'",
+      runner: 'function Invoke-NodeHelper([string]$node, [string]$prefix, [string[]]$helperArgs) {',
+      call: 'Invoke-NodeHelper ',
+      record: '$ReleaseHelper',
+      stamp: '$KitSupportHelper',
+      target: "'--target', $NodeTarget"
+    },
+    {
+      rel: 'scripts/build-commercial-drive.sh',
+      prep: 'scripts/prepare-drive.sh',
+      generate: 'bash "$SCRIPT_DIR/verify-models.sh" --target "$TARGET" --generate',
+      close: 'fi # end of steps 1-6 (skipped by --verify-only)',
+      step1: 'step 1 "Lay out the drive (commercial policy: encryption required, no phone-home)"',
+      runner: 'node_helper() {',
+      call: 'node_helper ',
+      record: '"$RELEASE_HELPER"',
+      stamp: '"$KIT_SUPPORT_HELPER"',
+      target: '--target "$TARGET"'
+    }
+  ]
+  const trimmed = (rel: string): string[] => codeLines(rel).map((l) => l.text.trim())
+  /** The code lines that hand `helper` to a call (its own definition line left out), with their index. */
+  const callsOf = (lines: string[], helper: string): Array<{ at: number; line: string }> =>
+    lines.flatMap((line, at) => (line.includes(helper) && !line.startsWith(`${helper} =`) ? [{ at, line }] : []))
+  /** The flags a call line passes, quoted or not. */
+  const flagsOf = (line: string): string[] => [...line.matchAll(/(?:^|[\s,('"])(--[a-z][a-z-]*)/g)].map((m) => m[1])
+  /** What writes onto a drive in these scripts: a child script, a copy, a node helper, a folder, a mode, a file write. */
+  const WRITES = /\bRun '|Copy-Item|Invoke-NodeHelper |New-Item|Set-Content|WriteAllText|\bbash "|\bcp |\bnode_helper |\bmkdir |\bchmod /
+
+  it.each(TWINS)('$rel calls write-drive-release.mjs once, with --target alone, after step 6 and inside the verify-only guard, as the last write', (t) => {
+    const lines = trimmed(t.rel)
+    expect(lines.filter((l) => l.includes('scripts/lib/write-drive-release.mjs')), 'one spelling of the helper path').toHaveLength(1)
+    const calls = callsOf(lines, t.record)
+    expect(calls.map((c) => c.line)).toEqual([expect.stringContaining(t.call)])
+    const [call] = calls
+    expect(flagsOf(call.line)).toEqual(['--target'])
+    expect(call.line).toContain(t.target)
+    expect(call.line, 'shows the lines starting drive-release.json').toMatch(/ '?drive-release\.json'? /)
+    const generateAt = lines.indexOf(t.generate)
+    const closeAt = lines.indexOf(t.close)
+    expect(generateAt).toBeGreaterThan(-1)
+    expect(closeAt).toBeGreaterThan(generateAt)
+    expect(call.at).toBeGreaterThan(generateAt)
+    expect(call.at).toBeLessThan(closeAt)
+    expect(lines.slice(call.at + 1, closeAt).filter((l) => WRITES.test(l)), 'nothing writes after the record').toEqual([])
+  })
+
+  // PowerShell 5.1's native-argument quoting: a trailing backslash before the closing quote of a space-holding path
+  // escapes the quote, so node is handed the target without it (a bare drive root keeps its own). T3.8: the gate's call
+  // takes the same $NodeTarget, so the trim rule is spelled once.
+  it('build-commercial-drive.ps1 hands node the target without a trailing backslash, a bare drive root excepted, the gate included', () => {
+    const lines = trimmed('scripts/build-commercial-drive.ps1')
+    const full = lines.indexOf('$Target = [System.IO.Path]::GetFullPath($Target)')
+    const trim = lines.indexOf("$NodeTarget = $Target.TrimEnd('\\')")
+    expect(full).toBeGreaterThan(-1)
+    expect(trim).toBeGreaterThan(full)
+    expect(lines[trim + 1]).toBe("if ($NodeTarget -match '^[A-Za-z]:$') { $NodeTarget += '\\' }")
+    expect(lines.filter((l) => l.startsWith('$NodeTarget ')), 'set once').toHaveLength(1)
+    expect(lines.filter((l) => l.includes(".TrimEnd('\\')")), 'one trim rule').toHaveLength(1)
+    expect(lines.filter((l) => l.includes('$gateTarget')), 'no second spelling').toEqual([])
+    expect(lines.filter((l) => l.includes('$gateTool --target'))).toEqual([expect.stringContaining('$gateTool --target $NodeTarget ')])
+  })
+
+  it('both builders check the stamp before step 1 and write it right before the record, with the same flags', () => {
+    const flags = TWINS.map((t) => {
+      const lines = trimmed(t.rel)
+      expect(lines.filter((l) => l.includes('scripts/lib/write-kit-support.mjs')), `${t.rel}: one spelling of the helper path`).toHaveLength(1)
+      const calls = callsOf(lines, t.stamp)
+      expect(calls.map((c) => c.line), t.rel).toEqual([expect.stringContaining(t.call), expect.stringContaining(t.call)])
+      const [check, write] = calls
+      for (const c of calls) {
+        expect(c.line, t.rel).toContain(t.target)
+        expect(c.line, `${t.rel}: shows the lines starting kit-support.txt`).toMatch(/ '?kit-support\.txt'? /)
+      }
+      expect(check.at, `${t.rel}: the check comes before step 1`).toBeLessThan(lines.indexOf(t.step1))
+      expect(write.at, `${t.rel}: the write comes after step 6`).toBeGreaterThan(lines.indexOf(t.generate))
+      expect(write.at, `${t.rel}: the stamp is written before the record`).toBeLessThan(callsOf(lines, t.record)[0].at)
+      return calls.map((c) => flagsOf(c.line))
+    })
+    expect(flags[0]).toEqual([['--target', '--support-end', '--check'], ['--target', '--support-end']])
+    expect(flags[1]).toEqual(flags[0])
+  })
+
+  // The runner is executed through prepare-drive (script-execution.test.ts: a stub node's other lines are not shown, its
+  // exit code is the result), so the builder's must be that one: node --no-warnings, the helper's own lines only, and in
+  // PowerShell 5.1 the merged stderr under 'Continue', since under 'Stop' its first line would end the build.
+  it.each(TWINS)("$rel runs its helpers through prepare-drive's own runner, byte for byte", (t) => {
+    const block = (rel: string): string[] => {
+      const lines = repoText(rel).split(/\r?\n/)
+      const start = lines.indexOf(t.runner)
+      expect(start, `${rel}: the runner`).toBeGreaterThan(-1)
+      const end = lines.indexOf('}', start)
+      expect(end, `${rel}: the runner's close`).toBeGreaterThan(start)
+      return lines.slice(start, end + 1)
+    }
+    const runner = block(t.rel)
+    expect(runner).toEqual(block(t.prep))
+    expect(runner.join('\n')).toContain('--no-warnings')
+    if (t.rel.endsWith('.ps1')) expect(runner.map((l) => l.trim())).toContain("$ErrorActionPreference = 'Continue'")
+  })
+
+  it.each(['scripts/prepare-drive.ps1', 'scripts/prepare-drive.sh'])('%s calls write-drive-release.mjs once, with --target alone, after the assets block', (rel) => {
+    const ps1 = rel.endsWith('.ps1')
+    const lines = trimmed(rel)
+    expect(lines.filter((l) => l.includes('lib/write-drive-release.mjs')), 'one spelling of the helper path').toHaveLength(1)
+    const calls = callsOf(lines, ps1 ? '$ReleaseHelper' : '"$RELEASE_HELPER"')
+    expect(calls.map((c) => c.line)).toEqual([expect.stringContaining(ps1 ? 'Invoke-NodeHelper ' : 'node_helper ')])
+    expect(flagsOf(calls[0].line)).toEqual(['--target'])
+    expect(calls[0].line).toContain(ps1 ? "'--target', $NodeTarget" : '--target "$TARGET"')
+    // Both ends of the assets block: the -WithAssets branch's last line and the other branch's.
+    const tails = [lines.findIndex((l) => l.includes('Now capture real hashes:')), lines.findIndex((l) => l.includes('to verify checksums.'))]
+    for (const tail of tails) expect(tail).toBeGreaterThan(-1)
+    expect(calls[0].at).toBeGreaterThan(Math.max(...tails))
+    expect(calls[0].at).toBeLessThan(lines.findIndex((l) => l.includes('Launch from the drive with HILBERTRAUM_DRIVE_ROOT')))
+  })
+
+  // Release 1 and every later version read the stamp for ever, and nothing but the Kit builder writes it (W-17; record
+  // §6.9, the upgrade coverage of §10: byte-identical after an update, a fallback and "Go back").
+  it('only the two Kit builders name the stamp writer, and the format module imports nothing that writes', () => {
+    const notComment = (l: string): boolean => !/^\s*(#|\/\/|\*|\/\*)/.test(l)
+    const scripts = readdirSync(join(REPO_ROOT, 'scripts'))
+      .filter((f) => /\.(ps1|sh)$/.test(f))
+      .map((f) => `scripts/${f}`)
+    const lib = readdirSync(join(REPO_ROOT, 'scripts', 'lib'))
+      .filter((f) => /\.m?js$/.test(f) && f !== 'write-kit-support.mjs')
+      .map((f) => `scripts/lib/${f}`)
+    const src = filesUnder(join(REPO_ROOT, 'apps', 'desktop', 'src'), /\.(ts|tsx|mts|js|mjs)$/).map((p) =>
+      p.slice(REPO_ROOT.length + 1).split('\\').join('/')
+    )
+    expect(src.length, 'the walk found the app').toBeGreaterThan(100)
+    const naming = [...scripts, ...lib, ...src].filter((rel) => repoText(rel).split('\n').filter(notComment).some((l) => l.includes('write-kit-support')))
+    expect(naming.sort()).toEqual(['scripts/build-commercial-drive.ps1', 'scripts/build-commercial-drive.sh'])
+    const fsImport = /import\s*\{([^}]*)\}\s*from\s*'node:fs'/.exec(repoText('apps/desktop/src/main/services/updates/kit-support.ts'))
+    expect(fsImport, 'kit-support.ts imports node:fs').not.toBeNull()
+    const names = fsImport![1].split(',').map((n) => n.trim()).filter((n) => n !== '')
+    expect(names.length).toBeGreaterThan(0)
+    expect(names.filter((n) => /write|append|rename|unlink|rm|mkdir|copy|cp|truncate|chmod|chown|utimes|link/i.test(n))).toEqual([])
   })
 })

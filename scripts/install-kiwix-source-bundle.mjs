@@ -130,7 +130,10 @@ function buildSourcesMd(bundle) {
   lines.push('| --- | --- | --- | --- | --- | --- | --- |')
   for (const f of bundle.files) {
     const bytes = typeof f.size_bytes === 'number' ? String(f.size_bytes) : 'n/a'
-    lines.push(`| ${f.component} | ${f.version} | ${f.license} | \`${f.name}\` | ${bytes} | \`${f.sha256}\` | ${f.url} |`)
+    // A re-hosted archive's `url` is the project's copy (app-update T5.14); the column names where upstream publishes
+    // it, its `upstream_url` (a plain note the app's validator ignores), and an archive that is not re-hosted its `url`.
+    const upstream = typeof f.upstream_url === 'string' && f.upstream_url.trim() !== '' ? f.upstream_url : f.url
+    lines.push(`| ${f.component} | ${f.version} | ${f.license} | \`${f.name}\` | ${bytes} | \`${f.sha256}\` | ${upstream} |`)
   }
   lines.push('')
   lines.push('Verify an archive against the table above:')

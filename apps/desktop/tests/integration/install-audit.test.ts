@@ -53,6 +53,7 @@ import { makeSizeOnlyZip } from '../helpers/archives'
 import { bodyFetch, hangingFetch, runToEnd } from '../helpers/download-fixtures'
 import { invoke, type IpcHandlers } from '../helpers/ipc'
 import { ctxWith, freshRoot, seededDb } from '../helpers/performance-fixture'
+import { NO_MANIFEST_SOURCES } from '../helpers/manifest-sources'
 import { until } from '../helpers/hang-budget'
 
 const handlers = ipcState.handlers as IpcHandlers
@@ -141,7 +142,7 @@ function harness(
     : recorder
   const ctx = ctxWith(root, db, {
     paths: { rootPath: root, workspacePath: join(root, 'workspace'), configPath: join(root, 'config') },
-    manifestsDir: null,
+    manifestSources: NO_MANIFEST_SOURCES,
     bundledManifestsDir: manifests,
     audit,
     embedder: {},

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, afterEach } from 'vitest'
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { openDatabase, type Db } from '../../src/main/services/db'
@@ -386,6 +386,8 @@ describe('readZimMetadata (via registerPack) — the throwaway meta dir on an un
 // what "the child ignored SIGTERM" means (#301).
 
 interface ServeSpawnRecord {
+  /** The program started (T8.8 E1: the one the lookup named at this start). */
+  command: string
   args: string[]
   /** The child's working directory: the library's folder (#787). */
   cwd: string | undefined
@@ -480,10 +482,11 @@ function svcHarness(
         .sort()
   }
 
-  const serveSpawn: SpawnFn = (_command, args, options) => {
+  const serveSpawn: SpawnFn = (command, args, options) => {
     const child = new ServeFakeChild(servePid++, harness.nextChildMode)
     const priorChildrenAllExited = serveSpawns.every((s) => s.child.exited)
     serveSpawns.push({
+      command,
       args: [...args],
       cwd: options.cwd === undefined ? undefined : String(options.cwd),
       libraryXmlPath: argvPath(args[args.indexOf('--library') + 1] as string, options.cwd),
@@ -823,6 +826,30 @@ describe('ZimService + KiwixServer — generations, publication and cancellation
     }
   })
 
+  // App-update T8.8 E1 (F-31, record §6.6 "The lookup": "read anew each time, never kept"): kiwix-serve is read through
+  // the lookup at each child start, never kept from the server's first start. The resolver names `<os>@<P>/` once a
+  // switch made it complete and `<os>/` again once it is not (a lock's suspend between them, as the app keeps running).
+  it('each kiwix-serve start spawns the program the lookup names at that start, never one kept from an earlier start (T8.8 E1)', async () => {
+    const tools = (dir: string): { serve: string; manage: string } => ({
+      serve: join(dir, 'kiwix-serve'),
+      manage: join(dir, 'kiwix-manage')
+    })
+    const release1 = join(tmpdir(), 'kiwix-tools', 'linux')
+    const pinFolder = join(tmpdir(), 'kiwix-tools', 'linux@3.8.2')
+    let lookup = release1
+    const h = svcHarness({ resolveTools: () => tools(lookup) })
+    await h.addPack('alpha.zim')
+    await svcPort(h.svc.ensureServer(h.db))
+    await h.svc.suspend()
+    lookup = pinFolder
+    await svcPort(h.svc.ensureServer(h.db))
+    await h.svc.suspend()
+    lookup = release1
+    await svcPort(h.svc.ensureServer(h.db))
+    expect(h.serveSpawns.map((s) => s.command)).toEqual([tools(release1).serve, tools(pinFolder).serve, tools(release1).serve])
+    await h.svc.stop()
+  })
+
   // …and kiwix-manage, which builds the served library: every pack would fail alike, so the build stops
   // instead of skipping each pack — an empty library published for the revision was a latch too.
   it('a kiwix-manage whose install file could not be read fails the build without latching: the next ask builds and starts (#1012)', async () => {
@@ -1017,6 +1044,48 @@ describe('ZimService + KiwixServer — generations, publication and cancellation
     h.svc.setPackEnabled(h.db, alpha, true) // revision 3
     const port = await svcPort(h.svc.ensureServer(h.db))
     expect(h.svc.serverState()).toMatchObject({ revision: 3, build: 3, generation: 4, port, alive: true })
+    await h.svc.stop()
+  })
+
+  // W-71 (app-update wave, T2.14 fix round 1, review R1-1): a natural-crash restart resolves the packs again. A served
+  // pack's file replaced in place by one in a newer ZIM format while the session ran (no Refresh, no lock) must not reach
+  // the restarted kiwix-serve through the earlier build: the restart builds a library without it and removes the earlier
+  // one. (T05's step (5) keeps the other half: with the files unchanged the restart reuses the build.)
+  it('a crash restart after a served file turned into a newer ZIM format builds a library without it (W-71)', async () => {
+    const h = svcHarness()
+    const alpha = await h.addPack('alpha.zim')
+    const beta = await h.addPack('beta.zim')
+    expect([...(await h.svc.ensureServer(h.db))!.names.keys()].sort()).toEqual([alpha, beta].sort())
+    const firstBuild = h.serveSpawns[h.serveSpawns.length - 1]!.libraryXmlPath
+    writeZimFixture(join(h.zimDir, 'alpha.zim'), alpha, { major: 7, trailing: 'body of alpha.zim' })
+    h.lastServeChild().emit('exit', 1, null) // kiwix-serve dies on its own
+    await tick()
+    const addsBefore = h.buildAdds.length
+
+    const restarted = await h.svc.ensureServer(h.db)
+    const child = h.serveSpawns[h.serveSpawns.length - 1]!
+    expect(child.libraryXmlPath).not.toBe(firstBuild)
+    const library = readFileSync(child.libraryXmlPath, 'utf8')
+    expect(library).not.toContain('alpha.zim')
+    expect(library).toContain('beta.zim')
+    expect(h.buildAdds.slice(addsBefore).map((a) => basename(a.zimPath))).toEqual(['beta.zim'])
+    expect([...restarted!.names.keys()]).toEqual([beta])
+    expect(h.builds()).toEqual([basename(child.libraryXmlPath)]) // the earlier build is removed
+    await h.svc.stop()
+  })
+
+  it('a crash restart after the only served file turned into a newer ZIM format serves nothing and starts no child (W-71)', async () => {
+    const h = svcHarness()
+    const alpha = await h.addPack('alpha.zim')
+    expect(await h.svc.ensureServer(h.db)).not.toBeNull()
+    writeZimFixture(join(h.zimDir, 'alpha.zim'), alpha, { major: 7, trailing: 'body of alpha.zim' })
+    h.lastServeChild().emit('exit', 1, null)
+    await tick()
+    const spawnsBefore = h.serveSpawns.length
+
+    expect(await h.svc.ensureServer(h.db)).toBeNull()
+    expect(h.serveSpawns).toHaveLength(spawnsBefore)
+    expect(h.builds()).toEqual([]) // neither the empty build nor the earlier one is left
     await h.svc.stop()
   })
 

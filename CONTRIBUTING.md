@@ -30,6 +30,15 @@ also CLA §7 for submissions on behalf of third parties.
 - No cloud dependencies, hosted AI APIs, telemetry, or analytics.
 - Keep the app fully usable offline.
 - Never commit model weights, user data, embeddings, logs, or generated files.
+  The one exception is the golden fixtures under `apps/desktop/tests/fixtures/` (`vault-golden/`, `readers/`,
+  `display-map/`, `schema-meta/` and every other path `golden-fixtures.sha256` names): written from released tags
+  or from a frozen contract on purpose, committed as reviewable evidence (as `eval/results/` is), and locked by that
+  manifest (`repo-hygiene.test.ts`). They are not "generated files" in this rule's sense. A change to one is a
+  reviewed event: a golden verdict never changes (a later release adds files and lines only), and the file's line in
+  `golden-fixtures.sha256` changes in the same commit. `.gitignore` drops some names without a word, so a fixture's name avoids `*.log`, `*.db`,
+  `*.sqlite*`, `*.bin`, `*.gguf`, `*.onnx`, `*.safetensors`, `*.key`, `*.cer`, `*.pfx`, `*.p12`, `.env*` and the
+  folders `models/`, `workspace/`, `logs/`, `dist/`, `out/`, `coverage/` and `screenshots/` (the full list is
+  `.gitignore`). Check every new file with `git status --short --ignored`: none may show as `!!`.
 - No hardcoded absolute developer paths; support Windows/macOS/Linux.
 - Keep service boundaries clean so runtimes can be swapped.
 
@@ -424,8 +433,10 @@ npm run test:watch --workspace apps/desktop -- tests/unit/some-file.test.ts   # 
   stayed green with the write-side normalizer deleted and junk stored. Read the raw `value_json` with
   `rawSetting` (`tests/helpers/db-fixtures.ts`).
 
-The same `typecheck`/`build`/`test` chain runs in CI on every PR and on pushes to `master`
-(`.github/workflows/ci.yml`); a branch pushed **without** an open PR intentionally gets no CI — the
+The same `typecheck`/`build`/`test` chain runs in CI on every PR, on pushes to `master` and on
+pushes to a maintainer's throwaway `ci/**` branch (`.github/workflows/ci.yml`; there the aggregate job
+is named `ci-branch-success`, never the required `ci-success`); a branch pushed **without** an open
+PR and outside `ci/**` intentionally gets no CI — the
 PR is the gate, so open a **draft PR** to run CI on a work-in-progress branch. The env-gated
 `HILBERTRAUM_*` manual smoke matrix stays a separate human gate (see
 [`docs/packaging.md`](docs/packaging.md)).
@@ -729,6 +740,15 @@ unit-tested source lives in `apps/desktop/src/main/services/` (`drive.ts`, `asse
 PR.** Script↔TS drift in safety-critical paths (hash verification, the commercial ship gate) was
 the root cause of both Critical findings in the post-MVP audits — treat any divergence as a bug.
 
+## Files an app update replaces on a drive
+An app update refreshes some files on a prepared drive, but only where it recognises their old
+content. `scripts/release/owned-hashes.txt` lists the content of every version so far. **When you change one of
+these files, run `node scripts/release/owned-hashes.mjs` and commit the table in the same PR** (about 2 minutes;
+your clone needs the `v*` tags): `docs/user-guide.md`, `docs/troubleshooting.md`, `PRIVACY.md`, `LICENSE`,
+`THIRD-PARTY-NOTICES.md`, `DRIVE-NOTICES.md`, the start files and `READ ME FIRST.txt` under `launchers/`, and the
+`.yaml`, `.yml` and `README.md` files under `model-manifests/`. A dependency bump that changes
+`THIRD-PARTY-NOTICES.md` counts too. Without it, `owned-hashes-table.test.ts` is red on every CI leg.
+
 ## Security issues
 Report suspected vulnerabilities **privately** per [`SECURITY.md`](SECURITY.md) — do **not** open a
 public issue or PR for an undisclosed vulnerability.
@@ -737,3 +757,7 @@ public issue or PR for an undisclosed vulnerability.
 HilbertRaum is licensed **GPL-3.0-or-later** (see [`LICENSE`](LICENSE)). Public contributions are
 distributed under GPL-3.0-or-later; in addition, the [CLA](#license-and-cla) grants the Project
 the right to also offer the software under commercial licenses (dual licensing).
+Once in-app updates ship, builds from this repository carry the project's update-signing public keys
+and so accept the project's signed update files. A fork that publishes its own builds should replace
+those keys with its own, or leave the key set empty, which turns in-app updates off; this is technical
+advice, not a licence term (see [`docs/app-updates.md`](docs/app-updates.md) §2.9).

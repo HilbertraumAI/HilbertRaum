@@ -71,9 +71,10 @@ They are **not** bundled: they are GPL-3.0-or-later, and shipping them carries o
 app takes seriously (see the licensing section of the [README](../README.md#license)).
 
 The first time you need them, the **Knowledge packs** panel offers to install them — a dialog
-states the download size, the license and the source (`download.kiwix.org`), and asks you to
-accept the license before it fetches and SHA-256-verifies the pinned kiwix-tools 3.8.1 build
-for your platform. A mirror of that offer sits on the **AI Model** screen. The install needs
+states the download size, the license and the source (on Windows `download.kiwix.org`, on macOS and
+Linux the project's files-only release `engines-1` on GitHub), and asks you to accept the license
+before it fetches and SHA-256-verifies the pinned kiwix-tools 3.8.1 build for your platform. A
+mirror of that offer sits on the **AI Model** screen. The install needs
 **Settings → Allow internet access for downloads and updates** to be on (it is on by
 default) and a drive policy that permits downloads.
 
@@ -90,7 +91,11 @@ scripts/fetch-runtime.sh --target /Volumes/HILBERTRAUM --family kiwix_tools
 
 Both paths write an install marker that hashes every file, so the binaries are verified before
 every spawn. Unzipping the release under `runtime/kiwix-tools/<os>/` by hand still works as a
-last resort, but leaves no marker and no integrity check. If the panel says the tools are
+last resort, but leaves no marker and no integrity check. After an app update, the in-app install
+may put the tools into a folder of their own, `runtime/kiwix-tools/<os>@<pin>/` (a pin folder,
+[`drive-layout.md`](drive-layout.md) "Pin folders"); while that folder is complete, the app starts
+the tools from there and not from `<os>/`. The app never updates tools that are already installed.
+If the panel says the tools are
 missing, [`troubleshooting.md`](troubleshooting.md#the-panel-says-kiwix-tools-are-missing) has
 the full recovery path.
 

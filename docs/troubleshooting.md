@@ -1,7 +1,8 @@
 # HilbertRaum — Troubleshooting
 
-Quick answers to common situations. Everything here is normal, local, and offline — none of
-these steps require the internet.
+Quick answers to common situations. Everything here is local, and almost every step works
+offline: the few that need the internet say so (downloading an AI model, an AI engine or an update
+file).
 
 ---
 
@@ -62,21 +63,51 @@ chmod +x HilbertRaum-<version>.AppImage
 ./HilbertRaum-<version>.AppImage
 ```
 
-**"dlopen(): error loading libfuse.so.2" / "AppImages require FUSE to run".** AppImages need the
-older FUSE 2 library, which newer distributions no longer install by default. Install it once:
+**"Error: $FUSERMOUNT_PROG not set" (exit code 127): the computer needs FUSE 3.** The AppImage
+mounts itself through FUSE 3, with the `fusermount3` program (or `fusermount`). Without that program
+it stops at once with this message. Install the package once:
+
+- Ubuntu, Debian, Linux Mint: `sudo apt install fuse3`
+- Fedora: `sudo dnf install fuse3`
+
+FUSE also needs the device `/dev/fuse`; without it the AppImage cannot mount itself either (what it
+prints then has not been checked). Start it without FUSE, as below.
+
+No administrator rights on this computer, or no `/dev/fuse`? Start the app without FUSE instead, with
+a temporary folder only you can write into (a folder under your home folder, made once):
+
+```bash
+mkdir -p "$HOME/.cache/hilbertraum-tmp" && chmod 700 "$HOME/.cache/hilbertraum-tmp"
+TMPDIR="$HOME/.cache/hilbertraum-tmp" APPIMAGE_EXTRACT_AND_RUN=1 ./start-hilbertraum.sh            # prepared drive
+TMPDIR="$HOME/.cache/hilbertraum-tmp" APPIMAGE_EXTRACT_AND_RUN=1 ./HilbertRaum-<version>.AppImage   # downloaded AppImage
+```
+
+The AppImage then unpacks itself into a folder named `appimage_extracted_…` in that temporary folder,
+about 460 MB, so the first start takes longer. The folder is kept and reused at the next start of the
+same version, each version gets its own, and HilbertRaum never removes them, so delete old ones yourself
+when you need the space. Use a private folder like this one every time: the AppImage uses a folder of
+that name that is already there without checking who made it, so in a temporary folder other people
+can write into (such as `/tmp`) someone else could put one there first.
+
+**"fopen error: Permission denied" and "Failed to extract AppImage" (exit code 127) on a start without
+FUSE.** A folder of the unpacked folder's name already stands in the temporary folder and belongs to
+someone else. Start the app with your own temporary folder, as shown above.
+
+**Exit code 126 ("Permission denied") on a drive mounted `noexec`.** No AppImage can start from a
+drive that the system mounted with the `noexec` option, with FUSE or without it. Mount the drive
+again without `noexec` (`mount` lists each mount's options).
+
+**HilbertRaum 0.1.66 or older: "dlopen(): error loading libfuse.so.2" / "AppImages require FUSE to
+run".** The AppImages of those versions use the older FUSE 2 library, which newer distributions no
+longer install by default; later versions do not need it. Update the app, or install the library
+once:
 
 - Ubuntu 24.04 and later: `sudo apt install libfuse2t64`
 - Ubuntu 22.04, Debian, Linux Mint: `sudo apt install libfuse2`
 - Fedora: `sudo dnf install fuse-libs`
 
-No administrator rights on this computer? Start the app without FUSE instead. It then unpacks
-itself into a temporary folder on every start (about 430 MB, listed file by file in the terminal,
-and removed again when the app quits), so starting takes longer:
-
-```bash
-APPIMAGE_EXTRACT_AND_RUN=1 ./start-hilbertraum.sh            # prepared drive
-APPIMAGE_EXTRACT_AND_RUN=1 ./HilbertRaum-<version>.AppImage   # downloaded AppImage
-```
+`APPIMAGE_EXTRACT_AND_RUN=1` starts those versions without FUSE too; they unpack into a temporary
+folder at every start and remove it again when the app quits.
 
 **You do not need `--no-sandbox`.** Advice for other Electron apps often says to add it when an
 AppImage aborts with a `chrome-sandbox` or "SUID sandbox helper" error. HilbertRaum's AppImage
@@ -107,9 +138,10 @@ can be missing on minimal or server installations. Install it once:
 - Ubuntu, Debian, Linux Mint: `sudo apt install libgomp1`
 - Fedora: `sudo dnf install libgomp`
 
-The voice engine (dictation and audio import), where one is installed, needs the same library.
-If the banner names another library, install the package that provides it with your software
-manager.
+The voice engine (dictation and audio import) the app installs on Linux does not need it: it is
+built without OpenMP (see "Voice dictation and audio import on a Mac or Linux computer" below); a
+copy someone compiled by hand may. If the banner names another library, install the package that
+provides it with your software manager.
 
 **Linux: "It needs a newer Linux".** The engine is built for 2022-era systems and newer. It needs
 glibc 2.34, the C++ library of GCC 12 (`GLIBCXX_3.4.30`) and OpenSSL 3. That means **Ubuntu 22.04,
@@ -150,6 +182,9 @@ If the drive does not allow downloads (an offline Kit), or this computer has no 
 - Otherwise do it by hand: quit the app, delete the engine folder on the drive
   (`runtime/llama.cpp/win`, `…/mac` or `…/linux`; for the voice engine `runtime/whisper.cpp/…`),
   start the app again on a computer with internet, and install the engine from the AI Model screen.
+- After an update of HilbertRaum, the engine it runs may be the new one, in a folder named after its
+  version (`runtime/llama.cpp/win@…`, `…/mac@…`, `…/linux@…`); for that folder, see "The new AI
+  engine's files are damaged" below, whose repair also works from files without internet.
 - Whoever prepares drives with the scripts can run `fetch-runtime` again: it fetches an engine whose
   install record is damaged again. Should it report the engine already installed while the app still
   refuses it, delete the engine folder first, then run it.
@@ -173,11 +208,37 @@ the AI Model screen:
 
 ---
 
+## Voice dictation and audio import on a Mac or Linux computer
+
+The voice engine (the program that turns speech into text) exists for Windows on x64, for Macs with
+Apple Silicon and for Linux on x64. HilbertRaum builds the Mac and Linux versions itself, from the
+same whisper.cpp source as the Windows one. On a Kit it is already on the drive; on another drive
+the AI Model screen offers **Install voice engine** ("Add voice dictation"). What it needs:
+
+- **Mac:** Apple Silicon and macOS 12 or newer.
+- **Linux:** glibc 2.34 or newer, as for the AI engine (Ubuntu 22.04, Debian 12 or Fedora 36, or
+  newer), and a processor with AVX2. It needs no other system library.
+
+On an older Linux or a processor without AVX2 the voice engine cannot run. On an older Linux the
+app says so. On a processor without AVX2 it only says, each time, that the recording could not be
+transcribed ("Could not transcribe that — try again." for a dictation), and the AI Model screen
+shows no problem (a known limitation). On an Intel
+Mac or a Linux computer with an ARM processor there is no voice engine to install: the dictation
+hint says that voice dictation is not available on this computer yet, the speech-model card that
+the app cannot install the voice engine on this computer, and an audio import fails with "not
+available on this operating system yet". Everything else works.
+
+---
+
 ## "An update for the AI engine is available"
 
 The drive carries an older version of the AI engine (or the voice engine) than this app was built
 and tested with. It still works; the update brings it to the version the app expects.
 **Settings → Diagnostics** shows both versions under *Engine versions*.
+
+Right after an update of HilbertRaum itself, this notice offers **Download AI engine** and **Install
+AI engine from a file…** instead of **Update**: see "The AI engine after an update of HilbertRaum"
+below.
 
 - **To update:** choose **Update** in the notice on the **AI Model** screen. The new version
   downloads, is checked against its pinned checksum and is unpacked beside the old one while your
@@ -201,14 +262,157 @@ and tested with. It still works; the update brings it to the version the app exp
   engine**): the app first puts the new copy in place, so nothing is lost; restarting the app does
   the same. If the other program still holds the folder, the app says so again and changes nothing;
   wait a little longer, or restart the computer. If it keeps happening, see whether your antivirus program reports the engine's files.
+- **No AI engine after an update was cut short, on a drive that cannot be written:** when an update
+  of the engine was interrupted (the app closed or the drive was pulled) and the drive is now
+  write-protected, or another program holds the engine's folder at that moment, the app cannot finish
+  the swap at its start and that session has no AI engine. Make the drive writable (some USB sticks and
+  SD cards have a lock switch), close the other program, then start again: the next start finishes the
+  swap.
 - **"The AI engine is in use right now":** an answer, an import, a translation or a document task is
   running. Wait until it has finished, then choose Update again.
 - **The button is greyed out:** like every download, the update needs **Allow internet access…** in
   Settings and a drive that permits downloads. On a drive whose policy forbids downloads (an
   offline Kit), whoever prepared the drive updates it with the scripts: `prepare-drive` on the
-  drive, then `fetch-runtime` (`packaging.md`).
+  drive, then `fetch-runtime` (`packaging.md`). After an update of HilbertRaum itself, **Install AI
+  engine from a file…** needs no internet (the next section).
 - **A drive used with a newer app** may carry a newer engine than this app expects. The app never
   replaces it with an older one; Diagnostics says "newer than this app expects".
+
+---
+
+## The AI engine after an update of HilbertRaum
+
+An update file brings HilbertRaum itself, not the AI engine (the program that runs the models). When
+the new version is built for a newer AI engine or voice engine than the one on your drive, the first
+run after the update says so on the "After the update" card, on the Home screen and at the top of the
+**AI Model** screen: "This update also brings a new AI engine." and "HilbertRaum can download it once,
+which needs internet access, or you can install it from a file. Until then, HilbertRaum keeps working
+with the current engine." When the card is not shown, the **AI Model** screen says the same in its
+notice "An update for the AI engine is available" (or the voice engine, or both). The offer stays
+until the new engine is installed. The knowledge-pack tools are never offered an update.
+
+The new engine goes into a folder of its own on the drive, beside the current one, named after its
+version (for example `runtime/llama.cpp/win@b12110`; on a Mac `mac@…`, on Linux `linux@…`; the voice
+engine under `runtime/whisper.cpp/`). The current engine stays where it is, so the previous version
+still finds its own engine after **Go back to version {version}**, and so does a computer that has not
+been updated yet. Both need room on the drive; after a later update, HilbertRaum removes the folders
+of older engines it no longer needs.
+
+- **Download AI engine** asks first and shows each file with its size and the address it comes from.
+  Like every download, it needs **Allow internet access…** in Settings and a drive that permits
+  downloads; if the button is greyed out, the line under it says why.
+- **Install AI engine from a file…** needs no internet: see "Installing the AI engine offline" below.
+- Either way, your model keeps answering while the new engine is installed, and pauses for a few
+  seconds only when HilbertRaum switches to it. On the card, "Installing the new AI engine… You can
+  keep working." stands while it runs. When it is done, the offer goes away and HilbertRaum reports
+  "The AI engine was updated." (or the voice engine, or both).
+- **The engine is installed for the system of this computer only.** A drive that also carries
+  HilbertRaum for another system (Windows, Mac, Linux) is offered that system's engine when you use
+  it on such a computer.
+- **"The AI engine is in use right now (an answer, an import, a translation or a document task is
+  running).":** HilbertRaum could not switch to the new engine while the engine was busy. Wait until
+  that has finished, then try again.
+
+### Installing the AI engine offline
+
+**Install AI engine from a file…** installs the new engine from files you fetched on another
+computer. It needs no internet access and works on a drive whose policy forbids downloads.
+
+1. Choose **Install AI engine from a file…**. The dialog lists every file the engine needs (for the AI
+   engine on Windows and Linux two files: the engine and its processor-only fallback; with the voice
+   engine one more), each with its size and the address it comes from, and says: "On another computer,
+   download the files listed here from the addresses shown, and bring them to this computer as they
+   are. Then choose all of them at once in the window that opens next."
+2. On a computer with internet access, download each file from its address. Don't unpack, rename into
+   something else or change them; HilbertRaum recognises each file by its size and checksum, not by its
+   name. Bring them over on a USB stick or a network folder, but not inside the engine's own folders on
+   the HilbertRaum drive (a file chosen from the drive's `runtime/…@….download` folder is removed
+   before it is read).
+3. Back in HilbertRaum, choose **Install AI engine from a file…** again, confirm, and in the window
+   "Install AI engine from a file" choose all of the files at once.
+
+HilbertRaum copies each file onto the drive ("Copying the AI engine files onto the drive… {pct}%"),
+checks the copy against its expected checksum, then unpacks and installs it as a download would be.
+Your own files are only read: they are never changed, moved or deleted. What the messages mean:
+
+| Message | What it means | What to do |
+|---|---|---|
+| "{file} is not one of the AI engine files this version of HilbertRaum needs, so nothing was installed." | A chosen file has the size of a file the engine needs, but not its content: a file for another version of HilbertRaum or for another system, or one that was changed or damaged on the way. Nothing was installed and nothing kept. | Download the files again from the addresses HilbertRaum lists, don't change or unpack them, and choose all of them at once again. |
+| "The AI engine wasn’t installed, because these files were missing from your choice: {files}" | Not every file the engine needs was among the files you chose. Nothing was kept from this try. | Choose all of the files listed for the AI engine at once, in the same window. |
+| "These files were not used, because they are not among the AI engine files this version of HilbertRaum needs: {files}." | A chosen file fits none of the files the engine needs (by its size), so it was not read. It does not stop the others; a second copy of a file already used is skipped without a line. | Nothing, when the engine was installed. Otherwise see the line above it. |
+| "This version of HilbertRaum has no checksum for the AI engine files, …" | This copy of HilbertRaum (a developer build, for example) has no checksum to check a file against. | Use **Download AI engine**, or a released version of HilbertRaum. |
+| "A file you chose couldn’t be read or couldn’t be copied onto the drive, …" | Reading a chosen file or writing its copy failed. | Check that the files can be opened, and that the drive is still connected and isn't write-protected, then try again. |
+| "A copied AI engine file was no longer on the drive when HilbertRaum went to check it, …" | The copy was removed between copying and checking, often by a security program. | Check that the drive is still connected and try again; if it keeps happening, see whether your antivirus program reports the file. |
+| "The AI engine files were checked, but the engine couldn’t be unpacked from them, …" | The files were right, but unpacking them failed (an antivirus program that took an unpacked file, for example). | Try again; if it keeps happening, see whether your antivirus program reports the engine's files. |
+| "There is not enough free space on this drive: the engine needs …" | The unpacked engine would not fit beside the current one. | Free up at least the space it names, then try again. |
+| "The AI engine couldn’t be installed, because files on this drive couldn’t be changed." | A folder on the drive could not be written or removed. | Check that the drive is still connected and isn't write-protected, then try again. |
+| "The engine could not be replaced because another program is using one of its files …" | Another program (an antivirus scan, for example) held one of the engine's files while the new engine was being put in place. What was left is removed at the next start. | Wait a minute and try again. |
+| "The AI engine wasn’t installed, because the workspace was locked." | The workspace was locked before or while the files were copied. | Unlock it and try again. |
+| "The AI engine is already being installed." | Another engine install is running. | Wait until it has finished. |
+| "There is no AI engine to install right now, so nothing was changed." | The new engine is already installed, or this drive needs none now. | Nothing. |
+| "Something went wrong while the AI engine was being installed, …" | An unexpected failure. | Try again. |
+
+### An engine install that didn't finish
+
+When the app closed or the drive was pulled while the new engine was being installed, the next start
+removes the unfinished copy and says: "Installing the new AI engine wasn’t finished last time.
+HilbertRaum removed the unfinished copy and keeps working with the current engine. You can start the
+installation again." Choose **Download AI engine** or **Install AI engine from a file…** again. If it
+keeps failing, the message under the buttons says why: often not enough free space, or a security
+program that removes or holds the new files.
+
+### "The new AI engine's files are damaged"
+
+The new engine's folder lost one of its files, or its install record (`.hilbertraum-runtime.json`) is
+damaged, after it was installed. The notice says "Some of its files on this drive are missing or
+damaged. Install it again to replace them." and "Until then, HilbertRaum keeps working with the
+current engine.": your models keep running on the engine the drive had before. (For the voice engine
+the title is "The new voice engine's files are damaged.") To repair it:
+
+- **Install the AI engine again** downloads a fresh, checked copy into the new engine's folder (it needs
+  internet access, as above);
+- **Install AI engine from a file…** installs it from files, as in "Installing the AI engine offline";
+- **Check again** checks the new engine's folder again, for example after you restored a file that an
+  antivirus program had put in quarantine.
+
+If neither works, delete the new engine's folder by hand as a last resort: quit HilbertRaum, delete
+the folder named after the new version (for example `runtime/llama.cpp/win@b12110`; never the folder
+without `@`), and start HilbertRaum again. It then keeps using the engine the drive had before and
+offers the new one again.
+
+A file of the new engine that was **changed** rather than removed is a different case: the folder still
+looks whole, so HilbertRaum chooses it, its check before the start refuses it, and the AI Model screen
+says "The AI engine can't run on this computer" and that some of its files are missing or damaged
+("The AI engine can't run on this computer" above); the engine the drive had before is not used
+instead. **Install the AI engine again** repairs it; without internet, delete the new engine's
+folder by hand as above.
+
+### An engine folder you placed yourself is not used
+
+HilbertRaum chooses the engine at each start: the new engine's folder when it is complete, else the
+folder without `@`. So, on a drive with a new engine's folder:
+
+- an engine you copy by hand (or with `fetch-runtime`) into the folder without `@` is not used by this
+  version while the new engine's folder is complete; the previous version uses it after **Go back**;
+- a folder you make yourself under the new engine's name is not used (HilbertRaum uses one only when
+  its own install record says it holds exactly that version), and the next install of the new engine
+  replaces it;
+- a folder you rename to another engine version is removed after a later update when that version is
+  older than the running one;
+- a file you choose from inside an engine's `….download` folder is removed before it is read: keep
+  downloaded files elsewhere.
+
+### The drive's engine list and notices after an engine install
+
+After the new engine is installed, HilbertRaum also brings the drive's list of engine files
+(`model-manifests/runtime-sources.yaml`) and the drive's notices (`DRIVE-NOTICES.md`) up to date; a copy
+you changed stays as it is. When the app closed or the drive was pulled right then, or the files could
+not be written, they stay as they were until a later engine install on that drive (the first install
+on another system, a repair of a damaged new engine, or a later version's engine). On a drive formatted
+as exFAT, a pull at that moment can leave one of the two missing, with a `….tmp` file beside it, until
+then. HilbertRaum itself does not need either file: it uses its own copy. Whoever prepares drives with
+the scripts can run `prepare-drive` on the drive (without `--force`), from the release the drive runs,
+to bring both up to date.
 
 ---
 
@@ -290,7 +494,9 @@ real AI answers.
    model into `models/embeddings/`). File names come from the model's manifest (`local_path`,
    plus any additional files its `files:` list declares — #310).
 3. Put the `llama-server` program for your system into `runtime/llama.cpp/win` (Windows),
-   `runtime/llama.cpp/mac` (macOS), or `runtime/llama.cpp/linux` (Linux).
+   `runtime/llama.cpp/mac` (macOS), or `runtime/llama.cpp/linux` (Linux). (After an update of
+   HilbertRaum, a complete new engine in a folder named like `win@…` is used instead: "An engine folder
+   you placed yourself is not used" above.)
 4. Restart the app and press **Use this model** again.
 
 If you have the repo, a drive builder can do steps 2–3 with the prepare-drive + verify-models
@@ -327,6 +533,16 @@ scripts/verify-models.sh --target /Volumes/HILBERTRAUM   # macOS/Linux
 
 On a developer drive, unverified models are allowed; a commercial drive requires a matching
 checksum.
+
+**If the verifier prints `SKIP   <id>: needs a newer HilbertRaum (…)`**, that model's manifest is for
+a newer version than the app in your copy of the scripts (an unknown `role`, a `min_app_version`
+above it, or a `min_app_version` that is no plain version, which is skipped the same way; the bracket
+says which, and for a `min_app_version` also the version it compared with). The app lists such a model under
+"Needs a newer HilbertRaum" and never runs it, so the verifier checks none of its files and leaves it
+out of `config/checksums.json`; its summary says how many it skipped. With `--kit` (`-Kit`) any skip
+fails the check: a Kit ships only manifests its own app can use. `fetch-models` skips the same
+manifests, counts them in its summary line (`| for a newer HilbertRaum <n>`), and stops with "needs a
+newer HilbertRaum: nothing to fetch" when `--only` names a model only such a manifest carries.
 
 **If the card says "No checksum" instead**, nothing is wrong with the file: the model's manifest
 has a placeholder in place of a real checksum, as a model you add yourself does until you capture
@@ -429,12 +645,19 @@ What to do:
 
 Never run two copies of the app at the same time against the same drive. Versions 0.1.59 and
 newer refuse a second instance on their own — but an older copy takes no such lock, so that
-protection only holds when **both** copies are 0.1.59 or newer. When upgrading, quit the old
-version, delete its app file from the drive, and only then start the new one (see "Two app
-versions on the drive" below). If the app says **"This workspace was written by a newer
-HilbertRaum — update the app to open it."**, you started an older copy on a workspace a newer copy has
-already opened: nothing was changed — update (or start the newer copy) and the workspace opens
-normally. Copies up to 0.1.59 cannot give that message; they open the workspace anyway. The
+protection only holds when **both** copies are 0.1.59 or newer. To update a drive set up for
+HilbertRaum, install the update from inside HilbertRaum: **Install update from a file…** (in
+**Settings → Updates**, or on the unlock screen under **Updates and help…**), then **Restart and
+update**. HilbertRaum then closes, replaces its app on the drive itself and opens again, so the two
+versions never stand side by side. If you replace the app by hand instead, quit the old version,
+delete its app file from the drive, and only then start the new one (see "Two app versions on the
+drive" below). If the app says **"This workspace was last used with a newer version
+of HilbertRaum, so this version can’t open it. Your workspace is unchanged. …"**, you started an
+older copy on a workspace a newer copy has already opened: nothing was changed. Install the newer
+version as the message says: choose **Install update from a file…** and pick its update file, then
+choose **Restart and update**. Once HilbertRaum has opened again with the newer version, unlock as
+usual and the workspace opens normally. Or start the newer copy (put its app back on the drive in
+place of this one). Copies up to 0.1.59 cannot give that message; they open the workspace anyway. The
 same message also covers the encrypted workspace's own files (issue #845): its
 `config/workspace.json` or its encrypted data in a format a newer copy wrote. The unlock screen
 shows it whatever password you type, because the older copy cannot check a password in a format
@@ -456,6 +679,31 @@ copy replaces it if a later lock fails.
 
 ---
 
+## The unlock screen says this version can't read the workspace
+
+The message starts **"Your password is correct, but this version of HilbertRaum can’t read the
+workspace."** The password is right. This version could not read the layout of the workspace's
+database, which is what happens when a newer version of HilbertRaum last used it and changed that
+layout: this version is older than the workspace. Nothing was changed: the encrypted workspace and its
+key file are as they were.
+
+What to do:
+
+- **A newer version was used on this drive** (another computer's copy, or a newer version this drive
+  ran before): open the workspace with that newer version. Install it as the message says: choose
+  **Install update from a file…**, pick the newer version's update file, then choose **Restart and
+  update**; HilbertRaum opens again with the newer version, which opens the workspace normally. Or
+  put that version's app back on the drive in place of this one (never both side by side, see "Two
+  app versions on the drive" below).
+- **No newer version was ever used on this drive:** the workspace's database may be damaged instead.
+  Do not create a new workspace and do not delete anything: **keep the files as they are**. Quit the
+  app, copy the whole `workspace/` and `config/` folders somewhere safe, then restore the workspace
+  from a backup, as for "the workspace data on the drive is damaged" above.
+
+This message is shown only on the unlock screen, never when you create a workspace.
+
+---
+
 ## "Your password is correct, but HilbertRaum could not finish opening the workspace"
 
 This message (issue #844) means the password was right and the workspace decrypted to a
@@ -470,9 +718,11 @@ What to do:
 - Free some space on the drive, then unlock again.
 - If the drive was unplugged or is flaky, reconnect it and try again.
 - If this started right after an update, the previous release can still open the workspace,
-  because the failed update did not convert it. Put that release back **in place of** the new
-  one (never both side by side, see "Two app versions on the drive" below), and report the
-  issue.
+  because the failed open did not convert it. After an update installed from inside HilbertRaum,
+  do not move apps on the drive by hand: report the issue, with the text that **Copy update details
+  for support** copies (on the unlock screen under **Updates and help…**). If you replaced the app by
+  hand, you can put the previous release back **in place of** the new one (never both side by side,
+  see "Two app versions on the drive" below), and report the issue.
 
 Before #844 this case showed the "damaged … restore from a backup" message above, although
 nothing was damaged.
@@ -678,6 +928,27 @@ HilbertRaum to get the create step back: until then every unlock says "Could not
 
 ---
 
+## Files named `….quarantine` in the workspace folder
+
+`workspace/hilbertraum.sqlite.quarantine` (with `-wal`, `-shm` or `-journal` files of the same name
+beside it), or
+`hilbertraum.sqlite.recovery.quarantine`, or the same names ending `-1`, `-2` and so on, were set aside
+when a workspace was created on this drive. There was no workspace yet, but a database file from an
+earlier one (or one a person or another program left there) was in the workspace folder, and the app
+creates a new workspace only from scratch: it moved those files aside instead of using them, and never
+writes over one it set aside before.
+
+**Keep them unless you are sure you don't need them.** They may be the only copy of an earlier
+workspace on this drive: its chats, documents and settings. They do no harm where they are: your
+current workspace does not use them, and nothing in HilbertRaum reads or removes them.
+
+**These files are not encrypted**, so anyone with the drive can read them. To keep the data safe,
+copy them all together somewhere you trust (an SQLite tool opens the `.quarantine` file, with the
+`-wal`, `-shm` and `-journal` files beside it). Only if you are sure you will never need that data, quit HilbertRaum and delete them from
+the `workspace/` folder. Deleting is permanent: the app keeps no other copy.
+
+---
+
 ## "Could not open the workspace yet: another program is holding a recovery file"
 
 You see this on the unlock screen when a previous session's lock did not finish (see "Could
@@ -703,6 +974,30 @@ The same message also appears when the workspace's encrypted file is missing and
 yet set aside the copy your last session left (see "The encrypted workspace file was missing from
 the drive" above), usually because the drive is full or another program is reading the workspace:
 free some space or close that program, then unlock again.
+
+**If it comes back at every unlock, however long you wait,** and your `workspace` folder is a link
+(a junction or a symbolic link) to a folder somewhere else, no program is holding anything. With
+the encrypted file missing and a last session that ended without a lock, the app first has to fold
+that session's last changes (the `hilbertraum.sqlite-wal` file) into the copy it keeps, and it
+never writes through a link before you have typed your password. It keeps all your files as they
+are and refuses to open, at every start and every unlock, until `workspace` is a real folder again
+(see `docs/known-limitations.md`). Your data is safe. To get out of it without changing any file:
+
+1. Quit HilbertRaum.
+2. Copy the folder the link leads to, whole and as it is, to a new folder at the drive's root, for
+   example `workspace-copy`: every file in it (`hilbertraum.sqlite`, `hilbertraum.sqlite-wal`,
+   `hilbertraum.sqlite-shm` and the rest) and its `documents` and `images` folders. Don't open or
+   change any of the files. The drive needs room for the copy.
+3. Remove only the link itself, never the folder it leads to. On Windows, `rmdir workspace` in a
+   Command Prompt at the drive's root removes a junction or a folder link and leaves the folder it
+   leads to alone. On macOS and Linux, `rm workspace` (no slash at the end, no `-r`) removes a
+   symbolic link.
+4. Rename `workspace-copy` to `workspace`, start HilbertRaum and unlock with your usual password.
+   The app keeps the copy and encrypts it again, as "The encrypted workspace file was missing from
+   the drive" above describes.
+5. Leave the folder the link led to as it is until the workspace has opened and you have locked it
+   once. After that it holds an old state of the workspace, **not encrypted**: delete it once you
+   no longer need it.
 
 ---
 
@@ -765,6 +1060,13 @@ Everything keeps working; responses may just be a bit slower.
   in effect, so you can always tell — even days later, when the one-line note is long gone.
 - If you update your graphics driver later, open **Settings → Diagnostics (advanced) → Try GPU
   again** to let the app use the graphics card again.
+- The choice is kept together with the build of the AI engine that was running when it was made.
+  When the drive's AI engine is another build the next time the workspace is opened (after an
+  engine update, or when the drive moves between a Mac and a Windows or Linux computer, which run
+  different builds), the app tries the graphics card once more on its own. If the trouble comes
+  back, it switches to compatibility mode again by itself, as the first time. A drive used on both a
+  Mac and a Windows computer whose card fails can therefore show the compatibility-mode note once
+  after each visit to the other computer.
 - You can also turn acceleration off yourself under **Settings → Use GPU acceleration**
   (it is on by default).
 
@@ -838,10 +1140,16 @@ If the message keeps coming back, the file is not just busy:
 - Something keeps refusing it, such as a security product that blocks the file without removing it, or
   a changed file permission. Allow the engine folder (`runtime/` on the drive) in that program, or
   restore the file's permission.
-- The app cannot repair this on its own: the engine's files are not damaged, only unreadable.
+- The app cannot repair this on its own: the engine's files are not damaged, only refused.
 
 If a file is missing instead, the AI Model screen offers **Install again** — see "The AI engine can't run
-on this computer" above.
+on this computer" above. The same happens when the drive itself fails to read one of the engine's
+files or its install record (a worn or failing USB stick, for example): that counts as damaged, not
+as busy, so this message does not come back at every start; the AI Model screen says the engine's
+files are damaged and offers **Install again**, which puts a fresh copy on the drive. If the drive
+keeps failing, it may be wearing out: copy what you need off it while it still reads (see also the
+section on Windows asking to scan and fix the drive, below). On Windows a failing drive can also
+report an error the app does not recognise; that still shows this message.
 
 ---
 
@@ -993,22 +1301,34 @@ before an unlock, so copy them before you close the app.
   `~/Library/Caches/HilbertRaum/` on this Mac (a folder named after the zip) and starts it from
   there; your workspace stays on the drive. If it says **"found no .app inside it"** or that the
   app inside it **"lacks its program file"**, the zip on the drive is damaged: copy it to the drive
-  again. If it says the app unpacked earlier **"is incomplete"**, delete the folder it names (in
+  again. If it says **"Could not unpack all of …"**, the drive was removed while the app was being
+  unpacked, or the zip on the drive is damaged: check that the drive is connected and start again, and
+  if the message comes back, copy the zip to the drive again. If it says the app unpacked earlier
+  **"is incomplete"**, delete the folder it names (in
   Finder: **Go → Go to Folder…**, paste the path); the next start unpacks a fresh copy. If it
   says **"An earlier unpack at … could not be removed"**, delete the folder it names the same way
   (macOS asks for an administrator password when a start with `sudo` made it), then start again.
   If it says **"Could not create …"**, free space on this Mac's disk, or check that you can write
   to `~/Library/Caches/HilbertRaum/` (or the folder that holds it), then start again.
-  A launcher that stops with **"Could not unpack …"** after a long wait has often run out of
-  disk space too: free space first.
+  A launcher that stops with **"Could not unpack …"** and speaks of free space, after a long wait,
+  has often run out of disk space too: free space first.
   Double-clicked the launcher again while it was unpacking?
-  Both windows unpack, and the app opens once. An older launcher could leave an incomplete copy
-  when that happened: if the app quits right away every time on this Mac, delete the folder named
-  after the zip in `~/Library/Caches/HilbertRaum/` the same way.
+  Both windows unpack, and the app opens once. An older launcher could keep an incomplete copy when
+  that happened, and up to version 0.1.66 also when the drive was removed during the first start or
+  the zip on the drive was damaged. If the app quits right away every time on this Mac, or macOS says
+  that HilbertRaum "cannot be opened because of a problem", delete the folder named after the zip in
+  `~/Library/Caches/HilbertRaum/` the same way; the next start unpacks a fresh copy.
+- On macOS, HilbertRaum opens with **"Start HilbertRaum on the drive"** instead of the unlock screen
+  (or the first-run setup): this copy was opened from its folder on this Mac (for example from the
+  Dock), not through the launcher, so it can't open the workspace on your drive. Choose **Quit
+  HilbertRaum**, then double-click `Start HilbertRaum` on the drive. **Use a workspace on this
+  computer instead** opens a separate workspace on this Mac and changes nothing on the drive.
 - Check that the drive has free space and is writable. The app shows a friendly note on the Home
   screen if the drive is read-only, low on space, or slow (none of these block you, except a drive
   the app cannot create its folders on: see **"The app could not start"** above).
 - If the drive was just prepared, confirm `config/drive.json` exists at the drive root.
+- Right after **Go back to version {version}**, the previous version doesn't start: see "The previous
+  version doesn't start after Go back" under "Going back to the previous version" below.
 
 ---
 
@@ -1026,11 +1346,313 @@ drive root — on macOS also the extracted `HilbertRaum.app` when a `.app.zip` i
 launcher runs the zip's copy from its local cache, unpacking it first if needed) — then
 double-click the launcher again.
 
+The refusal ends with two more lines: "If this appeared after an update, do not delete anything
+yet. See READ ME FIRST.txt on the drive." After copying a new version onto the drive by hand
+([`drive-layout.md`](drive-layout.md), "Updating a drive"), do as described above.
+
+**After an update.** An update installed from inside HilbertRaum moves the previous app into
+`updates/previous/` and the new one to the drive's top level, and the next start finishes an update
+that was cut short. Two versions can be left side by side only in a rare case: the launcher was
+started several times within a split second while the update was moving the apps. Then do not delete
+anything yet:
+
+1. Run the launcher with `/check` (Windows) or `--check` (Mac, Linux) as below, copy what it prints,
+   and ask for support; attach the file `updates/update.log` from the drive. Keep `updates/` on the
+   drive as it is: support needs it.
+2. If you cannot reach support, keep the newest version (the higher version number in the file name)
+   and delete the older app file at the drive's top level, as described above, then start again. Your
+   workspace is not changed by this.
+
 To see which app the launcher would start **without** starting it, run it with `/check` on
 Windows (`"Start HilbertRaum.cmd" /check` in a Command Prompt opened at the drive root) or
 `--check` on macOS/Linux (`./"Start HilbertRaum.command" --check`, `./start-hilbertraum.sh
---check`). It prints the drive root, the folder of model descriptions the app will read
-(`model-manifests` on the drive), and the app it resolved, then "Nothing was started".
+--check`). It prints the drive root, the drive's folder of model descriptions (`model-manifests`; the
+app reads its own descriptions first), the app it resolved and the drive's support log
+(`updates/update.log`, or "none on this drive"), then "Nothing was started". It moves, writes and
+starts nothing, so it names the app at the drive's top level, and that is not always the one a
+start would start: while an update is in progress (`updates/applying/` exists) a start resumes the
+update instead; the third start of a newly installed version that has not yet opened can go back to
+the previous version kept in `updates/previous/`; and when the top level holds no app but
+`updates/previous/` does, a start brings that one back, where the check says it found no app.
+
+---
+
+## The launcher says an update could not continue, or a version did not open
+
+After an update installed from inside the app (**Restart and update**), the launcher at the drive's
+top level can print one of three messages before it starts the app. Each ends with "Your workspace is
+unchanged. See READ ME FIRST.txt on the drive." The drive's support log usually says which case it was
+(on a write-protected drive the launcher cannot add its line): run the launcher with `--check`
+(`/check` on Windows, see "Two app versions on the drive" above) and copy what it prints for a support
+request; the code after each heading below is the one the log names. The launcher counts a new
+version's starts on the drive, whichever computer they were made on, until the version first opens.
+
+**"The update in progress could not continue from here."** (`UPD-LAUNCH-FALLTHROUGH`) An update was cut
+short, for example by switching the computer off or pulling the drive while it ran. The launcher
+normally finishes it at the next start; this time it could not, because the update's script for this
+kind of computer is no longer on the drive (a security program may have removed it, or the update's
+last step was held up on a Windows, Mac or Linux computer of another kind), because the drive cannot
+be written (a USB stick or SD card with its lock switch on), or because it has already tried three
+times. It then starts the app it finds on the drive, as it is. What
+to do: if HilbertRaum then offers **Continue the update**, choose it: HilbertRaum closes, finishes the
+update from this computer and opens again. If the update was started on another kind of computer,
+you can also start the drive there once so the update finishes; if the drive is write-protected, make
+it writable and start again (below); otherwise keep the drive as it is and ask for support with the
+log.
+
+**"HilbertRaum did not open properly after three tries, and no earlier version on this drive can be
+started instead."** (`UPD-LAUNCH-NOTHING-TO-RESTORE`) A newly installed version was started from the
+drive twice without opening, and this is the third such start or a later one. The launcher would then go back to the
+version before it, but the drive holds none it can use. It starts the new version again (on Windows after you press a key), and shows
+the message at each start until that version opens. What to do: look for what stops it on this
+computer: a security warning or block ("Windows protected your PC" / "macOS cannot open the app"
+above), an antivirus that quarantined it, or on Linux the cases under "Linux: the AppImage does not
+start".
+
+**"This version of HilbertRaum did not open properly after three tries, but it has opened before. Use
+the computer where it opened."** (`UPD-LAUNCH-CANT-START`) The newly installed version did not open in
+three starts from the drive, but it has opened since the update, usually on another computer (the
+launcher cannot tell which). So it does not go back to the earlier version; it starts the new one
+again (on Windows after you press a key). What to do: use the drive on a computer where it opened; on
+this computer, look for what stops it, as for the message above.
+
+**An update on a drive that cannot be written.** An update in progress cannot go on while the drive is
+write-protected: a USB stick or SD card with its lock switch on, a computer whose rules make USB drives
+read-only, or a drive that is only open for reading. The launcher then prints the first message above
+and starts the app as it is. HilbertRaum opens, but it cannot save anything to the drive, and **Continue
+the update** refuses with a message that HilbertRaum can't write to the drive (`UPD-DRIVE-READ-ONLY`
+or `UPD-CANT-WRITE-DRIVE`). An update message you close can come back at the next start, because HilbertRaum cannot note on the
+drive that you closed it. What to do: make the drive writable (switch the lock off, use a computer
+that allows writing to USB drives, or ask your IT administrator), then start HilbertRaum from the drive
+again: the update goes on by itself.
+
+---
+
+## Update messages and their reference codes
+
+An update message in the app shows a reference code as the last line of its **Details for support**
+part: **Reference: UPD-…**. **What you can do** under the message says, in the app's language, what to
+do. The tables below repeat that for every code, so the answer is on the drive even when the internet
+or the update page cannot be reached. The three questions HilbertRaum may ask before an update
+(`UPD-RESTART`, `UPD-RESTART-TASK-RUNNING`, `UPD-RESTART-UNSAVED`) show no reference; their codes
+appear only in a support conversation. Messages that carry **Copy update details for
+support** put plain text about the drive's update state on the clipboard for a support request
+([`PRIVACY.md`](../PRIVACY.md), on a drive in its `docs` folder, says what it holds); the same button
+stands in **Settings → Updates** and on the unlock screen under **Updates and help…**. "Your workspace
+is unchanged" in a message means just that: the update did not change the workspace (the new version
+changes it only when it first opens it).
+
+### Installing an update from a file
+
+| Reference | What it means | What to do |
+|---|---|---|
+| `UPD-NOT-AVAILABLE` | This copy of HilbertRaum can’t install update files (a copy built without the project's update keys). | Download the new version from where you got this copy and use it in place of this one. |
+| `UPD-NOT-A-DRIVE` | This copy isn't running from a drive set up for HilbertRaum. | Quit it and double-click **Start HilbertRaum** on the drive, then install the update there; without such a drive, download the new version and use it in place of this copy. |
+| `UPD-MAC-CACHE-COPY` | On a Mac, this copy was started from this computer (for example from the Dock), not from the drive, so it can't open the workspace on the drive. | **Quit HilbertRaum**, then double-click **Start HilbertRaum** on the drive. See "The app won't start from the drive" above. |
+| `UPD-POLICY-MANAGED` | The drive's policy blocks updates: your organization manages them. | Ask your IT administrator. |
+| `UPD-POLICY-INVALID` | The drive's policy has an invalid value for updates. | Ask your IT administrator; if you manage the drive yourself, correct the `updates` entry in `config/policy.json` ([`user-guide.md`](user-guide.md) §14). |
+| `UPD-ABOVE-MAX-VERSION` | Your organization allows updates on this drive only up to a version below this file's. | Ask your IT administrator, or install an update up to the version the message names. |
+| `UPD-IN-PROGRESS` | An update of this drive was started and isn't finished; it has to be finished first. | Choose **Continue the update**, or quit HilbertRaum and double-click **Start HilbertRaum** on the drive. |
+| `UPD-OLDER-THAN-DRIVE` | This drive already has a newer version of HilbertRaum than the copy you are using. | Quit HilbertRaum, then double-click **Start HilbertRaum** on the drive. |
+| `UPD-SYNCED-FOLDER` | The HilbertRaum folder is kept in sync with an online storage service (OneDrive, iCloud or Dropbox, for example). Nothing was installed. | Quit HilbertRaum, move the whole HilbertRaum folder to a USB drive or to a folder that isn't synced, start it from there and try again. |
+| `UPD-PATH-TOO-LONG` | On Windows, the HilbertRaum folder is too deep inside other folders for the update. | Quit HilbertRaum, move the whole HilbertRaum folder closer to the top of the drive, start it from there and try again. |
+| `UPD-DRIVE-READ-ONLY` | HilbertRaum can't write to this drive. | Check the drive's lock switch and that you may create folders on it; on a computer that doesn't allow writing to USB drives, use another computer or ask your IT administrator. |
+| `UPD-DRIVE-FULL` | There isn't enough free space on the drive for the update (the message names both sizes). | Free up space on the drive, then try again. Don't delete the `workspace` folder. |
+| `UPD-CANT-WRITE-DRIVE` | HilbertRaum couldn't make changes in the drive's `updates` folder. | Check that the drive is connected and writable, then try again; if it keeps happening, a security program may be blocking changes: try another computer or ask your IT administrator. When the message says the `updates` folder is not a normal folder (it is a link or a file), rename it in your file manager. |
+| `UPD-CANT-READ-FILE` | The update file couldn't be read. | Check that the stick or network folder it is on is still connected, close programs that may use it, or copy the file to this computer first; then try again. |
+| `UPD-NOT-AN-UPDATE` | The file you picked is not a HilbertRaum update file. | Pick the update file: its name normally starts with `HilbertRaum_Update`. |
+| `UPD-DOWNLOAD-INCOMPLETE` | The update file is incomplete: the download or the copy stopped before the end. | Download or copy it again, completely, then try again. |
+| `UPD-FILE-DAMAGED` | The update file is damaged or wasn't downloaded completely. | Download or copy it again, then try again. |
+| `UPD-FILE-TOO-BIG-FOR-DRIVE` | The drive is formatted as FAT32, which can't hold a file of 4 GB or more. | HilbertRaum would have to be set up on a drive formatted as exFAT. Don't reformat this drive without a copy of everything on it: formatting erases the drive. |
+| `UPD-NOT-GENUINE` | The file's signature is not valid: HilbertRaum can't confirm it is a genuine update. Nothing was installed. | Delete the file and download the update file again from the update page. |
+| `UPD-UNKNOWN-SIGNER` | This version doesn't recognize the file's signature; it may be made for a newer version. | Install the in-between update first (the update page for your version names it). If you don't know where the file came from, don't use it. |
+| `UPD-TOO-NEW` | The update file is too new to be installed directly on this version. | Install an in-between update first (the update page for your version names it). |
+| `UPD-NEEDS-IN-BETWEEN` | This update needs a newer version than this one first. | Install the in-between update first, then this one. |
+| `UPD-FOR-NEWER-HILBERTRAUM` | A HilbertRaum file this version can't use; a newer version may. | Look for the right update file for your version on the update page. |
+| `UPD-WRONG-CHANNEL` | Not one of the regular updates (it may be a test version). | Download the regular update file and install that one. |
+| `UPD-SAME-OR-OLDER` | The file holds the version this drive already has, or an older one. | Nothing to install. For a newer version, see the update page. |
+| `UPD-NO-HELPER` | The file lacks what is needed to install it on this computer's system: it may be the file for another system. | Download the update file for all systems and pick that one. |
+| `UPD-OS-TOO-OLD` | This computer's system is older than the update needs. | Keep using this version here; update the computer's system first to install the update. |
+| `UPD-CANT-CHECK-LINUX-FLOOR` | HilbertRaum couldn't check what the update needs on Linux. Nothing was installed. | Start HilbertRaum again and try once more; if that doesn't help, look for the right update file on the update page. |
+| `UPD-OTHER-SYSTEM-FLOOR` | A warning, not a refusal: after the update, the drive's HilbertRaum needs at least the systems the message names. | If you also use the drive on a computer with an older system, update that computer first, or don't install this update. |
+| `UPD-ISSUED-IN-FUTURE` | A warning: by this computer's date, the update file is dated in the future. | Check the computer's date and time. The update isn't refused because of this. |
+| `UPD-OLD-FILE` | A question: by this computer's date, the file is more than a year old, so a newer update may exist. | Look for a newer update file first; to use this one, choose **Use this file anyway**. If the computer's date is wrong, correct it. |
+
+"The update page" is the address the message names under **What you can do** (often with
+`/from/<your version>` at its end), also shown in **Settings → Updates** under **How you get
+updates**; if it can't be reached, new versions are also listed at
+`github.com/HilbertraumAI/HilbertRaum/releases`.
+
+### Installing a prepared update: Restart and update
+
+An imported update is first **prepared** on the drive. It is installed only when you choose **Restart
+and update** (or **Continue the update** for one that was started and not finished). Before anything is
+installed, HilbertRaum checks the prepared update again on this computer.
+
+| Reference | What it means | What to do |
+|---|---|---|
+| `UPD-READY` | An update is prepared on this drive. | Choose **Restart and update** to install it, or **Don’t install this update** to remove it from the drive (your update file isn't changed). |
+| `UPD-CONTINUE` | An update of this drive was started and isn't finished. | Choose **Continue the update**: HilbertRaum closes, finishes it and opens again. Double-clicking **Start HilbertRaum** on the drive continues it too. |
+| `UPD-RESTART` | The question **Restart HilbertRaum now?** HilbertRaum closes, installs the update and opens again by itself; this can take a few minutes, with no HilbertRaum window meanwhile. On a Mac, a Terminal window opens the first time the new version starts and unpacks it. | Confirm with **Restart and update** (or **Continue the update**), and don't unplug the drive until HilbertRaum is open again; leave a Mac's Terminal window open. If HilbertRaum hasn't opened again after that time, double-click **Start HilbertRaum** on the drive. **Not now** changes nothing. |
+| `UPD-RESTART-TASK-RUNNING` | The question "A document task is not finished yet.": a document task (reading a scan, a translation) is running or waiting; updating now stops it, and its work so far is lost. | **Let it finish first** keeps that work and changes nothing; start the update again when the task is done. **Update anyway** stops it and goes on. |
+| `UPD-RESTART-UNSAVED` | The question "Some review changes could not be saved.": updating now would lose them. | Check that the drive is connected and has free space, then choose **Try again**. **Cancel the update** keeps HilbertRaum open with nothing changed; you can start the update again later. **Update anyway** goes on, and those changes are lost. |
+| `UPD-FILE-DAMAGED-ON-DRIVE` | The prepared update is damaged or incomplete on the drive, so it was removed. | Install the update from its update file once more (download it again if you no longer have it). If it keeps happening, a security program may be changing files on the drive: try another computer or ask your IT administrator. |
+| `UPD-NOT-DRIVE-APP` | This copy of HilbertRaum isn't the one **Start HilbertRaum** on this drive opens, so it can't install the update. Nothing was changed. | Quit this copy, double-click **Start HilbertRaum** on the drive, and install the update there. |
+| `UPD-HELPER-BLOCKED` | The update couldn't start on this computer: a security program (an antivirus program, for example) may be blocking it. Your workspace is unchanged. | **Try again on this computer** (up to three times in all); then restart the computer and start HilbertRaum from the drive to try once more. If it still can't start, finish the update on another computer (start HilbertRaum from the drive there), or ask your IT administrator to allow HilbertRaum to install its updates. |
+
+When the check before **Restart and update** finds that the prepared update doesn't fit this computer
+now, the message starts with "The prepared update can’t be installed on this computer right now. It
+stays prepared on this drive." and goes on with one of these import codes from the first table:
+`UPD-OS-TOO-OLD`, `UPD-CANT-CHECK-LINUX-FLOOR`, `UPD-ABOVE-MAX-VERSION`, `UPD-SAME-OR-OLDER`,
+`UPD-UNKNOWN-SIGNER`, `UPD-NEEDS-IN-BETWEEN`, `UPD-TOO-NEW`, `UPD-FOR-NEWER-HILBERTRAUM`,
+`UPD-WRONG-CHANNEL` or `UPD-NO-HELPER`. These codes from the first table can also refuse **Restart and
+update** or **Continue the update** themselves, with the same meaning and the same advice:
+`UPD-NOT-A-DRIVE`, `UPD-NOT-AVAILABLE`, `UPD-IN-PROGRESS`, `UPD-SYNCED-FOLDER`, `UPD-CANT-WRITE-DRIVE`,
+`UPD-DRIVE-READ-ONLY`, `UPD-DRIVE-FULL`, `UPD-POLICY-MANAGED`, `UPD-POLICY-INVALID` and
+`UPD-OLDER-THAN-DRIVE`. The drive's policy is read again at **Restart and update**, but not at
+**Continue the update**: an update that was started is finished whatever the policy says.
+
+### After an update
+
+After an update, HilbertRaum shows one of these at its next start: `UPD-UPDATED` when the update
+was installed, another one when it did not end as planned. **Settings → Updates** and the unlock
+screen's **Updates and help…** also show the **Last update attempt**.
+
+| Reference | What it means | What to do |
+|---|---|---|
+| `UPD-UPDATED` | HilbertRaum was updated to the version the message names, for every system on the drive. | Nothing. The first start on each computer can take a little longer. |
+| `UPD-FALLBACK` | The new version didn't start properly, so HilbertRaum is back on the previous version on this kind of computer. On a drive that carries the app for several systems (Windows, Mac, Linux), the apps for the other systems stay on the new version. Your workspace is unchanged. | Choose **Try again** and pick the update file once more. If the new version doesn't start then either, the computer's security settings may be stopping it: try another computer or ask your IT administrator. |
+| `UPD-FALLBACK-AGAIN` | Once more, the new version didn't start properly. | Ask your IT administrator to allow HilbertRaum on the computer, or install the update on another computer. After the update, the drive starts only on computers that allow the new version. |
+| `UPD-BLOCKED` | The computer's security settings stopped the new version from starting. | As for `UPD-FALLBACK-AGAIN`. |
+| `UPD-TIMEOUT` | The update isn't finished, because HilbertRaum didn't close in time. | Choose **Continue the update** (close the message first if you can't see the button). If that doesn't help, restart the computer, then double-click **Start HilbertRaum** on the drive. |
+| `UPD-IO-ERROR` | Files on the drive couldn't be changed during the update; the drive is back on the previous version. | Check that the drive is connected, writable and has free space; then install the update from its update file once more. If it keeps happening, a security program may be blocking changes: try another computer or ask your IT administrator. |
+| `UPD-INCOMPLETE` | The prepared update didn't hold HilbertRaum for every system on the drive (Windows, Mac, Linux), or one of its files was missing or damaged. Nothing was installed. | Install the update once more from the update file for all systems. |
+| `UPD-RESTORED` | The new version's files were missing from the drive, so the previous version was started (a security program may have removed them). | Install the update from its update file once more. |
+| `UPD-WENT-BACK` | HilbertRaum is back on this version, as you chose. | Nothing. To install the newer version again later, use its update file. |
+| `UPD-SYNCED-FOLDER` | The update stopped because the HilbertRaum folder is kept in sync with an online storage service. Nothing was installed. | As in the first table. |
+| `UPD-UNKNOWN-RESULT` | The last update attempt ended in a way this version doesn't know (its code is in the message), probably written by a newer version. | To install a newer version, use its update file. |
+| `UPD-HELPER-BLOCKED` | The update couldn't start on this computer (the table above). | As above. |
+| `UPD-APP-DAMAGED` | "HilbertRaum for {systems} on this drive is damaged or incomplete.": after the update, HilbertRaum compared its apps on the drive with the update they came from, and the app for the systems named (Windows, Mac, Linux) doesn't match, or something other than a file (a folder or a link) stands where that system's start file belongs. | Two steps: first go back to the previous version in **Settings → Updates** (**Go back to version {version}**, below), then install the new version again from its update file; if you no longer have that file, download it from the update page. When **Go back to version {version}** isn't offered, HilbertRaum can't repair this from here: a security program on this computer (an antivirus program, for example) may be changing files on the drive, so try another computer or ask your IT administrator. |
+
+**The "After the update" card.** In the first run after an update, the message "HilbertRaum was
+updated to version {version}." stands on the Home screen and at the top of the AI Model screen as one
+card. When the new version brings models you can download, or changes something about the models on
+your drive, the card also lists them under **{count} new models are available** and **Changes to
+your models**; on the Home screen, **Go to AI Model** opens the AI Model screen (at **Browse models**
+when new models are listed). Downloading a model needs internet access. The card's lines about models
+stay at later starts until you close the card with **Dismiss** (x) on this computer. What its lines
+mean:
+
+- "… must be downloaded again after the update": the new version needs other files for that model
+  than the ones on the drive; the model can't be used until they are downloaded, at the model under
+  **On this drive** on the AI Model screen (or under **Browse models**).
+- "… is no longer available for download. The copy on this drive keeps working.": nothing to do.
+- "HilbertRaum now includes a model with the same ID as your own model definition {id}, and uses its
+  own.": you once added a model definition of your own, as a file of its own in the drive's
+  `model-manifests` folder, under an ID that HilbertRaum now ships itself. HilbertRaum uses its own. To
+  keep using yours, save your file under a different ID (its `id:` line). A change you made inside one
+  of HilbertRaum's own model definitions, or a copy of one under the same ID, gets no line: HilbertRaum
+  uses its own definition.
+- "This update also brings a new AI engine.": the new version is built for a newer AI engine (or voice
+  engine) than the one on the drive, and offers **Download AI engine** and **Install AI engine from a
+  file…**; until then it keeps working with the current engine. See "The AI engine after an update of
+  HilbertRaum" above.
+
+**The new version also updates its own files on the drive** (the guides in `docs`, the list of models
+in `model-manifests` and the license files) after its first start. A file you changed is kept as it is.
+A file you put back by hand to an older version that HilbertRaum once shipped counts as HilbertRaum's
+own, unchanged file and is replaced by the new version's. The start files (**Start HilbertRaum**) are
+different: the update itself replaces them, also one you changed (a copy of your changed file is kept
+in the drive's `updates/previous` folder), and going back doesn't bring your changes back.
+
+### Going back to the previous version
+
+After an update, **Go back to version {version}** (under **Previous version**) stands in **Settings →
+Updates**, on the unlock screen under **Updates and help…**, and on the card shown when HilbertRaum
+could not start. It is offered once the new version has started properly on any computer, while the
+version before the update is still on the drive (until the next update replaces it), on a drive set up
+for HilbertRaum. After a normal start it can take a moment to appear, while HilbertRaum finishes its
+work on the drive after the update; on the card shown when HilbertRaum could not start it doesn't wait
+for that work. Going back changes the whole drive: every system on it (Windows, Mac, Linux) then has
+the previous version, and HilbertRaum's own files on the drive go back with it, except the start files
+and a file you changed. Your workspace, your models and the AI engine stay as they are: the previous
+version starts the engine it had, and a new engine installed after the update stays on the drive in its
+own folder. The result is
+`UPD-WENT-BACK` (the table above) when it worked.
+
+When going back can't be done right now, the message starts with "HilbertRaum can’t go back to
+version {version} right now. You keep using version {runningVersion}." (when HilbertRaum knows the
+version it would go back to) and goes on with one of the codes of the first two tables, with the same
+advice (for example `UPD-SYNCED-FOLDER`, `UPD-CANT-WRITE-DRIVE`, `UPD-DRIVE-READ-ONLY`,
+`UPD-DRIVE-FULL`, `UPD-POLICY-MANAGED` or `UPD-POLICY-INVALID`). The drive's policy counts here as it
+does for an update: a drive whose policy blocks updates, or holds an invalid value for them, can't go
+back either; a policy file that is missing or can't be read doesn't stop it. `UPD-IN-PROGRESS` reads
+differently when the unfinished change is itself a going back: "Going back to the previous version was
+started on this drive and isn’t finished yet. It has to be finished first.", with the advice to choose
+**Continue going back to version {version}** (below). The codes of going back itself:
+
+| Reference | What it means | What to do |
+|---|---|---|
+| `UPD-GO-BACK-NOT-DRIVE-APP` | This copy of HilbertRaum isn't the one **Start HilbertRaum** on this drive opens, so it can't go back. Nothing was changed. | Quit this copy, double-click **Start HilbertRaum** on the drive, and go back to the previous version from there. |
+| `UPD-GO-BACK-BLOCKED` | Going back couldn't start on this computer: a security program (an antivirus program, for example) may be blocking it. Your workspace is unchanged. When this happens after HilbertRaum's window has closed (HilbertRaum is still running then), a box says "Going back couldn’t start." and HilbertRaum closes; the next start from the drive shows this message. | **Try again on this computer** (up to three times in all); then restart the computer and start HilbertRaum from the drive to try once more. If it still can't start, use the drive on another computer and go back there, or ask your IT administrator. |
+| `UPD-GO-BACK-IO-ERROR` | Going back couldn't be finished, because files on the drive couldn't be changed. You are still on the newer version. Your workspace is unchanged. | Check that the drive is connected, isn't write-protected and has free space; then go back once more in **Settings → Updates** (or, before you unlock, under **Updates and help…**). If it keeps happening, a security program may be blocking changes: try another computer or ask your IT administrator. |
+| `UPD-GO-BACK-TIMEOUT` | Going back isn't finished yet, because HilbertRaum didn't close in time. Your workspace is unchanged. | Choose **Continue going back to version {version}** (close the message first if you can't see the button). If that doesn't help, restart the computer, then double-click **Start HilbertRaum** on the drive: that continues it too. |
+| `UPD-GO-BACK-SYNCED` | The HilbertRaum folder is kept in sync with an online storage service, so HilbertRaum can't go back there. You are still on the newer version. | Quit HilbertRaum, move the whole HilbertRaum folder to a USB drive or a folder that isn't synced, start it from there and try again. |
+
+A going back that was started and isn't finished shows **Continue going back to version {version}**
+(under the code `UPD-CONTINUE`); double-clicking **Start HilbertRaum** on the drive continues it too. While it
+stands, a new going back or update answers `UPD-IN-PROGRESS`. After a going back that left the apps
+on the newer version (`UPD-GO-BACK-BLOCKED` and `UPD-GO-BACK-SYNCED` stop before the apps are moved;
+`UPD-GO-BACK-IO-ERROR` puts back what it had moved), the next start of the newer version sets its own
+files on the drive right again, and **Go back to version {version}** is offered again.
+
+**The previous version doesn't start after Go back.** HilbertRaum doesn't check the previous version's
+app again before it goes back to it. If that app was damaged while it lay on the drive, it doesn't
+start. To get the newer version back on this kind of computer: delete the previous version's app file
+for this system at the drive's top level (on Windows `HilbertRaum-<version>-portable.exe`, on a Mac
+`HilbertRaum-<version>-mac-arm64.app.zip`, on Linux the `.AppImage`), leave everything in `updates`
+as it is, and double-click **Start HilbertRaum**: with no app at the top level for this system, it
+brings back the one kept in `updates/previous` (the version you went back from). The other systems'
+apps on the drive stay as they are. If you are unsure, run the launcher with `/check` or `--check`
+first ("Two app versions on the drive" above) and ask for support.
+
+**The drive record is never written.** After an update, the new version notes on the drive, in
+`config/drive-release.json`, that its work on the drive is done. When it can't write that file for a
+lasting reason, it does that work again at every start, which checks every app (and, when it gets as
+far as building the record, every app again, the start files and the whole `runtime` folder too) and
+makes each start slower. **Copy update details
+for support** then shows a line
+`release-written … result=not-written` with a reason: `not-a-file` (something other than a file, for
+example a folder, stands at `config/drive-release.json`: move it away), `not-a-folder` (`config` on the
+drive is not a plain folder: ask for support) or `too-large` (the record would be larger than 1 MiB:
+ask for support). A drive that can't be written at all is described under "An update on a drive that
+cannot be written" above.
+
+**On a Mac, an older HilbertRaum drive unpacks again after a newer one was used.** A Mac keeps the unpacked copies of
+HilbertRaum in one folder per Mac account (`~/Library/Caches/HilbertRaum/`). After an update, each
+start of the new version removes the unpacked copies of older versions there, except the version
+that **Go back to version {version}** would return to. If you use two HilbertRaum drives of different versions under the same
+Mac account, the newer one's start therefore removes the older one's copy, and the older drive's next
+start unpacks it again (a Terminal window, and a longer start). This costs time only; nothing is lost.
+Support may see a line `cache-pruned caches=<n> partials=<n> kept=<n>` in the drive's support log:
+`kept` counts copies HilbertRaum could not remove this time; it tries again at the next start.
+
+### Reminders and the drive's policy file
+
+| Reference | What it means | What to do |
+|---|---|---|
+| `UPD-AGE-REMINDER` | By this computer's date, this version is six months old or more. | Look at the update page for a newer version; if there is one, follow the steps there. If the computer's date is wrong, correct it. |
+| `UPD-SUPPORT-ENDED` | By this computer's date, the support period stated at purchase has ended. HilbertRaum keeps working as it is. | Look at the update page for a newer version; if there is one, download its update file and choose **Install update from a file…**. If the computer's date is wrong, correct it. |
+| `UPD-SUPPORT-ENDED-LONG-AGO` | As `UPD-SUPPORT-ENDED`, when more than three years have passed since the support period ended (or since this version was built, if that was later); the message names this computer's date. | As for `UPD-SUPPORT-ENDED`. |
+| `UPD-POLICY-UNREADABLE` | The drive's policy file (`config/policy.json`) is missing or can't be read. Updates can still be installed. | If your organization manages the drive, tell your IT administrator: a rule that limits updates may no longer apply. Otherwise you can keep using the drive as it is. |
+
+**Hide for 6 months** hides a reminder for six months.
+
+### Messages of the launcher
+
+`UPD-LAUNCH-FALLTHROUGH`, `UPD-LAUNCH-NOTHING-TO-RESTORE` and `UPD-LAUNCH-CANT-START` are the
+launcher's three messages, printed in English in its window and named in the drive's support log: see
+"The launcher says an update could not continue, or a version did not open" above.
 
 ---
 
@@ -1042,6 +1664,11 @@ find it in the list, and turn it **on**. (Built-in skills are on already.) If it
 check that the folder contains a `SKILL.md` file at its top level, then close HilbertRaum and start it
 again. The app looks for new skill folders only once each time it starts (soon after you unlock), so
 a folder you copy in after that shows up only after a restart.
+
+Put your own skills only in `user-skills/`. HilbertRaum reads its built-in skills from inside the app
+itself, not from the drive's `app-skills/` folder, so a skill folder added there is not read. If a newer
+version of HilbertRaum brings a built-in skill with the same ID as one of yours, the built-in one is
+used and yours is switched off; to keep using yours, give it a different ID.
 
 ---
 
@@ -1288,7 +1915,8 @@ loading — retry shortly).
 Knowledge packs are served by two small programs from the Kiwix project, kiwix-serve and
 kiwix-manage. The Knowledge packs panel (and a mirror row on the AI Model screen) offers to
 install them for you: a dialog states the download size, the GPL-3.0-or-later license and the
-source (`download.kiwix.org`), and asks you to accept the license before it fetches and
+source (on Windows `download.kiwix.org`, on macOS and Linux the project's files-only release
+`engines-1` on GitHub), and asks you to accept the license before it fetches and
 SHA-256-verifies the pinned kiwix-tools 3.8.1 release for your platform. That install needs
 **Settings → Allow internet access for downloads and updates** to be on (it is on by
 default) and a drive policy that permits downloads.
@@ -1333,6 +1961,9 @@ directly; a bundle left one directory too deep is not picked up.
 
 The version is pinned; a different kiwix-tools release is not supported. Either way, the app
 picks the files up on **Refresh** under *Documents → Knowledge packs* — no restart needed.
+After an update of HilbertRaum, the in-app install may put the tools into a folder of their own,
+named after their version (for example `runtime/kiwix-tools/win@3.8.1`); while that folder is
+complete, the app uses it and not `runtime/kiwix-tools/<os>/`.
 
 ### Knowledge packs stop answering, or adding one says "The archive could not be read by kiwix-manage"
 
@@ -1342,7 +1973,8 @@ program files or libraries is missing, or that record itself is cut short or dam
 of the drive is the usual cause), the tools are not started: the app cannot tell that nothing they need is
 missing. Unlike the AI engine, the app cannot install the tools again on its own while they are on the
 drive:
-1. Quit the app and delete the folder `runtime/kiwix-tools/<os>/` on the drive (`win`, `mac` or `linux`).
+1. Quit the app and delete the folder `runtime/kiwix-tools/<os>/` on the drive (`win`, `mac` or `linux`;
+   when the tools were installed after an update of HilbertRaum, the folder named like `win@…` instead).
 2. Start the app, press **Refresh** under *Documents → Knowledge packs*, and install the tools from the
    panel's "kiwix-tools are missing" notice (see above), or run `fetch-runtime` with `-Family kiwix_tools`
    (`--family kiwix_tools`). The script also fetches a copy with a damaged record again without step 1,
@@ -1429,9 +2061,18 @@ Everything is on the drive:
   (`<drive>\runtime\llama.cpp\win\llama-server.exe`). A name in an unusual place can remain, for
   example in a folder you named yourself, so read a log before you share it. The log on the drive
   keeps the full paths. On an encrypted workspace, the lines from before you unlock are kept in
-  memory only and are gone when the app closes without an unlock: no log reaches the drive before
-  you have typed your password.
-- `models/` — model weights. `config/` — drive settings/policy, and `workspace.json`, which holds
+  memory only and are gone when the app closes without an unlock: this log never reaches the drive
+  before you have typed your password.
+- `updates/update.log` — the drive's support log, in plain text: one short line per start, per start
+  that failed and per unlock attempt (wrong passwords included), and per step of an update (an update
+  file imported or refused, the hand-off to the update scripts, the scripts' own steps, the first start
+  of a new version), each with its time, and a line from the launcher when it refuses two apps or acts
+  on an update (the launcher's `--check` prints the log). It holds
+  versions, fixed words and error codes only, never a file name, a path or your text, so it is
+  written before you unlock and anyone holding the drive can read it (`PRIVACY.md`, "Encryption").
+- `models/` — model weights. `config/` — drive settings/policy, `drive-release.json` (which app
+  version and files the drive was built with; Diagnostics shows it as "Version recorded on the
+  drive"), on a Kit `kit-support.txt` (the month its support ends), and `workspace.json`, which holds
   your encrypted workspace's key (encrypted under your password): it belongs with `workspace/`.
 
 See [`drive-layout.md`](drive-layout.md) for the full layout.

@@ -1,0 +1,443 @@
+{
+  "contract": "The drive's yaml and notices after an engine job (record 6.5 \"The yaml and the notices (T8.4, B3)\", with 6.3 \"The rule, per path\" and \"How it writes\" for one path; B3: nothing freezes). Written from the record alone (docs/app-updates.md at d2d2241b). Each case runs one engine job (by the download way unless it names another) and gives the two drive files and the `drive-definitions` line. The bundle is ../engine-pins/world.json `bundle` of the running version (its table lists both paths' hashes of 1.0.0 and 1.1.0)",
+  "schema": "schema.md",
+  "cases": [
+    {
+      "id": "df01-first-system-writes-both",
+      "why": "6.5 \"The yaml and the notices (T8.4, B3)\": \"after an engine job in pin-folder mode ends with every family of the job installed (either way), the job writes `<root>/model-manifests/runtime-sources.yaml` from the bundled yaml ... and `<root>/DRIVE-NOTICES.md` from the bundled `drive-content/DRIVE-NOTICES.md` ..., each by 6.3's rule for one path (written when absent; replaced when the owned-hash table lists its hash for the path; kept otherwise) and 6.3's way of writing (`<path>.tmp`, flushed, renamed)\"; \"One line `drive-definitions written=<n> kept=<n> failed=<n>`\" (the drive holds release 1's two files, both in the table)",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "event": {
+        "job": {
+          "families": [
+            "llama_cpp"
+          ],
+          "kind": "update",
+          "way": "download"
+        }
+      },
+      "drive": {
+        "base": "updated-1.1.0"
+      },
+      "expect": {
+        "jobEnd": {
+          "result": "done"
+        },
+        "after": {
+          "paths": {
+            "model-manifests/runtime-sources.yaml": {
+              "yaml": "1.1.0"
+            },
+            "DRIVE-NOTICES.md": {
+              "t": "notices-1.1.0"
+            }
+          }
+        },
+        "noTmpLeft": true,
+        "linesOf": {
+          "drive-definitions": [
+            "r1-app {os} drive-definitions written=2 kept=0 failed=0"
+          ]
+        }
+      }
+    },
+    {
+      "id": "df02-second-system-finds-equal-bytes",
+      "why": "6.5 \"The yaml and the notices (T8.4, B3)\": \"On a drive used on two systems the first system's completed install writes them; the second finds equal bytes and writes nothing\"; 6.3 \"The rule, per path\" (a), \"How it writes\": \"a regular file whose bytes equal `S` -> nothing\" (counted in none of the three)",
+      "host": {
+        "os": [
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "event": {
+        "job": {
+          "families": [
+            "llama_cpp"
+          ],
+          "kind": "update",
+          "way": "download"
+        }
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "runtime/llama.cpp/win@b13000": {
+            "copy": "llama-win-b13000"
+          },
+          "runtime/llama.cpp/win@b13000/cpu": {
+            "copy": "llama-win-cpu-b13000"
+          },
+          "model-manifests/runtime-sources.yaml": {
+            "yaml": "1.1.0"
+          },
+          "DRIVE-NOTICES.md": {
+            "t": "notices-1.1.0"
+          }
+        }
+      },
+      "expect": {
+        "jobEnd": {
+          "result": "done"
+        },
+        "after": {
+          "paths": {
+            "model-manifests/runtime-sources.yaml": "unchanged",
+            "DRIVE-NOTICES.md": "unchanged"
+          }
+        },
+        "writes": {
+          "model-manifests/runtime-sources.yaml": "none",
+          "DRIVE-NOTICES.md": "none"
+        },
+        "linesOf": {
+          "drive-definitions": [
+            "r1-app {os} drive-definitions written=0 kept=0 failed=0"
+          ]
+        }
+      }
+    },
+    {
+      "id": "df03-user-edited-files-kept",
+      "why": "6.5 \"The yaml and the notices (T8.4, B3)\": \"kept otherwise\"; 6.3 \"The rule, per path\" (a), \"How it writes\": \"anything else (another hash ...) -> kept\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "event": {
+        "job": {
+          "families": [
+            "llama_cpp"
+          ],
+          "kind": "update",
+          "way": "download"
+        }
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "model-manifests/runtime-sources.yaml": {
+            "t": "yaml-user"
+          },
+          "DRIVE-NOTICES.md": {
+            "t": "notices-user"
+          }
+        }
+      },
+      "expect": {
+        "jobEnd": {
+          "result": "done"
+        },
+        "after": {
+          "paths": {
+            "model-manifests/runtime-sources.yaml": "unchanged",
+            "DRIVE-NOTICES.md": "unchanged"
+          }
+        },
+        "linesOf": {
+          "drive-definitions": [
+            "r1-app {os} drive-definitions written=0 kept=2 failed=0"
+          ]
+        }
+      }
+    },
+    {
+      "id": "df04-absent-written",
+      "why": "6.5 \"The yaml and the notices (T8.4, B3)\": \"written when absent\"; 6.3 \"The rule, per path\" (a), \"How it writes\": \"a missing parent folder is made\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "event": {
+        "job": {
+          "families": [
+            "llama_cpp"
+          ],
+          "kind": "update",
+          "way": "download"
+        }
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "model-manifests/runtime-sources.yaml": null,
+          "DRIVE-NOTICES.md": null
+        }
+      },
+      "expect": {
+        "jobEnd": {
+          "result": "done"
+        },
+        "after": {
+          "paths": {
+            "model-manifests/runtime-sources.yaml": {
+              "yaml": "1.1.0"
+            },
+            "DRIVE-NOTICES.md": {
+              "t": "notices-1.1.0"
+            }
+          }
+        },
+        "noTmpLeft": true,
+        "linesOf": {
+          "drive-definitions": [
+            "r1-app {os} drive-definitions written=2 kept=0 failed=0"
+          ]
+        }
+      }
+    },
+    {
+      "id": "df05-a-folder-at-the-name-kept",
+      "why": "6.3 \"The rule, per path\" (a), \"How it writes\": \"anything else (... a folder ...) -> kept\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "event": {
+        "job": {
+          "families": [
+            "llama_cpp"
+          ],
+          "kind": "update",
+          "way": "download"
+        }
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "DRIVE-NOTICES.md": null,
+          "DRIVE-NOTICES.md/x": {
+            "t": "keep"
+          }
+        }
+      },
+      "expect": {
+        "jobEnd": {
+          "result": "done"
+        },
+        "after": {
+          "paths": {
+            "DRIVE-NOTICES.md": "unchanged",
+            "model-manifests/runtime-sources.yaml": {
+              "yaml": "1.1.0"
+            }
+          }
+        },
+        "linesOf": {
+          "drive-definitions": [
+            "r1-app {os} drive-definitions written=1 kept=1 failed=0"
+          ]
+        }
+      }
+    },
+    {
+      "id": "df06-a-link-at-the-name-kept",
+      "why": "6.3 \"The rule, per path\" (a), \"How it writes\": \"the reconcile looks at the drive's entry at `P` with `lstat`, never through a link\"; \"anything else (... a symbolic link, a junction) -> kept\"",
+      "host": {
+        "os": [
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "event": {
+        "job": {
+          "families": [
+            "llama_cpp"
+          ],
+          "kind": "update",
+          "way": "download"
+        }
+      },
+      "drive": {
+        "base": "updated-1.1.0",
+        "set": {
+          "DRIVE-NOTICES.md": {
+            "link": "elsewhere/notices.md"
+          },
+          "elsewhere/notices.md": {
+            "t": "notices-1.0.0"
+          }
+        }
+      },
+      "expect": {
+        "jobEnd": {
+          "result": "done"
+        },
+        "after": {
+          "paths": {
+            "DRIVE-NOTICES.md": "unchanged",
+            "elsewhere/notices.md": "unchanged"
+          }
+        },
+        "linesOf": {
+          "drive-definitions": [
+            "r1-app {os} drive-definitions written=1 kept=1 failed=0"
+          ]
+        }
+      }
+    },
+    {
+      "id": "df07-a-failed-write",
+      "why": "6.5 \"The yaml and the notices (T8.4, B3)\": \"A write that fails is logged and does not fail the install\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "event": {
+        "job": {
+          "families": [
+            "llama_cpp"
+          ],
+          "kind": "update",
+          "way": "download"
+        },
+        "faults": [
+          {
+            "op": "rename",
+            "path": "DRIVE-NOTICES.md.tmp",
+            "code": "EACCES",
+            "syscall": "rename",
+            "every": true
+          }
+        ]
+      },
+      "drive": {
+        "base": "updated-1.1.0"
+      },
+      "expect": {
+        "jobEnd": {
+          "result": "done"
+        },
+        "after": {
+          "paths": {
+            "DRIVE-NOTICES.md": "unchanged",
+            "model-manifests/runtime-sources.yaml": {
+              "yaml": "1.1.0"
+            },
+            "runtime/llama.cpp/{rt}@b13000": {
+              "installed": "llama-{rt}-b13000"
+            }
+          }
+        },
+        "linesOf": {
+          "drive-definitions": [
+            "r1-app {os} drive-definitions written=1 kept=0 failed=1"
+          ]
+        }
+      }
+    },
+    {
+      "id": "df08-not-outside-pin-folder-mode",
+      "why": "6.5 \"The yaml and the notices (T8.4, B3)\": \"never by a job outside pin-folder mode (release 1's own install, as built, writes neither)\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.0.0"
+      },
+      "event": {
+        "job": {
+          "families": [
+            "llama_cpp"
+          ],
+          "kind": "reinstall",
+          "way": "download"
+        }
+      },
+      "drive": {
+        "base": "kit-1.0.0",
+        "set": {
+          "DRIVE-NOTICES.md": null
+        }
+      },
+      "expect": {
+        "after": {
+          "paths": {
+            "DRIVE-NOTICES.md": "absent",
+            "model-manifests/runtime-sources.yaml": "unchanged"
+          }
+        },
+        "linesOf": {
+          "drive-definitions": []
+        }
+      }
+    },
+    {
+      "id": "df09-not-after-a-failed-job",
+      "why": "6.5 \"The yaml and the notices (T8.4, B3)\": only after a job that \"ends with every family of the job installed\"",
+      "host": {
+        "os": [
+          "win32",
+          "darwin",
+          "linux"
+        ],
+        "running": "1.1.0"
+      },
+      "event": {
+        "job": {
+          "families": [
+            "llama_cpp"
+          ],
+          "kind": "update",
+          "way": "download"
+        },
+        "faults": [
+          {
+            "op": "write",
+            "path": "runtime/llama.cpp/{rt}@b13000.new/llama-server{exe}",
+            "code": "EIO",
+            "syscall": "write"
+          }
+        ]
+      },
+      "drive": {
+        "base": "updated-1.1.0"
+      },
+      "expect": {
+        "jobEnd": {
+          "result": "failed"
+        },
+        "after": {
+          "paths": {
+            "DRIVE-NOTICES.md": "unchanged",
+            "model-manifests/runtime-sources.yaml": "unchanged"
+          }
+        },
+        "linesOf": {
+          "drive-definitions": []
+        }
+      }
+    }
+  ],
+  "readings": "a path whose bytes equal the bundle's is counted in none of `written`, `kept` and `failed` (6.3 (a): \"-> nothing\", beside \"-> kept\" for \"anything else\"); `written` counts a write that is an addition or a replacement",
+  "notAsserted": [
+    "a folder at `<path>.tmp` (6.3: \"a folder there keeps `P`\"): which count it takes",
+    "the order of the two writes",
+    "a key a case does not hold is not asserted"
+  ]
+}

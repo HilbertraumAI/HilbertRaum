@@ -65,7 +65,13 @@ earlier "N primary + 1 utility" counts below are history):
   everywhere, not a destination; Diagnostics is a support surface; Skills is the user's
   capability library (manage, import, enable), reached day to day through the composer's skill
   picker in Chat, so it does not need a rail slot of its own. (It was a rail destination from
-  2026-07 to 2026-09-05; the `skills` navigation target still resolves, to the tab.)
+  2026-07 to 2026-09-05; the `skills` navigation target still resolves, to the tab.) Settings
+  gains a fifth tab, **"Updates"**, between "Skills" and "Diagnostics (advanced)" (app-update
+  PR-6b, 2026-12): this version, the import of an update file, the update prepared on the drive
+  and how updates arrive. An update is a rare task, so it gets a tab, not a rail slot. One
+  navigation target opens it, `updates`, for the outcome notice's "Try again" (app-update T7.9
+  part C); every other text that sends the user there names the place ("Settings → Updates").
+  Design record: §11.26.
   - _Why Performance is a primary destination, not a Diagnostics card (2026-09-05):_ the check
     decides the ★ model pick and the profile, and its answer is the user's question ("can this
     computer run it, how fast, is the drive fast enough"); as the third card of the Diagnostics
@@ -316,7 +322,11 @@ The current dark palette survives as the dark theme (lightly tuned per §4.3).
   Roving tabindex + arrow keys.
 - **Banners & toasts.** Banner = persistent, in-context, semantic left border + icon + text
   + optional action. Toast = transient confirmation (3–5s, polite ARIA live) for
-  "Copied" / "Saved". Never toasts for actionable errors; never stacked top banners.
+  "Copied" / "Saved". Never toasts for actionable errors; never stacked top banners. The standing
+  update notices (the damaged-on-drive notice, the policy-unreadable notice, a reminder) are this
+  banner, one at a time per place; an import's own answer (a refusal, the old-file question, up to two
+  warnings) shows with the import, in the same form: two parts, closed by default but for a refusal's
+  help, and a muted reference line (§11.26).
 - **Modals.** `--shadow-3`, `--radius-lg`, max ~480px (confirm) / 640px (form). Focus trap,
   Esc closes, focus returns to trigger, primary button on the right. Destructive confirms
   and first-run only.
@@ -368,7 +378,10 @@ The current dark palette survives as the dark theme (lightly tuned per §4.3).
 Plain, calm, second person, present tense. Describe the problem and the next step; error
 codes only in Diagnostics. No exclamation marks or humor in failure states. No jargon in
 the everyday path. (One exception, #1024: the gate's "The app could not start" card shows the
-error's code on a quiet line under the text, because Diagnostics cannot be reached from it.)
+error's code on a quiet line under the text, because Diagnostics cannot be reached from it. A
+second, app-update G-37: every update notice names its reference code as the muted last line
+"Reference: UPD-…" inside its "Details for support" part, closed until opened, because support (and
+the project's update page) match a message by that code in any of the ten languages; §11.26.)
 
 | Before | After |
 |---|---|
@@ -2441,6 +2454,83 @@ stay byte for byte, a whole read gets none, a Stop or a reasoning-only reply sto
 `rag-whole-doc-tree.test.ts`, `rag-skill-analysis.test.ts` (after the scope notice, through `askDocuments`),
 `rag-whole-read.test.ts` (a summary over the deep index).
 
+### 11.26 Update notices and the Updates tab — design record (IMPLEMENTED 2026-12-09, app-update PR-6b)
+
+_How the in-app update's screens look and speak: where the import is offered, and the one form every
+update notice takes (G-37). Engineering record and every exact value: `app-updates.md` §3.4, §3.6 "The
+macOS notice's values", §3.7, §5.7, §5.8, §8.4. Cite this section as **§11.26**._
+
+**Decisions and the facts they rest on.**
+- **A tab, not a rail item** (§2). Importing an update file is rare and has no everyday task behind it;
+  the age and end-of-support reminders come to the user on Home instead. One navigation target opens
+  the tab, `updates` (`navigation.ts`; app-update T7.9 part C, for `UPD-FALLBACK`'s "Try again"); every
+  other text that sends the user there names "Settings → Updates" (_Was:_ "No navigation target opens
+  the tab").
+- **Where the import is offered.** In Settings → Updates; on the unlock card without unlocking, inside
+  the failure banner's box for the refusals an update can fix and in a modal sheet behind one quiet ghost
+  link in the card's footer, "Updates and help…" (the create form has the same link); and in the banner
+  of the card "HilbertRaum could not start", for the cause `other` only. The calm unlock card gains one
+  line, not three (`app-updates.md` §3.4).
+- **One primary per view** (§6). The import button is primary in Settings → Updates and in the sheet,
+  and secondary inside a failure banner, where the card's own action (Unlock, Create) stays the primary,
+  and while the old-file question stands, whose "Use this file anyway" is then the primary (secondary
+  too inside a failure banner).
+- **One form for every update notice (G-37).** The standing update notices (the damaged-on-drive
+  notice, the policy-unreadable notice, a reminder) are one in-context banner per place, one at a time,
+  in the order `app-updates.md` §5.7 sets (Home: the damaged-on-drive notice once per start, then a
+  reminder; Settings → Updates: also the policy-unreadable notice; the unlock screen's sheet: the
+  damaged-on-drive notice only); an import's own answer (a refusal, the old-file question, up to two
+  warnings) shows with the import, in the same form. Inside it: the message; **"What you can do"**, a
+  disclosure with the help and a "More help" line naming the two addresses, open for a refusal (it
+  holds the address or the action) and closed for every other notice; **"Details for support"**, a
+  closed disclosure with **"Copy update details for support"**, on a Kit the support contact line, and
+  the muted reference line "Reference: UPD-…". A reminder closes with "Hide for 6 months" (a small
+  secondary button), another notice with the banner's ✕, and a line that stands in the import button's
+  place does not close: it stays while its cause holds. Since app-update T7.9 part C the order also
+  holds the outcome notices, "Updated to version", the offers and the older-than-drive notice
+  (`app-updates.md` §5.7 "One notice at a time"; the unlock card gains one notice place above the
+  password field, for the outcomes and the offers), and the form has a place for a notice's own buttons
+  ("Try again", "Try again on this computer", "Restart and update", "Continue the update", "Quit
+  HilbertRaum"). Those buttons carry no variant, so the view's one primary stays the place's own; in the
+  older-than-drive notice that stands in place of the unlock screen, "Quit HilbertRaum" is the one
+  button.
+- **Calm tones, no alarm** (§1 principle 2). Refusals, warnings and the drive notices use the `warning`
+  tone, the reminders and the offers `info`, "Updated to version" `success` (app-update T7.9 part
+  C); no update notice uses `error`. Nothing is lost when an import is refused,
+  and many refusals say "Nothing was installed" or "Your workspace is unchanged".
+- **The reference code is the machinery, so it sits behind a disclosure** (§1 principle 3, §7's second
+  exception). One code per frozen message, never reused; a refusal's `update.log` line carries it, and
+  the project's update page is to hold one anchor per code, so support can match a message in any
+  language. Muted, last, and closed until the user opens "Details for support".
+- **The macOS notice** ("Start HilbertRaum on the drive", `UPD-MAC-CACHE-COPY`) stands in place of the
+  unlock or the create screen: its heading takes the focus (no button does, so an Enter quits nothing),
+  "Quit HilbertRaum" is the primary and "Use a workspace on this computer instead" the secondary, its
+  help shows open, and its "Details for support" holds the reference line only, with no copy button.
+- **What a screen reader hears** (§6's live-region rule). A notice carries no live role of its own
+  (`Banner` with `role={null}`); each import place has one polite, visually hidden region
+  (`screens/updates/StatusRegion.tsx`) that says each change of the import in approved texts only, a
+  passing state only after 300 ms, a result at once; the import button stays mounted, marked disabled
+  (`aria-disabled`, drawn by `.btn.update-held`) so it keeps the focus during a run. The exact rules:
+  `app-updates.md` §3.7 "What a screen reader hears, and where the focus goes". Since app-update P8
+  (PR-8b) the "After the update" card's engine part follows the same rule: an engine job started from
+  the card is said as `updates.engine.installing` ("Installing the new AI engine… You can keep
+  working."; for the voice engine alone `updates.engine.voice.installing`) only once it has stood
+  `PASSING_STATE_MS` (300 ms), and never when the job ends first; a job already running when the card
+  mounts is not news (`AfterUpdateCard.tsx`; `app-updates.md` §6.5 "The card's part (2)").
+
+**As built.** `renderer/screens/settings/UpdatesTab.tsx` (the cards "This version", "Install an
+update", the prepared update with "Don't install this update", "How you get updates", and "Copy update
+details for support" at the foot); `renderer/screens/updates/` (`UpdateNotice.tsx` the frame and the
+slot, `ImportControl.tsx` the import and the prepared update's card, `SupportCopy.tsx`,
+`StatusRegion.tsx`, `update-messages.ts`, `update-reminders.ts`); `HomeScreen.tsx` (the notice slot);
+`WorkspaceGate.tsx` (the banner's import, the sheet, the macOS notice). Styles: `.gate-footer`,
+`.btn.update-held`, `.banner .tech-details-body p { overflow-wrap: anywhere }` (a long address breaks
+inside its box), `.staged-summary-title` (14 px, below the card title). **Copy:** the `updates.*` and
+`gate.updates.*` keys (copy deck part 2, the owner's answers of 2026-12-08), in all ten languages, the
+legal-sensitive ones pending counsel in eight. **Tests:** `UpdatesTab.test.tsx`,
+`HomeUpdateNotice.test.tsx`, `WorkspaceGate.test.tsx`, `WorkspaceGateFocus.test.tsx`,
+`SupportCopy.test.tsx`, `InformationArchitecture.test.tsx` (the five tabs), `live-region-nesting.test.ts`.
+
 ---
 
 ## 12. Chat-UI polish pass — design record (IMPLEMENTED 2026-06-13)
@@ -2755,8 +2845,9 @@ screen now keeps the active chat model pinned above a compact library of alterna
   count never see it). It renders in ONE trailing section after the five task sections, shown only when
   non-empty, under the heading "Needs a newer HilbertRaum" (`newerAppRows`, `lib/modelLibrary.ts`): a
   compact card with the name, a NEUTRAL "Needs newer app" badge (never the error-tone "Unsupported" state
-  badge: it must not look like a broken download) and one hint line ("…Update the app on this computer to
-  use it."). It has no Use/Start, no Download and no technical-details disclosure (its "Verify checksum"
+  badge: it must not look like a broken download) and one hint line ("This model needs a newer version of
+  HilbertRaum. To use it, install the update in Settings → Updates.", X02 of the app-update copy deck;
+  Settings → Updates arrives with P6). It has no Use/Start, no Download and no technical-details disclosure (its "Verify checksum"
   would be refused as an unknown model). The view rule is the PRESENCE CONTRACT this section adds:
   `filesPresent`, computed in the main process from the existence (not the hash) of every file the
   manifest declares. "On this drive" lists an entry only when it is true — the user's "my downloaded model

@@ -21,6 +21,8 @@ posture (spec §3.6), how the privacy policy is loaded and enforced, and the **e
   was reachable only from inside the app; the opt-in local API deliberately opens a loopback door,
   and the sidecars had always had an unauthenticated one. This threat is now modeled explicitly
   (kiwix-serve excepted — R-9) — see "The fifth threat: same-machine processes" below.
+- **A forged or altered update file, or a stolen signing key** (the in-field update) —
+  see "Update trust" below.
 
 ## Security baseline (spec §3.5)
 
@@ -470,10 +472,11 @@ shipping *no* `policy.json` must FAIL the gate, not pass on the strict fallback.
 A (future signed) `policy.json` is **authoritative**: it can only **restrict**, never expand, what
 the user setting permits — `prepare-drive` writes `allow_model_downloads: true` in both its postures
 (2026-07-01), so a prepared/sold drive lets the buyer fetch additional models on demand (still gated
-by the `allowNetwork` setting + a per-download confirmation). Update-checks and telemetry stay off in
-every posture, so the drive never phones home — that is what the sell gate now enforces as "network
-denied" (see `commercial-drive.ts` `networkDenied` = no update-checks, no telemetry). The effective
-network permission is:
+by the `allowNetwork` setting + a per-download confirmation). `allow_update_checks` is `false` and
+telemetry off in every posture, so the drive never phones home — that is what the sell gate now
+enforces as "network denied" (see `commercial-drive.ts` `networkDenied` = no update-checks, no
+telemetry). A Kit's policy also carries the reserved `"updates": {"allow_online_check": true}`, which
+this version never reads (below, "The update policy"). The effective network permission is:
 
 ```
 networkAllowedByPolicy = policy.network.allowModelDownloads || policy.network.allowUpdateChecks
@@ -491,7 +494,8 @@ Consequences:
   defaults **ON** (`DEFAULT_SETTINGS`) so a fresh dev install can fetch models out of the box; a
   prepared/commercial drive also ships `allow_model_downloads: true` (2026-07-01) so a buyer can add
   models — always via an explicit per-download confirmation, and the app still runs fully offline
-  (nothing fetches without that user action). Update-checks + telemetry remain denied in every posture.
+  (nothing fetches without that user action). Update-checks + telemetry remain denied in every posture
+  (a Kit's reserved update key changes nothing in this version).
   While the workspace is locked the setting is unreadable and treated as off.
 - **Policy forbids → offline**, regardless of the user toggle ("Network access disabled by policy").
 - **Policy permits + user opts in → network allowed** — used exclusively by the Phase-18 in-app
@@ -505,6 +509,37 @@ Consequences:
 The renderer distinguishes "off by choice" from "disabled by policy" via `PolicyStatus`
 (`getPolicy()` IPC) and shows it on the **Privacy & Offline** screen and the sidebar badge; the
 AI Model screen uses the same distinction to explain why downloads are unavailable.
+(`PolicyStatus.policyFilePresent` is `true` for a malformed `policy.json` too: it says the file was
+found and read, not that it parsed.)
+
+**The update policy (app-update F-8, frozen; [`app-updates.md`](app-updates.md) §8.1;
+[`drive-layout.md`](drive-layout.md) has the key table).** Three names under `updates`:
+- **`updates.allow_online_check`, the Kit's reserved key.** A Kit's `policy.json` is the commercial
+  posture above plus `"updates": {"allow_online_check": true}`, written only by `prepare-drive -Kit`
+  (`buildPolicyJson({ kit: true })`), which only `build-commercial-drive` passes at its step 1; DIY and
+  developer drives carry no `updates` key, their bytes unchanged. This version reads no value of the
+  name, junk included, and nothing ORs it into the network ceiling: `loadPolicy`, `resolveNetwork`,
+  `networkAllowedByPolicy` and the status line never see it, `network.allow_update_checks` stays
+  `false`, and the sell gate's refusal of `true` there is unchanged (since T3.8 the gate also refuses
+  a Kit without the reserved key).
+- **`updates.allow_user_install` and `updates.max_version`**, whether a signed update may be
+  installed. They have their own reader, `readUpdatePolicy(configDir)`, never a `PrivacyPolicy`
+  field, read from disk at every call (outside `loadPolicy`'s F-30 cache, so an edit that keeps the
+  file's size and time still counts), answering tokens only (`install`: `allowed`, `managed` or
+  `invalid`; the `max_version` cap; `file`: `read`, `none` or `unreadable`). A junk value, `null`
+  included, blocks as `invalid`; `false` blocks as `managed`, whatever else the block says. The
+  update import reads them (at every import, and for the update status the screens show), "Restart and
+  update" and "Go back to version {n}" read them again before they start, and so does the sell gate (a
+  Kit whose policy reads `invalid` is refused).
+- **The damaged-file exception (G-14).** Where `loadPolicy` fails closed, `readUpdatePolicy` does
+  the opposite on purpose: a missing `policy.json` on a prepared drive, or a damaged one (empty, not
+  JSON, not an object, a folder, a read error, over 1 MiB), keeps installing **allowed** and answers
+  `file: unreadable` (a root with neither `policy.json` nor `drive.json` answers `none`), while a junk
+  *value* in a file that reads blocks. A blocked update is a management control, not a security
+  boundary: an update is signed, and a damaged policy must never block the signed repair. The
+  **consequence**: an administrator's block holds only while the file can be read. A short-lived
+  read error (an antivirus scan holding the file) or an editor saving it in place at the moment of
+  the read lifts the block for that one read, which then answers `unreadable`.
 
 ### 2. Startup self-check (`services/offlineGuard.ts`)
 At startup (`initBackend()`), `assertOfflinePosture()` logs the offline posture and installs a defensive
@@ -810,6 +845,105 @@ under the **same vault key as the database and the document cache** (AES-256-GCM
 `app.1.log.enc`). On a `plaintext_dev` workspace the log stays a plain rotating `app.log`,
 matching the unencrypted dev DB.
 
+**The one plaintext log on the drive: `updates/update.log` (app-update W-14; F-11, frozen;
+[`app-updates.md`](app-updates.md) §8.2).** Support needs to see, before any password, which app and
+engine versions a drive started with and how its unlock attempts ended, so this file is the
+exception to the rule that no log line reaches the drive before the unlock: it is written in
+plaintext on a prepared drive, before the password, and anyone holding the drive can read it. It is
+therefore content-free **by each event's typed fields**, not by its callers' care. `services/updates/update-log.ts` writes
+only the events registered in its frozen `UPDATE_LOG_EVENTS` table (in this build `startup`,
+`start-failed` and `unlock`; since app-update P6 the update import's `import-refused`,
+`import-staged`, `import-cancelled`, `staging-swept` and `staging-discarded`; and since P7's second half
+the hand-off's `handoff-refused`, `handoff-aborted`, `handoff-spawned`, `handoff-started`,
+`handoff-no-ack`, `handoff-failed` and `applying-removed`, the confirmation's `confirmed` and
+`unconfirmed-stale`, and the notice channel's `notice`; and since P8's first half (PR-8a) the
+post-update hook's `reconciled`, `release-written`, `reverified`, `content-saved` and `cache-pruned`,
+and "Go back"'s `go-back` and `content-restored`; and since P8's second half (PR-8b) the engine
+prune's `engines-pruned` and the engine list and notices refresh's `drive-definitions`), and each field only
+when its key is in the event's schema and its value passes the one rule the key names: a version, an engine pin, an integer, the SQLite version,
+an error code, a bare system call, a signed integer, the `last_writer` stamp's applied-through token,
+or a closed list of words. A line is ASCII, at most 256 bytes, written as one append; an error appears
+only as its code and bare system call, never a message, a path or SQLite's text. Since app-update P7's
+first half two more writers append to the same file, outside that module: release 1's start files
+(writer `r1-launcher`) and the update scripts (`apply-<version>`, or `apply` when that would pass 32
+bytes or the run knows no version of its own). Each of their lines is one event of a fixed list with
+`key=value` fields whose values are versions, counts, reference codes or words of a closed list, never
+a path, a file name, a host or user name, free text or an error's text ([`app-updates.md`](app-updates.md)
+§5.3, the tables of §5.5 and §5.6); their goldens hold them (`tests/fixtures/updates/start-file-cases/`,
+`journal-states/`), not `UPDATE_LOG_EVENTS`.
+- **What it reveals:** the time of every start, failed start and unlock attempt, wrong passwords
+  included, to the second; the outcome as a fixed word; the app version, the engine pins of the app's
+  own bundled `runtime-sources.yaml`, the drive's recorded app version and formats, the SQLite
+  version; the workspace file's own `user_version` and the version in its `last_writer` stamp; and
+  (P6) when an update import ran and how it ended: the version it named, its refusal as a reference
+  code (with an error's code and bare system call, or which name under `updates/` blocked it), how
+  many members it staged and whether its warnings showed, and the start-up sweep's counts by reason.
+  Never the update file's path or name, the folder it came from, or a member's name. Since P7's second
+  half also: each hand-off step (refused with its reason word and code, aborted, spawned, started with
+  the milliseconds it took, no acknowledgement, failed with its class word), a removed `applying/`
+  folder's version and reason word, the first start of a newly installed version, a stale or damaged
+  `unconfirmed.txt`, and which update notices were shown (one `notice` line per reference code and
+  process). Since P8's first half also, from the work the new version does on the drive after an
+  update (`app-updates.md` §6.9): how many of the
+  drive's own files the reconcile wrote, removed, kept or could not handle, and how the chat manifests'
+  group ended; whether the drive record was written (by the update or by "Go back"), the versions it
+  holds, and a reason word when it was not; how many apps and start files were checked and how many
+  systems read as damaged; how many files were saved for "Go back"; on a Mac, how many of its own
+  older cached copies were removed or kept; and for "Go back" the version left, the version gone back
+  to and how many files were put back. Since P8's second half also: how many older engine folders
+  the prune removed or could not remove, and how many of the drive's engine list and notices files
+  an engine install after an update wrote, kept or could not handle. Counts and words only, never a
+  file's name or path.
+- **What the start files' and the update scripts' lines reveal (P7):** what the update rules did at a
+  start: a fall-through and its reason, a launch count and the version it counts, why a count stopped, a
+  counter fallback, a restore from `updates/previous/` (which pick), a two-app refusal's count; and an
+  update script's run: who started it (the app or a start file), a busy lock's marker, its wait (attempts
+  or seconds), the journal's mode and target version, each move (system, direction, version), how many
+  start files it replaced or deferred, the step that failed, its result as a code, the system and version
+  it starts. The bash lines end in a UTC `t=` to the second. The Windows lines end in cmd's own
+  `d="%date% %time%"` with every `"` removed: the date and time as this computer's locale writes them,
+  or the value of an environment variable named `date` or `time` where one is set; no reader parses it,
+  it can hold bytes outside ASCII, and with a long locale format a line can pass 256 bytes (the
+  support copy of this log, "Copy update details for support", built in P6's second half, shows each
+  byte outside 0x20–0x7E as `?`, `app-updates.md` §5.3; _Was:_ "which P6's second half builds, is to
+  show … no copy of `update.log` exists yet"). The versions these lines name are
+  data-fed too: read from `unconfirmed.txt`, `handoff.txt`, `journal.txt` or an app's file name on the
+  drive, each 1 to 64 characters of `[0-9A-Za-z.+-]`, so the word-shaped caveat below applies to them.
+- **Data-fed keys:** some values come from a file another program or build wrote: the drive record's
+  `release` and `release_format`, `drive.json`'s `drive_format`, the stamp's `writer` and `applied`,
+  the header's `user_version` and a newer database's `found`; since P6, `staging-discarded`'s
+  `version` and that of any line about a staged update found at a start, read from a `staged.json` on
+  the drive that is not verified again (an import's own lines carry its verified payload's version);
+  since P7's second half, a hand-off line's `version` before its verification has passed
+  (`staged.json`'s, or for "Continue the update" `handoff.txt`'s), `applying-removed`'s (`handoff.txt`'s)
+  and `unconfirmed-stale`'s (the file's first field); since P8, `go-back`'s `to`, `content-restored`'s
+  `version` and, for a write by "Go back", `release-written`'s `version` (read from an app's file name
+  in `updates/previous/`), and `release-written`'s `seen` (the drive record's `highest_version_seen`
+  where it is the higher).
+  Each is bounded by its rule, but a
+  word-shaped rule can carry a word someone wrote there: a version in SemVer's shape
+  (`1.0.0-peter`), the 16-byte `applied` token. Only someone holding the workspace key writes the
+  stamp. Keys filled from the app's own sources have word-shaped rules too (a pin, a system call), so
+  every new event is reviewed against this list when it is registered.
+- **How the app writes it:** only on a prepared drive (`config/drive.json` there); never through a link
+  (`updates` a real folder at its name, `update.log` absent or a regular file with one name, checked
+  again on the open descriptor; `O_NOFOLLOW` and `O_NONBLOCK` on POSIX); every failure is swallowed,
+  counted and logged in `app.log` by a fixed reason and the error's code, so a read-only or full
+  drive never stops a start. Over 64 KiB an app append keeps the newest 32 KiB, copied as bytes
+  through `update.log.tmp` and a rename, and only while `updates/applying/` is absent.
+- **How the start files and the update scripts write it:** an empty line, then the line, by their own
+  shell redirection (bash: one `date` write), with none of the app's checks; a write that fails is
+  ignored, and none creates `updates/`. Both update scripts write nothing at a link at the name
+  (`apply.cmd` since PR-7a's exit fix round, which reads a cloud file there as a plain file, by the
+  record's links rule, §5.5 "Move order"); the bash start files' appends follow one (`app-updates.md`
+  §5.6 "Recorded limits of the start files' text"); `Start HilbertRaum.cmd`'s forms do not test for
+  one. Only an app trims the file. On Windows, when an app append and a
+  script append overlap, one of the two fails whole (no mixed bytes, measured), so the file is no
+  complete trace of an update (`app-updates.md` §5.3, "Two writers at once").
+- The #975 redaction does not apply to this file: it holds nothing to redact. Its limits (a link
+  planted between the checks on Windows, two app instances on one drive, a line lost during a trim)
+  are in [`known-limitations.md`](known-limitations.md).
+
 **Workspace failure lines name no path (#956).** Diagnostics → Copy and Save log hand the log out
 in readable form, so the workspace's failure lines carry no paths: the create's content-free line
 (#807) is the rule for every failure line of the unlock, the password change, the lock and the quit
@@ -899,7 +1033,8 @@ therefore runs as a three-state machine (`services/logging.ts`):
 
 - **`buffering`** (pre-unlock, the initial state after `initLogging`): every line is held in a
   bounded in-memory buffer (≤ 2 MB by UTF-8 byte length, oldest whole lines dropped on a line
-  boundary). **Nothing touches disk.** Lines logged before the user authenticates are lost if the
+  boundary). **Nothing of this log touches disk** (the content-free `update.log` above is a separate
+  file). Lines logged before the user authenticates are lost if the
   app is killed while still locked — a deliberate trade for "no sensitive bytes on disk before
   unlock." The same applies to a session spent entirely at the unlock gate (never unlocked): it
   stays in `buffering` and is discarded on quit. So does a run whose back-end start threw (#1024; also a
@@ -952,7 +1087,8 @@ exposed to logging via `WorkspaceController.encryptionKey()` (the same data key 
 
 `services/audit.ts` records app activity into the spec §8 `runtime_events` table. The recorded
 families (`AuditEventType` in `shared/types.ts`) span model starts/stops and downloads; the AI engine
-and OCR-file installs (`engine_install_*`, `ocr_install_*`, #843); document
+and OCR-file installs (`engine_install_*`, `ocr_install_*`, #843; since app-update P8 also the file
+way's `engine_install_file_started`, which names no chosen file); document
 imports/deletes and lifecycle/collection changes (`document_lifecycle_changed`, `collection_*`);
 document tasks and exports (`document_task_*`, `document_exported`/`summary_exported`); conversation
 lifecycle (`conversation_*`) and the per-answer exports (`message_table_exported`,
@@ -1162,6 +1298,23 @@ The workspace has two modes, owned by `services/workspace-vault.ts` (`WorkspaceC
   `keyLen = 32` (~0.5 s/unlock — a deliberate one-time cost); legacy scrypt `N = 32768 (2^15)`, `r = 8`,
   `p = 1`. Because the params are stored alongside the salt, unlock derives **exactly** the same key —
   derivation is deterministic. The params are tunable without changing the on-disk format.
+- **Bounds (app-update P2 security round, owner 2026-11-25).** A descriptor's parameters are read
+  before the password is checked, so they are bounded: key length 32; scrypt `N` a power of two from
+  1,024 to 2^22, `r` 1 to 32, `p` 1 to 16 (`maxmem` 256 MiB); argon2id `m` 8 to 2^20 KiB (1 GiB), `t` 1
+  to 8, `p` 1 to 16 (`KDF_UPPER_BOUNDS`, `validateKdfBounds`, `crypto.ts`). A parameter above an upper
+  bound reads as a newer version's format (`workspace_newer`, refused before anything is written); one
+  below a lower bound, of another type, or another key length fails the unlock, and its error names the
+  type only, never a value from the file. The argon2id upper bounds were lowered from `m` 2^21 KiB and `t`
+  64 so that a descriptor inside them cannot keep an unlock attempt busy for many minutes: the worst
+  case inside them measured about 55 s of main-thread work on the reviewer's computer (longer on a
+  slower one), while the default above costs well under a second. Every descriptor a published release
+  wrote is far inside them; a later version that needs more raises the descriptor version
+  (`app-updates.md` §7.7, which also gives the part of the bounds the two libraries can derive: scrypt
+  under its 256 MiB `maxmem`, argon2id with `m` at least 8·`p`).
+- **Key material is wiped after use.** For argon2id, `deriveKey` zeroes the derived bytes it copied out
+  of the hash library (scrypt's result is the one buffer, returned as the key), and `decrypt` zeroes the
+  pieces it joined into the result, also when the final step throws;
+  the KEK is zeroed once the data key is unwrapped, and the data key at the lock.
 
 **Accepted residual — offline password guessing on a lost/stolen drive (full-audit-2026-06-29 SEC-1, Low).**
 The unlock IPC path (`unlockWorkspace`) has **no attempt counter, escalating delay, or lockout**, and the
@@ -1202,7 +1355,11 @@ individual rows — the spec §8 schema is identical in both modes.
   its `-wal`/`-shm` sidecars.
 - **WAL sidecars:** WAL mode creates `hilbertraum.sqlite-wal` / `-shm`, which can hold plaintext pages.
   They are checkpointed before encryption and shredded after, so the encrypted snapshot is complete
-  and no plaintext leaks in a sidecar.
+  and no plaintext leaks in a sidecar. Before the decrypt the unlock also shreds a
+  `hilbertraum.sqlite-journal` (a rollback journal, which only a session in another journal mode, a
+  later version's, can leave), since SQLite would play it back into the fresh copy; an unlock that has
+  just rolled `.recovery` forward leaves it, because it then belongs to the copy it decrypts
+  (`unlockEncryptedVault`; app-update F-27, `app-updates.md` §7.7).
 - **Plaintext-mode quit (issue #51):** `lock()` is a deliberate no-op for `plaintext_dev`, so quit
   routes through `WorkspaceController.shutdown()` — `lock()` for an unlocked encrypted vault, and
   for plaintext a `wal_checkpoint(TRUNCATE)` + `close()` so no `-wal`/`-shm` remain at rest. Not a
@@ -1370,8 +1527,11 @@ explicitly:
   snapshot of any kind is on the drive** (a stat of `.enc` says ENOENT, and no staged `.enc.new`
   waits), `preserveNewerPlaintext` keeps the copy: it replays the `-wal` into the main file (after
   an unclean end the session's last commits sit there), probes the file, and moves a database to
-  `<db>.recovery`. A `-wal` that SQLite cannot replay (it reports the database as corrupt) is
-  dropped by the sweep, so a copy kept then lacks the session's last commits. A copy a newer build
+  `<db>.recovery`. A replay that SQLite answers as corrupt (as it answers for a newer build's copy
+  whose schema it cannot parse) is checked like any other (app-update T2.9 R1-3 = R2-1): while the
+  `-wal` still holds frames the start blocks with all three files kept, as for a `-wal` the replay
+  cannot empty (below); once SQLite has copied the `-wal` in (its close usually does), the file is
+  probed as usual. A copy a newer build
   stamped is kept the same way (#985), with no notice; this build's unlock then refuses it as newer
   (see "Vault format versions" below). The next unlock with
   the right password rolls it forward over the missing `.enc`
@@ -1627,8 +1787,9 @@ password. Four guards close this:
   "Updating a drive", #235). A second floor sits in the database itself (#247, owner decision
   #225, PR #289): the workspace database carries `PRAGMA user_version` = `SCHEMA_VERSION`,
   read before any write, so a build that finds a HIGHER stamp refuses the workspace with
-  "This workspace was written by a newer HilbertRaum — update the app to open it." and changes
-  nothing — an old artifact
+  "This workspace was last used with a newer version of HilbertRaum, so this version can’t open it.
+  Your workspace is unchanged. …" (X01, the app-update copy; it names the update address and this
+  version) and changes nothing — an old artifact
   started directly can no longer open a newer workspace half-understood. Builds ≤ 0.1.59 never
   read the stamp, so that floor holds only when the older build is newer than PR #289 (see
   `data-contracts.md` "Schema stamp"). Dev builds get their
@@ -1669,8 +1830,13 @@ password. Four guards close this:
   in the header (`user_version`, offset 60, signed): above this build's `SCHEMA_VERSION` the file is
   `newer` (#985), which no site discards (see "Vault format versions" below), because a newer
   build's schema can hold text this SQLite cannot parse, which fails every schema read with CORRUPT
-  although the file is intact. It reads the schema with `trusted_schema` OFF (on by default
-  in `node:sqlite`), since it may parse a file found on the drive before any unlock. On Windows it
+  although the file is intact. The magic, the page size and the schema format number are judged before
+  the stamp, so no stamp makes a file that breaks one of them "newer" (`db-probe.test.ts`). It reads the
+  schema with `trusted_schema` OFF (on by default in `node:sqlite`), since it may parse a file found on
+  the drive before any unlock; since the app-update P2 security round it also opens the file in
+  `defensive` mode and turns on `cell_size_check`, as the #911 replay's connection does, SQLite's own
+  advice for a database file from an untrusted source (a cell that does not fit its page is CORRUPT,
+  read as damage). On Windows it
   opens the file in the `\\?\` long-path form, which SQLite needs for a path of 260 characters or
   more (a `.recovery` beside a 251-character working file). A
   real database that fails it (one damaged page on a path the probe reads) is treated like
@@ -1800,7 +1966,8 @@ v2 — and the startup salvage, crash sweep and rekey recovery ran over a newer 
   or a numeric string), an unknown `kdf.algo`, an `.enc` or any staged `*.enc.new` a recovery
   would swap in framed `HRAUMEN` + an ASCII digit `2`–`9`, or any numeric rekey
   journal `version` above 1 → `VaultNewerError`, reported as `workspace_newer` with the
-  same "written by a newer HilbertRaum — update the app. Nothing was changed." copy. Nothing is
+  same copy ("This workspace was last used with a newer version of HilbertRaum, so this version
+  can’t open it. Your workspace is unchanged. …"). Nothing is
   written, shredded or renamed, the workspace stays locked, and the create flow is refused. A
   stale verdict does not outlive its cause: while it stands, an unlock or create re-reads the disk,
   so once the newer artifact is gone the skipped salvage runs before anything is decrypted.
@@ -1819,7 +1986,7 @@ v2 — and the startup salvage, crash sweep and rekey recovery ran over a newer 
   Right after the password verified, before the staged-file check (#973), the roll-forward or any
   shred, the unlock refuses a `.recovery` judged `newer` that may hold the freshest data (`.enc`
   missing or not judged, or the copy at least as new) with the #247 error (`WorkspaceNewerError` →
-  `workspace_newer`, "written by a newer HilbertRaum — update the app"); the newer build's own
+  `workspace_newer`, the same X01 copy); the newer build's own
   unlock rolls it forward. One older than a present `.enc` is a spent leftover: this unlock keeps it
   as it is (neither rolled forward nor shredded), opens the workspace at `.enc`, and logs one
   content-free line. That copy is the workspace's data, not encrypted, and it stays on the drive
@@ -1843,8 +2010,9 @@ v2 — and the startup salvage, crash sweep and rekey recovery ran over a newer 
   anything but a digit `2`–`9` (a damaged version byte), stays an "unrecognised header"; a
   descriptor that lost its `version` but kept `dataKey` reads as unreadable (restore the
   descriptor), not as damaged data; and every descriptor a published release wrote reads as
-  current (golden descriptors written by the v0.1.50 and v0.1.65 code,
-  `apps/desktop/tests/fixtures/vault-golden/`).
+  current (golden descriptors written by the code of every published tag from v0.1.50 to v0.1.66,
+  sixteen in all, v0.1.51 never published: `apps/desktop/tests/fixtures/vault-golden/`, locked by
+  `tests/fixtures/golden-fixtures.sha256`).
 - **Residual.** A newer verdict also skips the startup crash sweep, so a newer build's own crash
   leftovers (its plaintext working database and `-wal`/`-shm`, its transient decrypted copies)
   stay on the drive until a newer build starts and sweeps them. Shredding them could destroy
@@ -1853,6 +2021,105 @@ v2 — and the startup salvage, crash sweep and rekey recovery ran over a newer 
 - **Residual.** Builds released before this fix keep the old reading, so a future format must
   still be designed for them; the frozen constraints are in `data-contracts.md` "Vault format
   versions".
+
+### File handling on a drive the app did not prepare (app-update P2 security round)
+
+Release 1 also meets drives it did not prepare: a drive a person formatted NTFS, APFS or ext4 and
+copied the app onto, a restored backup, a drive after "Go back". Such a drive can hold links (a Kit's
+exFAT cannot) and files under the app's own names that the app did not write. An independent review of
+the vault and its start path (T2.7) led to these rules, as built in `workspace-vault.ts` unless named:
+
+- **No write through a link at a temp's name.** Every write temp of the vault (the decrypted working
+  file's, the encrypted file's, the descriptor's) and the encrypted log's is created anew: whatever is
+  at the name is removed by that name first (a link as the link, never followed), then the temp is
+  created exclusively (`openWriteTemp`; `logging.ts`). A folder at the name makes the write fail. The
+  unlock's decrypt checks, just before its rename, that the name still holds the one regular file it
+  wrote.
+- **A new workspace adopts nothing it finds.** The create refuses to open a database name
+  (`hilbertraum.sqlite`, `-wal`, `-shm`) that is a link or has a second name (`createMayOpenDatabase`).
+  On a build that allows no plaintext workspace it opens no database it finds: a leftover working file
+  with its `-wal`, `-shm` and `-journal` is moved aside together, to the first of
+  `hilbertraum.sqlite.quarantine`, `….quarantine-1` … `-64` free for all four, and a leftover `.recovery` to the first free
+  `hilbertraum.sqlite.recovery.quarantine[-<n>]` (`setLeftoversAside`). Nothing set aside is ever
+  overwritten, and with no free name the create fails and writes nothing. A create that fails after its
+  open removes the fresh database it made itself, and only when none of the three names held anything
+  before. The set-aside files are not encrypted; nothing reads, sweeps or vouches for them, and a
+  person deletes them (owner decision; `troubleshooting.md`, `known-limitations.md`). Errors of the
+  create's open are logged as the unlock's are, content-free (`VaultOpenFailedError`).
+- **Deletes shred only inside the store.** Deleting a document, the encrypted re-index's upgrade of a
+  plaintext copy, deleting an image session and clearing the image history shred a file only when it
+  lies in `documents/` or `images/`, judged from the workspace folder with no link on the way
+  (`storeHoldsFile`; image rows also need a bare file name, `storedImageToShred` in `vision/history.ts`);
+  otherwise only the row goes. Behind a `documents/` or `images/` that is a link to a folder elsewhere
+  nothing is shredded, so a store a user keeps behind a link of their own keeps a deleted item's
+  encrypted copy. In an encrypted workspace the re-index treats a plaintext copy outside the store as
+  no stored copy (it imports the original again, or reports the source missing), and the shared import
+  and re-index step refuses a document id that is not a bare name before it builds any store path (it
+  fails as its source missing, and writes nothing) (`ingestion/index.ts` `prepareDocument`,
+  `deleteDocument`).
+- **No marker write behind a linked `config/`.** The start, the unlock and the create neither write nor
+  remove the #875 marker when `config/` is a link to a folder elsewhere, and the start's log line names
+  the folder kind (`configFolderLinked`, `linkedStartFolders`), as for a linked workspace or `logs/`
+  folder (T2.16).
+- **A journal entry is a full path or nothing.** An entry that is not a full path on this system (on
+  Windows a drive letter or `\\`) is judged as one outside the workspace: it never vouches for a stage
+  at the start (`fullPathEntry`, `planRekeyJournal`).
+- **Key-derivation and create-open errors carry no text from the drive.** The key-derivation errors
+  name the parameter's type only, and the create's open errors carry SQLite's code and fixed
+  description, never its message. One log line does carry a bounded field from the drive: the
+  newer-format refusal at the unlock ("the vault format was written by a newer build",
+  `registerWorkspaceIpc.ts`) logs `found`, which for a descriptor or rekey-journal `version` written as
+  text, or a `kdf.algo` it does not know, is that text's first 40 characters (`readVaultDescriptorChecked`,
+  `vaultFormatVerdict`); otherwise it is a number or a parameter name and value. The log's redaction
+  (#975, `log-redact.ts`) treats that field as any text when the log is shown, copied or saved: it
+  replaces a known folder, a profile path's account or this computer's account name inside it, and
+  leaves the rest as written.
+- **The pre-password checks of a database file are strict:** the probe opens the file read-only in
+  `defensive` mode with `cell_size_check` on and `trusted_schema` off, and the #911 replay's connection
+  turns `cell_size_check` on too (`db.ts`; "Vault-overwrite guards" above).
+- **The app's own drive files after an update and at "Go back"** (app-update P8, PR-8a; record §6.3,
+  §6.9, §6.10). The post-update hook's reconcile and "Go back"'s restore look at each owned path with
+  `lstat`, never through a link, replace only a regular file whose sha256 the bundled owned-hash table
+  lists for that path (a file the user changed is kept), write each file through `<P>.tmp` and a
+  rename, and write or remove nothing under a parent that is not a real folder ("Go back"'s removal of
+  added files too, since T8.8a fix round 1). The facts file
+  `updates/after-update.txt` and the saved content set are never written through a link at their own
+  names, and their readers open one regular file with one name. The hook's re-verification compares
+  each root app of the running version with the size and sha256 its kept, verified envelope lists: a
+  check against accidents (a copy that swapped a file), not a defence against someone who can write
+  the drive. The reconcile gives the two POSIX start files their mode on the work file before the
+  rename, never on the target after it, and the drive record's hashing opens each file with
+  `O_NOFOLLOW` and `O_NONBLOCK` where the system has them and takes only a regular file (T8.8a fix
+  round 1). What these checks do not catch: on Windows, which has no `O_NOFOLLOW`, a link planted
+  between a check and an open; on every system, a parent folder swapped for a link between its
+  real-folder test and the open, rename or removal below it (a removal does not test its parents
+  again); and a file that changes between the hook's save of the content set and its reconcile to other
+  bytes the table lists is replaced without those bytes in the saved set. Each needs another program
+  writing the drive at that moment. Windows and Linux keep no links on exFAT, the Kit's file system;
+  macOS keeps them there in its own way (`post-update.ts`, `reconcile.ts`;
+  `known-limitations.md`, "App updates: the drive's content after an update and Go back").
+- **The AI engine's files after an update** (app-update P8, PR-8b; record §6.5 to §6.7). The engine
+  install into a pin folder `runtime/<family>/<os>@<pin>/` and every removal under
+  `runtime/<family>/` (a failed job's work folders, the start's cleanup, the prune of older pins) act
+  only on their own exact names. An entry counts as a real folder only when `lstat` reads a folder and
+  the containment test answers "inside"; a real folder loses its marker first and is then removed
+  recursively, and anything else (a file, a symbolic link, a junction) is removed by its own name only,
+  never through it. The file way's copies are written new (`wx`) into a `.download/` folder the job
+  has just made as a real folder. What these checks do not catch, on every system, not only on
+  Windows: a chosen archive is hashed on the drive by its name and then renamed, and the unpack opens
+  it by its name again, with no `O_NOFOLLOW` (as the download way already does); Node's recursive
+  removal can follow a sub-folder swapped for a link between its own steps. Each needs another program
+  writing the drive during the job, which could replace the app itself. Windows and Linux keep no
+  links on exFAT; macOS keeps them there in its own way
+  (T8.8 r6 N1; `known-limitations.md`, "App updates: the AI engine after an update").
+
+**Residuals** (`known-limitations.md`, "App updates: …"; the follow-up candidates FU-P2-n are P2's): a
+copy placed beside an existing workspace can replace it at the next unlock, since the app keeps a
+failed lock's unencrypted copy for that unlock and cannot authenticate one (the replacement is visible,
+the whole workspace at once, and the store guard bounds what its rows can delete); start-time reads can
+follow a link at a fixed name or a linked folder to a network path before any password (FU-P2-2); the
+preview, export and text-recognition temps are named after the document's id (FU-P2-8); the key
+derivation's worst case inside the bounds is about 55 s ("Key derivation" above).
 
 ### Encrypted document cache (spec §3.5: "database AND document cache")
 Imports copy each file into `workspace/documents/` so the drive is self-contained. In an encrypted
@@ -1897,7 +2164,10 @@ every imported document readable on a lost drive.
   survive).
 - **Legacy migration:** a document imported before this existed (or in plaintext mode) keeps its
   plaintext stored copy until **re-indexed**, which upgrades it to `.enc` in place and shreds the
-  plaintext.
+  plaintext. Since the app-update P2 security round only a plaintext copy inside the store folder is
+  upgraded this way: one the row places outside the store counts as no stored copy, so the re-index
+  imports the original into the store again, or fails as its source missing, and writes or removes
+  nothing outside the store (see "File handling on a drive the app did not prepare" above).
 - The wiring: ingestion receives a `DocumentCipher` from `WorkspaceController.documentCipher()` —
   non-null only for an unlocked encrypted workspace (`plaintext_dev` keeps plaintext copies, as
   labelled).
@@ -2148,9 +2418,12 @@ audited as `workspace_unlock_failed`, never a new event). Hidden entirely in `pl
   pending change is still under the retired key), deletes it otherwise, and leaves it for the next
   unlock when it or its stored copy cannot be read, or it cannot be swapped in. A stage the journal lists rolls
   forward at the start, as before; "lists" means an entry the containment below admits (#1014 round 4). With
-  `documents/` itself a junction elsewhere, the scan still finds the stages behind it, but the entries through
-  the link are not admitted, so those stages are doubts: the start leaves them, and the unlock swaps in only one
-  that authenticates. The scan does not skip a linked store, so a user's own junctioned store loses nothing.
+  `documents/` or `images/` itself a link to a folder elsewhere (any junction or symbolic link), the
+  entries through the link are not admitted, and since the app-update P2 review (T2.9 R2-3, owner) the scan
+  and the start's sweep skip such a folder too: nothing behind it is shredded, renamed or deleted. The cost
+  falls on a user who keeps a store behind a link of their own: its transients are not swept, and a
+  password change's stages there are not recovered (only the one-time v1 → v2 change writes stages there,
+  no published release wrote a v1 descriptor, and that change's own swap no longer finds them).
   **What a journal entry may name (#1014).** The journal is plain JSON in the workspace folder,
   read at every start before any password, and its entries are absolute paths: nothing proves
   this app wrote them, or wrote them for this folder (a journal copied or restored onto another
@@ -2836,10 +3109,16 @@ worth naming so "everything stays on the drive" is not read as "nothing touches 
   `session.clearStorageData()`, so Electron's default session — its web storage and Chromium's
   own cache directories (GPU shader cache, code cache, and the like) — persists under
   `app.getPath('userData')` on the host computer, not on the drive (dev builds add a `-dev`
-  suffix). The renderer writes only UI-preference `localStorage` keys there — the active language
-  and a few collapsed/expanded panel states (`hilbertraum.uiLanguage`,
+  suffix). The renderer writes only UI-preference `localStorage` keys there — the active language,
+  a few collapsed/expanded panel states (`hilbertraum.uiLanguage`,
   `hilbertraum.chat.listCollapsed`, `hilbertraum.docs.railCollapsed`,
-  `hilbertraum.docs.locationsMoreOpen`; the set is pinned by `tests/unit/renderer-storage-keys.test.ts`)
+  `hilbertraum.docs.locationsMoreOpen`) and the update reminders' dismissals
+  (`hilbertraum.updates.dismissedReminders`: per reminder code, the local date of the last "Hide for
+  6 months"; a lost or unreadable value only means the reminder shows again; `docs/app-updates.md`
+  §8.4) and the "After the update" card's dismissal (`hilbertraum.updates.afterUpdateDismissed`:
+  `{ version }`, the version whose card was closed with its ✕ on this computer; a lost or unreadable
+  value only means the card shows again; `docs/app-updates.md` §6.4); the set is pinned by
+  `tests/unit/renderer-storage-keys.test.ts`
   — never document or chat content. Web storage is per origin: since #560 these keys live under
   the renderer's `hilbertraum://app` origin, and the copies the old `file://` origin wrote stay in
   the profile, unread, until the profile is cleared. A PDF evidence-pack export leaves nothing
@@ -3014,9 +3293,15 @@ App-shipped skills are **non-secret, read-only product content**, committed to t
 `app-skills/` (text only — `SKILL.md` + JSON schemas + Markdown examples) and **copied wholesale onto
 the drive by `prepare-drive`**, exactly like `model-manifests/` (no network — DS17). On a sold drive
 the commercial gate (`assertCommercialDrive` + the native cross-check in
-`build-commercial-drive.{ps1,sh}`) **requires at least one app skill present** (a folder with a
-`SKILL.md`) and **asserts `user-skills/` is empty** — a sellable drive ships only trusted product
-skills, the "ships empty / no user data" rule extended to the plaintext skills area.
+`build-commercial-drive.{ps1,sh}`) **requires the drive's `app-skills/` to hold exactly the release's
+app skills, by path and bytes** (the copies the gate tool carries from the checkout of the release tag;
+app-update P8, T8.9, [`app-updates.md`](app-updates.md) §9.5; _Was:_ "requires at least one app skill
+present (a folder with a `SKILL.md`)") and **asserts `user-skills/` is empty** — a sellable drive ships
+only trusted product skills, the "ships empty / no user data" rule extended to the plaintext skills
+area. Since app-update P8 (T8.1) a packaged app reads the skills bundled inside the app itself
+(`<resources>/app-skills`, `resolveAppSkillsDir`), never the drive's `app-skills/`: a packaged build
+without that folder lists no app skill and never falls back to the drive's copy. The drive's copy is
+read only by the sell gate and by a build older than release 1 started by hand from the drive.
 
 **Accepted residual (§22-M2, resolved 2026-06-17 as *accept + document*).** A skill's
 `trusted_level: app` is assigned by **disk location** (it sits in `app-skills/`), not by a signature.
@@ -3026,7 +3311,9 @@ exactly as they could alter the engine binary or any on-drive asset. A hash mani
 same writable drive would be **unanchored** (the attacker rewrites it too), so it buys nothing; real
 integrity needs **off-drive signing**, a Tier-3 prerequisite not in scope. This is the **same residual
 already accepted for the engine binary and the on-drive sidecars** — documented here and in
-`known-limitations.md`, not papered over. (A downloaded `kiwix-tools` install improves on this: it is
+`known-limitations.md`, not papered over. Since app-update P8 the location is the app's own bundled
+`app-skills/` (above), so an edit to the drive's copy no longer reaches the app; the residual stays the
+same in kind, because the app's own files on the drive are just as writable. (A downloaded `kiwix-tools` install improves on this: it is
 hashed per executable into the same `.hilbertraum-runtime.json` marker as the other sidecars and
 re-verified before every spawn, exactly like `llama-server`; only a hand-placed, marker-less bundle
 still resolves through the hashless `skip-legacy` path this residual describes.) The blast radius is
@@ -3345,7 +3632,8 @@ chat GGUF of the eval drive; the numbers are in `architecture.md` §52. Pinned b
 `resolveLlamaServerPath` / `resolveWhisperCliPath` take an `{ isDev }` option (default `false` =
 ignore + log), and `isDev` is threaded through the runtime / embedder / reranker / transcriber
 factories and the benchmark probe. In a packaged build the override is ignored and resolution falls
-back to the on-drive `runtime/<family>/<os>/` location, so process environment alone cannot make the
+back to the on-drive `runtime/<family>/<os>/` location (since app-update P8, a complete pin folder
+`<os>@<pin>/` first: "Pin folders after an update" below), so process environment alone cannot make the
 app spawn an arbitrary binary. (The on-drive sidecar is now **re-hashed before spawn** in packaged
 builds — see "Re-hash sidecar binaries before spawn" below; the dev-only env overrides are deliberately
 NOT hash-gated, since they point at an explicitly unverified path.)
@@ -3404,6 +3692,19 @@ archive SHA-256 protects the *contents*, not the *interpreter*. `runtime-downloa
 `tar` to its **absolute OS location** (`%SystemRoot%\System32\tar.exe`, `/usr/bin/tar`, `/bin/tar`)
 via `resolveTarBinary`, falling back to the bare name only when none exist (an exotic host), and spawns
 with a controlled `cwd`. Mirrors the absolute-path discipline already used for the sidecar spawns.
+
+**The children's environment (app-update F-33, PR-8b; record §6.7).** Both OS `tar` children of an
+engine install, the extract and the link listing (run only after a `.tar.gz` failed to extract), get
+an environment built for them, never the app's own (`tarChildEnv`): `PATH` on every system, plus
+`SystemRoot`, `SystemDrive`, `windir`, `TEMP` and `TMP` on Windows, and `LC_ALL` set to `C` on macOS and
+Linux. So no variable that tar, gzip or the loader reads as an option or as code (`TAR_OPTIONS`,
+`GZIP`, every `LD_*` and `DYLD_*` among them) reaches them from the app's environment, for release 1's
+own install and the pin folder's. What it does not change: the program is chosen from the app's own
+environment, before the scrub (`resolveTarBinary`: on Windows `System32\tar.exe` under the app's
+`SystemRoot`, else `windir`, else `C:\Windows`; a fixed path on macOS and Linux), and with no such
+program the bare name runs as above; on Windows the OS adds a fixed set of variables back to every
+child (none of them an option tar reads); the `gzip` GNU tar runs is the first on `PATH`; and the
+extract deadline (`HILBERTRAUM_EXTRACT_DEADLINE_MS`) is read from the app's environment in every build.
 
 ## Hostile model manifests can't break the whole Models list (vuln-scan 2026-06-21)
 
@@ -3678,9 +3979,20 @@ Each sidecar (`llama-server`, `whisper-cli`, the `--list-devices` GPU probe) was
 local adversary who can overwrite `runtime/<family>/<os>/<bin>` between install and the next launch gets
 code-exec at the app's privileges — a TOCTOU deviation from the stated re-hash-before-exec policy. The
 spawns are arg-array (no shell), so the only residual was the missing pre-spawn re-verification. Since
-#1012 it is closed for **every file the engine copy's own install marker records**: the program and the
+#1012 the check covers **every file the engine copy's own install marker records**: the program and the
 libraries beside it. What it still does not cover is under "What the check does not cover" below. (The
 long-tracked audit-2026-06-14 "engine-binary not re-hashed before spawn" is the same item.)
+
+**What the check is, and what it is not (owner 2026-11-25 on #234: tolerate and document; app-update
+W-84, F-24).** It detects a copy that **no longer matches its own record**: one cut short, bit rot, a
+file replaced while the marker is left alone. It is **no defence against whoever can write the engine
+folder**: the record (the install marker) lies beside the files and is not signed, so the same writer
+can rewrite its hashes, or remove or trim it (the three shapes under "What the check does not cover").
+Release 1 keeps it so for life: `REFUSE_HASHLESS_MARKERS_ON_COMMERCIAL_DRIVES` stays `false`, and a copy
+with no marker, a marker without `binaries`, an empty map or a map that records only the program starts
+with only its recorded part checked, on a Kit too. The sell gate refuses an incomplete record when a
+Kit is built (item 4 and "Commercial sell-gate" below); after that, the check holds a Kit's engines to
+their own record, nothing more.
 
 **#1012: every recorded file, not only the program (2026-11-22).** Until #1012 the verifier re-hashed
 the one file it spawns. Since llama.cpp b12110 that file, `llama-server.exe`, is a 9.7 KB stub: the
@@ -3717,8 +4029,22 @@ re-hashes all of them before the first spawn of a session (owner decision 2026-1
     hide a changed file as `missing` can; for the knowledge-pack tools no present file differs.
   - **`unreadable`**: a recorded file could not be read just now (an antivirus or indexer holding it, a
     denied read), or the marker changed during the check. No verdict about the copy (review R-2).
-    - A marker that is there but cannot be read is `unreadable` too (round 6), not a legacy drive. A
-      `cpu/` net whose own marker cannot be read never falls back to the family marker.
+    - A marker that is there but cannot be read just now is `unreadable` too (round 6), not a legacy
+      drive. A `cpu/` net whose own marker cannot be read never falls back to the family marker.
+    - **Which read errors stay `unreadable` (app-update T3.12's fix rounds, 2026-11-25).** Only a hold
+      (`EBUSY`, `EPERM`, `EACCES`: an antivirus or indexer lock, a denied read, which on Windows a lasting
+      deny-read cannot be told from), a process limit (`EAGAIN`, `EMFILE`, `ENFILE`) and a code the check
+      does not know, or none at all (Windows may report a bad sector as `UNKNOWN`), stay `unreadable`. A
+      read the drive itself fails (`EIO`: a worn stick, a bad sector) counts as the file gone, by what it
+      is (`missing` for the program or a library, `missing-other` for another file), so the engines offer
+      "Install again" instead of "try again" at every start; a recorded name the OS refuses
+      (`ERR_INVALID_ARG_VALUE`, `ENAMETOOLONG`, `ELOOP`, `EINVAL`) is `marker-damaged`. The marker
+      itself: `EIO` is `marker-damaged` (fault `drive-read-failed`), a refused name `marker-damaged`
+      (`name-refused`), a hold or an unknown code `unreadable`; the same at the re-read after the hash.
+      The shared marker reader (`readRuntimeMarkerState`) keeps its `unreadable` answer for its other
+      callers. For the engines the hashing stops at the first file found gone when it is read.
+    - A check that throws for a reason nobody foresaw ends as `unreadable` and leaves the cache, and the
+      GPU probe then gives no answer (`null`), never "no graphics card".
   - **`marker-damaged`** (#1028, 2026-11-23): the copy's install marker is there but is no marker the app can
     read. Until #1028 such a marker was taken for no marker at all: the walk went on to the folder above (from
     a `cpu/` net, to the family marker), and with no recorded hash found the copy was `skip-legacy`, cached for
@@ -3733,10 +4059,11 @@ re-hashes all of them before the first spawn of a session (owner decision 2026-1
       Fields the app does not know are ignored, whatever they hold: a later writer may add one (G-28's engine
       signature), and this reader must keep accepting it (data-contracts.md, the marker's frozen rules).
     - **A map that does not record the program** asked about, but records other files of its copy (a garbled
-      key, a hand edit), is damaged too. Every writer records the program first. A map that records nothing of
-      the copy (a `cpu/` net without a marker of its own, against a family marker with no `cpu/` key) stays
-      the legacy case. Code review CR-2: every key is checked for containment first, so a map holding a key that
-      leaves the folder is a tamper (`mismatch`, its log line, the knowledge-pack tools' `integrity` kind)
+      key, a hand edit), is damaged too (`program-unrecorded`). Every writer records the program first. Since
+      T3.12's fix round any non-empty map in the program's own folder without it is damaged, also one whose
+      every key is under a nested `cpu/`, `cpu.new/` or `cpu.old/` folder. Only a `cpu/` net without a marker
+      of its own, against a family marker with no `cpu/` key, stays the legacy case. Code review CR-2: every
+      key is checked for containment first, so a map holding a key that leaves the folder is a tamper (`mismatch`, its log line, the knowledge-pack tools' `integrity` kind)
       whether or not it records the program.
     - **The walk stops at the first marker file it finds**, readable or not. A `cpu/` net's own damaged marker
       never falls back to the family marker; a net with no marker of its own over a damaged family marker is
@@ -3808,9 +4135,15 @@ re-hashes all of them before the first spawn of a session (owner decision 2026-1
       that same message (round 4): a `filesUnreadable` job code, the friendly task error, the persisted
       row text (display-mapped) and the dictation error. There is no per-window retry and no generic
       failure copy.
-- **Cost:** the b12110 Windows copy is 52 files, 94.5 MB: 0.28 s on a USB 3 stick (measured), about 3 s
-  on a USB 2 stick (estimated). whisper.cpp is 10.1 MB. Measured warm on NVMe: 308 ms with the longest
-  event-loop gap 1.5 ms (`sha256File` streams).
+- **Cost:** the b12110 Windows copy is 52 files, 94.5 MB. Measured (app-update T3.12a, 2026-11-25: the
+  real check, a fresh process per run, a same-size stand-in copy of 52 files and 92.5 MB, file pages
+  purged first, Norton 360 active) for the first spawn of a session: about 2.5 s on a USB 2 stick when
+  the antivirus already knows the files and 3.0–3.2 s on its first look at them (a Kit in a new PC);
+  0.55–0.6 s and 1.1–1.2 s on a USB 3 stick (~190 MB/s); the hashing alone costs about 0.31 s even
+  fully cached, so no medium gets under ~0.3 s. (The earlier "0.28 s on USB 3" was derived from a raw
+  read speed, not timed.) The cost grows with the copy, with no bound or progress shown: a 1 GB copy
+  would wait about 26 s on USB 2. whisper.cpp is 10.1 MB. Measured warm on NVMe: 308 ms with the
+  longest event-loop gap 1.5 ms (`sha256File` streams).
   - **When it is paid:** once per session for an intact copy, usually by the GPU probe at unlock. While a
     file cannot be read, every attempt checks the copy again, up to that file. While one is missing,
     every attempt checks it again too, with the `stat` pass alone for the engines (below). An attempt is
@@ -3843,14 +4176,50 @@ added-file gap.
 
 Also not covered:
 - a marker written before #998 (the program alone);
+- **three ways to switch the check off that need no tool but deletion** (T3.12 review 2 M-1; owner
+  2026-11-25 on #234: tolerated, documented): the marker removed (no marker: `skip-legacy`), its
+  `binaries` removed or emptied (a hash-less marker: `skip-legacy`), or the map cut down to the
+  program (at b12110 a 9.7 KB stub, so the libraries are unchecked again). None of the three is
+  noticed at a start, on a Kit too; the sell gate refuses each when a Kit is built. A writer of the
+  folder can as well rewrite the hashes to match changed files, which no check notices;
 - a tamper that lands after the first spawn of a session (SEC-4 below);
 - a library that stays unreadable, for example behind a security product's access refusal. It is
   `unreadable` at every start: no verdict and no "Install again" offer, and the chat runs on the demo
-  runtime (`known-limitations.md`).
+  runtime (`known-limitations.md`). A drive that fails to read it (`EIO`) is a different case since
+  T3.12: that counts as missing, with the "Install again" offer.
 
 An attacker who can write the engine folder can usually also replace the app itself. A follow-up proposes
 refusing an unrecorded library in a copy whose marker records more than the program, and starting the
 engines in their own folder.
+
+**Pin folders after an update (app-update P8, PR-8b; F-31, record §6.6).** Which copy is checked and
+started is now the lookup's choice (`engineLookup`, `engine-pins.ts`), made anew at each start for every
+engine program: the running pin's folder `runtime/<family>/<os>@<pin>/` when it is complete, else
+`<os>/` as before. "Complete" means a real folder (no link, no junction) whose install marker parses,
+records that pin as its version, and whose every recorded file is present; it reads presence, not
+hashes. The pre-spawn check above then hashes the chosen copy against that copy's own marker, and every
+spawn site checks the same path it spawns. The marker is not signed, so a pin folder has the trust of
+`<os>/`, no more (T8.8 r6 M2): a folder put at `<os>@<pin>/` by hand without such a marker is never
+chosen, but one made with a matching marker is chosen and started after the check against it, as a
+copy in `<os>/` would be. That adds no reach: whoever can write `runtime/` can already rewrite `<os>/`
+or the app. A recorded file that is changed (not gone) leaves the pin folder complete, so the lookup
+keeps choosing it and the check refuses it, with no fall-back to `<os>/` (`known-limitations.md`).
+After an install the verification cache is dropped for the family's programs in both folders.
+
+**The engine from files (the file way, app-update P8, PR-8b; record §6.5).** An engine installed from
+files the user fetched elsewhere is held to what the app itself ships, never to the files: each needed
+archive's `size_bytes` and sha256 come from the app's **bundled** `runtime-sources.yaml` only (never
+the drive's copy, never a file's name). Main opens only the paths its own file window returned, copies
+at most `size_bytes` bytes of a chosen file into `.download/` (one more byte means a wrong file),
+flushes the copy and hashes the copy on the drive, not the original; a copy whose sha256 does not
+match is removed and fails the whole set (nothing is installed, nothing kept), and a file whose size
+fits no needed archive is left unread. A
+placeholder hash or a missing size refuses the file way before the window opens. A chosen file is used
+only when it is a regular file, and on macOS and Linux it is opened without blocking. From there the install
+is the download's: the archive's members are checked, every file is hashed into the marker, and the
+pre-spawn check applies. The user's own files are only read. No chosen name or path is written to a
+log, the audit log or the support details; the base names shown in the window stay in main's memory
+only until the workspace is locked.
 
 **The fix rests on three facts the deferral called out, each now addressed:**
 
@@ -3895,8 +4264,14 @@ engines in their own folder.
    which both builder scripts now call) refuses a hashless marker and `fetch-runtime --commercial`
    re-fetches it, so a newly built sold drive never carries one. At spawn time a commercial drive
    **can** refuse a hashless marker (`mismatch`) — that branch is wired and tested but shipped **off**
-   (`REFUSE_HASHLESS_MARKERS_ON_COMMERCIAL_DRIVES`) until the owner rules on kits sold before this
-   change; a DIY drive keeps the `skip-legacy` tolerance either way (`known-limitations.md`).
+   (`REFUSE_HASHLESS_MARKERS_ON_COMMERCIAL_DRIVES`), and the owner ruled on 2026-11-25 (#234) that it
+   **stays off for good**: refusing would add little (the same writer can rewrite the hashes) and would
+   need a new verdict and repair path in the version a Kit runs for life. A DIY drive keeps the
+   `skip-legacy` tolerance either way (`known-limitations.md`). The code: `binary-verifier.ts:136`,
+   `export const REFUSE_HASHLESS_MARKERS_ON_COMMERCIAL_DRIVES = false`, passed as `refuseHashlessMarkers`
+   to `setBinaryVerificationPosture` at `index.ts:360`; the app-update record keeps it off for every
+   release from release 1 on (plan W-50; [`app-updates.md`](app-updates.md) §6.7 "The hash-less
+   tolerance, frozen" and §11.4).
 
 **Behaviour at each spawn seam (these verdicts only ever fire in a packaged build; "missing" below means
 `missing` or `missing-other`, and for the engines also `marker-damaged`, #1028; the knowledge-pack tools
@@ -3951,8 +4326,12 @@ refuse `marker-damaged` as they refuse `missing`):**
 carry the binary's hash and to match the on-disk bytes — a drive provisioned by a `fetch-runtime` that
 predates this field, or whose binary was modified after install, **fails the gate** (forcing a rebuild),
 so a sold drive always ships re-verifiable executables. Since #998 it also checks every further file a
-marker records (present, inside its folder, the recorded bytes); a marker that records only the
-executable passes as before. That covers the libraries when the Kit is built; since #1012 the pre-spawn
+marker records (present, inside its folder, the recorded bytes). Since app-update T3.8 (2026-11-26) it
+also refuses a file in an engine folder that the copy's map does not record, by the same walk an
+install records (the marker, the top-level `cpu/`, `cpu.new/` and `cpu.old/`, macOS `._*`, `.DS_Store`
+and `__MACOSX/` left out; a folder it cannot list fails closed), so a marker that records only the
+executable passes only over a folder that holds nothing else, and a hand-copied library is refused
+when the Kit is built. That covers the libraries when the Kit is built; since #1012 the pre-spawn
 check covers them again before the first spawn of each session. Since #1028 the gate reads the marker as
 the pre-spawn check does: a damaged one fails with its own line ("cut short or damaged"), one that cannot be
 read just now with another, and only a marker that is not there at all lets an optional family count as
@@ -3974,8 +4353,26 @@ reader read them, no longer the last `"version":"…"` on the line, so a later t
 `version` does not make release 1's script fetch the engine again on every run. (CR-5/CR-6): the two builder
 scripts' native marker pre-flight (`build-commercial-drive.{sh,ps1}`, version and backend by `sed` /
 `ConvertFrom-Json`) still reads loosely and can pass a damaged marker; the canonical gate they run afterwards
-(`assertCommercialDrive`, step 7) refuses it and is the authority. The builders are left as they are (the
-in-field update plan's P3 owns them).
+(`assertCommercialDrive`, step 7) refuses it and is the authority. The update plan's P3 left the native
+pre-flight as it is and added no native line for its new checks.
+
+**What else the sell gate refuses since app-update T3.8 (W-33's M1 half; [`packaging.md`](packaging.md)
+"What the gate reads for app updates").** A never-updated Kit runs what the gate let through for its
+whole support period, so the gate also refuses: a `policy.json` without the Kit's reserved
+`"updates": {"allow_online_check": true}` (read by a private reader of the gate, never fed into the
+network ceiling), or whose update policy reads `invalid` (a junk `allow_user_install` or `max_version`,
+which would block every update on the Kit; a deliberate `false` passes); a `config/drive-release.json`
+that is not a record naming the one version the root's apps carry; a `config/kit-support.txt` that is
+not the builder's 8 bytes; any entry in `updates/` (the Kit was started); an extracted `.app` folder at
+the root, a root app name whose version is no version, another root file named `hilbertraum-*` in any
+case, and a read-only root app (release 1's Windows start file would read it as running at every
+start). Both `prepare-drive` twins refuse a read-only root app before they write anything. Since
+app-update P8 (T8.9, PR-8a; [`app-updates.md`](app-updates.md) §9.5) the gate also requires the Kit's
+`app-skills/` and `model-manifests/` to hold exactly the release's files, by path and bytes, against
+copies the gate tool carries from the checkout of the release tag, and refuses every entry of an engine
+family's folder whose name starts with `win@`, `mac@` or `linux@` (26 checks). A limit: a file whose name
+starts with a dot in the checkout's `model-manifests/` or `app-skills/` is copied to the drive by
+`prepare-drive` but not carried by the tool, so the gate refuses a Kit that holds one; none exists today.
 
 Logs are content-free (no paths/hashes/secrets). **Residual:** a drive provisioned by a `fetch-runtime`
 predating this change has no recorded hash and is tolerated (`skip-legacy`) until rebuilt — trust there
@@ -3993,6 +4390,14 @@ race for the very same path (`factory.ts` kicks the probe concurrently with the 
 exactly what makes them read **one consistent decision** off a single hash rather than disagreeing on a
 file changing under them. The exposure window is one app session on a drive an adversary can already write
 to (who, as above, can usually tamper the app's own Electron code too); a relaunch re-hashes from cold.
+Two more cases the cache outlives (app-update T3.12's reviews, recorded): **a repair made outside the
+app** (a `fetch-runtime` run while the app is open writes the files first and the marker last, so a
+check that reads it half-way, with the marker the same before and after, keeps `mismatch` for the
+session, and "Check again" answers from the cache; restart the app, or use "Install again", a needless
+download), and **a stick pulled and put back, or another one under the same drive letter**, while the
+app stays open: the cached `ok`, `skip-legacy` and the knowledge-pack tools' `missing-other` still
+answer for the path, and since #1012 a cached `ok` vouches for every recorded file, not one. Only the
+app's own install and swap paths clear the cache (`invalidateBinaryVerification`).
 Accepted as-is; a future hardening could re-hash on every chat-sidecar spawn if the consistency concern is
 otherwise solved.
 
@@ -4096,6 +4501,354 @@ asks for a re-verify on every llama.cpp pin bump; if a future server ever echoed
 error body, the fallback should be sanitized to a fixed structural string + numeric status. Re-verified
 on the b11146 bump (#512): the 400 `exceed_context_size_error` and 500 image-not-supported bodies are
 byte-identical to b9849's.
+
+## Update trust (app-update P4; [`app-updates.md`](app-updates.md) §2)
+
+The in-field update (BUILD_STATE §5 item 3) trusts an update file only when a public key built into
+the app verifies its signature. P4 built that trust core, frozen with golden vectors (F-1–F-4): the
+check of a file's signed envelope and of its payload, the key set each build embeds, and the release
+guard that checks the embedded keys in every release build. Since P6's first half the update import
+hands the check the file a user picks, also before any unlock ("The update import" below; its screens
+since P6's second half). This section says what is checked and
+what is not; every exact value (the caps, the grammars, the codes, the weak encodings, the guard's
+reasons) is in the design record's §2, and the recorded limits are in
+[`known-limitations.md`](known-limitations.md) "App updates: the trust core".
+
+**The envelope verifier** (`services/updates/envelope.ts`, `verifyEnvelope`; record §2.3). One pure
+function is given the bytes of the update file's signed envelope (a DSSE envelope), the embedded keys
+and the running version. An empty key set refuses before a byte is read. An envelope over 4 MiB, or with
+more than 64 signature entries, is "too new for this version", never "not genuine": the caps leave
+room for later releases. The bytes must be strict UTF-8 without a byte-order mark and one JSON object
+with a `signatures` array and a string `payloadType` and `payload`, the payload in a strict base64
+grammar (either alphabet, padding required, no other character); anything else reads as a damaged
+file. Every signature entry that holds a 64-byte signature is tried against every embedded key: pure
+Ed25519 through `node:crypto` over DSSE's pre-authentication encoding, which covers the payload type
+and the payload with their byte counts. The first signature that verifies accepts the file; a `keyid` is only a hint and never selects
+or skips a key. When none verifies, the file is "not genuine" if a signature names an embedded key's
+id, otherwise "signed with a newer key". Only after a signature verified does the `payloadType` say
+what the file is (a release, a file for a newer HilbertRaum, or no update at all), so no field outside
+the signature decides how a file is read. The verified payload bytes are handed on exactly as they
+were signed, in a buffer of their own, never re-encoded or read again from the envelope. The function
+never throws. The tests and the release tools run on Node's OpenSSL, the app on Electron's BoringSSL.
+Measured at P4's exit, all 1,047 committed contract vectors (at commit `8ea9d58c`) gave the same answer
+in the packaged app (Electron 43.8.10, BoringSSL) as on Node 24.13 (OpenSSL 3.5.4), each the answer the
+vector expects; the run's records are kept outside the repository (record §10.7). The two libraries are
+known to differ in two cases that a genuine release never meets: under a small-order key, which
+release 1 never embeds (its parser refuses every weak key, below), and on a signature whose `R` is the curve's neutral point, which only the key's
+holder can make and which a standard RFC 8032 signer makes with a chance of about 1 in 2^252. OpenSSL
+accepts that signature and BoringSSL refuses it; the release side's duty to sign with a standard signer
+is what keeps the two in step (record §2.3, "Verification" and "Writers: the caps and the signer").
+
+**The payload check** (`services/updates/payload.ts`, `checkPayload`; record §2.4, §2.5). It reads
+only the verified bytes, with the envelope's JSON rules; a payload it cannot read is "too new", since a
+known key signed it. Then, in one order, the first failure deciding: `format` 1, `product`, `kind`,
+`channel` `stable`, `version`, `min_upgrade_from`, the version rule (newer than the running version,
+and not below the drive's recorded version where that counts, record §2.5), the drive policy's
+`updates.max_version`, the operating-system floors in `requires` (fail closed where a floor is named
+and cannot be read), the advisory date `issued` (notices only), and `files[]`, the list of every member
+of the update file by name, size and SHA-256 (each name by the member-name rule, no two equal after
+case folding). Unknown fields are ignored, so a later writer's file stays readable. Every host value
+(the running version, the policy's cap, the drive's version and root apps, the system and its version,
+glibc, the clock, the UI language) is an argument. It does not check the update file's container, the
+members' bytes against their hashes, whether each group of members is complete, or this computer's
+apply script: those are the import's (P6). `install_as`, `group` and `summary` are signed text it
+never uses as a path, and P6 shows `summary` as plain text. Its type asks for a verified envelope, but
+any code can build that shape: that the bytes were verified is the caller's duty, and P6's reader hands
+it only `verifyEnvelope`'s own result, in the same turn, over member 0 read once (CF-51, a row of
+`updates-bundle.test.ts`).
+
+**The embedded key set** (`services/updates/keys.json`, read by `keys.ts` through `parseKeySet`;
+record §2.7). A build trusts the Ed25519 public keys in its own `keys.json`: release 1 embeds three,
+any one of which signs alone, and has no way to withdraw one (K1, record §2.1). One parser reads the
+set. A set that does not read in any part (another marker, a malformed or repeated entry, more than 16
+keys, a weak key) is invalid as a whole, the build then embeds no key, and every update file is refused
+(fail closed). At each start the diagnostics log notes `Update keys` with the count and whether the set
+read, never a key or an id. The committed set is empty until the owner's key ceremony, and so is every
+build made before it; refusing an empty set at sale belongs to the sell gate and the pre-publish check
+(both built in P5: T5.10, T5.3), so no Kit is sellable before the ceremony.
+
+**Weak keys** (owner, 2026-11-26; record §2.7, "A weak key"). The parser also refuses a weak key: an
+encoding of one of Ed25519's small-order points, or a non-canonical encoding. Under a small-order key
+a signature made without any private key can verify, and whether it does depends on the crypto library:
+measured in P4, Node 24.13's OpenSSL, on which the tests and the release tools run, accepts such
+signatures, and the BoringSSL of Electron 43.8.10, which the app ran on when this was measured, refuses
+them. A non-canonical key encoding is refused together with the small-order ones. Release 1 refuses the
+key itself rather than rest a frozen rule on a library's behaviour. A key made by an Ed25519 key
+generator is never weak.
+The rule does not make a key the owner's: a key whose private half is public reads as valid and
+verifies in both libraries, and the key proof below keeps such a key out.
+
+**The release guard** (`services/updates/bundle-check.ts`, `checkBundleKeys`; record §2.7;
+[`packaging.md`](packaging.md) "The release workflow"). Each build leg of `release.yml` (Windows,
+macOS, Linux) checks the `app.asar` it just packaged: across every file under `out/main` in it, the
+key-set marker is found exactly once, in a code file, as one string literal opened and closed by the
+same quote; its value reads through the one parser; and it equals the committed `keys.json`'s set byte
+for byte, an empty set included. A red check stops the tag-gated release job. **Its claim is bounded**
+(owner, 2026-11-26): it proves that the key-set literal in the built main bundle equals `keys.json`, not
+what the code makes of that literal. A source change that adds a key elsewhere in the code passes it;
+whoever can make that change can also change `keys.json`, the guard and the workflow, so the code review
+catches it, and the key proof and the key count below close it on the real binary. The guard reads
+bytes and does not parse JavaScript, so a quoted copy of the set in a comment or inside another string
+is not told apart from the real one. It passes a bundle that embeds no key: it compares, it does not
+judge an empty set. Since P6 the same check also pins the build date the bundle embeds to the release
+commit's committer date (record §5.10); that date feeds only the age and support notices, never a
+decision about an update file.
+
+**The key proof** (the owner's step before release 1 is published; record §2.8). On the exact
+release-1 candidate binary of each sold system:
+- One throw-away update file per real key, which the owner signs for a version below every build that
+  embeds the production keys. The binary must refuse each one as "same or older", an answer it reaches
+  only after the signature verified, so each file proves that its key is embedded.
+- The key count the packaged app logs at start (`Update keys`) must equal the number of keys the owner
+  proved (three), never the committed file's own count: an extra key in `keys.json` would match its own
+  count. With the per-key files this proves that the build embeds exactly the proved keys.
+- A belt, kept from before the weak-key rule: each key's signature made at the ceremony must not verify
+  a second, unrelated message.
+
+The throw-away files are never uploaded.
+
+**Repository rules** (`repo-hygiene.test.ts`; record §2.7 "Test keys", §10.7). Test keys are made at
+test time, or by a vector generator that writes only their public half; no private key is committed,
+test keys included. Two rows hold that:
+- No file under `apps/desktop/tests/fixtures/` holds the start of a PKCS#8 Ed25519 private key (the v1
+  and v2 forms, as hex in either case or as base64), a PEM `PRIVATE KEY` line or a JWK private key. The
+  row cannot see a raw 32-byte seed (no text tells it from a public key or a hash), a key inside a
+  base64 payload unless the key's bytes start a multiple of three bytes into it, another encoding, or a
+  file outside that folder.
+- The committed `keys.json` must read, and none of its keys may be one of RFC 8032 §7.1's five test
+  keys (the RFC prints their private halves) or a public key a committed contract vector names. The row
+  cannot see a test key that no committed file names, such as one a test makes at run time or the update
+  walk's one-time key; the key proof and the key count keep those out.
+
+**What a stolen key means** (record §2.1, §2.2, §11.3). Offline custody of the private keys is the
+defence: each is a password-protected file on separate offline media, never on GitHub, never in CI, and
+no agent holds one. A release-1 Kit accepts a signature from any one of its keys and cannot withdraw
+one, so a stolen key stays trusted on every Kit that never installs the release that drops it, and is
+trusted again on a Kit that goes back to a version that still embeds it (record §6.10).
+
+**Forks** (W-1; record §2.9). Builds from this repository, free DIY builds included, embed the
+project's public keys and accept the project's signed update files. A fork that publishes its own
+builds replaces `keys.json` with its own public keys, or ships an empty set, which turns the in-app
+update off. It keeps the protocol's format tokens (the key-set marker among them) or changes its
+reader with them, and never spells the marker in another `keys.json` field or anywhere else in its
+main bundle, where the release guard would find it twice. There is no trust on first use and no key a
+user can add.
+
+## The update import before unlock (app-update P6; [`app-updates.md`](app-updates.md) §3.5, §4)
+
+P6's first half (PR-6a) built the import that runs the trust core above on a file the user picks, and
+stages the update on the drive: the update file's reader (`services/updates/bundle.ts`), staging and the
+start-up sweep (`services/updates/staging.ts`), the update service behind the channels
+(`services/updates/service.ts`) and the channels (`ipc/registerUpdatesIpc.ts`). The import must work
+exactly when the app is broken: before an unlock, on the refusal screens and after a failed start, with
+no network. Its second half (PR-6b) built the screens that offer it and a fifth channel, "Copy details
+for support" (below). The import's button stands in **Settings → Updates**; on the unlock card, inside
+the failure banner for the refusals an update can fix (a workspace from a newer version, one that could
+not be opened, a database or vault format this version cannot read) and in the sheet behind the card's
+"Updates and help…" link (the create form has the same sheet); and on the card "HilbertRaum could not
+start", in its banner, for the cause `other` only (record §3.4). It prepares an update on the drive; P7's
+second half (PR-7b) built **Restart and update**, which checks a prepared update again and hands it to
+the drive's apply scripts ("The hand-off", below), and two more channels. The recorded limits are in
+[`known-limitations.md`](known-limitations.md) "App updates: the import and staging".
+
+**The channels callable before unlock** (F-14, frozen; record §3.5). `updates:importFile`,
+`updates:status`, `updates:cancel`, `updates:discardStaged`, `updates:supportDetails` and P7's
+`updates:handoff` and `updates:notice` answer while the
+workspace is locked, and `registerStartFailureIpc` registers them again in a start that failed (W-82).
+They have **no lock gate**: none calls `requireUnlocked()` or asks the lock state. What keeps them narrow
+instead:
+- **Trusted senders only.** Each goes through `guardedHandle` (#252) with the main window's sender set,
+  so an untrusted sender reaches no method.
+- **A narrow context, never `AppContext`.** The registrar takes `{ trustedSenders, paths, isDev,
+  appVersion }` and the service's seven channel methods, so no channel can reach the workspace, the
+  database, the audit sink, the hand-off's quit or any service of the unlocked app; the handlers use
+  only the senders.
+  `ipc-lock-coverage.test.ts` lists `registerUpdatesIpc` in its `COVERED_ELSEWHERE` with that reason, and
+  `updates-ipc.test.ts` holds the list as a golden row (`tests/fixtures/updates/import/f14-locked-channels.json`)
+  and asserts, per channel, the narrow context and no `requireUnlocked()`.
+- **No path from the renderer.** No channel takes one. `updates:importFile` opens main's own file dialog
+  (one file, no default folder), and the picked path never leaves main: it is never logged, shown or
+  sent to the renderer. Of its argument only an own `confirmToken` is read (the one-time token of the
+  old-file question, minted in main and bound to the picked file); of `updates:discardStaged`'s only an
+  own string `version`, compared byte for byte with the staged version and never used to build a path;
+  of `updates:supportDetails`' only an own string `reference`, copied into the block only when it equals
+  one of a closed list of reference codes byte for byte, else `none`, so no renderer text reaches the
+  block; of `updates:handoff`'s only own data properties `action`, a string `version` (compared byte
+  for byte with the staged version) and a string `confirmToken` (the restart dialog's one-time token,
+  minted in main), and since app-update P8 (PR-8a) the action `back` ("Go back to version {n}", record
+  §6.10) takes no other argument: main works out the version to go back to itself, from
+  `updates/previous/`; of `updates:notice`'s only own data strings `event` (`shown` or `closed`) and
+  `code` (a closed list). A getter is never called.
+- **What each may read and write**, and only on a prepared drive (on any other root, and in a failure
+  state with no layout, `status` answers "no drive", the discard refuses `UPD-NOT-A-DRIVE` and the
+  import refuses `UPD-NOT-A-DRIVE` (in a build that embeds no key, `UPD-NOT-AVAILABLE` instead, which
+  it checks first), and `supportDetails` answers its block with every drive field "not a prepared
+  drive", reading and writing nothing under the root or the user-data folder; F-21):
+  - `updates:importFile` reads the picked file through one read-only descriptor, `config/policy.json`'s
+    update keys, `config/drive-release.json` and the drive root's listing (for the version rule), what
+    is under `updates/` (`staging/`, `applying/`, `last-result.txt`, `last-result.seen`) and the free
+    space, and at its start what `updates:status` reads (`config/kit-support.txt` among it); it writes
+    only under `updates/`: `updates/` itself when it is missing, the one-byte probe `.write-probe`
+    (deleted again unless another program holds it), `staging/` and its folders, the `cleared` line of
+    `last-result.txt`, and its `update.log` line;
+  - `updates:status` reads the drive root's listing, `updates/` (`lstat` and the real-folder test) and
+    `updates/applying/` (one `lstat`), `config/policy.json`'s update keys and `config/kit-support.txt`;
+    for the offers and the notices, `updates/last-result.txt` and `updates/last-result.seen`, and while
+    `updates/applying/` stands its `handoff.txt` and `finish-<n>` markers (and, when `handoff.txt` names
+    no version, each `staged.json` under `updates/staging/`); and for "Go back" the names and kinds of
+    the entries in `updates/previous/`, the running version's markers in `updates/confirmed/`,
+    `config/drive-release.json` and the app's own two bundled apply scripts (an `lstat` each). It reads
+    them at most once per 250 ms; only those for the offers, the notices and "Go back" are read again
+    sooner, when the update's state in this process has changed since (the start step or the work after
+    an update moved on, for example). It reads nothing while a run, a discard or a hand-off goes, and
+    writes nothing;
+  - `updates:cancel` reads and writes nothing on the drive; the run it stops removes its own staging
+    folders;
+  - `updates:discardStaged` reads at its start what `updates:status` reads, lists the root, `updates/`
+    and `updates/staging/` and `lstat`s `updates/applying/`, then removes one `updates/staging/<v>/`
+    (its `staged.json` first) and writes its `update.log` line;
+  - `updates:supportDetails` ("Copy details for support", record §5.9) reads what `updates:status`
+    reads, the drive root's listing, `config/drive-release.json`, the drive's free space, and under
+    `updates/` the bounded end of `update.log` and `last-result.txt`, `unconfirmed.txt`, `applying/`
+    with its `handoff.txt` and counters, and `applied/<running version>.dsse.json`, whose verified list
+    it compares the start files at the drive root against. Each file the block's builder opens itself
+    (the files under `updates/` and the start files at the drive root) is opened once, read-only, and
+    checked as a regular file at its name, never through a link (a damage limit, as for the import,
+    below). `config/policy.json` is read as every import reads it: a link at that name is followed
+    (record §8.1). Its one write is the import's probe at the one name `updates/.write-probe`: it
+    removes what stands at that name (a leftover of an earlier probe, a link by its own name, an empty
+    folder), writes one byte and removes the file again (it stays only while another program holds
+    it); right before it the service tests `updates/` again as a real folder and runs no probe unless
+    it is one. It makes no folder, writes no `update.log` line and calls no audit hook. It builds one
+    block at a time and reads the drive for a block at most once per 250 ms, and while its probe runs
+    an import or a discard answers "busy". The lines it copies from the drive's logs pass the log
+    redaction (`log-redact.ts`) as a best effort, which leaves parts of a path, a file name and some
+    names (record §5.9 V8, §11.3);
+  - `updates:handoff` ("Restart and update", "Continue the update"; record §5.4) reads the drive
+    root's listing, `config/policy.json`'s update keys (at "Restart and update" only),
+    `config/drive-release.json`, and under `updates/` the staged folder, `applying/` with its
+    `handoff.txt` and markers, and `last-result.txt`; before the lock it writes only the probe, the
+    `finish-<n>` and `launch-<n>` markers it may delete (a new computer or boot), a `helper-blocked`
+    line of `last-result.txt` when the cap is reached, the removal of a staged folder that failed the
+    check, the removal of a finished or dead `applying/`, and its `update.log` lines; after its
+    confirm, the lock and the teardown, it writes `updates/applying/` and starts the apply script
+    ("The hand-off", below). Its action `back` ("Go back", since P8, PR-8a; record §6.10 "The channel")
+    reads before the lock what the offer's conditions name (`updates/previous/` and its entries,
+    `updates/confirmed/`, the root's apps), `config/drive-release.json`, `config/policy.json`'s update
+    keys and the app's own two bundled apply scripts, and writes before the lock only what `restart`
+    writes there; after its confirm, the lock and the teardown it writes `config/drive-release.json`
+    (through `config/drive-release.json.tmp`), the app's own drive files it puts back or removes (each
+    through `<P>.tmp`; only the owned paths of record §6.3, and a file the user changed is kept),
+    `updates/previous/content/saved.txt` and `updates/applying/` (`mode back`), then starts the apply
+    script;
+  - `updates:notice` (record §5.7 "The notice channel") reads what `updates:status` reads and
+    `last-result.txt`, and writes only its `notice` line of `update.log` and `last-result.seen`;
+  - none reads or writes anything under `workspace/`, and nothing is written outside `updates/` but by
+    `back` after its confirm and the lock (above). The
+    start step's sweep, at every start of a prepared drive and so before any unlock, reads
+    `updates/staging/` and removes what record §4.5 decides, by awaited calls that never hold the main
+    process.
+- **Content-free answers.** Every answer is a typed reference code with its parameters (numbers, or
+  text the service computed or the update's verified payload signed), never copy, never a path; the one
+  exception is `updates:supportDetails`' answer, the support block as text in a fixed English form, whose
+  own values hold no path and whose lines from the drive's logs pass the redaction above. A method
+  that rejects (only a handed read or hook that throws can make one) reaches the renderer as an error
+  with no message, and `app.log` gets a fixed reason with the channel and an errno-shaped code alone.
+  When the failure state cannot register the update part (all or none), every update channel answers
+  Electron's own refusal, which names only the channel.
+
+**What an update file meets** (record §4.3–§4.5). Nothing after member 0 is read, and nothing is
+written or taken as true, before the envelope verifies: of the unverified file the reader uses only its
+length and its first 512-byte block (member 0's header), to refuse it or to read member 0. It opens the
+file once, read-only (`O_NONBLOCK` on macOS and Linux, so a named pipe cannot hold the open; a regular
+file by `fstat` on the descriptor), reads member 0 whole (at most 4 MiB), verifies it with the embedded
+keys and checks the payload on the verified bytes, then walks the headers (no member data) before
+anything is written. A member name is used only once it equals a signed
+`files[]` name byte for byte, so it keeps the member-name rule (no separator, no `..`), and each member is
+written only into the two folders staging made for it, hashed while it is written and moved only when its
+hash matches. The verification runs on the main process's thread, with no worker (CF-47): a hostile file
+at the caps holds it for about a second ("Update trust" above and its limit). Under `updates/` nothing is
+listed, read, written or removed through a link, a junction or a folder found elsewhere: a **damage
+limit, not a boundary** (whoever can plant a link there can already write the drive), which narrows the
+window between a test and the call after it without closing it, and which does not see a mount point
+(a bind mount, a FUSE mount or a disk image attached there; some need no root). A refusal before the
+data pass creates nothing under `updates/` but the probe's own name, deleted again unless another
+program holds it; a refusal or a cancel from the data pass on removes what it wrote.
+
+**The import's lines in the plaintext `update.log`** (F-11; "The one plaintext log on the drive"
+above). The five import events are registered in `UPDATE_LOG_EVENTS` like the others, each key with
+one token rule or a closed list (the code, the version, yes or no, an error's code and bare system
+call, a count, which fixed name under `updates/` blocked it), so a line holds no path, no file or
+member name and no message. They go to `update.log` before and after an unlock alike. An import that
+prepares an update also records the audit event `update_staged` (W-18, record §8.6; PR-6b): the fixed
+message "An update was prepared on the drive" and the version, nothing else, written only while the
+workspace admits work (`workspaceAdmitsWork`: unlocked, and no lock tearing down), else dropped, so an
+import from the unlock screen leaves only its `update.log` line. "Copy details for support" writes no
+line and no event. The `version` of a line
+about a staged update found at a start is read from a `staged.json` that is not verified again
+(data-fed, bounded by the version rule). P7 adds two audit events of the same shape (record §8.6):
+`update_applied` ("An update was installed on the drive"), when the first window of a new version
+newly confirms its start, and `update_rolled_back` ("An update did not start, and the previous version
+was used again"), when the user closes such an outcome notice and `last-result.seen` was written. These
+two are not dropped while the workspace is locked: the service keeps the last of each until the next
+unlock or create, then records it.
+
+**A staged update found at a start** (record §11.3, §4.6 "Who wrote it"; owner call CF-56, decided
+2026-11-30, A1). `status` names a staged update by its valid `staged.json` alone, with no signature
+check: only an import of the running process has verified it, and the kept envelope is not verified
+again at a start. So whoever can write the drive can have one **offered**; the hand-off below checks
+it before anything runs. _Was:_ "What P7's hand-off verifies before it runs one is the owner's call
+CF-56; until then the limit stands as recorded."
+
+**The hand-off: "Restart and update"** (record §5.4 "Order", "PR-7b's hand-off values"; P7, PR-7b).
+After the click, and before anything is locked or written, main checks the staged update again, the
+first failure deciding: the running app must be the drive's own app (`UPD-NOT-DRIVE-APP`); the drive's
+policy is read again (`UPD-POLICY-MANAGED`, `UPD-POLICY-INVALID`); the kept envelope must verify again
+under the embedded keys, its payload must pass the same checks as at an import with this computer's
+inputs, its version must be the staged one, every `staged.json` entry must equal the signed file list,
+this system's apply script must be listed, and `staged.txt` must match `staged.json`; then every staged
+file is hashed again against that list. A staged folder that is not what the import checked answers
+`UPD-FILE-DAMAGED-ON-DRIVE` and is removed; an update that no longer fits this computer answers its
+import code under one lead line and stays; a read that fails removes nothing (`UPD-CANT-WRITE-DRIVE`).
+The two apply scripts are written into `updates/applying/` from the bytes this hash read (a script over
+1 MiB is read again and must give the same size and SHA-256, else the hand-off ends as `write-failed`),
+so no unchecked second read of the staged folder decides what runs. Only after that do the task
+question (#935), the save of
+unsaved review changes (#888) and the restart dialog come; its confirm travels back as a one-time token
+minted in main, spent by any import, discard, cancel or new hand-off call in between. Then the window
+closes through its close guard, the workspace locks and the services stop, and only then does main write
+`applying/` and start the script: `cmd.exe` by its full path under the system folder on Windows, a
+system `bash` or `sh` on macOS and Linux, from `updates/applying/` as its working folder, with no path on
+its command line and an environment without the app's own, Electron's, Node's, the dynamic loader's and
+the shells' start-up variables. Main then waits at most 10 s for the script's `started` file and exits.
+On Windows the script writes one thing outside the drive, and only when a name it checks is marked as a
+link or a cloud file: `dir`'s listing of that name (the drive's own folder, `updates` and its folders, an
+app file; a neighbour whose name begins the same is listed too) goes to
+`%TEMP%\hilbertraum-dir-<number>.tmp`, beside an empty folder that reserves the name. Both are deleted by
+name after each read; a run cut in between leaves them. The listing holds names, sizes and dates, never
+content.
+
+**What the hand-off does not check** (record §11.3, C12). Between the hash and the apply's moves the
+staged app members are not read again, and the apply compares their sizes only: a program that can
+write the drive in that time is outside the check. "Continue the update" verifies nothing (no hash, no
+policy): it only re-copies a missing apply script, or one whose size or SHA-256 differs from
+`staged.json`, from the staged folder. The start file's rule 1 resumes an existing `updates/applying/`
+with no click and no check. Whoever can write the drive can therefore have a script run through
+`updates/applying/`, which gives them no more than writing the root app, which runs with no click at
+all. That holds where the whole drive can be written, as on the Kit's exFAT, which has no rights per
+folder. On a drive whose folders carry different rights (NTFS, or a folder on a computer's own disk),
+write access to `updates/` alone is enough to have a script run in the user's session, which is more
+than such a writer could do through the root app (T7.8 security review N1). A Windows "kill on close"
+job around the app ends the apply with it (an accepted residual: Kit starts run in no such job; the
+next start resumes). The recorded limits are in
+[`known-limitations.md`](known-limitations.md) "App updates: the hand-off".
+
+**A page may ask main to quit** (`app:quit`, P7, PR-7b; record §5.7 "The older-than-drive notice").
+"Quit HilbertRaum" in an unlocked workspace's update notice calls `window.api.quitApp`, registered by the
+core registrar through `guardedHandle` (the main window's senders only) and behind `requireUnlocked()`:
+it starts the app's normal quit, the one File → Exit starts, so the close guard saves first. It takes no
+argument and answers nothing. Locked, the page closes its own window instead, and main quits on that
+close.
 
 ## Residual egress channels
 
