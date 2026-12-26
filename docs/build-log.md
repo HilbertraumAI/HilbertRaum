@@ -54,7 +54,7 @@ never opens. The whole test suite on Windows, on the final code: 26,107 tests pa
 Not finished at the merge, and due before release 1 is tagged (record §10.5 "The legs still open"): the AI engine's install and a browser's
 download on the PC with Defender only, the late visits to a Mac and to Linux for the AI engine, and the pull of the used test drive in the
 middle of an update (stage B). Also a person's first visit to a real Mac and to a real Linux desktop, and Safari's download of an update
-file. <<ASK-1>>
+file (the first visits by the owner's decision of 2026-12-26).
 
 **Retired from `BUILD_STATE.md` on 2026-12-26.** Two texts: the wave's preamble line, and the first ten lines of §5 item 3. The item keeps its
 number, its frozen-file list and what is still open. Both texts had last been changed before PR-8b was merged, so they call it pending.
