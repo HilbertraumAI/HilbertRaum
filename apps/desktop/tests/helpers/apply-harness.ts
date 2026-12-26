@@ -5322,7 +5322,8 @@ class CaseRun {
         this.note(`park holds: ${this.parkNames.join(', ')} share=${SHARE_OF_FAULT.move}`)
       }
     }
-    // The bash stubs: open (macOS's final step), ditto (the .command's unpack), and the fault and park stubs.
+    // The bash stubs: open (macOS's final step), ditto and unzip (the .command's unpack and its test of the zip), and the
+    // fault and park stubs.
     if (!cmd) {
       fs.writeFileSync(join(this.stubs, 'open'), bashRecorder('open', 'open'), { mode: 0o755 })
       if (!this.journal && this.twin === 'command') {
@@ -5339,6 +5340,8 @@ class CaseRun {
           ].join('\n'),
           { mode: 0o755 }
         )
+        // The harness's zips are plain bytes, so the real unzip would call every one damaged.
+        fs.writeFileSync(join(this.stubs, 'unzip'), '#!/bin/bash\nexit 0\n', { mode: 0o755 })
       }
       // A step's faults are its own: no stub of an earlier step stays on PATH (T7.10 review B-2); a fault's count too.
       for (const n of ['mv', 'rm', 'rmdir', 'cp', 'mkdir', 'chmod', ...this.programStubs]) fs.rmSync(join(this.stubs, n), { force: true })
@@ -5347,7 +5350,7 @@ class CaseRun {
       if (modeFail.length > 0) writeChmodStub(this.bash, this.stubs, modeFail)
       // T7.0e S7: the program is not found: a stub of its name that writes nothing and exits 127, bash's own code.
       for (const name of noProgram) {
-        if (['open', 'ditto'].includes(name)) throw new Error(`a no-program fault on ${name}, a stub the harness itself needs`)
+        if (['open', 'ditto', 'unzip'].includes(name)) throw new Error(`a no-program fault on ${name}, a stub the harness itself needs`)
         fs.writeFileSync(join(this.stubs, name), '#!/bin/bash\n# T7.10b stub (T7.0e S7): no such program\nexit 127\n', { mode: 0o755 })
         this.programStubs.push(name)
       }
