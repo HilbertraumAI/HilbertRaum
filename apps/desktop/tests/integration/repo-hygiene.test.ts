@@ -2116,8 +2116,9 @@ describe('repo hygiene — the committed keys.json holds no RFC 8032 test key an
 // ingestion/index.ts), `<id>` a UUID and `<ext>` the extension of the imported file, so a file type added to the readable
 // set (`supportedExtensions()`, the parsers' own list) is what could bring such a name in. This row fails then.
 // It reads the sweep's tests out of the function's own text (they are the frozen half) and takes the extensions from the
-// production list. Not covered: a file of a type the app refuses keeps its own extension in its stored copy, whatever it
-// is, and the image history's copies take theirs from a private table of two (`vision/history.ts`).
+// production list. Not covered here: the stored copy of a file the app refuses, which keeps its own extension unless that
+// would give such a name (#1053, encrypted-documents.test.ts), and the image history's copies, which take theirs from a
+// private table of two (`vision/history.ts`).
 describe('repo hygiene — no stored copy takes a name the start sweep shreds (app-update F-27, W-64)', () => {
   type NameTest = { readonly method: string; readonly text: string }
 

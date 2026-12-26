@@ -556,6 +556,36 @@ describe('an encrypted import of a name that ends in a space or a dot (#918)', (
   })
 })
 
+// #1053: a file of a type the app cannot read keeps a stored copy too, on a failed row. Named after the file's own
+// extension, the copy of `notes.parse` was `<id>.parse.enc`, a name the startup crash sweep takes for a leftover, so the
+// next start shredded it. The plaintext rows are a dev workspace taken into an encrypted one: its copies meet the sweep.
+describe('the stored copy of a refused file whose extension reads as a transient name (#1053)', () => {
+  it.each([
+    ['notes.parse', 'an encrypted', true],
+    ['notes.parsed', 'an encrypted', true],
+    ['notes.parse', 'a plaintext', false],
+    ['notes.tmp', 'a plaintext', false]
+  ])('%s in %s workspace: the next start keeps the copy, which exports under the file name and goes with the row', async (name, _mode, encrypted) => {
+    const db = freshDb()
+    const root = tempRoot('encdoc-ws')
+    const store = documentsDir(root)
+    const cipher = encrypted ? testCipher() : null
+    const file = writeSource(name, SECRET_TEXT)
+    const doc = createQueuedDocument(db, file)
+    expect((await processDocument(db, store, doc.id, { cipher })).status).toBe('failed')
+    rmSync(file) // only the stored copy is left to read
+
+    shredStalePlaintext(vaultPathsFrom({ configPath: join(root, 'config'), dbPath: join(root, 'hilbertraum.sqlite') }))
+
+    expect(readdirSync(store)).toHaveLength(1)
+    expect(plaintextLeaks(store)).toHaveLength(encrypted ? 0 : 1)
+    const original = await readStoredDocumentBytes(db, store, doc.id, { cipher })
+    expect([original.title, original.bytes.toString('utf8')]).toEqual([name, SECRET_TEXT])
+    deleteDocument(db, store, doc.id)
+    expect(readdirSync(store)).toEqual([])
+  })
+})
+
 // #918 review: with the stored copy gone the preview (and the segment readers and doc tasks that read through it)
 // falls back to the user's original, whose name still ends in the space. It now reads a copy named after the title,
 // in both modes, under the preview's own transient name: tracked for the lock/quit sweep, shredded on the way out.

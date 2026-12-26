@@ -2161,7 +2161,8 @@ every imported document readable on a lost drive.
 - **Crash recovery:** `shredStalePlaintext` (startup, encrypted vaults) also sweeps stray
   `*.parse*`/`*.tmp` transients under `workspace/documents/` **and `workspace/images/`** plus the
   DB's `.tmp` write-temp (the stored copies — `<id><ext>.enc` — match neither pattern, so they
-  survive).
+  survive; the copy of a refused file such as `notes.parse`, whose extension would match, is kept
+  without it, as `<id>.enc`, #1053).
 - **Legacy migration:** a document imported before this existed (or in plaintext mode) keeps its
   plaintext stored copy until **re-indexed**, which upgrades it to `.enc` in place and shreds the
   plaintext. Since the app-update P2 security round only a plaintext copy inside the store folder is

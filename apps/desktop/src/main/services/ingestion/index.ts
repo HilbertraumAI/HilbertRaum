@@ -819,13 +819,17 @@ export async function prepareDocument(
       const copyT0 = performance.now()
       const sha = await sha256File(origin)
       const size = statSync(origin).size
+      // #1053: the start's crash sweep (`shredStalePlaintext`) shreds every name in the store that holds `.parse` or ends
+      // `.tmp`. An extension that would give the stored copy such a name (`notes.parse`; no type the app reads has one,
+      // pinned in repo-hygiene.test.ts) is left out, as for a file without one: the title keeps it for every reader.
+      const keptExt = ext.includes('.parse') || ext.endsWith('.tmp') ? '' : ext
       if (cipher) {
-        storedPath = join(storeDir, documentId + ext + ENCRYPTED_DOC_SUFFIX)
+        storedPath = join(storeDir, documentId + keptExt + ENCRYPTED_DOC_SUFFIX)
         // PERF-1: async encrypt yields to the event loop between 8 MiB chunks, so a large import
         // (paid twice in an encrypted workspace) no longer blocks the main process + IPC.
         await cipher.encryptFileAsync(origin, storedPath)
       } else {
-        storedPath = join(storeDir, documentId + ext)
+        storedPath = join(storeDir, documentId + keptExt)
         // PERF-1: async whole-file copy off the main event loop (was synchronous copyFileSync).
         await copyFile(origin, storedPath)
       }

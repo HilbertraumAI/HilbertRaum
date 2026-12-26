@@ -1083,7 +1083,9 @@ re-reads them. An older app ignores both keys and keeps rule C on the derived es
   `original_path` is also kept. `<ext>` is the extension of the document's `title`, which is the
   file name without trailing spaces, and without trailing dots when a supported extension is then
   left (#918: `report.pdf.` → `report.pdf`, "Washington, D.C." unchanged); the parser, the MIME
-  type and the export names read the same title. Self-contained drive: re-index re-parses the stored copy; delete
+  type and the export names read the same title. A refused file whose extension would give its copy a
+  name the start's crash sweep removes (one that starts `.parse`, or `.tmp`) keeps its copy without an
+  extension, `<id>[.enc]` (#1053). Self-contained drive: re-index re-parses the stored copy; delete
   removes the stored copy + chunks + embeddings + row (never the original).
 - **Async-with-polling.** `importDocuments(paths, options?: ImportOptions)` (#138 D-7: `options`
   carries `destination` — `{ kind: 'conversation', conversationId }` files a chat attachment —
