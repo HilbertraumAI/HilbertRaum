@@ -22,7 +22,7 @@ Linux together.
 
 | | System | Used for |
 |---|---|---|
-| the PC | Windows 11 Pro 26H2, build 26300.10253 (the walk's own line reads the registry's old "Windows 10 Pro"); an NVIDIA graphics card; Norton 360 | `baseline/`, `round5/`, `kit/`, `box/`, `hold/box-exfat.log.txt`, `suites/t11-*` |
+| the PC | Windows 11 Pro 26H2, build 26300.10253 (the walk's own line reads the registry's old "Windows 10 Pro"); an NVIDIA graphics card; Norton 360 | `baseline/`, `round5/`, `kit/`, `box/`, `stage-b/`, `hold/box-exfat.log.txt`, `suites/t11-*` |
 | the second PC | Windows 11 Education 26H2, build 26300.10253, German; Microsoft Defender only, switched on; Smart App Control off; long paths off; fast startup on | `pc-d/`, `hold/pc-d-*` |
 | GitHub's computers | `windows-2025` (x64), `windows-11-arm`, `macos-15` (Apple processor), `ubuntu-24.04` (x64), images as each log names them; the probes of the Mac start file also on `macos-26`; the test suites on the runners of `ci.yml` | `hosted/`, `rehearsals/`, `suites/ci-run-*` |
 
@@ -44,6 +44,7 @@ computers only (`rehearsals/`).
 | the same builds | 23 December, 01:05 to 01:25 and 01:35 to 01:44 | `5cd1fa3e` | sitting 5: D61-11, D61-12, FL-U; then VF and RO | `box/s5a.out.txt`, `box/s5b.out.txt` |
 | no walk run | 21 December, 21:26 UTC | the kit's hold probe | when Windows lets go of the app file after the app ended, exFAT stick, Norton on | `hold/box-exfat.log.txt` |
 | no walk run | 26 December, 02:37 | the same builds | the stick the second PC had left, taken to the PC and started there by hand | `box/q14-update-log.txt`, `box/q14-tree-after-quit.txt` |
+| no walk run | 26 December, 08:49 to 09:10 | the same builds | stage B: the project's really used test drive takes the update, the newer engine, "Go back", the update again and a version that ends at once; nobody at the PC | `stage-b/steps.txt` |
 
 - Sitting 2 is the stick between two computers (the last line of the table; section 3).
 - `bb6b8b81`, `d012d8fb` and `5cd1fa3e` are commits of a branch that existed on the PC only, so that the builds'
@@ -64,7 +65,7 @@ excluded in Norton. The walk's lines about Norton are cut from the files here (s
 what Norton's own log showed. The `# env:` lines of `round5/` and `kit/` read `HILBERTRAUM_UPDATE_WALK_AV_EXCEPTION=in`
 although these runs were scanned. On 21 December that word stood for programs the owner had allowed before, not for the
 runs' folders: Norton's own log shows start scans of the walk's programs and five alerts during those runs. In `box/`
-the same word means the excluded folders.
+the same word means the excluded folders. The folders of `stage-b/` were excluded too.
 
 ## 3. The second PC and the stick between two computers (26 December)
 
@@ -140,6 +141,9 @@ passed rows is joined into one line, and in `rehearsals/` the line of the builds
 lists of windows and processes, its lines about Norton and its refused trial kills are left out. In `hosted/` the lines
 on OD-2's fifth moment, which was not reached, are kept in the two runs of 26 December only.
 
+`stage-b/steps.txt` holds every line of its 15 transcripts, with the paths replaced (`<stage folder>` is the folder on
+the test drive) and the length of a test password taken out. The documents and chats it names were made up for the test.
+
 **Left out:** every build, update file and key; Norton's own log and every photo; the photo-like screenshots of the
 visits; the stick's file lists of the second PC, which name a program that has nothing to do with HilbertRaum.
 
@@ -147,6 +151,6 @@ visits; the stick's file lists of the second PC, which name a program that has n
 
 - The closing run on the PC (run `11be2612a001`, built at `06e6e2fe`): <<EXIT>>
 - The short run that Norton scans, after the exclusions are taken off: <<EXIT>>
-- The update of a used drive (stage B): <<STAGE-B>>
+- The pull of the used drive in the middle of an update, and the check after it (stage B's last four steps).
 - The visits at a Mac and at a Linux desktop, and the second PC's engine and browser steps. The record's §10.5 says
   when each is due.

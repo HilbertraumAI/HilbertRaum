@@ -3675,7 +3675,8 @@ P2's review of this install (T8.5c) changed four things, as built in `runtime-do
 - a plain `families` request never replaces a copy whose program is there and whose relation is
   `newer`: it gets the update's answer (`planEngineSteps`), so "a newer engine is never replaced"
   holds for every request except a reinstall;
-- on macOS and Linux a tar.gz whose version links fail tar on a drive that holds no links (exFAT) is
+- on macOS and Linux a tar.gz whose version links fail tar on a drive that keeps no links (exFAT on
+  Linux; macOS keeps links there in its own way, so its tar did not fail in the walk) is
   mended as `fetch-runtime.sh` mends it: each listed link becomes a copy of its target, a link that
   leaves the folder is refused, and the member check then judges the result (`mendTarFailure`,
   `judgeMendedTar`, #1045); a stage that holds any symbolic link is never mended (`holdsLink`);
@@ -7227,8 +7228,9 @@ rows found no fault of the app. A rehearsal of the Mac visit found one in the Ma
 fixes, and the second PC showed what a sign-out, a shut-down or a restart with the app open leaves on the
 computer (a named limit). Not done yet: a person's visit at a Mac and at a Linux desktop, and the engine and
 browser steps on the Defender-only PC. Both visits are rehearsed on GitHub's computers. All of these are late
-legs, due before release 1 is tagged (§10.5). <<ASK-1>> The update of the project's really used drive (stage
-B) is not run yet either. <<STAGE-B>> What was not measured is listed by name in
+legs, due before release 1 is tagged (§10.5). <<ASK-1>> The project's really used drive took its update on
+2026-12-26 (stage B), with the newer engine, "Go back", the same update again and a version that never opens;
+only the pull on that drive is still to come. What was not measured is listed by name in
 [`known-limitations.md`](known-limitations.md) "App updates: what the update walk measured, and what it did
 not".
 
@@ -8219,8 +8221,23 @@ After PF-U3's pull the offer was not taken.
 | T11.3m, the Mac | the workflow's one-day test drive of `9b8ca958` | not run yet; prepared on the test drives of the visit's rehearsal, built with the Mac start file as #1126 corrected it |
 | T11.3l, the Linux desktop | the same | not run yet; the sitting's package holds the Linux builds of run 51905714864, at `06e6e2fe` |
 
-**11. Stage B of the test-drive acceptance** (§10.5 "Stage B as prepared"). Not run yet; only its first step,
-the copy of the inputs, ran on 2026-12-22. Only its pull (SB-7) may come late. <<STAGE-B>>
+**11. Stage B of the test-drive acceptance** (§10.5 "Stage B as run"; `stage-b/steps.txt`). On the project's
+really used exFAT test drive, 2026-12-26, from 08:49 to 09:10, with the builds of `8b1c6d93`: vAp (0.1.65-e2e,
+engine b9849) and vB (0.1.67-e2e, engine b12110). All 15 steps that need nobody at the PC passed at the first
+try, 464 checks, none failed. After every step that ran the app, the 75 files of the user on the drive were as
+expected, and the rest of the drive (15,329 entries, by name, size and time) and the user's own profile on the
+computer were unchanged.
+
+| Step | Result |
+|---|---|
+| SB-1a to SB-1c, the older version on the used drive | 10 documents, the scan with its recognised text, three stored chats with their sources, the user's model definition and skill; an answer on b9849 that cites the scan; the start by the start file; an import in Settings (6.3 s) and "Don't install this update" |
+| SB-2, the update from the unlock screen | imported in 5.5 s with the workspace still locked; from the press to the last move and the new version's start 2.4 s, to its window 14.7 s. Confirmed; five old project files refreshed, the user guide edited by hand kept (`written=5 kept=1`) |
+| SB-3, every check again under vB | documents, chats and skills identical to the older version's reading, the text of three documents too; the new engine is offered and nothing installs itself; an answer still on b9849 |
+| SB-4a, SB-4c, the newer engine by download | 21 s from the confirmation to installed, with the two pinned files from `github.com`; the older engine's folder byte-identical; answers from `win@b12110` in that and in a fresh start; its 103 files equal to the pinned archives |
+| SB-5a, SB-5b, "Go back" | the older version's window 17.1 s after the press; the five old files restored; b9849 again; it reads the chat that vB wrote |
+| SB-6, the same update file again | window after 18.8 s; b12110 is there and current, nothing is offered or installed again |
+| SB-8, a version that ends at once (on the first copy) | the start file counted three starts, and the third put the older version back; the unlock screen says "Version 0.1.67-e2e of HilbertRaum didn't start properly, so HilbertRaum is back on version 0.1.65-e2e. Your workspace is unchanged." |
+| SB-7a, SB-7, SB-7b, SB-9, the pull and the end check | not run yet: a late leg (owner 2026-12-22, C51) |
 
 **12. Test-suite rows that are not walk rows.**
 
@@ -8237,7 +8254,7 @@ the copy of the inputs, ran on 2026-12-22. Only its pull (SB-7) may come late. <
 |---|---|
 | The runs of 21 December until 23:24: the unchanged walk, the new rows, the kit's builds, the hold on the stick | scanned: none of these runs' folders was on Norton's exception list. The list held older entries (engine files, the used test drive's folder, programs the owner had allowed in earlier alerts) |
 | Five alerts "IDP.Generic" on 21 December, at 17:33 (EG), 17:43 (TB-E), 18:16 (PF-AV), 20:40 (PF-HOLD) and 21:17 (TC-E) | the owner answered "allow" to each, between 4 seconds and 36 minutes later. Norton's log names no file for such an alert. Norton's list of allowed programs (a photo of 22 December, in the working papers) names four `llama-server.exe` files in the folders of EG, TB-E, PF-AV and PF-HOLD and one unpacked test build of the app. More alerts in the same log, all answered with "allow": three on 17 December, three on 19 December, one on 20 December, and one on 26 December at 02:24, which belongs to no run of this record as far as the logs show |
-| The owner's round, from about 00:30 on 22 December | the walk's folders were excluded from Norton's scans (owner 2026-12-22), so an alert could not stop a row in the middle of a pull. These runs are no evidence about Norton. R7-W's virtual disk was not on the list, and Norton's log has no line about it. Q14's stick was not on it either: Norton scanned the new version's start there on 26 December and raised nothing |
+| The owner's round, from about 00:30 on 22 December | the walk's folders were excluded from Norton's scans (owner 2026-12-22), so an alert could not stop a row in the middle of a pull. These runs are no evidence about Norton. R7-W's virtual disk was not on the list, and Norton's log has no line about it. Q14's stick was not on it either: Norton scanned the new version's start there on 26 December and raised nothing. Stage B's folders (group 11) were on it |
 | After the round: the exclusions are taken off, and a short run of the update rows is scanned at the final head | <<EXIT>> |
 
 **14. The closing run at the final head.**
@@ -8341,8 +8358,8 @@ stick; the legs still open (§10.5); and every row marked "not run" above.
 
 Where this stands after P11b (2026-12-26): stage A ran and passed in P11a; the leg on the Defender-only PC ran
 but for its engine and browser steps, and Q14 ran; a person's visits at a Mac and at a Linux desktop are still
-to come and are late legs ("The legs still open" below) <<ASK-1>>; stage B is prepared and not run yet
-<<STAGE-B>>; the buyer sessions are dropped.
+to come and are late legs ("The legs still open" below) <<ASK-1>>; stage B ran and passed on 2026-12-26 but
+for its pull, a late leg too; the buyer sessions are dropped.
 _Was:_ "Where this stands after P11a (2026-12-17): stage A ran and passed; the owner's three hardware legs and
 Q14 are owed; the buyer sessions are dropped." Each bullet says what was planned, what was run and what
 changed.
@@ -8386,26 +8403,28 @@ changed.
   folders stayed identical file by file, and the owner then excluded the stage's folder from Norton's
   scans. Which file and which start set Norton off is not established. The stage's review found no blocking
   finding (S1 0, S2 4, S3 9) and accepted the run with conditions, without a rerun.
-- **Stage B as prepared** (T11.11; Δ-150; not run yet <<STAGE-B>>). 20 steps, about 1 h 40 min, on the project's really
-  used exFAT test drive, in stage A's folder and in two copies of it. About 1 h 10 min of them need nobody at
-  the PC; the owner's one step is a pull (SB-7). It goes from vAp (0.1.65-e2e, the candidate's own code with
+- **Stage B as run** (T11.11; Δ-150). 20 steps on the project's really
+  used exFAT test drive, in stage A's folder and in two copies of it. SB-0a, the copy of the inputs, ran on
+  2026-12-22. The 15 steps that need nobody at the PC ran on 2026-12-26 in 21 minutes and passed (§10.4 "As
+  built in P11b", group 11). The last four are still to come: the owner's one step is a pull (SB-7). It goes
+  from vAp (0.1.65-e2e, the candidate's own code with
   the engine b9849) to vB (0.1.67-e2e, engine b12110), because only this pair shows an engine change, and "Go
   back" on the older version's own engine.
 
-  | Step | What it will check | Result |
+  | Step | What it checks | Result |
   |---|---|---|
-  | SB-0a to SB-0e | the inputs are copied and their sums checked, the rest of the drive is listed, the two copies are made | SB-0a ran on 2026-12-22; the others not yet |
-  | SB-1a to SB-3 | the update file is imported in Settings and on the unlock screen; "Restart and update", timed; the new version confirms; every user file of the used drive afterwards | not run yet |
-  | SB-4a, SB-4c | the newer AI engine by download on the used drive, with an answer; the engine compared byte for byte with the pinned archives | not run yet |
-  | SB-5a, SB-5b, SB-6 | "Go back": the older version on its own engine reads a chat written by the newer one; the same update file a second time | not run yet |
-  | SB-8 | a new version that never opens is replaced by the old one after three starts | not run yet |
-  | SB-7a, SB-7, SB-7b | the owner pulls the drive while an update is parked between its two moves; the next start finishes it | not run yet (SB-7: a late leg, owner 2026-12-22, C51) |
-  | SB-9 | the rest of the test drive and the user's profile on the computer are unchanged | not run yet |
+  | SB-0a to SB-0e | the inputs are copied and their sums checked, the rest of the drive is listed, the older version is placed with old project files, the two copies are made | passed |
+  | SB-1a to SB-3 | the update file is imported in Settings and on the unlock screen; "Restart and update", timed; the new version confirms; every user file of the used drive afterwards | passed |
+  | SB-4a, SB-4c | the newer AI engine by download on the used drive, with an answer; the engine compared byte for byte with the pinned archives | passed |
+  | SB-5a, SB-5b, SB-6 | "Go back": the older version on its own engine reads a chat written by the newer one; the same update file a second time | passed |
+  | SB-8 | a new version that never opens is replaced by the old one after three starts | passed |
+  | SB-7a, SB-7, SB-7b | the owner pulls the drive while an update is parked between its two moves; the next start finishes it | not run yet: a late leg (owner 2026-12-22, C51) |
+  | SB-9 | the rest of the test drive and the user's profile on the computer are unchanged at the very end | not run yet: it follows the pull (each step that ran checked the same for itself) |
 
-  Nineteen of the 20 steps ran on a stand-in folder with a simulated app only (394 checks held; 52 of 52 broken
-  states were met as they must be; SB-0b, which reads the PC itself, was left out), which proves the scripts, not
-  the app. Stage B's folders are excluded from Norton's scans, so it says nothing about Norton. What stage B will
-  not show: the release-1 candidate itself
+  Before that, 19 of the 20 steps had run on a stand-in folder with a simulated app (394 checks held; 52 of 52
+  broken states were met as they must be). Stage B's folders are excluded from Norton's scans, so it says nothing
+  about Norton. The files under the drive's own `models/` folder were compared by size and time, not by their
+  content. What stage B does not show: the release-1 candidate itself
   being updated on that drive (its version pins the newer engine already), an update with the same engine list
   there (the walk has both on other media), and a write cut in the middle, because its pull comes while nothing
   is written (rows S5-E1 and S5-E2 have that on the pull stick). The planned offline install was dropped: the
@@ -8448,8 +8467,7 @@ changed.
   | Safari's download of an update file, in the Mac's late visit | what Safari does to the file, and that the import takes it | before release 1 is tagged, since release 1's import cannot be changed afterwards |
   | The Linux sitting | the table above | before release 1 is tagged <<ASK-1>> |
   | The Linux late sitting | the engine from the app on a real exFAT stick, with a model that answers and pulls | before release 1 is tagged (C51) |
-  | Stage B, without its pull | the table above | not a late leg <<STAGE-B>> |
-  | Stage B's pull (SB-7) | the table above | before release 1 is tagged (C51) |
+  | Stage B's pull (SB-7a, SB-7, SB-7b) and the end check after it (SB-9) | the table above | before release 1 is tagged (C51) |
 
   A build without an update key can install no update file, and release 1 is the first build with one, so nearly
   everything these legs test first runs for a user in release 1. What a user of a build without a key does meet:

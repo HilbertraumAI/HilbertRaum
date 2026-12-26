@@ -5438,9 +5438,11 @@ Still to come:
   the Mac an update that Windows began, click in the Dock or in the Files app, restart the computer or let it
   sleep, meet a second question of macOS' Gatekeeper, and use a desktop with GNOME Shell and Wayland. macOS 12
   to 14 were not measured anywhere. Both visits are done before release 1 is tagged. <<ASK-1>>
-- **A really used drive has not taken an update through the app yet** (stage B of the test-drive
-  acceptance). The walk's drives are new ones with one document. Stage B is prepared and is done before
-  release 1 is tagged. <<STAGE-B>>
+- **A really used drive has not been pulled out in the middle of an update yet** (stage B of the test-drive
+  acceptance). The project's used test drive, with ten documents and chats of its own, took an update, the newer
+  AI engine, "Go back", the same update again and a version that never opens on 2026-12-26, and its documents
+  and chats stayed as they were. The walk's pulls were on new drives with one document. The pull on the used
+  drive is done before release 1 is tagged.
 - **An update file downloaded by a browser from a link in an e-mail is not measured**, in any browser:
   not what the browser asks before it keeps the file, and not that the import takes the file with the mark
   the system puts on it. Edge on the Defender-only PC (Chrome and Firefox too, if they are installed
@@ -5497,7 +5499,8 @@ The security program:
   scanned. The virtual disk of the write-protection row was never on the exclusion list.
 - **The rows of 22 and 23 December with the owner at the stick ran in folders Norton did not scan.** The
   walk's folders were excluded for that round (owner 2026-12-22), so that an alert could not stop a row in
-  the middle of a pull. What a pull does while Norton scans the same files is not measured. The walk's
+  the middle of a pull. What a pull does while Norton scans the same files is not measured. The update of the
+  used test drive (2026-12-26) ran unscanned too. The walk's
   runs of 21 December were scanned. A short scanned run of the update rows, after the exclusions are
   taken off, is still owed. <<EXIT>>
 - **Norton raised five alerts in one day of test runs** (2026-12-21, each named "IDP.Generic"); the owner
@@ -5613,8 +5616,8 @@ The walk's reach:
   was not run.
 - **Stage A shows that the engine update is offered, not that it installs.** With the drive's policy
   off nothing can be installed. With downloads allowed, the engine stayed the old one over one session
-  of the candidate. The install itself is stage B's ("Still to come" above); on the walk's own drives it
-  has run (2026-12-21). Stage A's candidate is one app-source commit behind the phase's head (the exFAT
+  of the candidate. The install itself ran on that drive in stage B (2026-12-26), and on the walk's own
+  drives (2026-12-21). Stage A's candidate is one app-source commit behind the phase's head (the exFAT
   engine fix #1101).
 
 Cases the phase's design set aside (2026-12-15):
