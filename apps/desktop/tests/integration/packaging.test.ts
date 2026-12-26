@@ -578,12 +578,11 @@ describe('the real-archive rows cannot skip where a build is required (#769)', (
       [PACKED_ENV.exe]: `${unpacked}/${cfg.executableName}.exe`,
       [PACKED_ENV.required]: '1'
     })
-    const files = (step!.run ?? '').split(/\s+/).filter((arg) => arg.endsWith('.test.ts'))
-    expect(files.sort()).toEqual([
-      'tests/integration/asar-unpack-closure.test.ts',
-      'tests/integration/packaging.test.ts',
-      'tests/integration/third-party-notices.test.ts'
-    ])
+    // `npm test -- <files>`, as ci.yml runs vitest: never npx, which would install a missing vitest (#1067). Vitest fails
+    // on a file it cannot find only when it finds none of them, so each named file is looked up here (and by this row in
+    // the step itself).
+    const files = ['tests/integration/packaging.test.ts', 'tests/integration/third-party-notices.test.ts', 'tests/integration/asar-unpack-closure.test.ts']
+    expect(step!.run).toBe(`npm test -- ${files.join(' ')}`)
     for (const file of files) expect(existsSync(join(DESKTOP_ROOT, file)), file).toBe(true)
     const packageAt = steps.findIndex((s) => s.run === 'npm run package:win')
     expect(packageAt, 'build-win runs npm run package:win').toBeGreaterThan(-1)
@@ -814,10 +813,10 @@ describe("the user-data folder's name never moves (app-update W-15, spike 8)", (
 // `continue-on-error:` and no `shell:` on the step (a shell template decides the step's exit code), none on its job, no
 // default shell for the job or the workflow, and a release job gated on the tag alone (review R-3). The steps never set
 // HILBERTRAUM_PACKED_REQUIRED, which demands the executable too (the #769 rows above). The mac leg resolves its
-// `release/mac-<arch>/` folder in the step, with a Bash 3.2 script that refuses anything but one match. The command
-// runs vitest with `npx --no-install` (T4.5 L-2): with no local vitest, plain npx would install the newest one from the
-// registry and run it, unpinned; `--no-install` makes that a failed step. It still asks the registry for vitest's
-// metadata first, and it would run a vitest already in npm's own npx cache (T4.5 security-fix, npx-probe).
+// `release/mac-<arch>/` folder in the step, with a Bash 3.2 script that refuses anything but one match. The command is
+// `npm test -- <file>` (#1068), the form ci.yml uses: with no local vitest it fails and asks the registry for nothing, and
+// a file it cannot find fails it. (_Was:_ `npx --no-install vitest run <file>`, T4.5 L-2, which asked the registry for
+// vitest's metadata first and would have run a vitest from npm's own npx cache.)
 describe("release.yml's three build legs check the packed app's embedded update keys (app-update W-3)", () => {
   interface Step {
     name?: string
@@ -838,7 +837,7 @@ describe("release.yml's three build legs check the packed app's embedded update 
     'continue-on-error'?: unknown
   }
   const TEST_FILE = 'tests/unit/updates-bundle-check.test.ts'
-  const COMMAND = `npx --no-install vitest run ${TEST_FILE}`
+  const COMMAND = `npm test -- ${TEST_FILE}`
   const cfg = builderConfig()
   const output = (cfg.directories as { output: string }).output
   const workflow = parseYaml(repoText('.github', 'workflows', 'release.yml')) as { jobs: Record<string, Job>; defaults?: unknown }
@@ -922,12 +921,24 @@ describe("release.yml's three build legs check the packed app's embedded update 
       `${PACKED_ENV.asar}="$1" ${COMMAND}`
     ])
   })
+
+  // #1067, #1068: what `npm test -- <file>` promises the steps above and the #769 step. npx may fetch what the lockfile
+  // did not install. `vitest run` ends with an error when it finds no test file; a flag in the script (--passWithNoTests)
+  // or a bare `vitest` would let a step whose file was renamed pass.
+  it('no step of release.yml uses npx, and npm test in apps/desktop is "vitest run" and nothing more (#1067, #1068)', () => {
+    const npx = Object.entries(jobs).flatMap(([job, j]) =>
+      j.steps.flatMap((s) => (s.run ?? '').split('\n').filter((l) => /(^|[\s;&|("'])npx(\.cmd)?(\s|$)/.test(l)).map((l) => `${job}: ${l.trim()}`))
+    )
+    expect(npx).toEqual([])
+    const pkg = JSON.parse(repoText('apps', 'desktop', 'package.json')) as { scripts: Record<string, string> }
+    expect(pkg.scripts.test).toBe('vitest run')
+  })
 })
 
 // App-update W-17 (T6.4a, L1-m-7; docs/app-updates.md §5.10, "The build-date step"): a build whose tree has tracked
 // changes embeds no release date, and the key check's step then fails with date-not-found. So each build leg prints git's
 // own list of tracked changes directly before its first build, where the log shows why (a step between the two could
-// change a tracked file the print never saw; T6.4a review B m-7). A plain command step: no new npx form (#1067, #1068),
+// change a tracked file the print never saw; T6.4a review B m-7). A plain command step: no npx (#1067, #1068),
 // no if:, nothing that could stop the leg on its own. The order is read here on every PR, since a workflow change first
 // runs at a dispatch or a tag.
 describe("release.yml's three build legs print their tracked changes before the build (app-update W-17)", () => {
