@@ -4821,6 +4821,12 @@ closes through its close guard, the workspace locks and the services stop, and o
 system `bash` or `sh` on macOS and Linux, from `updates/applying/` as its working folder, with no path on
 its command line and an environment without the app's own, Electron's, Node's, the dynamic loader's and
 the shells' start-up variables. Main then waits at most 10 s for the script's `started` file and exits.
+On Windows the script writes one thing outside the drive, and only when a name it checks is marked as a
+link or a cloud file: `dir`'s listing of that name (the drive's own folder, `updates` and its folders, an
+app file; a neighbour whose name begins the same is listed too) goes to
+`%TEMP%\hilbertraum-dir-<number>.tmp`, beside an empty folder that reserves the name. Both are deleted by
+name after each read; a run cut in between leaves them. The listing holds names, sizes and dates, never
+content.
 
 **What the hand-off does not check** (record §11.3, C12). Between the hash and the apply's moves the
 staged app members are not read again, and the apply compares their sizes only: a program that can

@@ -1107,7 +1107,7 @@ canonical gate is `assertCommercialDrive(...)`, and since PR #271 both scripts *
 built `apps/desktop/out/tools/assert-commercial-drive.mjs`; `npm run build` produces it, `node` runs it):
 `SELLABLE` is printed only from its verdict, the scripts' own native checks are a pre-flight, not a
 second gate. (#1028: their marker pre-flight reads only the version and backend, loosely, and can pass a
-marker that is cut short or damaged; the canonical gate refuses it and is the authority.) Run by hand, the tool takes `--target <root> --platforms <list> --app-version <v> [--release-envelope <path>] [--json]`
+marker that is cut short or damaged; the canonical gate refuses it and is the authority. The pre-flight is looser in two more ways: it lets an empty folder inside `updates/` pass, which the gate refuses, and it prints file names as they are, where the gate escapes them; #1061: the gate decides.) Run by hand, the tool takes `--target <root> --platforms <list> --app-version <v> [--release-envelope <path>] [--json]`
 and exits 0 (sellable, or `--help`), 1 (not sellable) or 2 (a usage error, an unknown platform and a
 `--release-envelope` without a value or given twice included); its summary names the key set it
 embeds (`release keys: …`); `--json` prints the verdict as one `{ ok, problems, checks }` line on stdout and sends any
