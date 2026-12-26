@@ -77,11 +77,11 @@
 ## Status
 
 The app is feature-complete. You can explore the whole interface without downloading a model,
-and real AI answers start as soon as you add one (step 2 below). The current release is v0.1.66.
-The part that updates a drive from a signed file is built (see [Updating](#updating)), but no
-published version holds an update key yet. A pre-release without a key comes first; the version
-after it, 0.2.0, will be the first that can install an update file. What remains before 0.2.0: the
-release signing keys, code signing for Windows, and manual release testing on real hardware.
+and real AI answers start as soon as you add one (step 2 below). The current release is v0.1.66;
+v0.1.67 is a pre-release for testers. The part that updates a drive from a signed file is built (see
+[Updating](#updating)), but no published version holds an update key yet. Version 0.2.0 is planned as
+the first that can install an update file. What remains before it: the release signing keys, code signing
+for Windows, and manual release testing on real hardware.
 [`BUILD_STATE.md`](BUILD_STATE.md) tracks the details, and
 [`docs/known-limitations.md`](docs/known-limitations.md) lists the gaps we have accepted for now.
 

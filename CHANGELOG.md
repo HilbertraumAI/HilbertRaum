@@ -7,7 +7,8 @@ the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.
 from its first public `1.0.0` release onward.
 
 > **Pre-1.0.** HilbertRaum has been public since **2026-07-12** and has shipped releases
-> since that day: **v0.1.50** was the first, **v0.1.66** is current. Versions stay in the
+> since that day: **v0.1.50** was the first, **v0.1.66** is the newest regular release, and
+> **v0.1.67** is a pre-release for testers. Versions have stayed in the
 > `0.1.x` line and SemVer applies from `1.0.0` on — a `0.1.x` bump is a release checkpoint,
 > not a compatibility promise. Tags below `v0.1.50` (and `v0.1.51`) have no GitHub release
 > page today and no notes here; one of them, `v0.1.46` (2026-07-10), was a pre-release
@@ -25,37 +26,11 @@ from its first public `1.0.0` release onward.
 
 ## [Unreleased]
 
+Updating a drive from a file: the code is in 0.1.67, but that version carries no update key, so it can't be used there. What
+does work in 0.1.67 is told in its own section below. The ten entries about it stay as they were written before 0.1.67:
+
 ### Changed
 
-- **HilbertRaum now recognises what a newer version left on the drive, and leaves it alone.** A workspace, AI model,
-  skill or knowledge pack from a newer version is shown as needing a newer version instead of being opened, changed
-  or called damaged, and statements and invoices that a newer version read from your documents are not read again
-  and replaced. When this version can't read a workspace's database, the lock screen no longer calls it damaged and
-  sends you to a backup: it says your password is correct, the workspace is unchanged and was probably last used
-  with a newer version, and names this version and where to get the newer one. The other messages about newer
-  versions now say the same thing the same way, and a skill's details no longer promise tools "in a later version".
-  The encrypted workspace is also stricter about its own files: it removes or replaces files only inside its own
-  folders and never through a link, and it checks what it reads before you unlock more carefully. A damaged
-  text-recognition (OCR) language file on the drive no longer makes the app crash at start; text recognition shows
-  as unavailable instead.
-- **Settings → Diagnostics (advanced) shows which app version the drive was set up with.** A new row, "Version
-  recorded on the drive", sits under "App version" and is in the copied report too; it reads "not recorded" on a
-  drive that has no such record. Kits, and drives prepared with the drive scripts on a computer with Node.js 22.18
-  or later, now carry that record (`config/drive-release.json`).
-- **A drive set up for HilbertRaum now keeps a short support log, `updates/update.log`.** The app adds one line at
-  each start, at a start that failed and after each attempt to unlock the workspace, wrong passwords included: the
-  versions involved, the outcome as a fixed word and the time. It never holds a file name, a path, your text or a
-  password, and it is not encrypted: anyone who holds the drive can read when it was started and unlocked. The
-  privacy notice describes it.
-- **An AI model this version of HilbertRaum can't use is no longer shown as starting for ever.** If the workspace's
-  active model is one this version doesn't know (for example one a newer version chose), the app doesn't start it,
-  says so once after you unlock ("… isn’t available in this version of HilbertRaum, so it wasn’t started"), and
-  Home shows "Choose a model" instead of "Getting ready…". Your choice is not changed; pick another model on the AI
-  Model screen.
-- **After compatibility mode, the graphics card gets another try when the AI engine changes.** The app now
-  remembers which build of the AI engine was running when it switched to the processor. When the drive's engine is
-  another build (after an engine update, or when the drive moves between a Mac and a Windows or Linux computer), it
-  tries the graphics card once more on its own, and switches back by itself if the trouble returns.
 - **The check every update file must pass.** This version contains the check an update file has to pass: it
   accepts only a file signed with one of the public keys built into the app, checks it entirely offline, and
   refuses anything else with a reason. This version carries no update key yet, so it accepts no update file
@@ -163,15 +138,6 @@ from its first public `1.0.0` release onward.
   drive's release record as its last write before the final check; that check also refuses a Kit without these,
   one that was started, an unrecorded file in an engine folder, an unpacked macOS `.app` and a read-only app at
   the root.
-- **Voice dictation and audio import can now be installed on a Mac and on Linux.** The AI Model screen offers
-  **Install voice engine** on Macs with Apple Silicon (macOS 12 or newer) and on x64 Linux (glibc 2.34 or newer and
-  a processor with AVX2), as it already did on Windows. HilbertRaum builds these two voice engines itself, from the
-  same whisper.cpp source as the Windows one; before, you had to compile one by hand. On a computer there is no
-  voice engine for (an Intel Mac, Linux on ARM), the app now says that voice dictation is not available on this
-  computer. On a Linux processor without AVX2 the engine installs but cannot run, and the app only says that the
-  recording could not be transcribed (a known limitation).
-- **On macOS and Linux the knowledge-pack tools now download from HilbertRaum's own release page on GitHub.** They
-  are the same files as before, byte for byte, with the same checks; on Windows nothing changes.
 - **A release page will list a few more files.** From the next release on: an AI-engine zip for Linux beside the
   Windows and macOS ones (for offline installs), `hilbertraum-release-payload.json` (the list of the version's files
   for the in-app update) and `hilbertraum-release-sbom.cdx.json` (the software bill of materials). A release made
@@ -181,191 +147,158 @@ from its first public `1.0.0` release onward.
 - **For Kit builders:** `build-commercial-drive` now also needs the release's signed file,
   `-ReleaseEnvelope` (`--release-envelope`): a Kit is built only from a published, signed release's own apps and
   start files, and no drive passes the final check before the project's release keys exist.
-- **Answers that are still being written show fewer stray characters, and unlocking is quicker.** The
-  answer display (streamdown) moves from 2.7.1 to 2.8.1. While an answer streams in, a `__` left open
-  on an earlier line (in code written outside a code block, for example) no longer adds a stray `__`
-  at the end of the text until the answer is finished, and a new list item no longer shows as a stray
-  "-" on the line above. Finished answers look exactly as before. The library that turns your password
-  into the workspace key (`@noble/hashes` 2.5.0) now takes about half the time (0.1 s instead of 0.2 s
-  on our test desktop) and gives exactly the same key, so every workspace opens as before. The Word
-  reader (mammoth 1.13.1) reads documents exactly as before, and the Documents list's scrolling
-  library (`@tanstack/react-virtual` 3.14.32) brings upstream fixes (#1098).
+
+## [0.1.67] — 2026-12-30
+
+A pre-release for testers. New, in short: voice dictation can be installed on a Mac and on Linux, the built-in skills come
+with every download, and the app says more clearly why it or its AI engine can't start. Security fixes concern Electron, the
+reading of spreadsheet files (CSV) and the check of an engine's files before it starts.
+
+Much of the work on updating a drive from a file is already in this version, but it carries no update key, so **it can't
+install update files**. You move to the next version by downloading it and putting it in place of this one.
+
+**Only the Windows app has been tried by hand so far.** The Mac and Linux apps were tested on GitHub's computers (macOS 15,
+Ubuntu 24.04), not yet by a person at a Mac or a Linux desktop. That goes for everything below that names a Mac or Linux, for
+example the voice engine, the Mac start file's new check (#1126) and installing the AI engine from inside the app onto an
+exFAT stick (#1022). If the app doesn't start, keep using 0.1.66. If something else fails there, please open an issue.
+
+### Added
+
+- **Voice dictation and audio import can now be installed on a Mac and on Linux.** The AI Model screen offers **Install
+  voice engine** on Macs with Apple Silicon (macOS 12 or newer) and on x64 Linux (glibc 2.34 or newer and a processor with
+  AVX2), as it already did on Windows. HilbertRaum builds these two engines itself, from the same whisper.cpp source as the
+  Windows one. On a computer there is no voice engine for (an Intel Mac, Linux on ARM), the app now says so. On a Linux
+  processor without AVX2 the engine installs but can't run, and the app only says that the recording could not be
+  transcribed.
+- **The nine built-in skills now come with every download**, for contracts, invoices, meeting minutes and redacting
+  documents, for example. Until now they were there only on a drive set up with the project's drive scripts. The app reads
+  them from inside itself and no longer from the drive's `app-skills` folder: keep your own skills in `user-skills`. If one of
+  yours has the same ID as a built-in one, the built-in one is used and yours is switched off.
+- **Settings → Updates, a new tab.** It shows this version and its date, and where new versions are listed. HilbertRaum
+  still never looks for updates by itself. In this version the tab says "This copy of HilbertRaum can’t install update
+  files." The unlock screen has a new link, **Updates and help…**, which shows the same line. When this version is six
+  months old, the tab and Home remind you to look for a newer one; **Hide for 6 months** hides that on this computer.
+  **Copy update details for support** copies plain text for a support request; the privacy notice says what it holds.
+- **A drive set up for HilbertRaum now keeps a short support log, `updates/update.log`.** The app adds a line at each start,
+  at a start that failed and after each attempt to unlock the workspace, wrong passwords included: the versions involved, the
+  outcome as a fixed word and the time. It never holds a file name, a path, your text or a password. It is not encrypted:
+  anyone who holds the drive can read when HilbertRaum was started and unlocked. The privacy notice describes it.
+- **Settings → Diagnostics (advanced) shows which app version the drive was set up with**, in the new row "Version recorded
+  on the drive". It reads "not recorded" on a drive without such a record, and when the drive scripts ran before the app
+  file was at the drive's root. The drive scripts write the record on a computer with Node.js 22.18 or later. The row
+  "Prepared drive" is now called "Drive set up for HilbertRaum".
+
+### Changed
+
+- **HilbertRaum recognises what a newer version left on the drive, and leaves it alone.** A workspace, AI model, skill or
+  knowledge pack from a newer version is shown as needing a newer version instead of being opened, changed or called
+  damaged, and what a newer version read from your statements and invoices is not replaced. The lock screen then says that
+  your workspace is unchanged and where newer versions are listed. Some of these messages tell you to install the update in
+  **Settings → Updates** or to choose **Install update from a file…**. This version can't do that: download the newer
+  version instead.
+- **An older copy no longer opens the workspace of a drive that holds a newer version.** It says so and offers only
+  **Quit HilbertRaum**. On a Mac, a copy opened from the Mac instead of from the drive (from the Dock, for example) now
+  says so too.
+- **The list of AI models now comes from the app itself**, so it always fits its version. A model definition you added to the
+  drive's `model-manifests` folder is still listed. One you edited under the ID of a built-in model is not used any more:
+  save it under an ID of its own.
+- **An AI model this version doesn't know is no longer shown as starting for ever.** The app doesn't start it, says so once
+  after you unlock, and Home shows "Choose a model". Your choice is not changed.
+- **After compatibility mode, the graphics card gets another try when the AI engine changes**, for example after an engine
+  update or when the drive moves between a Mac and a Windows computer. If the trouble returns, HilbertRaum switches back to
+  the processor by itself.
+- **On Linux the AppImage needs FUSE 3 (`fuse3`) instead of the older FUSE 2 (`libfuse2`)**, which newer distributions no
+  longer install. Started with `APPIMAGE_EXTRACT_AND_RUN=1`, it keeps its unpacked copy in the temporary folder for the next
+  start. A desktop shortcut made from the AppImage now keeps Chromium's sandbox wherever the system allows it.
+- **The start files say more when they find two app versions on a drive:** "If this appeared after an update, do not delete
+  anything yet." That is about updates installed from inside HilbertRaum. After you replaced the app by hand, delete the
+  older file. Their `--check` (`/check` on Windows) also shows the drive's support log. A drive you set up earlier keeps the
+  start files it has until you copy the new ones onto it, from the `launchers` folder of the source code.
+- **Answers that are still being written show fewer stray characters, and unlocking is quicker.** A `__` left open on an
+  earlier line, or a new list item, no longer adds a stray `__` or "-" while the answer streams in. Turning your password
+  into the workspace key takes about half the time, and every workspace opens as before (#1098).
+- **On macOS and Linux the knowledge-pack tools now download from HilbertRaum's own release page on GitHub.** They are the
+  same files as before, with the same checks.
+- **The release page lists a few more files:** an AI-engine zip for Linux (for installs without internet), the list of the
+  version's files (`hilbertraum-release-payload.json`) and the software bill of materials
+  (`hilbertraum-release-sbom.cdx.json`). To install the app you still need only the one file for your computer.
 
 ### Fixed
 
-- **Three Qwen3.8 27B models can be downloaded again.** The publisher had replaced the files behind the download
-  addresses of UD-Q4_K_M, UD-Q5_K_M and UD-Q6_K, so a download ended after 16 to 22 GB with "The downloaded file did
-  not match its expected checksum". The app now asks for exactly the files it was tested with. Copies you already have
-  are not affected (#1056, #1087).
-- **A worn or failing USB stick no longer leaves the AI engine at "try again in a minute" for ever.** When the drive
-  itself fails to read one of the AI engine's files, or its install record, the AI Model screen now says the engine's
-  files are damaged and offers **Install again**, instead of asking you to wait at every start. A file another
-  program holds for a moment still gets "try again".
-- **When HilbertRaum can't start, it now says why and what to do.** If the app could not write to its drive (for
-  example a USB stick or SD card with its lock switch on), the drive was full, or something else stopped the start,
-  the window showed only "The app could not start" with a technical message, and told you to look in a log file that
-  isn't on the drive before you unlock. It now says what happened in your language, what helps (make the drive
-  writable or free some space, then start the app again), and the error code, and its **Copy details for support**
-  button copies the details for a support request. If the app's window itself could not open, the app kept running
-  invisibly and every new start did nothing; it now shows a message box and closes (#1024).
-- A plain question that only contains a word like "listed", "reviewer", "preview", "registration", "analyst" or
-  «Briefkasten», "When is the rent review?" or "How many minutes notice must be given?" is answered from the few
-  passages that match, as for any other lookup, instead of reading the whole document (#997).
-- **A stray file in your workspace folder no longer replaces one of your stored documents or images.**
-  If a file from another workspace (for example from a copied or restored folder), another stray file
-  or a folder sat next to a stored document or image under the name the app gives its new copy during
-  a password change, the next start put it in place of your document, and that document or image could
-  no longer be opened. The app now leaves a folder at that name alone, and checks such a file when you
-  unlock: it puts it in place of your document only when the file opens with your workspace's key, is
-  as long as your document, and your document itself does not open with that key (it is still under the
-  key of a password change that was cut short). Otherwise it removes the file and keeps your document.
-  A file it cannot read or move stays where it is and is checked again at the next unlock (#1001).
-- **A password change that was cut short no longer leaves the app unusable when a file is in the way.**
-  If the app was stopped in the middle of changing your password and, at the next start, another
-  program was holding one of the workspace's files (an antivirus scan, for example) or a folder sat
-  where a file belonged, the app opened a window that could do nothing until you restarted it. When
-  another program holds a file, the app now shows the lock screen and says "try again" until the file
-  is free, then finishes the change; nothing is lost. When a folder sits where one of your stored
-  documents or images belongs, the app now opens your workspace anyway: only that document stays
-  unreadable until you remove the folder, and the next start then finishes it. A folder in place of a
-  temporary file is simply left alone (#1015).
-- **Leftover password-change records no longer touch files outside your workspace, and shredding
-  never reaches through a link.** The note the app keeps while it changes your password is read at
-  every start, before you type your password. A copy of it restored from a backup, or one from the
-  same stick under another drive letter, could make the app delete or overwrite files with the same
-  names elsewhere. The app now acts only on files inside your workspace folder, removes its own old
-  diagnostics log by the path it knows, and finishes stored copies kept elsewhere only after you
-  unlock, when your workspace confirms them. Anything else in that note is left alone. When the app
-  securely deletes a file that turns out to be a shortcut-like link, it now removes only the link and
-  leaves the file it points to unchanged; a file that also exists under a second name (a hard link)
-  is no longer overwritten either: only the app's own name for it is removed, and the other name
-  keeps its contents. A rare case where a folder in the wrong place made the next
-  start replace your encrypted workspace with that folder is fixed too (#1014).
-- **A password change no longer undoes your later work when another program holds a file.** A
-  workspace made by a very early test version changes its format the first time you change its
-  password. If another program (an antivirus scan, for example) held the new copy of the workspace
-  file at that moment, the change still worked, but the next start (or the next unlock) went back to
-  the copy made at the change, and everything you did after it was gone, with no warning. The app
-  now saves your open workspace itself right after the change, and removes the leftover copy the
-  next time you lock or unlock the workspace after the other program lets go of it (#1027).
-- **Deleting a file another program is reading no longer blocks the file that should take its
-  place (Windows).** When the app replaced a file while another program, such as an antivirus scan,
-  was still reading the old one, Windows kept the old name taken until that program let go. A
-  password change then could not put the re-encrypted workspace in place and left that for the next
-  lock, and removing an engine or skill folder that held such a file failed. A file marked read-only
-  could not be deleted at all. The app now frees the name at once in each of these cases (#1112).
-- **On a Mac, a drive removed during the first start no longer leaves an app that never opens.** The
-  first start of a version unpacks the app onto the Mac. When the drive was removed during that minute,
-  or the app file on the drive was cut short or had changed, the unpacking could end without an error and
-  the start file kept the incomplete app: on that Mac, this version then ended at every start until its
-  folder was deleted by hand. The start file now checks the app file and the unpacked app before it keeps
-  the unpacked app, says what to do when something is missing, and unpacks again at the next start. The
-  first start of a version takes a few seconds longer for it.
-- **An engine update no longer stops your model while it unpacks, and never puts an incomplete
-  engine in place.** The update now downloads, checks and unpacks the new AI engine beside the old
-  one while your model keeps answering, and pauses the models only for the few seconds it takes to
-  swap it in; an unpack that fails or that you cancel leaves your model running. Before it swaps,
-  the app checks every file of the new engine against the download's own list, so if an antivirus
-  program took one of them, the update stops with "could not be unpacked" and keeps the engine you
-  had. Before, such an engine was put in place and could quietly run without your graphics card. An
-  engine whose processor libraries are missing is now reported as damaged engine files, with the
-  offer to install it again, instead of as a model that cannot be loaded (#998, #999, #1000).
-- An answer about a document too long to read in full now says in its first line that it covers only the
-  beginning of the document. Before, only the badge said so, and a copied or exported answer read as complete.
-  A long answer that HilbertRaum had to continue, and that then stopped in the middle of a sentence, now shows
-  "Reply cut off" instead of looking finished (#996).
-- **A Linux log-out with a larger workspace now ends with the workspace locked, and a cancelled
-  Mac shutdown no longer leaves the app stuck.** When a Linux log-out ends the app, the app has
-  about 10 seconds to lock the workspace. On a slow USB stick a larger workspace ran out of time:
-  the app crashed and left the workspace unencrypted on the drive until the next start. The lock
-  now stops overwriting the old unencrypted copy when time runs short and deletes it instead, so
-  workspaces about twice as large as before still end locked. On a Mac, if the app is ever still
-  open after another app cancelled a shutdown, a click on its Dock icon or into its window now
-  shows the unlock screen, and after you unlock it works as usual. If the app could not lock the
-  workspace at that moment (for example on a full drive), unlocking again no longer goes back to
-  the last locked state and loses your changes since (#982, #1002).
-- An answer about a whole document that starts writing the same table row or line over and over now stops at the
-  repeat. HilbertRaum keeps the answer up to its first copy and shows "Reply cut off"; the tooltip says the model
-  started repeating itself. Before, such an answer ran on for minutes and filled the screen with copies (#994).
-- A question asked in German about an English document now finds the passage that answers it far more often.
-  HilbertRaum asks the loaded model for an English translation of the question and searches with both. Before,
-  «Wann müssen wir kündigen?» over an English lease found other clauses, and the answer said the lease does not say
-  when to give notice. On the smallest model at its default size the answering passage can still land just outside
-  the two passages it reads (that question's clause now comes third). The translation adds about half a second to a second on a graphics card, and a few seconds on
-  the processor alone, to these questions only. English questions about German documents work as before (#1003).
-- On Windows, an engine install or reinstall that starts right after the app checked the same engine no longer
-  fails now and then with "files in use": the check could still be holding one of the engine's files (#1033).
-- Starting the Windows portable app a second time while the first start was still opening no longer leaves the
-  first window hidden. Every start unpacked the app into the same temporary folder, and the second start could
-  empty it under the first. Each start now unpacks into a folder of its own. A start that is killed (in Task
-  Manager, for example) leaves its folder in the temporary folder (`%TEMP%`), about 1.1 GB once the app had
-  started; you can delete it while HilbertRaum is not running (#1043).
-- On Windows, installing or reinstalling the AI engine or the voice engine on a Kit (an exFAT drive) no longer
-  fails with "could not be unpacked". The engine's files were unpacked whole, but Windows' unpacking tool could
-  not give some of them their original dates on that kind of drive and reported a failure; it now leaves the dates
-  alone (#1100).
+- **When HilbertRaum can't start, it now says why and what to do**, in your language and with the error code: the drive is
+  write-protected or full, for example. **Copy details for support** copies the details. If the window itself can't open, a
+  message box says so, and the app no longer keeps running invisibly (#1024).
+- **When a worn or failing USB stick can't read one of the AI engine's files any more, the app now says so.** The AI Model
+  screen says that the engine's files are damaged and offers **Install the AI engine again**.
+- **An engine update no longer stops your model while it unpacks, and never puts an incomplete engine in place.** The new
+  engine is downloaded, checked and unpacked beside the old one; the models pause only for the few seconds of the swap. If
+  an antivirus program took one of the new files, the update stops and keeps the engine you had (#998, #999, #1000).
+- **On Windows, installing the AI engine or the voice engine on an exFAT drive no longer fails** with "could not be
+  unpacked" (#1100). An installation right after the app checked the engine no longer fails now and then with "files in use"
+  (#1033).
+- **On a Mac and on Linux, installing the AI engine on a drive that can't store links, such as an exFAT drive, no longer
+  fails** (#1045).
+- **Three large AI models can be downloaded again:** Qwen3.8 27B UD-Q4_K_M, UD-Q5_K_M and UD-Q6_K. Their publisher had put
+  new files under the old names, so each download ended after 16 to 22 GB with a failed check. Copies you already have still
+  work. A download that 0.1.66 left half finished fails its check once more; the next try starts over and works (#1087).
+- **On a Mac, `Start HilbertRaum.command` no longer keeps an app that was only partly unpacked**, for example because the
+  drive was pulled out during the first start. Such a copy never opened on that Mac. The start file now checks the app file
+  and the unpacked app before it uses them. A drive gets this only with the new start file: copy it from the `launchers`
+  folder of the source code onto the drive (#1126).
+- **A damaged text-recognition (OCR) language file on the drive no longer makes the app crash at start.** Text recognition
+  shows as unavailable instead.
+- **A password change that was cut short no longer leaves the app unusable when a file is in the way.** When another program
+  holds a file, the lock screen says "try again" until it is free, then the change finishes. When a folder sits where a
+  stored document belongs, only that document stays unreadable until you remove the folder (#1015).
+- **A password change no longer undoes your later work when another program holds a file.** This concerned workspaces made
+  by a very early test version, at their first password change (#1027).
+- **A stray file in your workspace folder no longer replaces one of your stored documents or images** at the next start,
+  when it carries the name the app gives a new copy during a password change. The app uses such a file only when it opens
+  with your workspace's key, is as long as your document, and the document itself doesn't open with that key (#1001).
+- **Leftover records of a password change no longer touch files outside your workspace, and shredding never reaches through
+  a link.** The app acts only on files inside your workspace folder, and deletes a link itself, never the file behind it
+  (#1014).
+- **Deleting a file another program is reading no longer blocks the file that should take its place (Windows)**, and a file
+  marked read-only can be deleted (#1112).
+- **A Linux log-out with a larger workspace now ends with the workspace locked, and a cancelled Mac shutdown no longer
+  leaves the app stuck** (#982, #1002).
+- **Starting the Windows app a second time while the first start is still opening no longer hides the first window.** Each
+  start now unpacks into a folder of its own in `%TEMP%` and removes it when you quit. A start that is killed leaves that
+  folder behind, about 1.1 GB. Signing out or shutting Windows down with HilbertRaum open leaves about half a gigabyte each
+  time, so quit HilbertRaum first. The name of such a folder starts with `ns` and ends with `.tmp`, and it holds
+  `app\HilbertRaum.exe`; you can delete it while HilbertRaum is not running (#1043).
+- **A question asked in German about an English document finds the right passage far more often.** HilbertRaum also searches
+  with an English translation of the question, made by the loaded model. This adds up to a second on a graphics card and a
+  few seconds on the processor, to these questions only (#1003).
+- An answer about a document too long to read in full says in its first line that it covers only the beginning. A long
+  answer that stopped in the middle of a sentence shows "Reply cut off" (#996).
+- An answer about a whole document that starts repeating the same line over and over now stops at the repeat, with "Reply cut
+  off" (#994).
+- A plain question that only contains a word like "listed", "reviewer" or "preview" is answered from the few passages that
+  match, instead of reading the whole document (#997).
 
 ### Security
 
-- **Before it starts the AI engine or the voice engine, HilbertRaum now checks every file the engine
-  was installed with, not only its program file.** The AI engine's program is now a small launcher, and
-  its code is in the libraries beside it, which were never checked. If one of those files changed, the
-  engine is not started, and the AI Model screen now offers to install it again (so it does when the
-  program itself changed; before, it only refused). If one is missing (an antivirus can quarantine one,
-  for example), the engine is not started either, and the AI Model screen offers to install it again
-  too. Before, the engine started without it: without the graphics-card file, models
-  ran slowly on the processor alone and the app reported no graphics card. If a file cannot be read
-  just then (an antivirus checking it, for example), the engine is not started this time. The chat's
-  answers are then simulated, as whenever the engine cannot start, but a notice now says why: please try
-  again in a minute. A translation, an audio import or a dictation stops with the same message instead
-  of a general error. The next start tries again, and so do the search, reranking, translation and image
-  helpers on their next use. None of this is taken as a fault of the graphics card or the model any
-  more. An intact engine is checked once per session, at the first start: about a third of a second on a USB 3 stick,
-  about three seconds on a USB 2 stick. While a file is missing or cannot be read, every start checks
-  again. The knowledge-pack tools cannot be installed again from the app. They are not started without
-  their own program or a library either. A missing file they never use is noted in the app's log, and
-  they start as before (#1012).
-- **An engine whose install record on the drive is cut short or damaged is no longer started
-  unchecked.** Each engine folder holds a small record of the files it was installed with, and the check
-  above reads it. When that record was cut short (by a copy of the drive that was interrupted, for
-  example) or garbled, the app treated it as missing and started the engine without checking any of its
-  files. Now the engine is not started, and the AI Model screen offers to install it again, as for a
-  missing file. The knowledge-pack tools are not started either; to repair them, delete their folder on
-  the drive, start the app again and install them again from the Knowledge packs panel. A drive set up
-  long ago with the bash drive script under Git Bash on Windows may carry such a record without anything
-  being wrong with the engine; it, too, is now asked to install its engine again, and "Install again" or a
-  new run of the drive script repairs it. The drive scripts now read that record the way the app does and
-  fetch an engine with a damaged one again instead of skipping it; should a script still say the engine is
-  already installed, delete the engine's folder and run it again (#1028).
-- **Electron 43.8.7 → 43.8.10**, the browser engine the app runs on, with the Chromium security
-  fixes released since 43.8.7. Downloads of models, the AI engine and text recognition now also
-  refuse certificates from the eMudhra intermediates that were revoked in November, as browsers do.
-  The Chromium and Node.js versions are unchanged, workspaces open exactly as before, and the
-  minimum operating systems are unchanged (#1038).
-- **Electron 43.8.10 → 43.10.1**, the browser engine the app runs on, with the Chromium security
-  fixes released since 43.8.10 and Node.js 24.24.0 (from 24.22.1), which brings two Node.js security
-  releases. One of the fixes concerns downloads of models, the AI engine and text recognition: a
-  malicious or compromised download server could make the app quit at once with a single reply; it
-  no longer can. The built-in database (SQLite) moves from 3.53.4 to 3.54.1; workspaces open exactly
-  as before, and the minimum operating systems are unchanged (#1097).
-- **The formula library is updated.** KaTeX, which draws the formulas in answers, moves from 0.16.47
-  to 0.19.1, with the fix for GHSA-238p-pmpm-9mq7: where other code had already tampered with
-  JavaScript's shared object prototype, KaTeX could accept formula commands it normally refuses, such
-  as links and images. Nothing in HilbertRaum does that. Formulas look exactly as before: the 25
-  formulas we compared in the app's browser engine are identical pixel for pixel. The math part of
-  the answer display (`@streamdown/math` 1.1.0) now carries the code it used from `rehype-katex` and
-  `remark-math` itself, so those two packages leave the app; their licence notices stay in
-  THIRD-PARTY-NOTICES.md.
-- **Security fixes in the tools that build the app**, none of which ships in the app you run:
-  `cross-spawn` 7.1.2 (two Windows command-injection advisories), used by the packaging tool, and
-  `tar` 7.5.24 (one advisory on reading archives). The packaging tool unpacks its own helper bundles
-  with `tar`; the other advisories against `tar` are fixed only in its version 8, which the packaging
-  tool does not accept yet. The copies of `undici` the build and test tools download with move to
-  7.30.5 and 6.29.2, with the same fix as the app's own (above).
-- **A crafted spreadsheet file (CSV) can no longer keep an import busy for hours.** HilbertRaum reads CSV
-  files with the papaparse library. Before its version 5.7.1, a file built around quoted values made the
-  work grow with the square of the file's size: a file at the 64 MB import limit could keep the processor
-  busy for hours. Version 5.7.1 removes that slowdown; ordinary CSV files are read exactly as before (#1037).
+- **Electron 43.8.7 → 43.10.1**, the browser engine the app runs on, with the Chromium security fixes released since and
+  Node.js 24.24.0, which brings two Node.js security releases. A malicious or compromised download server can no longer make
+  the app quit with a single reply, and downloads refuse certificates from the eMudhra intermediates that were revoked in
+  November. The built-in database (SQLite) moves from 3.53.4 to 3.54.1. Workspaces open exactly as before, and the minimum
+  operating systems are unchanged (#1038, #1097).
+- **Before it starts the AI engine or the voice engine, HilbertRaum checks every file the engine was installed with, not only
+  its program file.** If a file changed or is missing, the engine is not started, and the AI Model screen offers to install
+  it again. If a file can't be read just then, a notice asks you to try again in a minute. The knowledge-pack tools are
+  checked too, but can't be installed again from there. An intact engine is checked once per session: about a third of a
+  second on a USB 3 stick, about three seconds on a USB 2 stick (#1012).
+- **An engine whose install record on the drive is cut short or damaged is no longer started unchecked.** The AI Model screen
+  offers to install it again. For the knowledge-pack tools, delete their folder on the drive, start the app again and
+  install them from the Knowledge packs panel. A damaged record can come from an exFAT stick that was pulled out without
+  ejecting right after the drive script ran, or from a record written by hand for a voice engine you built yourself. To keep
+  such an engine without installing it again, delete the file `.hilbertraum-runtime.json` in its folder. A drive set up long
+  ago with the bash script under Git Bash on Windows may be asked for this although nothing is wrong with its engine;
+  **Install the AI engine again** settles it (#1028).
+- **A crafted spreadsheet file (CSV) can no longer keep an import busy for hours** (#1037).
+- **The formula library is updated** (KaTeX 0.16.47 → 0.19.1, GHSA-238p-pmpm-9mq7). The weakness needed other code that had
+  already tampered with JavaScript's shared objects, and nothing in HilbertRaum does that. Formulas look exactly as before.
 
 ## [0.1.66] — 2026-11-21
 
@@ -2667,7 +2600,8 @@ For what the product *is*, see the [README](README.md) and
 [`docs/known-limitations.md`](docs/known-limitations.md). Every release since has its own
 section in [`CHANGELOG.md`](CHANGELOG.md).
 
-[Unreleased]: https://github.com/HilbertraumAI/HilbertRaum/compare/v0.1.66...HEAD
+[Unreleased]: https://github.com/HilbertraumAI/HilbertRaum/compare/v0.1.67...HEAD
+[0.1.67]: https://github.com/HilbertraumAI/HilbertRaum/compare/v0.1.66...v0.1.67
 [0.1.66]: https://github.com/HilbertraumAI/HilbertRaum/compare/v0.1.65...v0.1.66
 [0.1.65]: https://github.com/HilbertraumAI/HilbertRaum/compare/v0.1.64...v0.1.65
 [0.1.64]: https://github.com/HilbertraumAI/HilbertRaum/compare/v0.1.63...v0.1.64
