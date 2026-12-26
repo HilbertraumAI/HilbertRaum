@@ -150,8 +150,9 @@ change.
 #1012 (`security-model.md` "Re-hash sidecar binaries before spawn"): a `'files-damaged'` verdict can
 also come from the pre-spawn check — a file the engine copy's install marker records is missing, or
 (code review round 6) changed, and the program was never started. Its `exit` is then `'not started'` and it carries no `name`. Same shape,
-same channels, same "Install again" offer. An engine file the check could not read just now
-(`EngineFilesUnreadableError`, no verdict) is reported with the new key `main.engine.filesUnreadable`:
+same channels, same "Install again" offer. An engine file the check could not read just now, or (#1102)
+that another program holds at the start itself (`EngineFilesUnreadableError`, no verdict), is reported
+with the new key `main.engine.filesUnreadable`:
 - `TranslateErrorCode` gained `'filesUnreadable'`;
 - a document translation task fails with that key's text, which is now a friendly task error;
 - `documents.error_message` gained the key's English text as a persist-canonical, exact-match value (an

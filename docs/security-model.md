@@ -4134,7 +4134,11 @@ re-hashes all of them before the first spawn of a session (owner decision 2026-1
     - the translate view, a document translation task, an audio import and dictation stop at once with
       that same message (round 4): a `filesUnreadable` job code, the friendly task error, the persisted
       row text (display-mapped) and the dictation error. There is no per-window retry and no generic
-      failure copy.
+      failure copy;
+    - #1102: a file that another program takes hold of after the session's `ok` is the same case. Windows
+      ends the start itself (exit 0xC0000043, or the spawn error EBUSY), each engine spawn site answers it
+      as `unreadable`, and the kept `ok` is dropped, so the next attempt hashes the copy again
+      (`engineFileHeld`; `architecture.md` "Engine load failures" §15).
 - **Cost:** the b12110 Windows copy is 52 files, 94.5 MB. Measured (app-update T3.12a, 2026-11-25: the
   real check, a fresh process per run, a same-size stand-in copy of 52 files and 92.5 MB, file pages
   purged first, Norton 360 active) for the first spawn of a session: about 2.5 s on a USB 2 stick when
@@ -4186,7 +4190,8 @@ Also not covered:
 - a library that stays unreadable, for example behind a security product's access refusal. It is
   `unreadable` at every start: no verdict and no "Install again" offer, and the chat runs on the demo
   runtime (`known-limitations.md`). A drive that fails to read it (`EIO`) is a different case since
-  T3.12: that counts as missing, with the "Install again" offer.
+  T3.12: that counts as missing, with the "Install again" offer. A library the check can read but Windows
+  denies at the start (exit 0xC0000022) is the `blocked` verdict since #1102.
 
 An attacker who can write the engine folder can usually also replace the app itself. A follow-up proposes
 refusing an unrecorded library in a copy whose marker records more than the program, and starting the

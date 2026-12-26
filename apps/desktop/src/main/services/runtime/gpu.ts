@@ -10,6 +10,7 @@ import {
   clearEngineProblemFor,
   describeExit,
   describeLoadFailure,
+  engineFileHeld,
   pathFreeSpawnError,
   reportEngineProblem,
   reportDamagedEngineFiles,
@@ -189,8 +190,9 @@ export async function probeGpuDevices(binPath: string, deps: GpuProbeDeps = {}):
         resolve(null)
         return
       }
-      // #653: the probe never ran, so nothing was enumerated — not "no graphics card".
-      logNoAnswer(pathFreeSpawnError(err))
+      // #653: the probe never ran, so nothing was enumerated — not "no graphics card". #1102: a held program
+      // file is the same `null`, and its kept check result is dropped.
+      if (!engineFileHeld(binPath, err)) logNoAnswer(pathFreeSpawnError(err))
       resolve(null)
       return
     }
@@ -277,6 +279,11 @@ export async function probeGpuDevices(binPath: string, deps: GpuProbeDeps = {}):
         return
       }
       if (settled) return // the kill-timeout's own SIGKILL, as above
+      // #1102: another program holds one of its libraries: no answer, as for `unreadable` before the spawn.
+      if (engineFileHeld(binPath, code)) {
+        finish(null)
+        return
+      }
       // #653: it ran and died before answering (a driver crash during enumeration, say). Not an
       // engine verdict — the server may well start a moment later — and not "no device" either.
       logNoAnswer(

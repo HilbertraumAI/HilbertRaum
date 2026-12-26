@@ -11,6 +11,7 @@ import {
   classifyLoadFailureMessage,
   classifySpawnError,
   describeLoadFailure,
+  engineFileHeld,
   reportEngineProblem,
   reportDamagedEngineFiles,
   type LoadFailure,
@@ -145,7 +146,8 @@ const LOAD_CHECK_TIMEOUT_MS = 10_000
  * review R-2) a file of its copy could not be read just
  * now — retried on the next "Check again", no damage recorded — or could not be spawned for a reason
  * that says nothing about the loader, or (#790) its stderr stream failed before an exit the
- * classifier does not recognise — the verdict is left as it was. `about.pinFolder` (T8.8 E13): `binPath` is an update's
+ * classifier does not recognise, or (#1102) another program holds one of its files at the start — the
+ * verdict is left as it was. `about.pinFolder` (T8.8 E13): `binPath` is an update's
  * pin folder's program, so a damaged-files verdict this check records says so. Never throws.
  */
 export async function checkProgramLoads(
@@ -197,6 +199,7 @@ export async function checkProgramLoads(
       // says nothing about the loader.
       const failure = classifySpawnError(err, deps.platform)
       if (failure) refused(failure, String(err))
+      else engineFileHeld(binPath, err) // #1102: drops the kept check result; `unchecked` like any other spawn error
       resolve(failure ? 'refused' : 'unchecked')
       return
     }
@@ -246,8 +249,8 @@ export async function checkProgramLoads(
       })
       if (!failure) {
         // #790: with its stderr cut short, an unrecognised exit may be a refusal whose text never
-        // arrived: leave the verdict as it was.
-        finish(stderrFailed ? 'unchecked' : 'loads')
+        // arrived: leave the verdict as it was. #1102: so does a library another program holds just now.
+        finish(engineFileHeld(binPath, code) || stderrFailed ? 'unchecked' : 'loads')
         return
       }
       refused(failure, stderr.trim().slice(-1000))

@@ -5138,6 +5138,7 @@ Hardware legs still open: two processes on NVIDIA/Windows, AMD/Windows, a Mac.
 | Vulkan present but slower than CPU (weak iGPU) | no crash; honest §8 copy; Settings toggle exists; no auto-benchmark in v1 |
 | Rungs 1–2 both fail (binary-level breakage) | rung 3 pure-CPU build |
 | The OS refuses the program (a missing system library like `libgomp.so.1`, a system too old, the Visual C++ runtime missing, Smart App Control) | `EngineCannotRunError` on every rung it hits → **neither verdict**: nothing persisted, nothing latched, the probe answers *unknown*; the session verdict drives the AI Model banner and `main.runtime.engineCannotRun`; Check again or a restart heals it (#530, "Engine load failures — design record") |
+| Another program holds a file of the engine as it starts (an antivirus scan, a backup) | `EngineFilesUnreadableError` on every rung it hits → nothing persisted, nothing latched, neither the GPU nor the model named; the files-unreadable notice, and the next start checks the files again (#1102, "Engine load failures" §15) |
 | Stale flag after a driver upgrade | "Try GPU again" (re-probes, clears flags) |
 
 **Release acceptance:** the manual 9-machine hardware matrix lives in **BUILD_STATE §5**
@@ -5233,6 +5234,8 @@ caller's old handling byte for byte.
 | exit 0xC0000135 / 0xC0000139 / 0xC000007B with a VC++ DLL absent from `%SystemRoot%\System32` | `vc-runtime-missing` (`name` = that DLL) |
 | … with all three present | `files-damaged` |
 | exit 0xC0E90002 | `blocked` (code integrity / Smart App Control) |
+| exit 0xC0000022 (#1102, §15) | `blocked` (the loader was denied a library: security software, a file permission) |
+| exit 0xC0000043, Windows spawn error EBUSY (#1102, §15) | none, null: another program holds the file; `engineFileHeld` answers it as `unreadable` |
 | Windows spawn error EPERM / `UNKNOWN` / EACCES (`classifySpawnError` — policy, security software, quarantine); only an error of the spawn (`syscall` `spawn…`), never a failed `kill()` the child's `'error'` event also reports (#658 review) | `blocked` |
 
 `classifyLoadFailureMessage` applies the same classifier to a stored message (the `exited before
@@ -5955,6 +5958,55 @@ started with nothing checked. A `cpu/` net's own damaged marker fell back to the
   `assets.test.ts` (the reading table, and "complete"); `binary-verify-spawn.test.ts` "#1028" (one engine
   row, both kiwix seams); `engine-consent-ipc.test.ts` (the repair); `commercial-drive.test.ts` (the gate's
   lines); `script-execution.test.ts` (both twins re-fetch, and a byte-order mark still skips).
+
+### §15 #1102 amendment — an engine file held at the start is `unreadable` too (2026-12-26)
+
+The pre-spawn check keeps its `ok` for the session. When another program (an antivirus scan, a backup)
+took hold of an engine file after that, Windows ended every start itself. Nothing classified that, so the
+GPU rung and its CPU control "died the same way" and the ladder blamed the model and latched it for the
+session. When the hold ended between the two rungs, the CPU rung started and the GPU was switched off
+instead (`gpuAutoDisabled`, which outlives the session).
+
+**Measured** (Windows 11, Node 24.23, a copy of llama.cpp b11183 Vulkan on NVMe, `--version`; #1102 itself
+was measured on b12110 with a model):
+
+| What was done to the copy | The start | Reading the file |
+|---|---|---|
+| `ggml-base.dll` or `llama-server-impl.dll` open with no sharing | exit 0xC0000043, no stderr, about 55 ms | EBUSY |
+| `ggml-base.dll` open for writing by a program that shares reading | exit 0xC0000043 | works |
+| `llama-server.exe` itself open with no sharing | `spawn EBUSY`, thrown by Node | EBUSY |
+| `ggml-base.dll`, permission to execute denied | exit 0xC0000022, no stderr | works |
+| `ggml-base.dll`, permission to read denied | exit 0xC0000022 | EPERM |
+| `llama-server.exe`, permission to execute denied | `spawn EPERM`, thrown by Node | works |
+
+- **A held file is `unreadable`, not a refusal.** `engineFileHeld(binPath, outcome)` (`engine-load.ts`)
+  knows the two shapes, the library's exit 0xC0000043 and the program's spawn error EBUSY. Each spawn site
+  asks it and then answers as it does for `unreadable` in §13: `LlamaServer` and whisper-cli throw
+  `EngineFilesUnreadableError`, the probe resolves `null`, and "Check again" is `unchecked` (it read
+  `loads`, which cleared a standing verdict and said the engine runs again). Everything behind them, the
+  ladder, the embedder, the reranker, translation, vision, dictation and audio import, already handled that
+  error, so nothing else changed and no text was added.
+- **The kept `ok` is dropped** (`invalidateBinaryVerification`), so the next attempt reads the copy again.
+  The holder may have written to the file. While the hold lasts, that next check usually finds it itself.
+- **A denied library is `blocked`** (0xC0000022), and the kept `ok` stays. It is the same answer Windows
+  gives for a denied program, one file later, and that one is `blocked` since #530 (`spawn EPERM`, #658).
+  A denial does not end by waiting, and with only the execute right denied every file still reads and
+  hashes right, so "could not read one of its files just now, try again in a minute" would come back at
+  every start, each time after reading the whole copy. `blocked` names Windows security, keeps the banner
+  with "Check again", and blames neither the GPU nor the model. When reading is denied as well and already
+  is at a session's first check, that check answers `unreadable` as before (§13).
+- **Not covered.**
+  - A library the engine loads by itself while it runs (`ggml-vulkan.dll`, the `ggml-cpu-*` backends) ends
+    no start when it is held: the engine goes on without it. With `ggml-vulkan.dll` held, `--version` exits
+    0; a model start would then run on the processor (not run).
+  - The knowledge-pack tools are outside this record (§2.3). A kiwix file held after their check is still
+    their generic start failure, which keeps the packs off until the pack set changes or the app restarts.
+  - A `gpuAutoDisabled` that an earlier version set after such a start is not healed at unlock. "Try GPU
+    again" clears it.
+- **Tests:** `binary-verify-spawn.test.ts` "#1102" (each spawn site with a held library and a held program,
+  through the real verifier, and the dropped `ok`); `runtime-ladder-exit-wiring.test.ts` "#1102" (the
+  ladder over the real `LlamaServer`: the notice, no latch, and the next start in the same session on the
+  GPU); `engine-load.test.ts` (0xC0000022).
 
 ## In-app engine updates — design record (#516, 2026-10-05)
 

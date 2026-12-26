@@ -1,6 +1,8 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { EngineProblem, EngineProblemFamily, EngineProblemReason } from '../../../shared/types'
+import { invalidateBinaryVerification } from '../binary-verifier'
+import { log } from '../logging'
 
 // Engine load failures (#530; design record: architecture.md "Engine load failures"). An engine
 // program can be ON the drive, pass the pre-spawn hash check, and still never run: the operating
@@ -56,6 +58,10 @@ const STATUS_ENTRYPOINT_NOT_FOUND = 0xc0000139
 const STATUS_INVALID_IMAGE_FORMAT = 0xc000007b
 /** Code integrity / Smart App Control refused an image (seen on the dev box, 2026-09-04). */
 const STATUS_CODE_INTEGRITY_BLOCKED = 0xc0e90002
+/** #1102: the loader was denied one of the libraries (a file permission, or security software that blocks it). */
+const STATUS_ACCESS_DENIED = 0xc0000022
+/** #1102: another program holds one of the libraries without sharing it. No refusal: {@link engineFileHeld}. */
+const STATUS_SHARING_VIOLATION = 0xc0000043
 
 /**
  * The Microsoft Visual C++ 2015–2022 runtime. Every Windows engine build imports these three
@@ -170,7 +176,9 @@ export function classifyLoadFailure(input: LoadFailureInput): LoadFailure | null
   // Windows: no text at all — the NTSTATUS exit code is the whole story.
   if (input.exitCode != null) {
     const status = input.exitCode >>> 0
-    if (status === STATUS_CODE_INTEGRITY_BLOCKED) return failure('blocked')
+    // #1102: a denied library is the denied program's spawn error EPERM (`classifySpawnError`), one file later. It is
+    // not `unreadable`: with a deny-execute permission every file still reads, so "try again in a minute" never ends.
+    if (status === STATUS_CODE_INTEGRITY_BLOCKED || status === STATUS_ACCESS_DENIED) return failure('blocked')
     if (
       status === STATUS_DLL_NOT_FOUND ||
       status === STATUS_ENTRYPOINT_NOT_FOUND ||
@@ -208,6 +216,27 @@ export function classifySpawnError(err: unknown, platform: NodeJS.Platform = pro
   if (typeof syscall === 'string' && !syscall.startsWith('spawn')) return null
   if (typeof code !== 'string' || !WINDOWS_REFUSED_SPAWN_CODES.has(code)) return null
   return { reason: 'blocked', os: 'win', exit: `spawn error ${code}` }
+}
+
+/**
+ * #1102: did a start fail because another program (an antivirus scan, a backup) holds one of the engine's files without
+ * sharing it? `outcome` is the program's exit code, or the spawn error. Windows ends such a start itself: exit 0xC0000043
+ * when a library is held, the spawn error EBUSY when it is the program (measured; architecture.md "Engine load failures"
+ * §15). That is the pre-spawn check's `unreadable`, met after the check had said `ok`: the two classifiers above answer
+ * null for it, and the spawn site answers as it does for `unreadable` (no verdict, nothing blamed or latched). The
+ * session's kept `ok` is dropped here, since the holder may have changed the file: the next attempt reads the copy again.
+ */
+export function engineFileHeld(binPath: string, outcome: unknown): boolean {
+  const { code, syscall } = (outcome ?? {}) as { code?: unknown; syscall?: unknown }
+  const libraryHeld = typeof outcome === 'number' && outcome >>> 0 === STATUS_SHARING_VIOLATION
+  const programHeld = code === 'EBUSY' && typeof syscall === 'string' && syscall.startsWith('spawn')
+  if (!libraryHeld && !programHeld) return false
+  invalidateBinaryVerification(binPath)
+  log.warn('Another program is holding a file of an engine, so it did not start (the files are checked again next time)', {
+    binPath,
+    detail: libraryHeld ? describeExit(outcome, null) : 'spawn error EBUSY'
+  })
+  return true
 }
 
 /** A spawn error's message without the program's absolute path (Node writes `spawn <path> <CODE>`). */
@@ -266,7 +295,8 @@ export class EngineCannotRunError extends Error {
  * or indexer holding it, a denied read), or the copy changed while it was read. That is neither a tamper
  * nor damage: no verdict is recorded, nothing is cached, and the next attempt reads the files again. A
  * spawn site throws this instead of starting; the start ladder counts it as no evidence about the GPU,
- * the model or the MTP flags (`factory.ts`). The message is path-free.
+ * the model or the MTP flags (`factory.ts`). The message is path-free. #1102: also thrown when the check passed and
+ * Windows then found a file held at the start itself ({@link engineFileHeld}).
  */
 export class EngineFilesUnreadableError extends Error {
   constructor(program: string) {

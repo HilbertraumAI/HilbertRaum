@@ -361,3 +361,72 @@ describe('#1012 — a walk whose engine copy has a changed library blames neithe
     }
   })
 })
+
+// #1102: another program holds one of the engine's libraries when a model starts, after the session's check said `ok`.
+// The loader ends every rung with 0xC0000043, which read as "the GPU rung and its CPU control died alike": the MODEL was
+// blamed and latched for the session. The REAL LlamaServer over a real copy, as above; the second start is the next
+// "Use this model" in the same session, with the file free again.
+describe('#1102 — an engine library held by another program blames neither the model nor the GPU', () => {
+  it('the files-unreadable notice and no latch; once the file is free the same session starts the model', async () => {
+    initBinaryVerification(false)
+    try {
+      const bin = await binaryWithMarker('llama-server.exe', 'ok')
+      let held = true
+      let spawns = 0
+      const spawn = (): ChildProcessLike => {
+        spawns++
+        const child = new FakeServerChild()
+        if (held) {
+          queueMicrotask(() => {
+            child.emit('exit', 0xc0000043, null)
+            child.emit('close', 0xc0000043, null)
+          })
+        }
+        return child
+      }
+      const fetchImpl = (async (url: string | URL) =>
+        held ? ({ ok: false, status: 503 } as Response) : healthOkFetch(url)) as typeof fetch
+      const told: string[] = []
+      const factory = createSelectingRuntimeFactory({
+        rootPath: '/root',
+        resolveBin: () => bin,
+        modelExists: () => true,
+        makeLlama: (o, binPath, rung) =>
+          createLlamaRuntime(o, {
+            binPath,
+            extraArgs: rung?.extraArgs,
+            onUnexpectedExit: rung?.onUnexpectedExit,
+            spawn,
+            fetchImpl,
+            findPort: async () => 50_000,
+            healthIntervalMs: 1
+          }),
+        onModelLoadFailure: () => told.push('model'),
+        onEngineCannotRun: () => told.push('engine'),
+        onEngineFilesUnreadable: () => told.push('files unreadable'),
+        gpu: {
+          getGpuMode: () => 'auto',
+          probeDevices: async () => [RTX],
+          resolveCpuBin: () => null,
+          onGpuFailure: () => told.push('gpu')
+        }
+      })
+      const first = factory(opts)
+      await first.start()
+      expect(first.backend).toBe('mock')
+      expect(told).toEqual(['files unreadable'])
+      expect(modelLoadLatchReason('m')).toBeNull()
+
+      held = false
+      const spawnsWhileHeld = spawns
+      const second = factory(opts)
+      await second.start()
+      expect(second.backend).toBe('gpu')
+      expect(spawns).toBe(spawnsWhileHeld + 1)
+      expect(told).toEqual(['files unreadable'])
+    } finally {
+      verifierInert()
+      resetEngineProblemsForTest()
+    }
+  })
+})
