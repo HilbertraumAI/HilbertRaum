@@ -285,6 +285,30 @@ jobs:
           codesign --verify --verbose=2 "$APP"
           VERSION=$(node -p "require('./apps/desktop/package.json').version")
           ditto -c -k --keepParent "$APP" "HilbertRaum-${VERSION}-mac-arm64.app.zip"
+      # The two checks release 1's Mac start file makes before it keeps an unpacked app (docs/app-updates.md §5.6, "Later
+      # writers' duty"): it refuses a zip that fails one of them at every start. Blocking: the release job needs this job.
+      - name: Check the app zip as the Mac start file does (app-update F-7)
+        run: |
+          set -euo pipefail
+          set -- HilbertRaum-*-mac-arm64.app.zip
+          if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then echo "expected one Mac app zip, found: $*" >&2; exit 1; fi
+          CODE=0
+          UNZIP='' UNZIPOPT='' unzip -tqq -P x "$1" < /dev/null || CODE=$?
+          echo "unzip -tqq $1 ended with $CODE"
+          # 1 is unzip's warning on a zip it read whole.
+          case "$CODE" in 0|1) ;; *) echo "the Mac start file calls this zip damaged" >&2; exit 1 ;; esac
+          OUT="$RUNNER_TEMP/mac-zip-check"
+          mkdir "$OUT"
+          ditto -x -k "$1" "$OUT"
+          # A pattern that matches nothing stays as it is written, and then fails its test too.
+          for LINK in "$OUT"/HilbertRaum.app/Contents/Frameworks/*.framework/Versions/Current; do
+            if [ ! -L "$LINK" ]; then echo "no link: $LINK" >&2; exit 1; fi
+          done
+          for HELPER in "$OUT"/HilbertRaum.app/Contents/Frameworks/*.app; do
+            PROGRAM="$HELPER/Contents/MacOS/$(basename "$HELPER" .app)"
+            if [ ! -f "$PROGRAM" ] || [ ! -x "$PROGRAM" ]; then echo "no program that may run: $PROGRAM" >&2; exit 1; fi
+          done
+          rm -rf "$OUT"
       # App-update W-3: the same key check as build-win's, on the signed app the zip holds. Blocking: the release job
       # needs this job.
       - name: Check the packaged app's embedded update keys (app-update W-3)

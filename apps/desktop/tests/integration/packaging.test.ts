@@ -935,6 +935,34 @@ describe("release.yml's three build legs check the packed app's embedded update 
   })
 })
 
+// App-update F-7 (docs/app-updates.md §5.6, "Later writers' duty"): release 1's Mac start file refuses, at every start, an
+// app zip that fails its two checks, so a release must not carry one. The step first runs at a dispatch or a tag; its
+// wiring is read here on every PR: once, on the zip the job uploads, with nothing that lets it pass red. That the release
+// job waits for build-mac is held by the key check's rows above.
+describe("release.yml's build-mac checks the app zip as the Mac start file does (app-update F-7)", () => {
+  interface Step {
+    name?: string
+    run?: string
+    with?: Record<string, unknown>
+  }
+  const steps = (parseYaml(repoText('.github', 'workflows', 'release.yml')) as { jobs: Record<string, { steps: Step[] }> }).jobs['build-mac']!.steps
+
+  it('once, between the zip and its upload, and nothing lets it pass red', () => {
+    const found = steps.filter((s) => /\bunzip -tqq\b/.test(s.run ?? ''))
+    expect(found).toHaveLength(1)
+    const at = steps.indexOf(found[0]!)
+    expect(Object.keys(found[0]!).sort(), 'a name and the script, nothing else').toEqual(['name', 'run'])
+    const zipAt = steps.findIndex((s) => /\bditto -c -k\b/.test(s.run ?? ''))
+    const uploadAt = steps.findIndex((s) => s.with?.name === 'mac-app')
+    expect(zipAt).toBeGreaterThan(-1)
+    expect(at).toBeGreaterThan(zipAt)
+    expect(uploadAt).toBeGreaterThan(at)
+    // The step's file pattern is the upload's: the same zip.
+    expect(found[0]!.run).toContain(`set -- ${String(steps[uploadAt]!.with?.path)}\n`)
+    expect(found[0]!.run!.startsWith('set -euo pipefail\n')).toBe(true)
+  })
+})
+
 // App-update W-17 (T6.4a, L1-m-7; docs/app-updates.md §5.10, "The build-date step"): a build whose tree has tracked
 // changes embeds no release date, and the key check's step then fails with date-not-found. So each build leg prints git's
 // own list of tracked changes directly before its first build, where the log shows why (a step between the two could
