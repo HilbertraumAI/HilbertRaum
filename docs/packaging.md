@@ -1508,7 +1508,7 @@ and the action list on every PR):
   by its name across the renderer's files. The step is the check on the outcome. Also fetches the win Vulkan runtime via
   `scripts/fetch-runtime.ps1` (the SAME pinned, SHA-256-verified upstream build the
   in-app engine installer fetches — `runtime-sources.yaml` first win/x64 match; not the `.sh`, which
-  needs `unzip`: Git for Windows, and with it the runner, lacks it since 2.56.1.windows.2) and zips the
+  needs `unzip`, and Git for Windows 2.56.1.windows.2, the runner's in December 2026, has none) and zips the
   extracted install tree (`Compress-Archive`; root entry `win/` incl. the
   `.hilbertraum-runtime.json` marker) as `llama-runtime-win-x64.zip` — the mac Metal zip's twin
   (issue #102 item 1): parity for the win release + an offline/air-gapped engine install path
@@ -2371,8 +2371,8 @@ The steps are the same, with these differences.
   It checks that none of the owner's three addresses at the tag is still a placeholder (as for a Kit
   release, step 10), that the draft is flagged pre-release and that it carries no envelope and no update
   file.
-- Test the draft's Mac zip by hand, on a Mac, on Linux or in a Git Bash that still has `unzip` (Git for Windows
-  dropped it with 2.56.1.windows.2):
+- Test the draft's Mac zip by hand, on a Mac, on Linux or in a Git Bash that has `unzip` (Git for Windows
+  2.56.1.windows.2 has none; `command -v unzip` tells):
   `unzip -tqq HilbertRaum-<version>-mac-arm64.app.zip; echo $?` prints 0. The Mac start file refuses a zip
   that fails this test ("What the launcher checks before it keeps an unpacked app" above).
 - On the draft, write a first paragraph that says what the release is, above the block "Which file do I need?"

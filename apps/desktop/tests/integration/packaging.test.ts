@@ -1127,8 +1127,8 @@ describe("release.yml's release side: pinned labels, the payload job, the Linux 
     expect(draftFiles()).toContain('dist/llama-runtime-linux-x64.zip')
   })
 
-  // The release build of 27 December 2026 stopped here: the .sh unpacks a zip with `unzip`, and the Windows runner's Git had
-  // lost it since the last green run. The .ps1 needs nothing but Windows.
+  // Run 52029623408 stopped here: the .sh unpacks a zip with `unzip`, and the Windows runner's new Git had none
+  // (actions/runner-images#15504). The .ps1 needs nothing but Windows.
   it('build-win fetches the pinned Windows llama.cpp build with the PowerShell script, zips it and uploads it', () => {
     const steps = stepsOf('build-win')
     const fetchAt = steps.findIndex((s) => (s.run ?? '').includes('fetch-runtime'))

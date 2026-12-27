@@ -220,11 +220,11 @@ jobs:
         # (root entry `win/`, incl. the .hilbertraum-runtime.json marker) so it drops
         # straight into `runtime/llama.cpp/` for offline/air-gapped installs. The
         # fetch runs the PowerShell twin, in the Windows PowerShell its tests use: it
-        # unpacks with .NET. The .sh needs `unzip`, which Git for Windows, and with it
-        # the runner, lacks since 2.56.1.windows.2 (actions/runner-images#15504). The
-        # zip via Compress-Archive (no `zip` binary on the windows runner; the win
-        # build carries no symlinks, so the mac step's dereference concern does not
-        # apply).
+        # unpacks with .NET. The .sh needs `unzip`, which not every Git for Windows
+        # has: 2.56.1.windows.2, the runner's in December 2026, came without it
+        # (git-for-windows/git#6585, actions/runner-images#15504). The zip via
+        # Compress-Archive (no `zip` binary on the windows runner; the win build
+        # carries no symlinks, so the mac step's dereference concern does not apply).
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
