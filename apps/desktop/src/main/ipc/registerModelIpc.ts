@@ -499,8 +499,11 @@ const unlistedVerdicts = new WeakMap<object, { epoch: number; modelId: string; u
 /** W-70 / C09: the unlocked session in which each workspace last showed the notice. */
 const unavailableNoticed = new WeakMap<object, number>()
 
-/** An `id` key with a value, in YAML or JSON (#1062); it also finds the one in a text that does not parse. */
-const STATES_AN_ID = /(?:^|[{,])[ \t]*["']?id["']?[ \t]*:[ \t]*["']?[^\s"'#]/m
+/**
+ * An `id` key with a value, in YAML or JSON (#1062); it also finds the one in a text that does not parse. In YAML only at
+ * the start of a line: an indented one belongs to another key, so the file does not say whose definition it is.
+ */
+const STATES_AN_ID = /(?:^|[{,]\s*)["']?id["']?[ \t]*:[ \t]*["']?[^\s"'#]/m
 
 /**
  * W-70 (app-update plan, T3.11; frozen): is `modelId` a model this version cannot list, i.e. no entry of

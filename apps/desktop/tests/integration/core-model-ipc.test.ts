@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 
 import { promptCacheServerArgs } from '../../src/shared/prompt-cache-rules'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import { mkdirSync, mkdtempSync, readFileSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { stringify } from 'yaml'
@@ -2472,7 +2472,7 @@ describe('maybeAutoStartActiveModel', () => {
       ['a listed model whose weight file is missing', 'qwen3-4b-instruct-q4', () => CATALOG_MANIFESTS],
       ['a listed model whose role is not chat', 'multilingual-e5-small-q8', () => CATALOG_MANIFESTS],
       ['no model definitions folder', NEWER, () => null],
-      ['a definitions folder that cannot be read', NEWER, () => join(tmpdir(), 'hilbertraum-no-such-manifests-dir')]
+      ['a definitions folder that is not there', NEWER, () => join(tmpdir(), 'hilbertraum-no-such-manifests-dir')]
     ])('not this case: %s (today’s start path, no notice)', async (_label, modelId, dir) => {
       const db = seededDb()
       updateSettings(db, { activeModelId: modelId })
@@ -2553,6 +2553,7 @@ describe('maybeAutoStartActiveModel', () => {
       ['fails validation', stringify({ id: 'my-other-model' })],
       ['is not valid YAML', 'id: my-other-model\ndisplay_name: [unclosed\n'],
       ['is JSON cut short', '{"id": "my-other-model", "role": '],
+      ['is JSON cut short, one key a line', '{\n  "id": "my-other-model",\n  "role": '],
       ['is a duplicate', stringify(rawManifest())]
     ])('another model’s definition that %s does not silence the notice (#1062)', async (_label, text) => {
       const dir = withBrokenDefinition(text)
@@ -2572,7 +2573,8 @@ describe('maybeAutoStartActiveModel', () => {
     it.each<[string, string]>([
       ['fails validation', stringify({ id: NEWER })],
       ['is not valid YAML (its id has no closing quote)', `id: "${NEWER}\ndisplay_name: My model\n`],
-      ['is empty, so it may be any model’s', '']
+      ['is empty, so it may be any model’s', ''],
+      ['has no id of its own, only one inside another key, so it may be any model’s', 'display_name: My model\nsource:\n  id: some-repository\n']
     ])('a definition of the active model that %s: no notice, today’s start path, and Home not flagged (#1062)', async (_label, text) => {
       const dir = withBrokenDefinition(text)
       const db = seededDb()
@@ -2593,6 +2595,7 @@ describe('maybeAutoStartActiveModel', () => {
 
       const undo = makeUnreadable(overlayDir)
       try {
+        expect(() => readdirSync(overlayDir)).toThrow() // else its model is simply listed, which looks the same here
         const { notices, startRequests } = await autoStart(db, { overlayDir })
         expect(notices).toEqual([])
         expect(startRequests).toBe(1)
@@ -2601,11 +2604,21 @@ describe('maybeAutoStartActiveModel', () => {
       }
     })
 
-    it('the drive has no definitions folder: nothing names the model, so the notice shows (#1062)', async () => {
+    it.each<[string, () => string]>([
+      ['nothing', () => join(tmpdir(), 'hilbertraum-no-such-manifests-dir')],
+      [
+        'a file',
+        () => {
+          const file = join(mkdtempSync(join(tmpdir(), 'hilbertraum-manifests-file-')), 'model-manifests')
+          writeFileSync(file, '')
+          return file
+        }
+      ]
+    ])('the drive has %s at the definitions folder’s name: nothing names the model, so the notice shows (#1062)', async (_label, overlayDir) => {
       const db = seededDb()
       updateSettings(db, { activeModelId: 'my-own-model' })
 
-      const { notices } = await autoStart(db, { overlayDir: join(tmpdir(), 'hilbertraum-no-such-manifests-dir') })
+      const { notices } = await autoStart(db, { overlayDir: overlayDir() })
 
       expect(notices).toEqual([[t('en', 'main.models.activeUnavailable', { model: 'my-own-model' }), 'models']])
     })
