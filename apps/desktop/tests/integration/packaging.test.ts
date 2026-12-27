@@ -20,7 +20,9 @@ import {
   type LockPackages,
   type PackedPackage
 } from '../helpers/asar-layout'
+import { hangBudgetMs } from '../helpers/hang-budget'
 import { builderConfig, DESKTOP_ROOT, filesUnder, lockPackages, REPO_ROOT, repoText, type BuilderConfig } from '../helpers/repo-files'
+import { bashLegSkipped, outputOf } from '../helpers/script-legs'
 import { KIT_PLATFORM_SPECS } from '../../src/main/services/commercial-drive'
 import { resolveAppSkillsDir } from '../../src/main/services/drive'
 import { discoverModelManifests, resolveBundledManifestsDir } from '../../src/main/services/models'
@@ -923,8 +925,8 @@ describe("release.yml's three build legs check the packed app's embedded update 
   })
 
   // #1067, #1068: what `npm test -- <file>` promises the steps above and the #769 step. npx may fetch what the lockfile
-  // did not install. `vitest run` ends with an error when it finds no test file; a flag in the script (--passWithNoTests)
-  // or a bare `vitest` would let a step whose file was renamed pass.
+  // did not install. `vitest run` ends with an error when it finds no test file; a flag in the script (--passWithNoTests),
+  // the same setting in vitest.config.ts or a bare `vitest` would let a step whose file was renamed pass.
   it('no step of release.yml uses npx, and npm test in apps/desktop is "vitest run" and nothing more (#1067, #1068)', () => {
     const npx = Object.entries(jobs).flatMap(([job, j]) =>
       j.steps.flatMap((s) => (s.run ?? '').split('\n').filter((l) => /(^|[\s;&|("'])npx(\.cmd)?(\s|$)/.test(l)).map((l) => `${job}: ${l.trim()}`))
@@ -932,13 +934,14 @@ describe("release.yml's three build legs check the packed app's embedded update 
     expect(npx).toEqual([])
     const pkg = JSON.parse(repoText('apps', 'desktop', 'package.json')) as { scripts: Record<string, string> }
     expect(pkg.scripts.test).toBe('vitest run')
+    expect(repoText('apps', 'desktop', 'vitest.config.ts').includes('passWithNoTests'), 'vitest.config.ts names passWithNoTests').toBe(false)
   })
 })
 
 // App-update F-7 (docs/app-updates.md §5.6, "Later writers' duty"): release 1's Mac start file refuses, at every start, an
 // app zip that fails its two checks, so a release must not carry one. The step first runs at a dispatch or a tag; its
-// wiring is read here on every PR: once, on the zip the job uploads, with nothing that lets it pass red. That the release
-// job waits for build-mac is held by the key check's rows above.
+// wiring is read here on every PR: once, on the zip the job uploads, with nothing that lets it pass red. Its script is run
+// here too, on the POSIX legs. That the release job waits for build-mac is held by the key check's rows above.
 describe("release.yml's build-mac checks the app zip as the Mac start file does (app-update F-7)", () => {
   interface Step {
     name?: string
@@ -960,6 +963,51 @@ describe("release.yml's build-mac checks the app zip as the Mac start file does 
     // The step's file pattern is the upload's: the same zip.
     expect(found[0]!.run).toContain(`set -- ${String(steps[uploadAt]!.with?.path)}\n`)
     expect(found[0]!.run!.startsWith('set -euo pipefail\n')).toBe(true)
+  })
+
+  // The script as release.yml holds it, with stand-ins for `unzip` (it ends with the row's code) and for macOS's `ditto`,
+  // which unpacks a small app with the row's fault: the file of that name is a plain file that may not run. The real one
+  // leaves the link and the helper so when it cannot read the zip to its end (launcher-execution.test.ts). Git Bash calls a
+  // file runnable when it starts with `#!`, and its `ln -s` copies unless told to make a link.
+  const DITTO = `#!/bin/bash
+[ "$1 $2" = "-x -k" ] && [ -f "$3" ] && [ -d "$4" ] || exit 64
+contents="$4/HilbertRaum.app/Contents"
+versions="$contents/Frameworks/Electron Framework.framework/Versions"
+helper="$contents/Frameworks/HilbertRaum Helper.app/Contents/MacOS"
+mkdir -p "$contents/MacOS" "$versions/A" "$helper"
+MSYS=winsymlinks:sys ln -s A "$versions/Current"
+for program in "$contents/MacOS/HilbertRaum" "$helper/HilbertRaum Helper"; do
+  echo "#!/bin/bash" > "$program"
+  chmod 755 "$program"
+done
+for file in "$versions/Current" "$contents/MacOS/HilbertRaum" "$helper/HilbertRaum Helper"; do
+  if [ "$(basename "$file")" = "$DITTO_FAULT" ]; then rm "$file"; echo A > "$file"; fi
+done
+`
+  it.skipIf(bashLegSkipped).each<[string, { unzip?: number; fault?: string }, number, RegExp]>([
+    ['passes a whole app', {}, 0, /^unzip -tqq HilbertRaum-1\.2\.3-mac-arm64\.app\.zip ended with 0\s*$/],
+    ['stops at a zip that unzip calls damaged', { unzip: 2 }, 1, /calls this zip damaged/],
+    ['stops at a framework whose Versions/Current is no link', { fault: 'Current' }, 1, /no link: .*\/Electron Framework\.framework\/Versions\/Current$/m],
+    ['stops at a helper app whose program may not run', { fault: 'HilbertRaum Helper' }, 1, /no program that may run: .*\/HilbertRaum Helper\.app\/Contents\/MacOS\/HilbertRaum Helper$/m],
+    ['stops at an app whose own program may not run', { fault: 'HilbertRaum' }, 1, /no program that may run: .*\/HilbertRaum\.app\/Contents\/MacOS\/HilbertRaum$/m]
+  ])('the script %s', (_name, { unzip = 0, fault = '' }, status, says) => {
+    const root = mkdtempSync(join(tmpdir(), 'hilbertraum-mac-zip-check-'))
+    const [stubs, work, temp] = ['stubs', 'work', 'temp'].map((name) => join(root, name)) as [string, string, string]
+    for (const dir of [stubs, work, temp]) mkdirSync(dir)
+    writeFileSync(join(stubs, 'ditto'), DITTO, { mode: 0o755 })
+    writeFileSync(join(stubs, 'unzip'), `#!/bin/bash\nexit ${unzip}\n`, { mode: 0o755 })
+    writeFileSync(join(work, 'HilbertRaum-1.2.3-mac-arm64.app.zip'), '')
+    writeFileSync(join(root, 'step.sh'), steps.find((s) => /\bunzip -tqq\b/.test(s.run ?? ''))!.run!)
+    // `bash -e <file>` is how a runner starts a step without a shell:. The stand-ins go first on PATH inside bash: Git Bash
+    // puts its own folder, which has an unzip, before the PATH it is given.
+    const r = spawnSync('bash', ['-c', 'PATH="$(cd "$1" && pwd):$PATH"; exec bash -e "$2"', 'step', stubs, join(root, 'step.sh')], {
+      cwd: work,
+      encoding: 'utf8',
+      timeout: hangBudgetMs(10_000),
+      env: { ...process.env, RUNNER_TEMP: temp, DITTO_FAULT: fault }
+    })
+    expect(r.status, outputOf(r)).toBe(status)
+    expect(outputOf(r)).toMatch(says)
   })
 })
 

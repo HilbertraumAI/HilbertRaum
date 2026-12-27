@@ -286,7 +286,8 @@ jobs:
           VERSION=$(node -p "require('./apps/desktop/package.json').version")
           ditto -c -k --keepParent "$APP" "HilbertRaum-${VERSION}-mac-arm64.app.zip"
       # The two checks release 1's Mac start file makes before it keeps an unpacked app (docs/app-updates.md §5.6, "Later
-      # writers' duty"): it refuses a zip that fails one of them at every start. Blocking: the release job needs this job.
+      # writers' duty"), and its look for the app's own program: it refuses a zip that fails one of them at every start.
+      # Blocking: the release job needs this job. packaging.test.ts runs this script on every PR.
       - name: Check the app zip as the Mac start file does (app-update F-7)
         run: |
           set -euo pipefail
@@ -304,8 +305,9 @@ jobs:
           for LINK in "$OUT"/HilbertRaum.app/Contents/Frameworks/*.framework/Versions/Current; do
             if [ ! -L "$LINK" ]; then echo "no link: $LINK" >&2; exit 1; fi
           done
-          for HELPER in "$OUT"/HilbertRaum.app/Contents/Frameworks/*.app; do
-            PROGRAM="$HELPER/Contents/MacOS/$(basename "$HELPER" .app)"
+          # The app's own program, then each helper app's.
+          for APP in "$OUT/HilbertRaum.app" "$OUT"/HilbertRaum.app/Contents/Frameworks/*.app; do
+            PROGRAM="$APP/Contents/MacOS/$(basename "$APP" .app)"
             if [ ! -f "$PROGRAM" ] || [ ! -x "$PROGRAM" ]; then echo "no program that may run: $PROGRAM" >&2; exit 1; fi
           done
           rm -rf "$OUT"
