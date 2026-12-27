@@ -2001,6 +2001,8 @@ re-reads them. An older app ignores both keys and keeps rule C on the derived es
   reads "This workspace was last used with a newer version of HilbertRaum, so this version can’t open
   it. Your workspace is unchanged. To open it, install the newer version: choose Install update from a
   file… If you don’t have an update file for it, you can download one from {address}/from/{version}.";
+  while that button is not on the lock screen, the screen shows a variant that does not name it
+  ([`app-updates.md`](app-updates.md) §5.7 "The unlock card", F1; C01's below too);
   since #845 also the unlock refused because the vault format itself is a newer build's, see "Vault
   format versions";
   `workspace_schema_unreadable` (W-68, app-update T2.14) is the unlock only (create's table maps it to

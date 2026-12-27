@@ -3539,6 +3539,12 @@ export const es: UiCatalog<'es'> = {
     'reciente, puedes descargar uno desde {address}/from/{version}. Si en esta unidad nunca se usó ' +
     'una versión más reciente, deja los archivos como están y consulta la guía de solución de ' +
     'problemas que está en la carpeta docs de la unidad.',
+  'main.workspace.schemaUnreadableNoImport':
+    'Tu contraseña es correcta, pero esta versión de HilbertRaum no puede leer el espacio de ' +
+    'trabajo. Probablemente se usó por última vez con una versión más reciente. Tu espacio de ' +
+    'trabajo no ha cambiado. Para abrirlo, necesitas la versión más reciente. Si en esta unidad ' +
+    'nunca se usó una versión más reciente, deja los archivos como están y consulta la guía de ' +
+    'solución de problemas que está en la carpeta docs de la unidad.',
   'main.workspace.vaultMissing':
     'Tu contraseña es correcta, pero el archivo cifrado del espacio de trabajo falta en la unidad y ' +
     'no quedó ninguna copia para recuperarlo. No crees un espacio de trabajo nuevo. Vuelve a poner ' +
@@ -3574,6 +3580,10 @@ export const es: UiCatalog<'es'> = {
     'Este espacio de trabajo se usó por última vez con una versión más reciente de HilbertRaum, por ' +
     'eso esta versión no puede abrirlo. Tu espacio de trabajo no ha cambiado. Para abrirlo, primero ' +
     'termina la actualización que se empezó en esta unidad: elige «Continuar la actualización».',
+  'main.workspace.newerNoImport':
+    'Este espacio de trabajo se usó por última vez con una versión más reciente de HilbertRaum, ' +
+    'por eso esta versión no puede abrirlo. Tu espacio de trabajo no ha cambiado. Para abrirlo, ' +
+    'necesitas la versión más reciente.',
   'main.workspace.createFailed': 'No se pudo crear el espacio de trabajo.',
   'main.workspace.passwordTooShort': 'La contraseña debe tener al menos {min} caracteres.',
   'main.workspace.exists':

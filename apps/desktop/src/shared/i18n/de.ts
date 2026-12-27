@@ -3585,6 +3585,12 @@ export const de: Record<keyof typeof en, string> = {
     '{address}/from/{version} herunterladen. Wenn auf diesem Laufwerk nie eine neuere Version ' +
     'benutzt wurde, lass die Dateien unverändert und sieh in der Anleitung zur Fehlerbehebung im ' +
     'Ordner docs auf dem Laufwerk nach.',
+  'main.workspace.schemaUnreadableNoImport':
+    'Dein Passwort ist richtig, aber diese Version von HilbertRaum kann den Arbeitsbereich nicht ' +
+    'lesen. Wahrscheinlich wurde er zuletzt mit einer neueren Version benutzt. Dein ' +
+    'Arbeitsbereich ist unverändert. Um ihn zu öffnen, brauchst du die neuere Version. Wenn auf ' +
+    'diesem Laufwerk nie eine neuere Version benutzt wurde, lass die Dateien unverändert und sieh ' +
+    'in der Anleitung zur Fehlerbehebung im Ordner docs auf dem Laufwerk nach.',
   'main.workspace.vaultMissing':
     'Dein Passwort ist richtig, aber die verschlüsselte Datei des Arbeitsbereichs fehlt auf dem ' +
     'Laufwerk, und es ist keine Kopie übrig, aus der sie sich wiederherstellen ließe. Lege keinen ' +
@@ -3623,6 +3629,10 @@ export const de: Record<keyof typeof en, string> = {
     'kann diese Version ihn nicht öffnen. Dein Arbeitsbereich ist unverändert. Um ihn zu öffnen, ' +
     'schließe zuerst das Update ab, das auf diesem Laufwerk begonnen wurde: Wähle „Update ' +
     'fortsetzen“.',
+  'main.workspace.newerNoImport':
+    'Dieser Arbeitsbereich wurde zuletzt mit einer neueren Version von HilbertRaum benutzt, ' +
+    'deshalb kann diese Version ihn nicht öffnen. Dein Arbeitsbereich ist unverändert. Um ihn zu ' +
+    'öffnen, brauchst du die neuere Version.',
   'main.workspace.createFailed': 'Der Arbeitsbereich konnte nicht erstellt werden.',
   'main.workspace.passwordTooShort': 'Das Passwort muss mindestens {min} Zeichen lang sein.',
   'main.workspace.exists':

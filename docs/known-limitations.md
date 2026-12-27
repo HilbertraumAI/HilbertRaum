@@ -5004,10 +5004,6 @@ import"). The import prepares an update on the drive; **Restart and update**, bu
 phase's second half, installs it ("App updates: the hand-off" below). What its reviews and measurements
 accepted as built, each limit also stated in the record:
 
-- **The message about a workspace from a newer version can name a button that is not there.** It says
-  "choose Install update from a file…". Where this copy cannot install update files (0.1.67 has no update
-  key; a copy started without its drive; an update setting that forbids it), a line stands in the button's
-  place and says what to do instead. The workspace is unchanged (the final review, 2026-12-26).
 - **A sweep can outlast the channels' 10 s wait on a cap-sized or hostile drive.** A start whose sweep
   must remove an `.incoming-<v>/` of thousands of members (an import of a file near the 4,096-member cap,
   cut by a kill) took 33.6 s for 4,096 members on an exFAT USB 3 stick; a drive someone filled with 2,000
