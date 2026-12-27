@@ -441,16 +441,20 @@ describe('#1102 — an engine library held by another program blames neither the
 // over the REAL verifier, as above. The refusal is glibc's line, which the classifier reads on every system: Windows'
 // 0xC0000135 would need the Visual C++ runtime on the machine that runs this.
 describe('#1026 — an engine library taken after the session’s check', () => {
-  function ladderOver(bin: string, refuses: () => boolean) {
+  const LIBRARY_GONE = {
+    exit: 127,
+    stderr: 'llama-server: error while loading shared libraries: libggml-base.so: cannot open shared object file: No such file or directory\n'
+  }
+  function ladderOver(bin: string, refuses: () => boolean, refusal: { exit: number; stderr: string } = LIBRARY_GONE) {
     let spawns = 0
     const spawn = (): ChildProcessLike => {
       spawns++
       const child = new FakeServerChild()
       if (refuses()) {
         queueMicrotask(() => {
-          child.stderr.emit('data', 'llama-server: error while loading shared libraries: libggml-base.so: cannot open shared object file: No such file or directory\n')
-          child.emit('exit', 127, null)
-          child.emit('close', 127, null)
+          child.stderr.emit('data', refusal.stderr)
+          child.emit('exit', refusal.exit, null)
+          child.emit('close', refusal.exit, null)
         })
       }
       return child
@@ -514,6 +518,43 @@ describe('#1026 — an engine library taken after the session’s check', () => 
       await second.start()
       expect(second.backend).toBe('gpu')
       expect(spawns()).toBe(2)
+    } finally {
+      verifierInert()
+      resetEngineProblemsForTest()
+    }
+  })
+
+  // The two limits of the drop: only a refusal over the engine's own files, and only when the program was started.
+  it('a refusal that is not over the engine’s files (Windows security) keeps the ok: the next start is not a new check', async () => {
+    initBinaryVerification(false)
+    try {
+      const bin = await binaryWithMarker('llama-server.exe', 'ok')
+      const { factory, spawns } = ladderOver(bin, () => true, { exit: 0xc0000022, stderr: '' })
+      await factory(opts).start()
+      expect(engineProblemFor('llama_cpp')).toMatchObject({ reason: 'blocked' })
+      expect(spawns()).toBe(2) // both rungs
+      writeFileSync(bin, 'other bytes') // a second hash of the copy would refuse it before the start
+      await factory(opts).start()
+      expect(engineProblemFor('llama_cpp')).toMatchObject({ reason: 'blocked' })
+      expect(spawns()).toBe(4)
+    } finally {
+      verifierInert()
+      resetEngineProblemsForTest()
+    }
+  })
+
+  it('a changed file the check itself refused stays refused for the session, also once it is put back', async () => {
+    initBinaryVerification(false)
+    try {
+      const bin = await binaryWithMarker('llama-server.exe', 'library-changed')
+      const { factory, spawns } = ladderOver(bin, () => false)
+      await factory(opts).start()
+      restoreEngineLibrary(bin)
+      const second = factory(opts)
+      await second.start()
+      expect(second.backend).toBe('mock')
+      expect(engineProblemFor('llama_cpp')).toMatchObject({ reason: 'files-damaged', exit: 'not started' })
+      expect(spawns()).toBe(0)
     } finally {
       verifierInert()
       resetEngineProblemsForTest()
