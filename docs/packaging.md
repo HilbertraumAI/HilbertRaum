@@ -1528,9 +1528,9 @@ and the action list on every PR):
   Silicon) → **ditto-zip** (`HilbertRaum-<version>-mac-arm64.app.zip` — it must STAY zipped on
   exFAT, where only macOS keeps the `.app`'s framework symlinks, in its own way; the drive launcher extracts to
   a local cache) → **checks the zip as the Mac start file does** (app-update F-7, blocking: `unzip -tqq` ends
-  with 0 or 1, and in the app that `ditto` unpacks from it each framework's `Versions/Current` is a link and
-  each helper app's program may run; "What the launcher checks before it keeps an unpacked app" above. It runs
-  on this job's macOS only) → **checks the signed app's embedded update keys and build date** on
+  with 0 or 1, and in the app that `ditto` unpacks from it each framework's `Versions/Current` is a link, and
+  the app's own program and each helper app's may run; "What the launcher checks before it keeps an unpacked
+  app" above. It runs on this job's macOS only) → **checks the signed app's embedded update keys and build date** on
   `release/mac*/HilbertRaum.app/Contents/Resources/app.asar`, before the zip is uploaded (app-update W-3, W-17,
   blocking; "The update key check" below). Also fetches the mac Metal runtime via `scripts/fetch-runtime.sh` and
   zips it with symlinks **dereferenced** (`llama-runtime-mac-arm64.zip`) so it drops straight onto exFAT under
@@ -1939,6 +1939,8 @@ Check each line. The signer refuses most of them by itself; the rest only you ca
   (`--depth`, `--filter`), not a sparse checkout. A source archive builds no release date. `check-draft`
   refuses a clone that lacks the content of a tag's `keys.json` (issue #1076; T5.8 checklist, S-1; plan
   Δ-81 R10), but only in step 10, after the signing: check the clone here.
+  `git rev-parse --is-shallow-repository` must print `false`, and
+  `git config --get remote.origin.partialclonefilter` must print nothing.
 - **A clean tree.** `git status --porcelain` prints nothing.
 - **`npm ci` done in that clone.** The engine check reads `runtime-sources.yaml` with the installed
   `yaml` package.
@@ -2245,7 +2247,7 @@ node --no-warnings scripts/release/check-draft.mjs pre --tag v<version> --kind k
     no flag for it. The tag cannot be changed: delete the draft, type the addresses through a pull request
     and release the next version number.
   - `… the checkout does not hold its content (a partial clone, or a damaged one) …`, or
-    `… keys.json at v<x.y.z> cannot be read from the checkout …`: the tag checkout is no full clone, or git
+    `… the checkout does not hold the tag's file list (…) …`: the tag checkout is no full clone, or git
     lost a file of it. Make it again as in step 6 and run the check again; the draft and the tag stay.
   - `… is not above Latest …`: the kind is wrong, or the number is.
   - a floor is raised: such a release is never offered to the Kit channel. It goes to a floor line.
@@ -2295,7 +2297,9 @@ node --no-warnings scripts/release/check-draft.mjs post --tag v<version> --kind 
   read, unchanged. The check downloads the mirror's copy and compares it with your local file, since GitHub
   states no sha256 for it. It prints
   `the mirror …: <file name>, for the mirror only (record §9.4): the local file's <n> bytes and sha256 …`:
-  that sha256 must be the one step 10 printed.
+  that sha256 must be the one step 10 printed. Each download may take 30 minutes: a file of 2 GiB needs a
+  line of about 10 Mbit/s. On a slower one the check ends `failed (TimeoutError)`, which says nothing about
+  the file: run it again on a faster line.
 - It checks that the release is published with the right flags, that Latest is this release, that
   `releases/latest/download/hilbertraum-release.dsse.json`, fetched without a sign-in, verifies and
   names this version, that every published file is the folder's and re-hashes to GitHub's sha256, and
