@@ -4197,7 +4197,9 @@ what a later release may change freely and what only behind `min_app_version` or
   is no JSON, or lacks or mistypes a member, falls back member by member to release 1's defaults (the
   v1 permission ceiling, no minimum), so no row can fail the list (`storedManifest`, `registry.ts`); and
   a delete removes files only for a `user` row whose `path` is a bare folder name inside `user-skills/`
-  (`ownFolderToDelete`, `installer.ts`), else only the row.
+  (`ownFolderToDelete`, `installer.ts`), else only the row. Since #1048 the export and the load behind every
+  turn use the same name test (`skillFolderIn`, `loader.ts`), for app and user rows alike; a refused name
+  reads as a missing folder.
 
 **The golden sets** (`apps/desktop/tests/fixtures/readers/`, each with its `PROVENANCE.md`):
 
@@ -4388,7 +4390,8 @@ reviews, `f23f25-disposition.md`; T2.14's review 2, R2-1 (d)):
 - a later version's reconcile clears `unavailable_at` on a row release 1 marked for a newer-version
   folder, and never reads that mark as "the user's files are gone" (R2-1 (d));
 - `skills.path` stays a bare folder name and `skills.source` `app` or `user`: release 1 removes files
-  only for such a `user` row, and leaves them for any other (R2 M-2 as fixed);
+  only for such a `user` row, and leaves them for any other (R2 M-2 as fixed), and it neither runs nor
+  exports a skill whose `path` is no bare folder name (#1048);
 - a skill is never renamed or given a new id in place (W-62 (a)): of two folders of one id, release 1
   gives the row to the first in sort order whatever their versions (an ordinary row,
   `skills-registry.test.ts`, not a golden; R1 MN-5), and a user skill with a new id comes back off as
@@ -5041,8 +5044,13 @@ workspace rows too, are in §6.11, except W-65's line in the group "Knowledge pa
   crash-left .parse/.tmp transients under documents/ AND images/, keeping stored copies";
   `integration/repo-hygiene.test.ts`, "no stored copy takes a name the start sweep shreds (app-update
   F-27, W-64)", which fails when a readable file type would give its stored copy such a name. The row
-  builds the name `<id><ext>[.enc]` itself: it does not bind the naming in `prepareDocument`, and the
-  image copies are outside it. [W-64]
+  builds the name `<id><ext>[.enc]` itself and covers the readable types only, and the image copies are
+  outside it; it does not bind the naming in `prepareDocument`. The copy of a refused file whose
+  extension starts `.parse` (`<id>.parse.enc`), or, as a plaintext copy, is `.tmp` (`<id>.tmp`), would have
+  a name the sweep removes; since #1053 `prepareDocument` keeps the copy of a file with such an extension
+  without it, in both modes (`<id>.enc`, `<id>` in a plaintext workspace), the name a file without one
+  always had, so it also survives a "Go back". Proof: `integration/encrypted-documents.test.ts`, "the
+  stored copy of a refused file whose extension reads as a transient name (#1053)". [W-64]
 - **The stored-copy columns name only that row's own copy.** Release 1 shreds the file those columns
   lead to when it lies in the store folder, with no check that the file is the row's own. Deleting a
   document shreds the copy its resolver finds (`documents/<stored_name>` when `stored_name` is a bare
@@ -5061,7 +5069,8 @@ workspace rows too, are in §6.11, except W-65's line in the group "Knowledge pa
   `image_sessions.stored_name` a bare name in `images/` that only that session uses. It never points a
   row at a shared copy in the store: release 1 would destroy it.
   Code: `main/services/ingestion/stored-copy.ts` `locateStoredCopy`, `resolveStoredCopy`;
-  `main/services/ingestion/stored-copy-leaf.ts` `canonicalLeafFor`, `storedCopyLeaf`;
+  `main/services/ingestion/stored-copy-leaf.ts` `canonicalLeafFor`, `storedCopyLeaf`,
+  `isBareDocumentId`;
   `main/services/workspace-vault.ts` `storeHoldsFile`; `main/services/ingestion/index.ts`
   `deleteDocument`, `prepareDocument` (the id check, the legacy-migration branch);
   `main/services/vision/history.ts` `storedImageToShred`, `deleteImageSession`, `clearImageSessions`.
@@ -5773,9 +5782,7 @@ are not repeated: the engine install's (§6.7), G-43 (c) and the salvage behind 
   newer one (R2-4); an old row whose folder was removed reads "Needs newer app" if a different newer
   skill later lands in a folder of that name (R2-3a); an import that throws between its reconcile and
   the registry's refresh shows a newly marked row as "Files missing" until the next reconcile (R2-3b).
-- **F-27's own list (T2.11):** a refused file whose name holds `.parse` is stored as `<id>.parse.enc`,
-  which the start's sweep shreds, leaving the failed row without its copy (S-1; follow-up FU-P2-4); the
-  image history's stored names are covered in words only (S-6). P2's docs round (F-27 R1 M-2): after a
+- **F-27's own list (T2.11):** the image history's stored names are covered in words only (S-6). P2's docs round (F-27 R1 M-2): after a
   roll-forward the journal is left for SQLite, so when that unlock's open fails before SQLite plays it
   back, `.enc` holds the torn copy, and the next unlock shreds the journal and opens that copy without
   it (it needs a later version that broke the WAL duty, §7.7). (The create's set-aside, which left the
@@ -5785,8 +5792,7 @@ are not repeated: the engine install's (§6.7), G-43 (c) and the salvage behind 
   version's skill by release 1's rules, and an unknown stored permission reads as release 1's ceiling
   ("cannot access the network"), on rows release 1 cannot run (R2 m-4, re-check R1-n1); a delete that
   keeps the files says "Skill deleted" with no log line, and after a stat that proves nothing a readable
-  folder comes back as a new row, off (R1-n2); the skill export and the loader follow a stored row's
-  `path` unchecked, for reads only (R1-n3; follow-up FU-P2-7); the goldens freeze a one-folder reader,
+  folder comes back as a new row, off (R1-n2); the goldens freeze a one-folder reader,
   while release 1 reads its bundle with the drive as overlay once P8 lands (MJ-7, P8's to test).
 - **The security round (T2.7):** files set aside at a create stay on the drive, unencrypted, until a
   person deletes them (S-c, owner: keep and document); with a hand-set relative `HILBERTRAUM_DRIVE_ROOT`
@@ -5796,9 +5802,7 @@ are not repeated: the engine install's (§6.7), G-43 (c) and the salvage behind 
   its rows and settings included: the roll-forward trusts a plaintext copy it cannot authenticate; the
   replacement is visible (the whole workspace at once), and the store guard bounds what its rows can
   delete (F-3's remainder, re-checks 1 and 2); a store a user keeps behind a link of their own keeps a deleted document's or
-  image's encrypted copy (N-2's cost); the preview, export and OCR decrypt temps are named after the
-  document's id with a random suffix, so a crafted id could put that short-lived temp outside the store
-  (follow-up FU-P2-8).
+  image's encrypted copy (N-2's cost).
 - **The scripts (T2.10):** a pretty-printed engine marker is fetched again by the `.sh` twin with
   `--commercial` and kept by the `.ps1` twin (round 2); the `.sh` twin's gone-file check misses a gone
   file whose name holds a comma, or one recorded only in the top-level map when a nested map follows it

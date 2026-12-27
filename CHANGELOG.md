@@ -148,6 +148,17 @@ does work in 0.1.67 is told in its own section below. The ten entries about it s
   `-ReleaseEnvelope` (`--release-envelope`): a Kit is built only from a published, signed release's own apps and
   start files, and no drive passes the final check before the project's release keys exist.
 
+### Fixed
+
+- **A saved conversation now says when an answer is incomplete.** The file that **Save** in a chat writes now carries, in
+  English, what the chat shows beside each message: how much of the document an answer covers (where the app recorded it),
+  that a reply was cut off or stopped and why, and that a question got no answer. Before, such an answer read as complete
+  in the file (#1019).
+- **The message about a workspace from a newer version no longer names a button that is not there.** When you unlock such a
+  workspace in a copy that can't install update files, the lock screen used to say "choose Install update from a file…",
+  although a line stood in that button's place. It now says that you need the newer version, and the line below says what
+  to do in this copy. The same goes for the message that this version can't read the workspace.
+
 ## [0.1.67] — 2026-12-30
 
 A pre-release for testers. New, in short: voice dictation can be installed on a Mac and on Linux, the built-in skills come
