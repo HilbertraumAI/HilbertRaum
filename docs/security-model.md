@@ -2056,7 +2056,8 @@ the vault and its start path (T2.7) led to these rules, as built in `workspace-v
   no stored copy (it imports the original again, or reports the source missing), and the shared import
   and re-index step refuses a document id that is not a bare name before it builds any store path (it
   fails as its source missing, and writes nothing) (`ingestion/index.ts` `prepareDocument`,
-  `deleteDocument`). The preview, the two exports and the OCR task refuse such an id before they name a
+  `deleteDocument`). An id with a colon counts as no bare name either: on NTFS it names a stream of
+  another file, which no folder listing shows. The preview, the two exports and the OCR task refuse such an id before they name a
   decrypted temp after it, and end as they do when the file is gone (`isBareDocumentId`, #1054).
 - **No marker write behind a linked `config/`.** The start, the unlock and the create neither write nor
   remove the #875 marker when `config/` is a link to a folder elsewhere, and the start's log line names

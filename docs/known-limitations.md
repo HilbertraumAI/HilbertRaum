@@ -4740,6 +4740,11 @@ short form, and the duties later versions keep are its §6.11 and §7.7.
   lands in a folder of that name (R2-3a); an import that fails between its two refreshes shows a newly
   marked row as "Files missing" until the next refresh (R2-3b).
 
+**The kept copy of a file the app can't read (#1053)**
+- If the file's extension starts with `.parse` (for example `notes.parse`), 0.1.67 and older versions kept
+  its copy as `<id>.parse.enc`. The next start still removes a copy with such a name, and the failed row
+  then has no copy; your original file is untouched. Copies made since then have another name and stay.
+
 **Manifests and skills of a later version (T2.7's F-23/F-25 reviews)**
 - An app skill only a later version bundles stays a "Files missing" row that cannot be deleted, after a
   "Go back" (R2 m-2).

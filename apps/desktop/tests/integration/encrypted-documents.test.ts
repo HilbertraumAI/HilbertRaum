@@ -259,7 +259,7 @@ describe('encrypted document cache (H1)', () => {
     ['the text export', 'contract.txt', readStoredDocumentText, 'main.docs.exportGone', elsewhere],
     ['the original export', 'contract.txt', readStoredDocumentBytes, 'main.docs.exportGone', elsewhere],
     ['the original export, with a colon in the id,', 'contract.txt', readStoredDocumentBytes, 'main.docs.exportGone', 'a:b']
-  ] as const)('a row whose id leads out of the store: %s writes no temp there and ends as its file gone (#1054)', async (_reader, name, read, gone, crafted) => {
+  ] as const)('a row whose id leads out of the store: %s decrypts nothing and ends as its file gone (#1054)', async (_reader, name, read, gone, crafted) => {
     const db = freshDb()
     const store = freshStore()
     const rec = recordingCipher()
