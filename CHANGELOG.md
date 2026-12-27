@@ -154,8 +154,10 @@ does work in 0.1.67 is told in its own section below. The ten entries about it s
   Windows, if another program was using one of the engine's files at the moment a model started, the app could say the
   model "could not be loaded on this computer" and not try it again until the next restart, or switch the graphics
   card off. Now it says that the AI engine could not read one of its files just now and asks you to try again in a
-  minute; the model and the graphics card stay as they were. Dictation, audio import, translation, image questions and
-  document search handle it the same way. If Windows refuses one of the engine's files for good (a security program or
+  minute; the model and the graphics card stay as they were. A graphics card that an earlier version switched off for
+  this reason is switched on again, unless it was the engine's program file itself that was in use: then **Try GPU
+  again** is needed once. Dictation, audio import, translation, image questions and document search handle it the same
+  way. If Windows refuses one of the engine's files for good (a security program or
   a file permission), the AI Model screen says that Windows security blocked the engine instead of blaming the model
   (#1102).
 - **A freshly installed AI engine that loses a file can be installed again.** If a security program takes or changes a

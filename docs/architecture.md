@@ -5209,7 +5209,8 @@ model, memory or the archive instead. Code cites this record as "Engine load fai
 4. **The verdict is never persisted, and is never a GPU or model verdict.** It heals on restart
    and on **Check again**. There is no automatic re-check on window focus.
 5. **State written before #530 heals at unlock.** A `gpuAutoDisabled` whose `gpuLastError`
-   classifies as a load refusal is cleared, and failed document rows lose the raw loader line.
+   classifies as a load refusal is cleared (so is one that names a held library, #1102, §15), and failed
+   document rows lose the raw loader line.
    Audit rows that already hold a path are left as they are (append-only, local); new code writes
    none.
 6. **Copy.** The UI names the library and the package (`libgomp1` / `libgomp`). The shell command
@@ -6004,6 +6005,14 @@ was measured on b12110 with a model):
   classifier. At the next session start a `gpuAutoDisabled` whose stored error is `(code 3221225506)` is
   cleared, and a failed document row from before #634 with that code gets the engine's text. Both are
   right: the message itself shows a denied library, not a GPU or document fault.
+- **A graphics card that an earlier version switched off is switched on again** (owner, 2026-12-27). At the
+  next session start a `gpuAutoDisabled` whose stored error is `llama-server exited before becoming healthy
+  (code 3221225539)` is cleared with its error and its stamp, on any system: Windows ended that start before the
+  engine ran, so it says nothing about the card. `isHeldEngineFileMessage` reads the stored text only. It is not
+  part of the classifier, for which a held file stays no refusal and which also rewrites failed documents. A crash
+  after a good start with the same code is stored in other words and keeps the flag. It cannot loop: a held
+  file no longer writes that error, and a card that is broken as well costs one failed start, which stores its
+  own error.
 - **Not covered.**
   - A library the engine loads by itself while it runs (`ggml-vulkan.dll`, the `ggml-cpu-*` backends) does
     not end the program with 0xC0000043 when it is held: `--version` exits 0 without it (measured). What
@@ -6017,12 +6026,12 @@ was measured on b12110 with a model):
     their generic start failure, which keeps the packs off until the pack set changes or the app restarts.
   - Linux: a program file open for writing makes the start fail with `spawn ETXTBSY`, the counterpart of
     EBUSY. It stays unclassified (not measured), so both rungs fail alike and the model is blamed as before.
-  - A `gpuAutoDisabled` that an earlier version set after such a start is not healed at unlock. "Try GPU
-    again" clears it.
+  - A `gpuAutoDisabled` that an earlier version set because the program file itself was held (its stored error
+    ends in `spawn EBUSY`) is not healed at unlock. "Try GPU again" clears it.
 - **Tests:** `binary-verify-spawn.test.ts` "#1102" (each spawn site with a held library and a held program,
   through the real verifier, and the dropped `ok`); `runtime-ladder-exit-wiring.test.ts` "#1102" (the
   ladder over the real `LlamaServer`: the notice, no latch, and the next start in the same session on the
-  GPU); `engine-load.test.ts` (0xC0000022); `engine-health.test.ts` (its heal of the GPU flag).
+  GPU); `engine-load.test.ts` (0xC0000022); `engine-health.test.ts` (the heal of the GPU flag, for both codes).
 
 ### §16 #1026 amendment — a fresh copy that lost a file can be installed again (2026-12-27)
 

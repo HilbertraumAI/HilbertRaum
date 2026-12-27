@@ -253,6 +253,19 @@ export function pathFreeSpawnError(err: unknown): string {
   return message.replace(/^spawn \S+ /, 'spawn ')
 }
 
+/** How a program ended before it was ready, as the sidecars write it into their start errors. */
+const FAILED_START_STATUS = /exited before becoming healthy \((?:code (-?\d+)|signal (\S+?))\)/
+
+/**
+ * #1102: does a stored start error hold the exit code of a held library? Pure, for a `gpuLastError` that a version before
+ * the fix wrote: Windows never let the engine run, so nothing was learned about the card. Kept apart from
+ * {@link classifyLoadFailureMessage}: a held file is no refusal, and that answer also rewrites failed documents.
+ */
+export function isHeldEngineFileMessage(message: string): boolean {
+  const code = FAILED_START_STATUS.exec(message)?.[1]
+  return code != null && Number(code) >>> 0 === STATUS_SHARING_VIOLATION
+}
+
 /**
  * Classify a failure from a stored or thrown MESSAGE — the healing path for state written before
  * #530 (a `gpuLastError`, a failed document's `error_message`). Reads the `exited before becoming
@@ -262,7 +275,7 @@ export function classifyLoadFailureMessage(
   message: string,
   opts: Pick<LoadFailureInput, 'platform' | 'systemDllExists'> = {}
 ): LoadFailure | null {
-  const status = /exited before becoming healthy \((?:code (-?\d+)|signal (\S+?))\)/.exec(message)
+  const status = FAILED_START_STATUS.exec(message)
   const exitCode = status?.[1] != null ? Number(status[1]) : null
   const signal = status?.[2] ?? null
   return classifyLoadFailure({ exitCode, signal, stderr: message, ...opts })

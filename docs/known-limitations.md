@@ -5570,7 +5570,8 @@ The AI engine:
   that moment, the app records "no graphics card" and picks models by memory until "Try GPU again" or the next
   session (both read from the code, not run with a model). A knowledge-pack tool file that another program
   takes hold of only after its check keeps the packs off until the pack set changes or the app restarts. And
-  when an earlier version switched the graphics card off after such a start, "Try GPU again" is still needed once.
+  when an earlier version switched the graphics card off because the engine's program file itself was held, "Try
+  GPU again" is still needed once; after a held library of the engine the card is switched on again by itself.
 - **A model file that another program holds still blames the model** (#1102, open): that fix covers the engine's
   own files only.
 - **On a PC whose engine has no separate CPU copy, four cases were not walked**: an interruption while

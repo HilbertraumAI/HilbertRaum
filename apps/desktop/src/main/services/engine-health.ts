@@ -11,6 +11,7 @@ import {
   classifyLoadFailureMessage,
   classifySpawnError,
   describeLoadFailure,
+  isHeldEngineFileMessage,
   noteEngineFileHeld,
   reportEngineProblem,
   reportDamagedEngineFiles,
@@ -61,7 +62,8 @@ export interface EngineHealResult {
  *  - `gpuAutoDisabled` whose `gpuLastError` classifies as a load refusal is cleared with it. The
  *    flag claimed a GPU fault; the library was missing. A genuine GPU fault never matches (its
  *    reason is llama.cpp's own output or a crash), and the flag carries no machine stamp, so it
- *    would otherwise follow the drive to every computer and keep the GPU off there too.
+ *    would otherwise follow the drive to every computer and keep the GPU off there too. #1102: so is
+ *    one whose error is the exit code of an engine library that another program held at the start.
  *  - failed documents whose row holds the loader's raw line (with the absolute drive path) are
  *    rewritten to the canonical, display-mapped text.
  *  - W-70 (app-update plan, T3.11): otherwise, a set `gpuAutoDisabled` whose stamp names another engine build than
@@ -79,7 +81,11 @@ export function healEngineLoadState(
   try {
     if (!workspaceAdmitsWork(ctx.workspace)) return result
     const s = getSettings(ctx.db)
-    if (s.gpuAutoDisabled && s.gpuLastError && classifyLoadFailureMessage(s.gpuLastError, opts) !== null) {
+    if (
+      s.gpuAutoDisabled &&
+      s.gpuLastError &&
+      (classifyLoadFailureMessage(s.gpuLastError, opts) !== null || isHeldEngineFileMessage(s.gpuLastError))
+    ) {
       // W-70 (review R1-2): a clear writes the flag first and its stamp last (`rearmGpuForOtherEngine`).
       updateSettings(ctx.db, { gpuAutoDisabled: false, gpuLastError: null, gpuAutoDisabledEngine: null })
       result.gpuFlagCleared = true

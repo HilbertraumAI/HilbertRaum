@@ -123,7 +123,8 @@ the AI Model screen instead of Diagnostics. `TranslateErrorCode` and `VisionErro
 INTERPOLATED `main.ingest.engineLibraryMissing` (`{library}` = the file name) — display-map
 translated; rows that stored the raw loader line before #530 (absolute drive path included) are
 rewritten to them at every session start. Settings: a `gpuAutoDisabled` whose `gpuLastError`
-classifies as a load refusal is cleared (both fields) at every session start. No schema change.
+classifies as a load refusal, or holds the exit code of a held engine library (#1102, `architecture.md`
+"Engine load failures" §15), is cleared (with its error) at every session start. No schema change.
 #532 (`architecture.md` "Engine load failures" §8): `EngineProblem` gained the additive-optional
 `afterInstall?: boolean` — a `'files-damaged'` verdict about the very program this session's
 engine install put on the drive (session-only, like the verdict; the UI then offers no second
