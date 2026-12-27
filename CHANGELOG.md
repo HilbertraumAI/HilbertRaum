@@ -158,6 +158,8 @@ does work in 0.1.67 is told in its own section below. The ten entries about it s
   workspace in a copy that can't install update files, the lock screen used to say "choose Install update from a file…",
   although a line stood in that button's place. It now says that you need the newer version, and the line below says what
   to do in this copy. The same goes for the message that this version can't read the workspace.
+- **The top of the lock screen can always be reached.** When a long message made the card taller than the window, its top,
+  often with the heading, was cut off, and scrolling did not bring it back.
 
 ## [0.1.67] — 2026-12-30
 
