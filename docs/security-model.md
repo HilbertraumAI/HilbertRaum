@@ -4156,6 +4156,8 @@ re-hashes all of them before the first spawn of a session (owner decision 2026-1
     cache normally absorbs it. #1102: a library that another program holds open for writing while it shares
     reading hashes right but ends the start, so until the holder lets go every attempt pays one hash of the
     whole copy and one spawn. Nothing retries by itself, but an import queue pays it per document.
+    #1026: a start that the loader refused over the engine's own files (`files-damaged`) drops the kept `ok` too, so
+    the next attempt pays one more hash of the copy, or the `stat` pass alone when a file is gone.
   - **A missing program or library** is found by the `stat` pass, so a quarantined DLL costs one `stat`
     per file before it on each attempt, and no file is hashed (round 6).
   - **`missing-other`** for the engines (round 7): the `stat` pass alone, on each attempt. A quarantined

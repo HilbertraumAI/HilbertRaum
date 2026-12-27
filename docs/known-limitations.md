@@ -3663,9 +3663,13 @@ All of these are decided scope, not oversights; the design record's §7 carries 
   is refused as damaged too, the banner says its files are probably not the cause (on Windows,
   usually an outdated Visual C++ Redistributable) and offers no second reinstall. That marker
   lasts until the app restarts. When the app's own check found a file of the new copy gone or changed, it
-  says that instead and offers the reinstall again (#1026). It checks each engine once per session, so a
-  file that an antivirus program takes after that check still brings the sentence about the Visual C++
-  Redistributable, also after "Check again", until the app restarts.
+  says that instead and offers the reinstall again (#1026). It checks each engine once per session, and once
+  more after a start that Windows refused over the engine's own files. So when a file goes later in the session,
+  the voice engine, or the AI engine with the graphics card switched off, can name the Visual C++
+  Redistributable once; "Check again" or the next try then says that a file is gone.
+- **The AI engine's graphics library (`ggml-vulkan.dll`) can go without a word.** If an antivirus program takes it
+  after the session's check, the engine still starts and the model runs on the processor, without a notice.
+  The next start of HilbertRaum finds the file gone and offers to install the engine again (#1026, open).
 
 ## GPU acceleration ([`architecture.md`](architecture.md) GPU record)
 

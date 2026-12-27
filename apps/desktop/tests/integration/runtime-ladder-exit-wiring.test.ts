@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { EventEmitter } from 'node:events'
+import { writeFileSync } from 'node:fs'
 import {
   createSelectingRuntimeFactory,
   createGpuCrashAutoFallback,
@@ -14,9 +15,11 @@ import { emergencyLock } from '../../src/main/shutdown'
 import type { AppContext } from '../../src/main/services/context'
 import { workspaceStandIn } from '../helpers/workspace-stand-in'
 import type { EngineProblem, GpuDevice } from '../../src/shared/types'
-import { initBinaryVerification } from '../../src/main/services/binary-verifier'
-import { resetEngineProblemsForTest } from '../../src/main/services/runtime/engine-load'
-import { binaryWithMarker, verifierInert } from '../helpers/binary-fixtures'
+import { initBinaryVerification, verifyBinaryBeforeSpawn } from '../../src/main/services/binary-verifier'
+import { checkProgramLoads } from '../../src/main/services/engine-health'
+import { engineInstalled, engineProblemFor, resetEngineProblemsForTest } from '../../src/main/services/runtime/engine-load'
+import { engineProblemCopy, engineProblemOffersReinstall } from '../../src/shared/engine-problem'
+import { binaryWithMarker, restoreEngineLibrary, takeEngineLibrary, verifierInert } from '../helpers/binary-fixtures'
 import { t } from '../../src/shared/i18n'
 import { sseBody } from '../helpers/fake-sidecar'
 import { hangBudgetMs } from '../helpers/hang-budget'
@@ -424,6 +427,93 @@ describe('#1102 — an engine library held by another program blames neither the
       expect(second.backend).toBe('gpu')
       expect(spawns).toBe(spawnsWhileHeld + 1)
       expect(told).toEqual(['files unreadable'])
+    } finally {
+      verifierInert()
+      resetEngineProblemsForTest()
+    }
+  })
+})
+
+// #1026: the check before the start keeps its `ok` for the session, and after an engine install it runs at once. When a
+// security program takes a library of that fresh copy later, the loader refuses the program, which reads as the refusal of
+// a WHOLE fresh copy: on Windows the Visual C++ sentence, and no reinstall until the app restarts. A refusal over the
+// engine's own files now drops the kept `ok`, so the same start's next rung reads the copy again. The REAL LlamaServer
+// over the REAL verifier, as above. The refusal is glibc's line, which the classifier reads on every system: Windows'
+// 0xC0000135 would need the Visual C++ runtime on the machine that runs this.
+describe('#1026 — an engine library taken after the session’s check', () => {
+  function ladderOver(bin: string, refuses: () => boolean) {
+    let spawns = 0
+    const spawn = (): ChildProcessLike => {
+      spawns++
+      const child = new FakeServerChild()
+      if (refuses()) {
+        queueMicrotask(() => {
+          child.stderr.emit('data', 'llama-server: error while loading shared libraries: libggml-base.so: cannot open shared object file: No such file or directory\n')
+          child.emit('exit', 127, null)
+          child.emit('close', 127, null)
+        })
+      }
+      return child
+    }
+    const factory = createSelectingRuntimeFactory({
+      rootPath: '/root',
+      resolveBin: () => bin,
+      modelExists: () => true,
+      makeLlama: (o, binPath, rung) =>
+        createLlamaRuntime(o, {
+          binPath,
+          extraArgs: rung?.extraArgs,
+          onUnexpectedExit: rung?.onUnexpectedExit,
+          spawn,
+          fetchImpl: (async (url: string | URL) => (refuses() ? ({ ok: false, status: 503 } as Response) : healthOkFetch(url))) as typeof fetch,
+          findPort: async () => 50_000,
+          healthIntervalMs: 1
+        }),
+      gpu: { getGpuMode: () => 'auto', probeDevices: async () => [RTX], resolveCpuBin: () => null }
+    })
+    return { factory, spawn, spawns: () => spawns }
+  }
+
+  it('the same start says a file is missing and offers the reinstall, and so does "Check again"', async () => {
+    initBinaryVerification(false)
+    try {
+      const bin = await binaryWithMarker('llama-server.exe', 'missing')
+      restoreEngineLibrary(bin) // the whole copy, as the install left it
+      engineInstalled('llama_cpp', [bin])
+      expect(await verifyBinaryBeforeSpawn(bin)).toBe('ok')
+
+      takeEngineLibrary(bin)
+      const { factory, spawn, spawns } = ladderOver(bin, () => true)
+      const runtime = factory(opts)
+      await runtime.start()
+      const shown = (): unknown => {
+        const problem = engineProblemFor('llama_cpp')
+        return problem && { text: engineProblemCopy(problem, { reinstall: true }).key, reinstall: engineProblemOffersReinstall(problem) }
+      }
+      expect(shown()).toEqual({ text: 'models.engineProblem.filesMissingAfterInstall', reinstall: true })
+      expect(spawns()).toBe(1) // the next rung read the copy again and did not start it
+
+      expect(await checkProgramLoads('llama_cpp', bin, ['--version'], { spawn })).toBe('refused')
+      expect(shown()).toEqual({ text: 'models.engineProblem.filesMissingAfterInstall', reinstall: true })
+      expect(spawns()).toBe(1)
+    } finally {
+      verifierInert()
+      resetEngineProblemsForTest()
+    }
+  })
+
+  it('an engine that starts is not read again: the next start goes by the session’s first check', async () => {
+    initBinaryVerification(false)
+    try {
+      const bin = await binaryWithMarker('llama-server.exe', 'ok')
+      const { factory, spawns } = ladderOver(bin, () => false)
+      const first = factory(opts)
+      await first.start()
+      writeFileSync(bin, 'other bytes') // a second hash of the copy would refuse it
+      const second = factory(opts)
+      await second.start()
+      expect(second.backend).toBe('gpu')
+      expect(spawns()).toBe(2)
     } finally {
       verifierInert()
       resetEngineProblemsForTest()

@@ -405,10 +405,18 @@ function notifyListeners(): void {
   }
 }
 
-/** Record that the program at `binPath` cannot run (first-hand evidence from a spawn). Never throws. */
+/**
+ * Record that the program at `binPath` cannot run (first-hand evidence from a spawn). Never throws.
+ * #1026: when the program WAS started and its own files are the reason, this also drops the session's kept check result:
+ * a file may have gone since that check said `ok`. The next attempt (the ladder's next rung, the next start, "Check
+ * again") then reads the copy again and says which case it is: a file gone or changed ({@link reportDamagedEngineFiles}),
+ * or a whole copy the loader still refuses. The price is one hash of the copy per such refusal; a healthy start never
+ * comes here.
+ */
 export function reportEngineProblem(problem: EngineProblem, binPath: string): void {
   const previous = problems.get(problem.family)
   const damaged = problem.reason === 'files-damaged'
+  if (damaged && problem.exit !== ENGINE_NOT_STARTED) invalidateBinaryVerification(binPath)
   // #532: the classifier never sets `afterInstall`; only the store knows the program is a fresh copy.
   // #670: once that copy was refused as damaged, the verdict keeps saying so until it is dropped.
   // T8.8 E13: a damaged pin folder (`pinFolder`) never says so: its copy was whole and lost a file since (an antivirus

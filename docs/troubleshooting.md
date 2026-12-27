@@ -194,8 +194,8 @@ checksum-verified copy is refused as damaged too, so its files are probably not 
 offers no second reinstall. On Windows this usually means an outdated Visual C++ Redistributable
 whose files are present: install the current one (above), then choose Check again. An antivirus
 program that removed one of the engine's files is the other common cause; its own window says
-so and lets you restore the file. If you cannot tell which of the two it is, close HilbertRaum and
-start it again: it then checks the engine's files anew, and if one is gone it says so and offers to
+so and lets you restore the file. If you cannot tell which of the two it is, choose **Check
+again**: HilbertRaum then checks the engine's files anew, and if one is gone it says so and offers to
 install the engine again. On Linux and macOS, check that the drive's file system kept the
 engine's files intact (copy it to an internal disk and try from there).
 

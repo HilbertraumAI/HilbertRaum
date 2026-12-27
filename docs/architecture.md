@@ -6039,16 +6039,23 @@ cause. Since #1012 (§13) the check before the start reports `files-damaged` too
   reason is `filesDamaged`, which points to the troubleshooting guide. A refusal by the loader keeps §8's two
   sentences and no reinstall. The flag itself, Diagnostics' phrase and the verdict store are unchanged, and the IPC
   gate follows, since `repairable` asks the same function.
-- **Not covered: a file taken after the session's check passed.** The check keeps its `ok` for the session, and
-  the probe that follows a chat-engine install is what asks first. When a library goes after that, the loader refuses
-  the program (0xC0000135, the three system DLLs present), the verdict is §8's, and the user reads the Visual C++
-  sentence without a reinstall. "Check again" starts the program on the kept `ok` and answers the same. #1102 drops
-  the kept `ok` for a held file only (§15), not here. After a restart of the app the check finds the file gone, and
-  the ordinary "Install it again to replace them" with its button comes up (all three run on 2026-12-27 through the
-  real ladder and verifier, with a stand-in for the process). A library the engine loads by itself while it runs
-  (`ggml-vulkan.dll`) ends nothing when it goes after the check: the model runs on the processor without a notice.
+- **A file taken after the session's check passed.** The check keeps its `ok` for the session, and the probe that
+  follows a chat-engine install is what asks first. When a library goes after that, the loader refuses the program
+  (0xC0000135, the three system DLLs present), which is §8's verdict: the Visual C++ sentence and no reinstall. So a
+  refusal over the engine's own files also drops the kept `ok` (`reportEngineProblem`), and the next attempt reads
+  the copy again: a file is gone, and the rule above holds, or the copy is whole, and §8's sentence stays. In a chat start with
+  the graphics card on, that attempt is the same start's next rung, so the user meets the right sentence at once. With the
+  graphics card off, and for the voice engine, the first refusal still shows §8's sentence, and "Check again" or the next
+  try corrects it. The price is one hash of the copy per such refusal. A healthy start, a held file (§15) and a `blocked`
+  program do not come here, and the check's own verdict (`'not started'`) stays kept as before.
+- **Not covered: a library whose loss ends nothing.** The engine loads `ggml-vulkan.dll` by itself while it runs. When that
+  file goes after the check, the model runs on the processor, for that session without a notice and without this sentence
+  (read from the code and §15's measurement, not run with a model). The next session's first check finds it gone and offers
+  the install with the ordinary "Install it again to replace them".
 - **Tests:** `EngineProblem.test.tsx` (the offer and the sentence; the policy row); `engine-consent-ipc.test.ts`
-  "#1026" (installed, a file changed, refused by the real check, installed again through the real handler).
+  "#1026" (installed, a file changed, refused by the real check, installed again through the real handler);
+  `runtime-ladder-exit-wiring.test.ts` "#1026" (a library taken after the check: the same start and "Check again" say so;
+  an engine that starts is not hashed again).
 
 ## In-app engine updates — design record (#516, 2026-10-05)
 

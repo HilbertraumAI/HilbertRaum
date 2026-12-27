@@ -161,8 +161,9 @@ does work in 0.1.67 is told in its own section below. The ten entries about it s
 - **A freshly installed AI engine that loses a file can be installed again.** If a security program takes or changes a
   file of the engine right after its install, the AI Model screen now says so, asks you to allow the engine's files in
   that program first, and offers **Install the AI engine again**. Before, it named the Visual C++ Redistributable as the
-  likely cause on Windows and offered no new install. The same goes for the voice engine. If the file goes only after
-  the app has checked the engine, the app notices it, and offers the new install, once HilbertRaum was restarted (#1026).
+  likely cause on Windows and offered no new install. The same goes for the voice engine. After a start that fails over
+  the engine's own files, HilbertRaum now also checks those files again, instead of going by its first check until it is
+  restarted (#1026).
 - **When a virus scanner removes a file of the AI engine during its installation**, the message no longer blames the
   download's layout. It says to try again (#1017).
 - **Cleaning up after an engine install no longer reaches through a link** placed at one of the installer's temporary
