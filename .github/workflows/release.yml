@@ -219,15 +219,19 @@ jobs:
         # fetch-runtime before extraction), repackaged as the extracted install tree
         # (root entry `win/`, incl. the .hilbertraum-runtime.json marker) so it drops
         # straight into `runtime/llama.cpp/` for offline/air-gapped installs. The
-        # fetch script runs under git-bash; the zip via Compress-Archive (no `zip`
-        # binary on the windows runner; the win build carries no symlinks, so the mac
-        # step's dereference concern does not apply).
-        shell: bash
+        # fetch runs the PowerShell twin, in the Windows PowerShell its tests use: it
+        # unpacks with .NET. The .sh needs `unzip`, which not every Git for Windows
+        # has: 2.56.1.windows.2, the runner's in December 2026, came without it
+        # (git-for-windows/git#6585, actions/runner-images#15504). The zip via
+        # Compress-Archive (no `zip` binary on the windows runner; the win build
+        # carries no symlinks, so the mac step's dereference concern does not apply).
+        shell: powershell
         run: |
-          set -euo pipefail
-          STAGE="$RUNNER_TEMP/drive"
-          mkdir -p "$STAGE"
-          bash scripts/fetch-runtime.sh --target "$STAGE"
+          $ErrorActionPreference = 'Stop'
+          $stage = Join-Path $env:RUNNER_TEMP 'drive'
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          & .\scripts\fetch-runtime.ps1 -Target $stage
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Zip the win runtime tree
         shell: pwsh
         run: Compress-Archive -Path "$env:RUNNER_TEMP\drive\runtime\llama.cpp\win" -DestinationPath "$env:GITHUB_WORKSPACE\llama-runtime-win-x64.zip"

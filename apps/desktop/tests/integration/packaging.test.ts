@@ -1127,6 +1127,26 @@ describe("release.yml's release side: pinned labels, the payload job, the Linux 
     expect(draftFiles()).toContain('dist/llama-runtime-linux-x64.zip')
   })
 
+  // Run 52029623408 stopped here: the .sh unpacks a zip with `unzip`, and the Windows runner's new Git had none
+  // (actions/runner-images#15504). The .ps1 needs nothing but Windows.
+  it('build-win fetches the pinned Windows llama.cpp build with the PowerShell script, zips it and uploads it', () => {
+    const steps = stepsOf('build-win')
+    const fetchAt = steps.findIndex((s) => (s.run ?? '').includes('fetch-runtime'))
+    expect(steps[fetchAt]?.shell).toBe('powershell')
+    expect(codeLines(steps[fetchAt])).toEqual([
+      "$ErrorActionPreference = 'Stop'",
+      "$stage = Join-Path $env:RUNNER_TEMP 'drive'",
+      'New-Item -ItemType Directory -Force -Path $stage | Out-Null',
+      '& .\\scripts\\fetch-runtime.ps1 -Target $stage',
+      'if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }'
+    ])
+    // The next step zips the tree the script extracts into.
+    const win = (validateRuntimeSources(parseYaml(repoText('model-manifests', 'runtime-sources.yaml'))).sources?.builds ?? []).find((b) => b.os === 'win' && b.arch === 'x64')
+    expect({ backend: win?.backend, extractTo: win?.extractTo }).toEqual({ backend: 'vulkan', extractTo: 'runtime/llama.cpp/win' })
+    expect(codeLines(steps[fetchAt + 1]).join('\n')).toContain('-Path "$env:RUNNER_TEMP\\drive\\runtime\\llama.cpp\\win"')
+    expect(steps.findIndex((s) => s.with?.path === 'llama-runtime-win-x64.zip')).toBeGreaterThan(fetchAt + 1)
+  })
+
   // G-27's trend: each engine zip's size in bytes, in its leg's log (the record's ledger takes it from there).
   const SIZE_LINES = ['set -euo pipefail', `for zip in llama-runtime-*.zip; do echo "$zip: $(wc -c < "$zip" | tr -d ' ') bytes"; done`]
   it.each([
