@@ -1263,18 +1263,18 @@ describe('exportTranscript — how far an answer reaches, and whether it was cut
   })
 
   it.each<[string, Record<string, string | number>, string[]]>([
-    ['the context limit', { truncated: 1, truncated_cause: 'context' }, ['reply cut off (context limit)']],
-    ['the reply length limit', { truncated: 1, truncated_cause: 'cap' }, ['reply cut off (reply length limit)']],
+    ['the context limit', { truncated: 1, truncated_cause: 'context' }, ['reply cut off (the model ran out of room)']],
+    ['the reply length limit', { truncated: 1, truncated_cause: 'cap' }, ['reply cut off (it reached the fixed length for one reply)']],
     ['a repeating model', { truncated: 1, truncated_cause: 'repeat' }, ['reply cut off (the model repeated itself)']],
     // No cause (a row from before #498) and a later version's cause both read as the context limit, as in the chat.
-    ['no recorded cause', { truncated: 1 }, ['reply cut off (context limit)']],
-    ['a cause this version does not know', { truncated: 1, truncated_cause: 'budget' }, ['reply cut off (context limit)']],
+    ['no recorded cause', { truncated: 1 }, ['reply cut off (the model ran out of room)']],
+    ['a cause this version does not know', { truncated: 1, truncated_cause: 'budget' }, ['reply cut off (the model ran out of room)']],
     ['a model stop', { ended_early: 'model' }, ['reply stopped before it was finished (the AI model was stopped or switched)']],
     ['the Stop button', { ended_early: 'user' }, ['reply stopped before it was finished (the user stopped it)']],
     ['a lock or quit', { ended_early: 'lock' }, ['reply stopped before it was finished (the workspace was locked or the app was closed)']],
     // The chat shows nothing for an early end it does not know, so the export adds nothing.
     ['an early end this version does not know', { ended_early: 'timeout' }, []],
-    ['a cut and a stop together', { truncated: 1, truncated_cause: 'cap', ended_early: 'user' }, ['reply cut off (reply length limit)', 'reply stopped before it was finished (the user stopped it)']]
+    ['a cut and a stop together', { truncated: 1, truncated_cause: 'cap', ended_early: 'user' }, ['reply cut off (it reached the fixed length for one reply)', 'reply stopped before it was finished (the user stopped it)']]
   ])('says that a reply was cut off or stopped: %s', (_what, columns, notes) => {
     expect(answerNotes(columns, null)).toEqual(notes.map((n) => `Note: ${n}.`))
   })
@@ -1315,7 +1315,7 @@ describe('exportTranscript — how far an answer reaches, and whether it was cut
       `## Assistant (${answer.createdAt})\n\na [S1]\n\nSources:\n- [S1] contract.pdf, p. 12\n\n` +
         'Note: covers only the beginning of the document.\n\n' +
         'Knowledge packs:\n- Wiki: skipped (mode) — 0 passage(s)\n\n' +
-        'Note: reply cut off (reply length limit).\n'
+        'Note: reply cut off (it reached the fixed length for one reply).\n'
     )
   })
 

@@ -1427,8 +1427,8 @@ export function maybeSetTitleFromFirstMessage(db: Db, conversationId: string, co
 
 /** Why a reply was cut off, in the export's English (#1019). */
 const CUT_OFF_REASONS: Record<TruncationCause, string> = {
-  context: 'context limit',
-  cap: 'reply length limit',
+  context: 'the model ran out of room',
+  cap: 'it reached the fixed length for one reply',
   repeat: 'the model repeated itself'
 }
 
