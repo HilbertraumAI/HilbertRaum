@@ -7,9 +7,10 @@ import {
   mkdirSync,
   readFileSync,
   renameSync,
-  rmdirSync
+  rmdirSync,
+  unlinkSync
 } from 'node:fs'
-import { copyFile, lstat, mkdir, readdir, readlink, rm, rmdir, stat, statfs } from 'node:fs/promises'
+import { copyFile, lstat, mkdir, readdir, readlink, rm, rmdir, stat, statfs, unlink } from 'node:fs/promises'
 import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -2228,15 +2229,32 @@ function isRealFolder(p: string): boolean {
 }
 
 /**
- * A link at `p` that `lstat` reads as a folder (#1120, {@link isRealFolder}). It must go by one plain `rmdir`, which
- * takes the link alone and refuses a folder that holds anything: a recursive remove whose own first `rmdir` is refused
- * (an access rule on the link) lists the entry and empties the folder behind it.
+ * Remove what stands at `p` and is no real folder ({@link isRealFolder}): a link of any kind, or a file (#1120). By its
+ * own name alone, `unlink` and then `rmdir` (for a junction that `lstat` reads as a folder), and never listed: when
+ * Windows refuses to remove a link (an access rule on it), the app's synchronous recursive remove (`removeSync`) goes on
+ * and empties the folder behind it. `rmdir` takes no folder that holds anything, so a copy misjudged here keeps its
+ * files. Throws the refusal when `p` still stands.
  */
-function isUnseenLink(p: string): boolean {
+async function removeNonFolder(p: string): Promise<void> {
   try {
-    return lstatSync(p).isDirectory() && !isRealFolder(p)
-  } catch {
-    return false
+    await unlink(p)
+  } catch (err) {
+    await rmdir(p).catch(() => undefined)
+    if (present(p)) throw err
+  }
+}
+
+/** {@link removeNonFolder}, synchronous (the start path). */
+function removeNonFolderSync(p: string): void {
+  try {
+    unlinkSync(p)
+  } catch (err) {
+    try {
+      rmdirSync(p)
+    } catch {
+      /* the refusal of `unlink` is the one to report */
+    }
+    if (present(p)) throw err
   }
 }
 
@@ -2281,17 +2299,17 @@ function deleteEngineFolderLater(dir: string, log: EngineLog): void {
  * Delete an engine copy, its marker FIRST (#986 gap 3): on exFAT a folder lists in creation order and
  * the marker is written last, so a delete cut short by a kill or an unplug would otherwise keep the
  * marker over missing files, and the start would take the copy for whole. A link (or junction) at
- * `dir` is unlinked, never entered (`isUnseenLink`). False, and logged, when anything is left.
+ * `dir` is unlinked, never entered (`removeNonFolder`). False, and logged, when anything is left.
  */
 async function removeEngineFolder(dir: string, log: EngineLog): Promise<boolean> {
   try {
     if (!present(dir)) return true
-    if (isUnseenLink(dir)) {
-      await rmdir(dir)
+    if (!isRealFolder(dir)) {
+      await removeNonFolder(dir)
       return true
     }
     // `recursive`: whatever sits at the marker's name goes, a folder posing as it too.
-    if (isRealFolder(dir)) await rm(runtimeMarkerPath(dir), { force: true, recursive: true, ...removeRetry() })
+    await rm(runtimeMarkerPath(dir), { force: true, recursive: true, ...removeRetry() })
     // On Windows a scanner still reading a just-failed copy makes the delete EBUSY/EPERM for a moment:
     // Node retries within the rename's budget (`removeRetry`).
     await rm(dir, { recursive: true, force: true, ...removeRetry() })
@@ -2322,11 +2340,11 @@ function unmarkEngineFolder(dir: string, log: EngineLog): void {
 function removeEngineFolderSync(dir: string, log: EngineLog): boolean {
   try {
     if (!present(dir)) return true
-    if (isUnseenLink(dir)) {
-      rmdirSync(dir)
+    if (!isRealFolder(dir)) {
+      removeNonFolderSync(dir)
       return true
     }
-    if (isRealFolder(dir)) removeSync(runtimeMarkerPath(dir), { force: true, recursive: true })
+    removeSync(runtimeMarkerPath(dir), { force: true, recursive: true })
     removeSync(dir, { recursive: true, force: true })
     return true
   } catch (err) {

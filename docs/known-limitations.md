@@ -5424,12 +5424,14 @@ accepted, beside those the record lists (its §6.6 "Recorded limits of PR-8b's e
   first.** One HilbertRaum runs at a time per account, not per drive. The second start removes the
   first install's unfinished files as if they were left over; that install then fails and is offered
   again ([`app-updates.md`](app-updates.md) §6.6).
-- **An engine folder you made a link yourself is not brought back after a cut-off install.** From `0.2.0` on, a
+- **An engine folder that you replaced by a link is not brought back after a cut-off install.** From `0.2.0` on, a
   start removes a link at one of the installer's temporary folders as a link and changes nothing behind it
   (#1120). So if the engine folder itself was a link, and an engine install was cut off half-way, the drive can be left
-  without the old engine or its `cpu/` copy: install the engine again. What the link points to stays as it was. On a
-  drive where Windows cannot resolve paths, a kind of Windows link that reads as a plain folder is still not
-  recognised, and the clean-up can act through it as before.
+  without the old engine or its `cpu/` copy: install the engine again. What the link points to stays as it was, except
+  its `cpu/` folder, which an install that finishes takes along. One kind of Windows link reads as a plain folder. Where
+  Windows cannot say where such a link leads, it is still not recognised, and the clean-up can act through it as before:
+  on a drive where Windows cannot resolve paths, and probably (not tried) when the link leads to a volume without a
+  drive letter.
 - **Two copies of each engine.** The engine the drive had stays for the version before the update, so
   the drive holds both until a later update removes the older new-engine folders; the engine the Kit
   shipped with stays for the drive's life.

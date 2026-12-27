@@ -11,6 +11,7 @@ const seams = vi.hoisted(() => ({
   rmRefuses: null as ((path: string) => boolean) | null,
   rmWaits: null as ((path: string) => Promise<void> | null) | null,
   rmdirRefuses: null as ((path: string) => boolean) | null,
+  unlinkRefuses: null as ((path: string) => boolean) | null,
   resolveRefuses: false,
   onRename: null as ((from: string, to: string) => void) | null
 }))
@@ -35,6 +36,10 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     rmdir: async (...args: Parameters<typeof orig.rmdir>) => {
       if (seams.rmdirRefuses?.(String(args[0]))) throw errno('EPERM')
       return orig.rmdir(...args)
+    },
+    unlink: async (...args: Parameters<typeof orig.unlink>) => {
+      if (seams.unlinkRefuses?.(String(args[0]))) throw errno('EPERM')
+      return orig.unlink(...args)
     }
   }
   return { ...mocked, default: mocked }
@@ -51,6 +56,10 @@ vi.mock('node:fs', async (importOriginal) => {
     rmdirSync: (...args: Parameters<typeof orig.rmdirSync>) => {
       if (seams.rmdirRefuses?.(String(args[0]))) throw errno('EPERM')
       return orig.rmdirSync(...args)
+    },
+    unlinkSync: (...args: Parameters<typeof orig.unlinkSync>) => {
+      if (seams.unlinkRefuses?.(String(args[0]))) throw errno('EPERM')
+      return orig.unlinkSync(...args)
     },
     // Only the system's own resolution is refused (a drive it cannot resolve paths on); Node's stays.
     realpathSync: Object.assign((...args: Parameters<typeof orig.realpathSync>) => orig.realpathSync(...args), {
@@ -93,7 +102,7 @@ import type { EngineDownloadJob } from '../../src/shared/types'
 import { makeSizeOnlyZip, makeTarGz, makeZip } from '../helpers/archives'
 import { hangingFetch, runToEnd } from '../helpers/download-fixtures'
 import { hangBudgetMs } from '../helpers/hang-budget'
-import { FOLDER_LINKS, UNSEEN_JUNCTIONS, unlinkFolder } from '../helpers/folder-links'
+import { FOLDER_LINKS, unlinkFolder } from '../helpers/folder-links'
 import { fingerprintTree } from '../helpers/read-only-witness'
 import { initBinaryVerification, verifyBinaryBeforeSpawn } from '../../src/main/services/binary-verifier'
 import { allowReading, denyReading, verifierInert } from '../helpers/binary-fixtures'
@@ -105,6 +114,7 @@ afterEach(() => {
   seams.rmRefuses = null
   seams.rmWaits = null
   seams.rmdirRefuses = null
+  seams.unlinkRefuses = null
   seams.resolveRefuses = false
   seams.onRename = null
 })
@@ -639,10 +649,12 @@ describe.each(FOLDER_LINKS)('recoverEngineSwaps: %s at a temporary name goes, an
   })
 })
 
-// #1120, review: a link that reads as a folder goes by one plain `rmdir`. The recursive remove tries `rmdir` first too,
-// but on a refusal it lists the entry and empties the folder behind it. Here the link's own removal is refused, as an
-// access rule on it does. Windows only: elsewhere `UNSEEN_JUNCTIONS` is empty, and a group with no rows fails.
-for (const [kind, make, can] of UNSEEN_JUNCTIONS) {
+// #1120, reviews: a link of any kind goes by its own name alone. Here its removal is refused, as an access rule on it does.
+// The app's synchronous recursive remove (`removeSync`) then lists the entry and empties the folder behind the link, one
+// `lstat` calls a link as well as one it reads as a folder: the row of the start's own delete. Node's asynchronous `rm`
+// stops there on Windows, so the queued delete's row only says that none is called. Windows only: elsewhere `rmdir`
+// takes no link, and nothing behind one is listed.
+for (const [kind, make, can] of process.platform === 'win32' ? FOLDER_LINKS : []) {
   describe.skipIf(!can)(`recoverEngineSwaps: ${kind} whose removal is refused stays, and nothing behind it is touched (#1120)`, () => {
     it.each([
       { name: 'by the queued delete, beside a whole install', build: (root: string) => copy(liveDir(root), 'b200'), live: 'engine b200|b200', staging: 'absent' },
@@ -664,6 +676,7 @@ for (const [kind, make, can] of UNSEEN_JUNCTIONS) {
       const recursive: string[] = []
       const warn: Array<[string, unknown]> = []
       seams.rmdirRefuses = (p) => p === link
+      seams.unlinkRefuses = (p) => p === link
       seams.rmRefuses = (p) => {
         recursive.push(p)
         return false

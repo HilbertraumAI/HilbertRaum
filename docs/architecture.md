@@ -6405,11 +6405,14 @@ in place on a read-only drive) stays the app-update plan's.
   system's own resolution (`folderContainment`), because `lstat` reads a Windows junction whose target is named by
   its volume or its device as a plain folder. Behind any link neither the marker is removed, nor is a copy taken
   for whole, nor its `cpu/` net carried by the start's rule. The same test decides what a job may not delete
-  (`irreplaceableLeftover`), whether a net is whole (`netWhole`) and what the job's own carry takes. A link that
-  `lstat` reads as a folder goes by one plain `rmdir` (`isUnseenLink`), never by the recursive remove: that one, when
-  its first `rmdir` is refused, empties the folder behind the link. A refused `rmdir` leaves the link, logged.
+  (`irreplaceableLeftover`), whether a net is whole (`netWhole`) and what the job's own carry takes. Whatever
+  is no real folder there, a link of any kind or a file, goes by its own name alone: `unlink`, then a plain `rmdir`
+  (`removeNonFolder`), one try each. A refusal leaves it, logged. It never goes by a recursive remove: when Windows
+  refuses to remove a link, the app's synchronous one (`removeSync`) lists the entry and empties the folder behind it
+  (seen with a real junction and a played refusal). Node's asynchronous `rm` stops there on Windows.
   - **Where the system cannot resolve the path** `lstat`'s answer stands, so a whole copy is never read as none
-    there; a junction of those two kinds still reads as a folder on such a drive.
+    there; a junction of those two kinds still reads as a folder there. That is a drive whose driver does not answer,
+    and probably (not tried) a junction to a volume that has no drive letter.
   - **The cost**, only when the install folder itself was a link the user made. A swap that was cut off, or whose
     own carry was refused, does not bring the `cpu/` net back from behind the link now at `.old`; the drive then
     has no net, as after a first install in the app. And a junction of those two kinds at `.old` is no longer moved
