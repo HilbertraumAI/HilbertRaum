@@ -6418,7 +6418,8 @@ in place on a read-only drive) stays the app-update plan's.
     has no net, as after a first install in the app. And a junction of those two kinds at `.old` is no longer moved
     back as the old engine: when the new copy is not whole either, the drive has no engine until the next install.
     What the link reaches stays as it is.
-  - **The gaps left:** another program swapping a folder for a link between the test and the removal; the start
+  - **The gaps left:** another program swapping a folder for a link between the test and the removal; a link deeper
+    inside a copy the start deletes, when Windows refuses to remove that link (`removeSync` as above); the start
     reads a marker behind a link before it judges the link (`heldEngineMarker`; nothing is shown or sent); and a
     job's carry out of an install folder that was a link takes the net from behind it, which is the install's own.
 - **The spawn gate's bound is not the worst case (review round 1).** One step can take the extractor's
