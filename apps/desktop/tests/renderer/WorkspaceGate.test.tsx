@@ -2543,24 +2543,15 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
     // The final review's F1 (owner 2026-12-27; record §5.7 "The unlock card"): X01 and C01 tell the user to choose "Install
     // update from a file…". While any line stands in that button's place, their twins without that sentence show; the line
     // says what helps in this copy. Each row checks the text, the line and that no button of that name is on the card.
+    // Which line stands is `buttonPlace`'s, the same for every text: one row beside the first of its lines, one the last.
     const NEWER = 'workspace_newer'
     const SCHEMA = 'workspace_schema_unreadable'
-    const managed = { install: 'managed', maxVersion: null, file: 'read' } as const
-    const LINES: ReadonlyArray<readonly [code: string, status: UpdatesStatus]> = [
-      ['UPD-NOT-AVAILABLE', updatesStatus({ available: false, drive: preparedDrive() })],
-      ['UPD-NOT-A-DRIVE', updatesStatus()],
-      ['UPD-POLICY-MANAGED', updatesStatus({ drive: preparedDrive({ policy: managed }) })],
-      ['UPD-POLICY-INVALID', updatesStatus({ drive: preparedDrive({ policy: { ...managed, install: 'invalid' } }) })],
-      ['UPD-CANT-WRITE-DRIVE', updatesStatus({ drive: preparedDrive({ updatesFolder: 'not-real' }) })],
-      ['UPD-IN-PROGRESS', updatesStatus({ drive: preparedDrive({ inProgress: true }) })]
-    ]
-    type Row = [code: string, form: 'unlock' | 'create', reason: Failure['reason'], key: MessageKey, status: UpdatesStatus]
-    it.each<Row>([
-      ...LINES.flatMap(([code, status]): Row[] => [
-        [code, 'unlock', NEWER, 'main.workspace.newerNoImport', status],
-        [code, 'unlock', SCHEMA, 'main.workspace.schemaUnreadableNoImport', status]
-      ]),
-      ['UPD-NOT-AVAILABLE', 'create', NEWER, 'main.workspace.newerNoImport', LINES[0][1]]
+    const NOT_AVAILABLE = updatesStatus({ available: false, drive: preparedDrive() })
+    it.each<[code: string, form: 'unlock' | 'create', reason: Failure['reason'], key: MessageKey, status: UpdatesStatus]>([
+      ['UPD-NOT-AVAILABLE', 'unlock', NEWER, 'main.workspace.newerNoImport', NOT_AVAILABLE],
+      ['UPD-NOT-AVAILABLE', 'unlock', SCHEMA, 'main.workspace.schemaUnreadableNoImport', NOT_AVAILABLE],
+      ['UPD-NOT-AVAILABLE', 'create', NEWER, 'main.workspace.newerNoImport', NOT_AVAILABLE],
+      ['UPD-IN-PROGRESS', 'unlock', NEWER, 'main.workspace.newerNoImport', updatesStatus({ drive: preparedDrive({ inProgress: true }) })]
     ])('%s in the import button’s place, %s refused with %s: %s, which names no button (F1)', async (code, form, reason, key, status) => {
       const user = userEvent.setup()
       await refuse(user, form, reason, status)
@@ -2570,12 +2561,17 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
       expect(screen.queryByRole('button', { name: IMPORT })).not.toBeInTheDocument()
     })
 
-    // The button stands, or comes when the drive check is over: X01 and C01 name it. And while main offers "Continue the
-    // update", C01 has no twin that names that button: the line under it does.
+    // The button stands, or comes when the drive check is over: X01 and C01 name it. While main offers "Continue the
+    // update", C01 has no twin that names that button. And a "Go back" left unfinished is no way to the newer version, nor
+    // is its button "Continue the update": X01's twin that names neither shows.
+    const GOING_BACK = updatesStatus({
+      drive: preparedDrive({ inProgress: true, offer: { kind: 'continue', version: '0.2.0', mode: 'back', to: '0.1.67' } })
+    })
     it.each<[what: string, reason: Failure['reason'], key: MessageKey, status: UpdatesStatus, under: string]>([
       ['the button on the card', SCHEMA, 'main.workspace.schemaUnreadable', OFFERED, IMPORT],
       ['the drive check still running', NEWER, 'main.workspace.newer', updatesStatus({ drive: preparedDrive({ sweeping: true }) }), SWEEPING],
-      ['“Continue the update” offered', SCHEMA, 'main.workspace.schemaUnreadableNoImport', standingStatus({ offer: 'UPD-CONTINUE' }), 'Reference: UPD-IN-PROGRESS']
+      ['“Continue the update” offered', SCHEMA, 'main.workspace.schemaUnreadableNoImport', standingStatus({ offer: 'UPD-CONTINUE' }), 'Reference: UPD-IN-PROGRESS'],
+      ['a “Go back” left unfinished', NEWER, 'main.workspace.newerNoImport', GOING_BACK, 'Reference: UPD-IN-PROGRESS']
     ])('%s, unlock refused with %s: the text is %s (F1)', async (_what, reason, key, status, under) => {
       const user = userEvent.setup()
       await refuse(user, 'unlock', reason, status)
@@ -2591,7 +2587,7 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
       await refuse(user, 'unlock', NEWER, OFFERED, { updatesStatus: vi.fn(() => status.promise) })
       const alert = screen.getByRole('alert')
       expect(alert).toHaveTextContent(IMPORT)
-      status.resolve(LINES[0][1])
+      status.resolve(NOT_AVAILABLE)
       await waitFor(() => expect(alert.textContent).toBe(t('en', 'main.workspace.newerNoImport')))
       expect(screen.getByRole('alert')).toBe(alert)
     })

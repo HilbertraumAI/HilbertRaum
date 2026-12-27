@@ -104,7 +104,8 @@ function failureText(
  * The text shown in place of a refusal's own when that one names "Install update from a file…" and the button is not on
  * the card: X01 (`main.workspace.newer`) and C01 (`main.workspace.schemaUnreadable`) do. Null: the refusal's own text.
  * - App-update T7.8 A4 (owner 2026-12-14, "New sentence"): a workspace refused as newer while an update started on this
- *   drive is still to be finished (main offers "Continue the update") names that button instead.
+ *   drive is still to be finished (main offers "Continue the update") names that button instead. Not for a "Go back" left
+ *   unfinished: its button reads "Continue going back…", and it ends in an older version.
  * - Final review F1 (owner 2026-12-27): with any line in the button's place (`buttonPlace`: this copy can't install
  *   update files, it runs from no prepared drive, the policy, the updates folder, an unfinished update) the text names no
  *   button; the line under it says what helps in this copy.
@@ -117,7 +118,7 @@ function textWithoutImport(
   i18n: ReturnType<typeof useT>
 ): MessageKey | null {
   if (status === null || (reason !== 'workspace_newer' && reason !== 'workspace_schema_unreadable')) return null
-  if (reason === 'workspace_newer' && continueOffer(status) !== null) return 'main.workspace.newerInProgress'
+  if (reason === 'workspace_newer' && continueOffer(status)?.mode === 'forward') return 'main.workspace.newerInProgress'
   if (buttonPlace(status, i18n)?.kind !== 'notice') return null
   return reason === 'workspace_newer' ? 'main.workspace.newerNoImport' : 'main.workspace.schemaUnreadableNoImport'
 }
