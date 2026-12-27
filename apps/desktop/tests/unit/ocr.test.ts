@@ -1081,6 +1081,48 @@ describe('TesseractOcrEngine — worker boundary (#232)', () => {
       process.off('unhandledRejection', onUnhandled)
     }
   })
+
+  // The same early moment with a throw instead: the guard must be on tesseract's listener as soon as the thread is known.
+  it('a throw from tesseract’s message listener before the engine watches the start fails it, and never escapes as an uncaught exception', async () => {
+    await withUncaughtCapture(async (captured) => {
+      let exited: Promise<void> = Promise.resolve()
+      const early: TesseractModule = {
+        createWorker: () => {
+          const raw = new Worker('setInterval(() => undefined, 1_000)', { eval: true })
+          exited = new Promise<void>((resolve) => raw.once('exit', () => resolve()))
+          // As tesseract.js does it: its listener is attached in the call that constructs the thread.
+          raw.on('message', () => {
+            throw new TypeError("Cannot read properties of undefined (reading 'resolve')")
+          })
+          // Queued behind Node's own tick that announces the thread ('worker'), ahead of the next macrotask.
+          process.nextTick(() => raw.emit('message', { status: 'resolve' }))
+          return new Promise<never>(() => undefined)
+        }
+      }
+      const engine = new TesseractOcrEngine({ ...base, loadTesseract: async () => early, probeRequired: true })
+      await expect(within(engine.recognize(Buffer.from('img')), 'the start failing')).rejects.toThrow(/reading 'resolve'/)
+      expect(engine.availability()).toBe('unavailable')
+      await within(exited, 'the thread of the failed start exiting')
+      expect(captured.map((e) => e.message)).toEqual([])
+    })
+  })
+
+  // #1049: the probe answers only true or false, so the log is where a damaged language file and a packaging gap differ.
+  it('logs why a start failed', async () => {
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => undefined)
+    try {
+      const damaged: TesseractModule = {
+        createWorker: async () => {
+          throw new Error('Error: unexpected end of file')
+        }
+      }
+      const engine = new TesseractOcrEngine({ ...base, loadTesseract: async () => damaged, probeRequired: true })
+      expect(await engine.probe()).toBe(false)
+      expect(warn.mock.calls).toEqual([['OCR could not start', { error: 'Error: unexpected end of file' }]])
+    } finally {
+      warn.mockRestore()
+    }
+  })
 })
 
 describe('no-CDN sentinel (R-O2: zero remote hosts in app code)', () => {

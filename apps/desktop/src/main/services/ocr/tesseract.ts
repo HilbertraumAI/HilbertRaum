@@ -252,6 +252,7 @@ export class TesseractOcrEngine implements OcrEngine {
     } catch (err) {
       // The rejection reaches the caller as a per-document error.
       this.state = 'unavailable'
+      log.warn('OCR could not start', { error: err instanceof Error ? err.message.slice(0, 300) : String(err).slice(0, 300) })
       throw err
     }
     // A later death then rejects the in-flight page and re-arms (`onLiveWorkerFailure`) instead of
@@ -324,10 +325,13 @@ export class TesseractOcrEngine implements OcrEngine {
       rejectStart(new Error(`OCR worker exited while starting (code ${code})`))
     // (a) Attach inside the hook: Node emits 'worker' on the tick after construction, before the
     // thread can post anything back, so the listeners are in place ahead of any 'error'.
+    // (d) tesseract attaches its own 'message' listener in the call that constructs the thread, so it
+    // is there to be guarded by now, and before the first message is read.
     const onWorker = (raw: Worker): void => {
       raws.push(raw)
       raw.on('error', onRawError)
       raw.on('exit', onRawExit)
+      guardMessageListeners(raw, (err) => rejectStart(err))
     }
     process.on('worker', onWorker)
     // A synchronous throw from the module becomes a rejection; a rejection settled before the
@@ -349,8 +353,6 @@ export class TesseractOcrEngine implements OcrEngine {
     // later — wait one macrotask so the capture window closes with the set complete.
     await new Promise<void>((resolve) => setImmediate(resolve))
     process.off('worker', onWorker)
-    // (d) By now tesseract's own 'message' listener is on each thread, and nothing has arrived yet.
-    for (const raw of raws) guardMessageListeners(raw, (err) => rejectStart(err))
 
     let timer: ReturnType<typeof setTimeout> | undefined
     try {
