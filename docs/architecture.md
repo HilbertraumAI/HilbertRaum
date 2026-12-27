@@ -7682,10 +7682,12 @@ dialog is unchanged; its job is audited like every engine job (below).
   writes one English `Note:` paragraph for each thing the chat shows beside a message's text: the
   coverage badge (under the sources, and only when the answer cites something, as on screen), "Reply cut
   off", "Reply stopped" and "Not answered", the last three with their cause. A value a newer version
-  stored reads as it does on screen. One case differs on purpose: a cited answer that stores **no**
-  coverage (a row from before the column, or an answer drawn from knowledge packs alone) shows the
-  "most relevant passages" fallback badge in the chat and gets no line in the file, so the export of a
-  message without a stored flag is unchanged.
+  stored reads as it does on screen. Two cases differ on purpose, because the file is passed on and
+  states only what the app recorded: a cited answer that stores **no** coverage (a row from before the
+  column, or an answer drawn from knowledge packs alone) shows the "most relevant passages" fallback
+  badge in the chat and gets no line in the file, so the export of a message without a stored flag is
+  unchanged; and a coverage **mode** this version does not know, which the badge reads as a deep index,
+  gets no line either. `Coverage.test.tsx` holds that badge and file tell the same answers apart.
 - **Copy / save (support hand-off).** Each Diagnostics card — **App & runtime**, **Hardware
   benchmark**, **Logs** — has a **Copy** button that writes a plain-text rendering of exactly the
   rows shown to the clipboard (confirmed by a transient toast), so a user can paste the lot into a

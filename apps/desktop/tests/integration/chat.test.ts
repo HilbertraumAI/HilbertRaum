@@ -1255,11 +1255,16 @@ describe('exportTranscript — how far an answer reaches, and whether it was cut
     ['a listing with unreadable sections', { mode: 'extract', chunksCovered: 40, chunksTotal: 40, unparsedChunks: 3, fullyChunked: true }, 'read across the whole document, 40 section(s) scanned, 3 could not be read'],
     ['a listing over the indexed sections', { mode: 'extract', chunksCovered: 40, chunksTotal: 40, fullyChunked: false }, '40 section(s) scanned'],
     ['a listing over the indexed sections with unreadable ones', { mode: 'extract', chunksCovered: 40, chunksTotal: 40, unparsedChunks: 3 }, '40 section(s) scanned, 3 could not be read'],
-    // A later version's values read as an unfinished deep index, as in the badge.
-    ['a mode this version does not know', { mode: 'graph', chunksCovered: 9, chunksTotal: 9 }, 'deep index in progress, 9 of 9 section(s)'],
+    // A later version's index state reads as an unfinished deep index, as in the badge.
     ['an index state this version does not know', { mode: 'tree', treeStatus: 'checked', chunksCovered: 9, chunksTotal: 9 }, 'deep index in progress, 9 of 9 section(s)']
-  ])('says what the coverage badge says: %s', (_what, coverage, note) => {
+  ])('says how far an answer reaches: %s', (_what, coverage, note) => {
     expect(answerNotes({ coverage_json: JSON.stringify(coverage) })).toEqual([`Note: ${note}.`])
+  })
+
+  // Read as a deep index, as the badge reads it, this row would say "covers the whole document (deeply indexed)".
+  it('says nothing of the reach for a mode this version does not know', () => {
+    const coverage = { mode: 'graph', treeStatus: 'ready', chunksCovered: 9, chunksTotal: 9 }
+    expect(answerNotes({ coverage_json: JSON.stringify(coverage) })).toEqual([])
   })
 
   it.each<[string, Record<string, string | number>, string[]]>([

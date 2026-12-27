@@ -1442,11 +1442,12 @@ const ENDED_EARLY_REASONS: Record<EndedEarly, string> = {
 /**
  * How far an answer reaches, in the export's English (#1019): the same cases in the same order as
  * the chat's coverage badge (`breadthOf`, CoverageMeter.tsx), so the file never says more or less
- * than the screen. A mode or index state a newer version wrote falls through to the last lines, as it
- * does there. The badge's depth (`tier`) has no line: only a document summary stores one, never an
- * answer. Counts and modes only, never content.
+ * than the screen. An index state a newer version wrote falls through to the last lines, as it does
+ * there. One case differs: a mode a newer version wrote gets no line (null), for the badge reads it as a
+ * deep index, and the file, which is passed on, states only what is known. The badge's depth (`tier`)
+ * has no line: only a document summary stores one, never an answer. Counts and modes only, never content.
  */
-function coverageNote(coverage: CoverageInfo): string {
+function coverageNote(coverage: CoverageInfo): string | null {
   const { mode, treeStatus, chunksCovered, chunksTotal, truncated } = coverage
   const sections = `${chunksCovered} of ${chunksTotal} section(s)`
   if (mode === 'relevance') {
@@ -1461,6 +1462,7 @@ function coverageNote(coverage: CoverageInfo): string {
     const unread = unparsed > 0 ? `, ${unparsed} could not be read` : ''
     return `${whole}${chunksCovered} section(s) scanned${unread}`
   }
+  if (mode !== 'tree') return null
   if (treeStatus === 'ready' && truncated) {
     return 'covers only the beginning of the document (it was too large to read in full)'
   }
@@ -1522,7 +1524,8 @@ export function exportTranscript(db: Db, conversationId: string): { title: strin
         }
       }
       // Inside the citations block, like the badge: an answer that cites nothing shows none.
-      if (m.coverage) note(coverageNote(m.coverage))
+      const reach = m.coverage ? coverageNote(m.coverage) : null
+      if (reach !== null) note(reach)
     }
     // Knowledge packs (#301 P4, findings M6/M7): what happened to every pack this ask selected —
     // AFTER the "Sources:" block, or on its own when the answer cited nothing (a zero-citation or
