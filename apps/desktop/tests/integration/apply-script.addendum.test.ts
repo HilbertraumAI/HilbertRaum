@@ -1038,19 +1038,30 @@ describe.skipIf(process.platform !== 'win32')('the Windows process watch knows a
     }
   }
   const pids = (xs: readonly (number | { pid: number })[]): number[] => xs.map((x) => (typeof x === 'number' ? x : x.pid))
+  /**
+   * The script's end as just read from Node's clock, moved past `leftover`'s creation time where Node read it before that
+   * (#1111: the two clocks can disagree, and a child stamped after the end is none of the run's). The rows that take their
+   * end here are not about the clocks; the leftover lives, so its number is its own.
+   */
+  const endPast = async (hn: Harness, pid: number, startMs: number, leftover: number, readMs: number): Promise<number> => {
+    const made = (await hn._descendants(pid, startMs, null)).find((p) => p.pid === leftover)?.created
+    return made === undefined ? readMs : Math.max(readMs, Number(made / 10_000n) - 11_644_473_600_000 + 1)
+  }
 
   it('waits for a real leftover of the script, and neither counts nor kills a later process that has its number', async () => {
     const hn = new Harness({ childMs: testBudgetMs(30_000), waitMs: hangBudgetMs(10_000) })
     try {
       const startMs = Date.now()
-      // The script: starts a leftover that lives 2 s, prints its number, and ends.
-      const script = spawn(process.execPath, ['-e', "const c = require('child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 2000)'], { detached: true, stdio: 'ignore', windowsHide: true }); process.stdout.write(String(c.pid)); c.unref()"], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true })
+      // The script: starts a leftover that lives 5 s (it must outlast a second spawn and four answers of the watch below,
+      // and ends by itself inside the settle's bound), prints its number, and ends.
+      const script = spawn(process.execPath, ['-e', "const c = require('child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 5000)'], { detached: true, stdio: 'ignore', windowsHide: true }); process.stdout.write(String(c.pid)); c.unref()"], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true })
       mine.push(script)
       let out = ''
       script.stdout?.setEncoding('utf8').on('data', (d: string) => (out += d))
       await within(new Promise((res) => script.on('exit', res)), 'the script ended', 10_000)
-      const endMs = Date.now()
+      const readMs = Date.now()
       const leftover = Number(out)
+      const endMs = await endPast(hn, script.pid ?? -1, startMs, leftover, readMs)
       // An unrelated process made after the script's end, with a child of its own: what the script's number may belong to now.
       const other = spawn(process.execPath, ['-e', "const c = require('child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore', windowsHide: true }); process.stdout.write(String(c.pid)); setTimeout(() => {}, 60000)"], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true })
       mine.push(other)
@@ -1089,8 +1100,9 @@ describe.skipIf(process.platform !== 'win32')('the Windows process watch knows a
       let out = ''
       script.stdout?.setEncoding('utf8').on('data', (d: string) => (out += d))
       await within(new Promise((res) => script.on('exit', res)), 'the script ended', 10_000)
-      const endMs = Date.now()
+      const readMs = Date.now()
       const leftover = Number(out)
+      const endMs = await endPast(hn, script.pid ?? -1, startMs, leftover, readMs)
       const r = await hn._settleRun({ pid: script.pid ?? -1, startMs, endMs: () => endMs }, 1_000)
       expect(r.killed).toEqual([leftover])
       expect(r.left).toEqual([])
@@ -1102,15 +1114,17 @@ describe.skipIf(process.platform !== 'win32')('the Windows process watch knows a
     }
   }, testBudgetMs(60_000))
 
-  /** A script that starts a leftover living `lifeMs`, prints its number and ends: both numbers, and the two times as read. */
-  const endedScript = async (lifeMs: number): Promise<{ pid: number; leftover: number; startMs: number; endMs: number }> => {
+  /** A script that starts a leftover living `lifeMs`, prints its number and ends: both numbers, its start, its end (`endPast`). */
+  const endedScript = async (hn: Harness, lifeMs: number): Promise<{ pid: number; leftover: number; startMs: number; endMs: number }> => {
     const startMs = Date.now()
     const script = spawn(process.execPath, ['-e', `const c = require('child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, ${lifeMs})'], { detached: true, stdio: 'ignore', windowsHide: true }); process.stdout.write(String(c.pid)); c.unref()`], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true })
     mine.push(script)
     let out = ''
     script.stdout?.setEncoding('utf8').on('data', (d: string) => (out += d))
     await within(new Promise((res) => script.on('exit', res)), 'the script ended', 10_000)
-    return { pid: script.pid ?? -1, leftover: Number(out), startMs, endMs: Date.now() }
+    const readMs = Date.now()
+    const [pid, leftover] = [script.pid ?? -1, Number(out)]
+    return { pid, leftover, startMs, endMs: await endPast(hn, pid, startMs, leftover, readMs) }
   }
 
   // #1111 (run 50634446868, attempt 1): the row above failed on `left`: the look right after the kill still listed the
@@ -1136,7 +1150,7 @@ describe.skipIf(process.platform !== 'win32')('the Windows process watch knows a
   it('names no process as left that it has just ended and the watch still lists for a moment (#1111)', async () => {
     const hn = new Harness({ childMs: testBudgetMs(30_000), waitMs: hangBudgetMs(10_000) })
     try {
-      const run = await endedScript(60_000)
+      const run = await endedScript(hn, 60_000)
       keepListed(hn, run.leftover, 300)
       const r = await hn._settleRun({ pid: run.pid, startMs: run.startMs, endMs: () => run.endMs }, 1_000)
       expect(r.killed).toEqual([run.leftover])
@@ -1148,27 +1162,11 @@ describe.skipIf(process.platform !== 'win32')('the Windows process watch knows a
     }
   }, testBudgetMs(60_000))
 
-  /**
-   * One answer of the process watch through a harness with the usual wait. A harness's wait is also the watch's answer
-   * timeout, and the watch starts cold at a file's first query (about 1.3 s idle on the box): a row whose harness has a
-   * short wait asks this first, so that run alone it does not meet that start inside its short wait.
-   */
-  const warmWatch = async (): Promise<void> => {
-    const hn = new Harness({ childMs: testBudgetMs(30_000), waitMs: hangBudgetMs(10_000) })
-    try {
-      await hn._descendants(process.pid, Date.now(), null)
-    } finally {
-      await hn.cleanup()
-      hn.dispose()
-    }
-  }
-
   it('still names a process it ended that stays listed past the wait, and says so (#1111)', async () => {
-    await warmWatch()
     // The wait for an ended process to leave the list is the harness's own wait: short here, so the row reaches it.
-    const hn = new Harness({ childMs: testBudgetMs(30_000), waitMs: hangBudgetMs(3_000) })
+    const hn = new Harness({ childMs: testBudgetMs(30_000), waitMs: hangBudgetMs(3_000), answerMs: hangBudgetMs(10_000) })
     try {
-      const run = await endedScript(60_000)
+      const run = await endedScript(hn, 60_000)
       keepListed(hn, run.leftover, Number.POSITIVE_INFINITY)
       const r = await hn._settleRun({ pid: run.pid, startMs: run.startMs, endMs: () => run.endMs }, 1_000)
       expect(r.killed).toEqual([run.leftover])
@@ -1190,7 +1188,7 @@ describe.skipIf(process.platform !== 'win32')('the Windows process watch knows a
   it.each(['lateStarts', 'lateChildren'] as const)('with %s counts a child stamped after the end as read, waits for it and never kills it, and still neither counts nor kills a later process that has the number (#1111)', async (late) => {
     const hn = new Harness({ childMs: testBudgetMs(30_000), waitMs: hangBudgetMs(10_000) })
     try {
-      const run = await endedScript(60_000)
+      const run = await endedScript(hn, 60_000)
       const endAsRead = run.startMs
       // By the end as read alone the leftover is none of the run's: the rule a run without either flag keeps (N-1).
       expect(pids(await hn._descendants(run.pid, run.startMs, endAsRead)), 'by the end as read alone').not.toContain(run.leftover)
@@ -1283,9 +1281,9 @@ describe.skipIf(process.platform !== 'win32')('the Windows process watch knows a
       // row could end as a cancelled job with no message). The owed state now keeps the wait only for the harness's own
       // wait, short here, counted from the last look that showed a process of the run; the row ends that process itself.
       const waitMs = hangBudgetMs(1_500)
-      const dead = new Harness({ childMs: testBudgetMs(30_000), waitMs })
+      const dead = new Harness({ childMs: testBudgetMs(30_000), waitMs, answerMs: hangBudgetMs(10_000) })
       try {
-        const run = await endedScript(60_000)
+        const run = await endedScript(dead, 60_000)
         const tree = dead._tree.bind(dead)
         const seen = { looks: 0, at: 0, last: undefined as Proc | undefined }
         dead._tree = async (...query) => {

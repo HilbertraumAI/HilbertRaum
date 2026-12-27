@@ -2874,6 +2874,8 @@ export interface HarnessOptions {
   childMs: number
   /** A wait for a ready line, a record or a gate, ms (hangBudgetMs-derived). */
   waitMs: number
+  /** The process watch's time to answer one query, ms (absent: `waitMs`): for a row whose `waitMs` is short on purpose. */
+  answerMs?: number
   /** The scripts under test: journal `apply.cmd` / `apply.sh`; start files by root name. Absent: the repo's when it exists. */
   scripts?: Partial<Record<string, string>>
   /** Write each run's log lines here too. */
@@ -3703,12 +3705,12 @@ export class Harness {
    * after `end` is listed as well and named in `late`, unless a later process has the number now (PROCWATCH_PS1 `TREE`).
    */
   _tree(pid: number, since: bigint, end: bigint, open: boolean): Promise<{ tree: Proc[]; late: Proc[] }> {
-    return watchTree(`TREE ${pid} ${since} ${end}${open ? ' open' : ''}`, this.opts.waitMs)
+    return watchTree(`TREE ${pid} ${since} ${end}${open ? ' open' : ''}`, this.opts.answerMs ?? this.opts.waitMs)
   }
 
   /** @internal The live processes running the executable at `path` (Windows). */
   _runningImage(path: string): Promise<Proc[]> {
-    return watchQuery(`EXE ${Buffer.from(path, 'utf8').toString('base64')}`, this.opts.waitMs)
+    return watchQuery(`EXE ${Buffer.from(path, 'utf8').toString('base64')}`, this.opts.answerMs ?? this.opts.waitMs)
   }
 
   /**
@@ -3722,7 +3724,7 @@ export class Harness {
   /** @internal `_killVerified`, answering each process ended by its number and creation time. */
   async _endVerified(procs: readonly Proc[], image?: string): Promise<Proc[]> {
     if (procs.length === 0) return []
-    return watchQuery(`KILL ${image ? Buffer.from(image, 'utf8').toString('base64') : '-'} ${procs.map((p) => `${p.pid}@${p.created}`).join(' ')}`, this.opts.waitMs)
+    return watchQuery(`KILL ${image ? Buffer.from(image, 'utf8').toString('base64') : '-'} ${procs.map((p) => `${p.pid}@${p.created}`).join(' ')}`, this.opts.answerMs ?? this.opts.waitMs)
   }
 
   /**
@@ -3757,7 +3759,8 @@ export class Harness {
    * joint row's is its child budget, 195 s a row on CI: a fault that broke every joint row could otherwise end as a
    * cancelled job with no message). (3) A kill returns before Windows has taken
    * the process off its list (the leftover row: ended and named as left in one settle), so after the kills the tree is
-   * read again, within the harness's wait, until nothing ended is listed; only then is what is left named.
+   * read again until nothing ended is listed; only then is what is left named. That lasts at most what this settle has
+   * left of the harness's wait, and 5 s where it has less: a joint row's settle may have run for 195 s, its test ends at 240 s.
    */
   async _settleRun(run: RunRef, waitMs: number, imagesMs = waitMs): Promise<Settled> {
     const t0 = Date.now()
@@ -3865,12 +3868,14 @@ export class Harness {
     const ended = await this._endVerified(before)
     for (const img of now.images) ended.push(...(await this._endVerified(await this._runningImage(img), img)))
     killed.push(...ended.map((p) => p.pid))
-    // What was ended leaves the list a moment after its kill (#1111): looked for again until it has, within the wait.
+    // What was ended leaves the list a moment after its kill (#1111): looked for again until it has, within the rest of
+    // the wait (at least 5 s, never more than the wait).
+    const goneMs = Math.min(this.opts.waitMs, Math.max(5_000, this.opts.waitMs - waitedMs))
     const gone = new Set(ended.map((p) => `${p.pid}@${p.created}`))
     const listed = (tree: readonly Proc[]): Proc[] => tree.filter((p) => gone.has(`${p.pid}@${p.created}`))
     const killedAt = Date.now()
     let after = await look()
-    while (listed(after.tree).length > 0 && Date.now() - killedAt < this.opts.waitMs) {
+    while (listed(after.tree).length > 0 && Date.now() - killedAt < goneMs) {
       await nap(25)
       after = await look()
     }

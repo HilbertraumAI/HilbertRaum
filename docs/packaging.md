@@ -1458,9 +1458,10 @@ the apply. Its end is read from Node's clock and the apply's creation time is th
 reads behind, the apply looked made after that end, was not counted as the run's, and the row was judged
 before the apply had written a line. And a kill returns before Windows has taken the process off its list,
 so a process just ended was named as left running. The first look after the end now counts such a child, a
-joint row waits for what its apply must leave, and the harness looks again until what it ended is gone, each
-within a bound. **What to look for on a run:** that the two clocks disagreed is inferred (an end read 16 ms
-early gives CI's failure exactly). A Windows leg that meets the case prints one line,
+row that runs a start file and then the real apply script waits for what that script must leave, and the
+harness looks again until what it ended is gone, each within a bound. **What to look for on a run:** that
+the two clocks disagreed is inferred (an end read 16 ms early gives CI's failure exactly). A Windows leg that
+meets the case prints one line,
 `apply-harness (#1111): … process(es) stamped after their script's end as Node read it, by … ms …`: up to
 about 16 ms fits one timer tick, more a step of the clock. A red row in these files is read, not re-run: its
 log says what the harness saw.
