@@ -714,7 +714,9 @@ function SaveStateLine({
             ? t('review.autosave.saved')
             : ''}
       </span>
-      <span className="review-save-error" role="alert">
+      {/* #1137: the alert role only while a failure is shown. An always-mounted empty role="alert" makes Chromium
+          raise an alert event on every review open. The failure arrives with its text, so it is announced as it lands. */}
+      <span className="review-save-error" role={state === 'error' ? 'alert' : undefined}>
         {state === 'error' && (
           <>
             {/* #807: always the lead (what it means: not saved yet), then the failed call's own message, whose

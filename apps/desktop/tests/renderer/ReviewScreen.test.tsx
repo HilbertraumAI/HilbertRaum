@@ -1315,13 +1315,12 @@ describe('ReviewScreen — live regions exist before their text arrives (#837)',
     expect(statusBefore).toContain(title.closest('[role="status"]'))
   })
 
-  it('the auto-save line’s regions are mounted before the first edit: Saving… and a failure land inside them', async () => {
+  it('the auto-save line’s status region is mounted before the first edit: Saving… lands inside it, and a failure lands in an alert', async () => {
     const updateEvidenceReviewItem = vi.fn(async () => {
       throw new Error("Error invoking remote method 'evidence:updateItem': Error: database or disk is full")
     })
     await renderReview({ api: { updateEvidenceReviewItem } })
     const statusBefore = screen.getAllByRole('status')
-    const alertBefore = screen.getAllByRole('alert')
 
     fireEvent.click(
       within(screen.getAllByRole('listitem')[0]).getByRole('radio', {
@@ -1331,7 +1330,28 @@ describe('ReviewScreen — live regions exist before their text arrives (#837)',
     const saving = screen.getByText(t('en', 'review.autosave.saving'))
     expect(statusBefore).toContain(saving.closest('[role="status"]'))
     const failure = await screen.findByText(/database or disk is full/)
-    expect(alertBefore).toContain(failure.closest('[role="alert"]'))
+    expect(failure.closest('[role="alert"]')).not.toBeNull()
+  })
+
+  // #1137: the save line's alert region is empty when a review opens, and Chromium raises an alert event for it. The
+  // role now comes with a failure only, so the line holds no alert until a save fails.
+  it('save line has no alert role before a save error', async () => {
+    const DISK = "Error invoking remote method 'evidence:updateItem': Error: database or disk is full"
+    const updateEvidenceReviewItem = vi.fn(async () => {
+      throw new Error(DISK)
+    })
+    await renderReview({ api: { updateEvidenceReviewItem } })
+    const lineBefore = document.querySelector('.review-save-state') as HTMLElement
+    expect(lineBefore.querySelector('[role="alert"]')).toBeNull()
+
+    fireEvent.click(
+      within(screen.getAllByRole('listitem')[0]).getByRole('radio', {
+        name: new RegExp(t('en', 'review.decision.supported'))
+      })
+    )
+    const failure = await screen.findByText(/database or disk is full/)
+    const lineAfter = document.querySelector('.review-save-state') as HTMLElement
+    expect(lineAfter.querySelector('[role="alert"]')).toBe(failure.closest('[role="alert"]'))
   })
 })
 
