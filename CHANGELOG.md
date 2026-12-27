@@ -148,6 +148,31 @@ does work in 0.1.67 is told in its own section below. The ten entries about it s
   `-ReleaseEnvelope` (`--release-envelope`): a Kit is built only from a published, signed release's own apps and
   start files, and no drive passes the final check before the project's release keys exist.
 
+### Fixed
+
+- **An antivirus scan or a backup that is reading the AI engine no longer makes the app blame your AI model.** On
+  Windows, if another program was using one of the engine's files at the moment a model started, the app could say the
+  model "could not be loaded on this computer" and not try it again until the next restart, or switch the graphics
+  card off. Now it says that the AI engine could not read one of its files just now and asks you to try again in a
+  minute; the model and the graphics card stay as they were. Dictation, audio import, translation, image questions and
+  document search handle it the same way. If Windows refuses one of the engine's files for good (a security program or
+  a file permission), the AI Model screen says that Windows security blocked the engine instead of blaming the model
+  (#1102).
+- **A freshly installed AI engine that loses a file can be installed again.** If a security program takes or changes a
+  file of the engine right after its install, the AI Model screen now says so, asks you to allow the engine's files in
+  that program first, and offers **Install the AI engine again**. Before, it named the Visual C++ Redistributable as the
+  likely cause on Windows and offered no new install. The same goes for the voice engine. If the file goes only after
+  the app has checked the engine, the app notices it, and offers the new install, once HilbertRaum was restarted (#1026).
+- **When a virus scanner removes a file of the AI engine during its installation**, the message no longer blames the
+  download's layout. It says to try again (#1017).
+- **Cleaning up after an engine install no longer reaches through a link** placed at one of the installer's temporary
+  folders on the drive (#1120).
+- **HilbertRaum now also says why the model in use was not started when another model's definition is broken.** One
+  broken file in the drive's `model-manifests/` folder used to silence the notice that the model in use isn't
+  available in this version, although the file was another model's. Now only a file or folder that cannot be read just
+  now, or a broken definition that may be that model's own, holds the notice back. The notice also no longer appears
+  when the drive's `model-manifests/` folder cannot be read for a moment (#1062).
+
 ## [0.1.67] — 2026-12-30
 
 A pre-release for testers. New, in short: voice dictation can be installed on a Mac and on Linux, the built-in skills come
