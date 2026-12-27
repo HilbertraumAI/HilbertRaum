@@ -5455,11 +5455,12 @@ restart, install. Three things blocked an in-app repair:
   reinstall replaced is a fresh copy itself. The banner then says the files are
   probably not the cause, points Windows users to the Visual C++ Redistributable (the
   presence-only check in §7), and offers no second reinstall. Diagnostics says "reported damaged
-  right after a fresh install".
+  right after a fresh install". *Amended by #1026 (§16): when the check before the start found a file of
+  the fresh copy gone or changed, the reinstall is offered again.*
 - **Renderer:** `EngineProblemNotice` takes an optional `reinstall` slot. `ModelsScreen` fills it
   from `engineJobControls`, the progress, Cancel, error and gate controls shared with the
   install banners. The slot is filled only for `engineProblemOffersReinstall` (damaged files, not
-  `afterInstall`) and for a family in `reinstallableFamilies`. Check again is disabled while the
+  `afterInstall`, but for §16's case) and for a family in `reinstallableFamilies`. Check again is disabled while the
   reinstall runs, and a toast confirms a finished one. The chat engine's banner suppresses the
   deep-link scroll (the "Voice dictation" #539 amendment).
 
@@ -5700,7 +5701,7 @@ install never fetches it.
   takes a list and adds it, so a later `cpu/`-only install leaves the main build fresh), and a fresh
   `cpu/` copy refused as damaged is marked `afterInstall` like a fresh main build (§8, §10).
 - **The IPC gate** (`registerEngineIpc.ts`): `repairable` applies the renderer's own
-  `engineProblemOffersReinstall` (damaged files, not `afterInstall`), and the reinstall passes the
+  `engineProblemOffersReinstall` (damaged files, not `afterInstall`; §16 has the exception), and the reinstall passes the
   refused builds to the manager (`reinstallBuilds`).
 - **The manager** (`runtime-download.ts`): a reinstall takes each named family's main build and/or its
   `cpu/` net plan (#516's `EnginePlan.cpuNet`, an `InstallStep` with `main: false`). The `cpu/` net is
@@ -6022,6 +6023,32 @@ was measured on b12110 with a model):
   through the real verifier, and the dropped `ok`); `runtime-ladder-exit-wiring.test.ts` "#1102" (the
   ladder over the real `LlamaServer`: the notice, no latch, and the next start in the same session on the
   GPU); `engine-load.test.ts` (0xC0000022); `engine-health.test.ts` (its heal of the GPU flag).
+
+### §16 #1026 amendment — a fresh copy that lost a file can be installed again (2026-12-27)
+
+`afterInstall` (§8) was made for a whole fresh copy that the loader still refuses: its files are not the
+cause. Since #1012 (§13) the check before the start reports `files-damaged` too, and there a file of the copy
+**is** gone or changed, most often because an antivirus program took it again. Such a verdict carried
+`afterInstall` as well, so the screen blamed the Visual C++ runtime and offered no reinstall.
+
+- **The rule** (`shared/engine-problem.ts`). An `afterInstall` verdict whose `exit` is `'not started'`
+  (`ENGINE_NOT_STARTED`, the one constant `reportDamagedEngineFiles` writes and the copy reads) is a fresh copy
+  that lost a file. It offers the reinstall again, every time (owner decision 2026-12-27; design-guidelines
+  §11.17), and its reason is `models.engineProblem.filesMissingAfterInstall`: a security program may have done it,
+  allow the engine's files there first, then install again. Where the drive's policy forbids the download the
+  reason is `filesDamaged`, which points to the troubleshooting guide. A refusal by the loader keeps §8's two
+  sentences and no reinstall. The flag itself, Diagnostics' phrase and the verdict store are unchanged, and the IPC
+  gate follows, since `repairable` asks the same function.
+- **Not covered: a file taken after the session's check passed.** The check keeps its `ok` for the session, and
+  the probe that follows a chat-engine install is what asks first. When a library goes after that, the loader refuses
+  the program (0xC0000135, the three system DLLs present), the verdict is §8's, and the user reads the Visual C++
+  sentence without a reinstall. "Check again" starts the program on the kept `ok` and answers the same. #1102 drops
+  the kept `ok` for a held file only (§15), not here. After a restart of the app the check finds the file gone, and
+  the ordinary "Install it again to replace them" with its button comes up (all three run on 2026-12-27 through the
+  real ladder and verifier, with a stand-in for the process). A library the engine loads by itself while it runs
+  (`ggml-vulkan.dll`) ends nothing when it goes after the check: the model runs on the processor without a notice.
+- **Tests:** `EngineProblem.test.tsx` (the offer and the sentence; the policy row); `engine-consent-ipc.test.ts`
+  "#1026" (installed, a file changed, refused by the real check, installed again through the real handler).
 
 ## In-app engine updates — design record (#516, 2026-10-05)
 

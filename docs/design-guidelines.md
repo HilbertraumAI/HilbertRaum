@@ -2074,9 +2074,19 @@ Engineering record: `architecture.md` "Engine load failures" §8.
    replaces the `cpu/` net too when the OS refused it (alone, when the main build ran fine), so the
    same sentence follows a fresh `cpu/` copy that is refused again. Check again checks the `cpu/` net
    when it is the only program refused, instead of saying the engine runs again.
+   **One exception (#1026, owner 2026-12-27): a fresh copy that lost a file.** When the check before the
+   start found one of its files gone or changed, the files ARE the cause, and a security program on the
+   computer most often is behind it. Then the reinstall is offered again, however often that happens, and
+   the sentence gives the order that can end it: "It was just installed, and one of its files is already
+   missing or damaged. A security program on this computer (an antivirus program, for example) may have
+   removed or changed it. If so, first allow the engine's files in that program. Then install the engine
+   again." "If so" leaves the way open for everyone without such a program. It names no button (one sentence
+   serves both engines) and does not point to the guide, which holds the rest: a file restored from
+   quarantine needs only Check again, and what to do when the program takes the file again. Where the
+   drive's policy forbids the download, the sentence is point 2's, with the guide.
 5. **Copy:** `models.engineProblem.{filesDamagedReinstall, filesDamagedAfterInstall,
-   filesDamagedAfterInstallWin, reinstall, voiceReinstall, reinstalled, voiceReinstalled}`,
-   `diag.engine.reason.filesDamagedAfterInstall`, `main.engine.nothingToRepair` (en + de).
+   filesDamagedAfterInstallWin, filesMissingAfterInstall, reinstall, voiceReinstall, reinstalled,
+   voiceReinstalled}`, `diag.engine.reason.filesDamagedAfterInstall`, `main.engine.nothingToRepair`.
    **Tests:** `EngineProblem.test.tsx` "Install the engine again (#532)".
 
 ### 11.18 A file attached in a chat that can't be read yet — design record (IMPLEMENTED 2026-10-05, #570–#573)

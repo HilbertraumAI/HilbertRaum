@@ -3662,7 +3662,10 @@ All of these are decided scope, not oversights; the design record's §7 carries 
 - **A second refusal of a fresh copy is not a damaged copy.** If the copy the app just installed
   is refused as damaged too, the banner says its files are probably not the cause (on Windows,
   usually an outdated Visual C++ Redistributable) and offers no second reinstall. That marker
-  lasts until the app restarts.
+  lasts until the app restarts. When the app's own check found a file of the new copy gone or changed, it
+  says that instead and offers the reinstall again (#1026). It checks each engine once per session, so a
+  file that an antivirus program takes after that check still brings the sentence about the Visual C++
+  Redistributable, also after "Check again", until the app restarts.
 
 ## GPU acceleration ([`architecture.md`](architecture.md) GPU record)
 

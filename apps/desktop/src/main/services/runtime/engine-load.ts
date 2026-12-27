@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { EngineProblem, EngineProblemFamily, EngineProblemReason } from '../../../shared/types'
+import { ENGINE_NOT_STARTED } from '../../../shared/engine-problem'
 import { invalidateBinaryVerification } from '../binary-verifier'
 import { log } from '../logging'
 
@@ -376,7 +377,8 @@ const dropListeners = new Set<(family: EngineProblemFamily, why: EngineVerdictDr
 /**
  * #532: the programs each family's engine install put on the drive THIS session — fresh copies,
  * checked against their pinned SHA-256 before they were unpacked. A "its own files are damaged"
- * verdict about one of them is marked `afterInstall`: installing it once more would not help. #670:
+ * verdict about one of them is marked `afterInstall`: installing it once more would not help (#1026: unless the check
+ * before the start found a file of it gone or changed, `shared/engine-problem.ts`). #670:
  * so is every later damaged-files report of that verdict, whichever program it is about. #678: the
  * main build and, when the job replaced it too, the `cpu/` net.
  */
@@ -441,7 +443,7 @@ export function reportDamagedEngineFiles(
     family,
     reason: 'files-damaged',
     os: osOf(platform),
-    exit: 'not started',
+    exit: ENGINE_NOT_STARTED,
     ...(about.pinFolder === true ? { pinFolder: true } : {})
   }
   reportEngineProblem(problem, binPath)
