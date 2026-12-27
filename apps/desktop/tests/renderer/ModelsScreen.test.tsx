@@ -3113,15 +3113,20 @@ describe('ModelsScreen — knowledge-pack tools row (#339 P8-2)', () => {
     expect(install).toHaveAccessibleDescription(reason)
   })
 
-  // The tools are named as missing, but there is nothing the dialog could state (#1105).
-  it('#1105: Install… stays disabled when the status carries no details of the tools', async () => {
-    const getEngineStatus = vi.fn(async () => engineWithMissingTools({ optionalFamilies: [] }))
+  // The screen's own read names the tools as missing; the row's own read of their details then fails (#1105).
+  it('#1105: when the tools’ details cannot be read, Install… stays disabled and the row says why, blaming no policy', async () => {
+    const getEngineStatus = vi.fn(async () => engineWithMissingTools())
+    getEngineStatus
+      .mockImplementationOnce(async () => engineWithMissingTools())
+      .mockImplementationOnce(async () => {
+        throw new Error("Error invoking remote method 'engine:status': Error: The drive did not answer.")
+      })
     stubModelsApi({ getEngineStatus })
     render(<ModelsScreen />)
     const row = (await screen.findByText('Knowledge-pack tools: not installed')).parentElement!
-    await waitFor(() => expect(getEngineStatus.mock.calls.length).toBeGreaterThan(1)) // the row's own read
-    await act(async () => {}) // the answered read has landed
+    expect(await within(within(row).getByRole('status')).findByText('The drive did not answer.')).toBeInTheDocument()
     expect(within(row).getByRole('button', { name: 'Install…' })).toBeDisabled()
+    expect(within(row).queryByText(t('en', 'models.downloads.blockedByPolicy'))).not.toBeInTheDocument()
   })
 
   it('#1105: a refused start is announced in the row, and Install… can be pressed again', async () => {
