@@ -74,6 +74,9 @@ function yamlFiles(dir) {
   })
 }
 
+/** `loadReaders`' one answer: a second check in the same process does not register the import hook again. */
+let readers
+
 /** The catalog as a flat list: `{ yaml, url, sha256, size, withdrawn, engine }`, or `{ yaml, unread }` for a file the app refuses. */
 function readCatalog(dir, { validateManifest, validateRuntimeSources, parse }) {
   const entries = yamlFiles(dir).sort().flatMap((path) => {
@@ -203,7 +206,7 @@ async function inParallel(items, work) {
  * `io` is `{ fetch, print(line), wait(ms) }`. Throws for a folder that cannot be read.
  */
 export async function checkCatalogDrift(dir, io) {
-  const entries = readCatalog(dir, await loadReaders())
+  const entries = readCatalog(dir, await (readers ??= loadReaders()))
   const results = await inParallel(entries, async (entry) => ({ entry, ...(await judge(entry, io)) }))
   for (const { entry, state, detail } of results) {
     const name = entry.url === undefined ? '' : `  ${basename(new URL(entry.url).pathname)}`
