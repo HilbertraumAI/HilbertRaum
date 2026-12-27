@@ -233,6 +233,7 @@ export async function checkProgramLoads(
     child.once('error', (err: unknown) => {
       const failure = classifySpawnError(err, deps.platform)
       if (failure) refused(failure, String(err))
+      else noteEngineFileHeld(binPath, err) // #1102, as for a spawn that throws
       finish(failure ? 'refused' : 'unchecked')
     })
     child.once('close', (code: unknown, signal: unknown) => {
