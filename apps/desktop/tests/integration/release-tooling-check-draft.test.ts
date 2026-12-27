@@ -1214,6 +1214,13 @@ function partialClone(source: string, clone: string, filter: string): void {
   gitIn(source, ['config', 'uploadpack.allowFilter', 'true'])
   gitIn(source, ['clone', '-q', `--filter=${filter}`, pathToFileURL(source).href, clone])
 }
+/** A whole clone of `source` that lost one file's content, `<rev>:<path>`. */
+function cloneWithout(source: string, clone: string, file: string): void {
+  // The source's loose objects, copied: unlinkSync throws where git had packed them, so the row never runs on a whole clone.
+  gitIn(source, ['clone', '-q', '--no-hardlinks', source, clone])
+  const blob = gitIn(clone, ['rev-parse', file]).trim()
+  unlinkSync(join(clone, '.git', 'objects', blob.slice(0, 2), blob.slice(2)))
+}
 
 describeTools('check-draft: the checkout’s tags against GitHub’s, in pre and post (T5.3 review m-5)', () => {
   it('refuses a release tag the checkout does not hold, before it reads anything at it', async () => {
@@ -1250,25 +1257,28 @@ describeTools('check-draft: the checkout’s tags against GitHub’s, in pre and
   // git answers "missing" for release 1's keys.json in these clones, as for a tag without one: read so, the check finds no
   // release 1 and approves the release under its own keys alone. Release 1's set is not the release's own here, whose
   // file every clone holds (HEAD's).
-  const lacksContent = `${KEYS_FILE} at ${RELEASE1}: the tag holds this file, but the checkout does not hold its content (a partial clone, or a damaged one): run the check from a full clone`
+  const CONTENT = 'the tag holds this file, but the checkout does not hold its content (a partial clone, or a damaged one): run the check from a full clone'
   it.each<[string, (source: string, clone: string) => void, string]>([
-    ['a partial clone, which lacks the files of older tags (git clone --filter=blob:none)', (source, clone) => partialClone(source, clone, 'blob:none'), lacksContent],
-    ['a partial clone that lacks the folders of older tags too (--filter=tree:0)', (source, clone) => partialClone(source, clone, 'tree:0'), `${KEYS_FILE} at ${LOWEST_RECORDED} cannot be read from the checkout (git exit 128)`],
-    [
-      'a clone made without a filter that lost the content of release 1’s keys.json',
-      (source, clone) => {
-        // The source's loose objects, copied: unlinkSync throws where git had packed them, so the row never runs on a whole clone.
-        gitIn(source, ['clone', '-q', '--no-hardlinks', source, clone])
-        const blob = gitIn(clone, ['rev-parse', `refs/tags/${RELEASE1}:${KEYS_FILE}`]).trim()
-        unlinkSync(join(clone, '.git', 'objects', blob.slice(0, 2), blob.slice(2)))
-      },
-      lacksContent
-    ]
+    ['a partial clone, which lacks the files of older tags (git clone --filter=blob:none)', (source, clone) => partialClone(source, clone, 'blob:none'), `${KEYS_FILE} at ${RELEASE1}: ${CONTENT}`],
+    ['a partial clone that lacks the folders of older tags too (--filter=tree:0)', (source, clone) => partialClone(source, clone, 'tree:0'), `${KEYS_FILE} at ${LOWEST_RECORDED}: the checkout does not hold the tag's file list (a partial clone, or a damaged one): run the check from a full clone`],
+    ['a clone made without a filter that lost the content of release 1’s keys.json', (source, clone) => cloneWithout(source, clone, `refs/tags/${RELEASE1}:${KEYS_FILE}`), `${KEYS_FILE} at ${RELEASE1}: ${CONTENT}`]
   ])('refuses %s, never reads release 1 as a tag without a keys.json (#1076)', async (_name, makeClone, why) => {
     const w = cdWorld('tags-partial', { supported: [], release1Keys: [TEST_KEYS[0].spki] })
     const checkout = join(w.root, 'clone')
     makeClone(w.checkout, checkout)
     await refusedCheck(w, why, { checkout })
+  })
+
+  // The two files the check reads on their own at the release tag. The partial clone's own commit is a later one here, with
+  // another list; the release tag's keys.json is read on its own when the tag is no v* tag (a dry run's).
+  it.each<[string, CdOptions, (source: string, clone: string) => void, string]>([
+    ['the supported tags’ list', { headList: [] }, (source, clone) => partialClone(source, clone, 'blob:none'), `${SUPPORTED_FILE.join('/')} at v1.2.0`],
+    ['the keys.json of a tag that is no v* tag', { tag: 'dryrun-1.2.0', supported: [], release1Keys: [], ownKeys: [TEST_KEYS[0].spki] }, (source, clone) => cloneWithout(source, clone, `refs/tags/dryrun-1.2.0:${KEYS_FILE}`), `${KEYS_FILE} at dryrun-1.2.0`]
+  ])('refuses a clone that lacks %s, and never says that the release tag holds none (#1076)', async (_name, options, makeClone, where) => {
+    const w = cdWorld('tags-own-files', options)
+    const checkout = join(w.root, 'clone')
+    makeClone(w.checkout, checkout)
+    await refusedCheck(w, `${where}: ${CONTENT}`, { checkout })
   })
 
   it('approves, and passes after the publish, beside another release’s draft whose tag does not exist yet: a draft is no published release (the re-check’s N12; T5.3 re-check N-2)', async () => {

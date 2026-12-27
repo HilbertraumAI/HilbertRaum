@@ -6622,8 +6622,8 @@ a supported tag are the `requires` of that tag's own published envelope (T5.3 Q3
      without one: git gives the same answer, `missing`, for both, so the check asks each such tag's tree
      (`refuseNotInClone`; issue #1076). It asks the objects, not the clone's partial-clone settings, so a
      damaged clone is refused too and a clone that holds every file is not. The pins'
-     `runtime-sources.yaml` is read the same way. With 55 tags it adds 2 to 5 s. The ritual still asks
-     for a full clone (T5.8 checklist, S-1).
+     `runtime-sources.yaml` and the files read at the release tag alone are read the same way. With 55
+     tags it adds 2 to 5 s. The ritual still asks for a full clone (T5.8 checklist, S-1).
    - **The owner's addresses, for every kind** (`kit`, `fix`, `diy`, and in a dry run; the wave review's
      M-1). The check reads `shared/update-address.ts` from git at the release tag and refuses the draft
      while `UPDATE_ADDRESS`, `REGISTRATION_ADDRESS` or `SUPPORT_CONTACT` there still has a host on

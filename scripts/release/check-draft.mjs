@@ -362,23 +362,28 @@ function commitOf(checkout, rev) {
   }
 }
 /**
- * The blob `path` at the commit `commit`, or null on git's exit 128: the tree there holds no such file, or the clone does
- * not hold the file's content (notInClone; GIT_NO_LAZY_FETCH). A caller that lets null pass asks treeLists first.
+ * The blob `path` at the commit `commit`, or null where the tree there lists no such file. git ends with 128 for a file
+ * the clone lacks too (GIT_NO_LAZY_FETCH): that is refused (notInClone). `where` names the file and the tag.
  */
-function blobAt(checkout, commit, path, what) {
+function blobAt(checkout, commit, path, where) {
   try {
     return git(checkout, ['cat-file', 'blob', `${commit}:${path}`])
   } catch (err) {
-    if (err?.status === 128) return null
-    refuse(`${what} cannot be read from the checkout (${gitFault(err)})`)
+    if (err?.status !== 128) refuse(`${where} cannot be read from the checkout (${gitFault(err)})`)
+    if (treeLists(checkout, commit, path, where)) refuse(notInClone(where))
+    return null
   }
 }
-/** Whether the tree at the commit `commit` lists `path`, whether or not the clone holds its content. */
-function treeLists(checkout, commit, path, what) {
+/**
+ * Whether the tree at the commit `commit` lists `path`, whether or not the clone holds its content. git ends with a code
+ * of its own where the clone lacks a tree on the way (`git clone --filter=tree:<n>`: 128 for the first, 1 for a folder's).
+ */
+function treeLists(checkout, commit, path, where) {
   try {
     return git(checkout, ['ls-tree', '--full-tree', '--name-only', commit, '--', path]).length > 0
   } catch (err) {
-    refuse(`${what} cannot be read from the checkout (${gitFault(err)})`)
+    if (typeof err?.status === 'number') refuse(`${where}: the checkout does not hold the tag's file list (a partial clone, or a damaged one): run the check from a full clone`)
+    refuse(`${where} cannot be read from the checkout (${gitFault(err)})`)
   }
 }
 /** The refusal of a file (`where`) that the tag's tree lists and the clone does not hold: a partial or a damaged clone. */
@@ -571,7 +576,7 @@ function keySetAtTag(core, facts, tag, missing = `the checkout holds no tag ${ta
   else {
     const commit = commitOf(facts.checkout, `refs/tags/${tag}`)
     if (commit === null) refuse(missing)
-    bytes = blobAt(facts.checkout, commit, KEYS_JSON, `the keys.json of ${tag}`)
+    bytes = blobAt(facts.checkout, commit, KEYS_JSON, `${KEYS_JSON} at ${tag}`)
   }
   if (bytes === null) refuse(`the keys.json of ${tag} is absent at the tag`)
   const keys = readKeySet(core, tag, bytes)
@@ -620,7 +625,6 @@ function checkTypedAddresses(io, checkout, commit, tag) {
   const untyped = "no release of any kind ships before the owner's addresses are typed (record §3.3; O4, O15)"
   const bytes = blobAt(checkout, commit, UPDATE_ADDRESS_MODULE, where)
   if (bytes === null) {
-    if (treeLists(checkout, commit, UPDATE_ADDRESS_MODULE, where)) refuse(notInClone(where))
     io.print(`${TOOL}: ${where}: no such file, so no address to check`)
     return
   }
@@ -657,7 +661,7 @@ const isMonth = (text) => typeof text === 'string' && /^[2-9][0-9]{3}-(?:0[1-9]|
  * (after the A-Z fold). Sorted oldest first (SemVer).
  */
 function supportedTags(core, duties, checkout, commit, releaseTag) {
-  const bytes = blobAt(checkout, commit, SUPPORTED_TAGS_FILE, SUPPORTED_TAGS_FILE)
+  const bytes = blobAt(checkout, commit, SUPPORTED_TAGS_FILE, `${SUPPORTED_TAGS_FILE} at ${releaseTag}`)
   if (bytes === null) refuse(`the release tag ${releaseTag} holds no ${SUPPORTED_TAGS_FILE}`)
   return readSupportedTags(core, duties, bytes, releaseTag)
 }
