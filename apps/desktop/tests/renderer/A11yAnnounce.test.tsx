@@ -67,8 +67,21 @@ describe('ErrorBanner persistent alert region (M-U1)', () => {
   it('the wrapper itself is the only live region, and it stays assertive', () => {
     render(<ErrorBanner message="Import failed" />)
     expect(errorRegion()).toHaveTextContent('Import failed')
-    expect(screen.queryAllByRole('alert')).toHaveLength(0)
+    expect(screen.queryAllByRole('alert')).toHaveLength(1)
     expect(screen.queryAllByRole('status')).toHaveLength(0)
+  })
+
+  // A region that comes into the page already holding its message (the chat's layout comes back with an error in it) is
+  // no text change in a mounted region: without the role Windows gets no event for it at all (measured, #1093).
+  it('is an alert when it is mounted already holding its message, and keeps the role as the text goes and comes', () => {
+    const { rerender } = render(<ErrorBanner message="Import failed" />)
+    const region = errorRegion()
+    expect(screen.getByRole('alert')).toBe(region)
+    expect(region).toHaveTextContent('Import failed')
+    // The role set again together with a text would be a second alert to Chromium.
+    rerender(<ErrorBanner message={null} />)
+    expect(screen.getByRole('alert')).toBe(region)
+    expect(region).toBeEmptyDOMElement()
   })
 
   it('calls onDismiss from the inner Banner dismiss button', () => {

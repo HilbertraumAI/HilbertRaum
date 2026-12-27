@@ -4112,13 +4112,17 @@ inside the other silences the outer one.**
   re-verification (Narrator, on a real failure and on a wrong-password unlock) is still
   outstanding** — the DOM half is pinned, the audible half needs the hardware box.
 
-  Since #1093 `ErrorBanner`'s container and the AI Model screen's copy of it are `aria-live="assertive" aria-atomic="true"`
-  and no longer `role="alert"`: Chromium raises an alert event for every `role="alert"` element that comes into the page, an
-  empty one too, so opening a screen raised an empty alert (one per card on the AI Model screen). The events for a message
-  are the same two as before (UI Automation and MSAA, measured on Windows). Two regions keep the role and still raise one
-  empty alert each when they come into the page: the lock screen's failure banner (`WorkspaceGate.tsx`, one of the files
-  BUILD_STATE §5 item 3 lists as owner-first) and the save line of an evidence review (`ReviewScreen.tsx`; read from the
-  code, not measured). The by-ear check above is owed for the new shape too.
+  Since #1093 `ErrorBanner`'s container, which the AI Model screen's download panel shares, is `aria-live="assertive"
+  aria-atomic="true"` and has `role="alert"` only where it comes into the page already holding a message: Chromium raises
+  an alert event for every `role="alert"` element that comes into the page, an empty one too, so opening a screen raised an
+  empty alert (one per card on the AI Model screen). Measured on Windows (UI Automation and MSAA events, no screen reader):
+  a message that comes into the mounted region, or changes in it, raises the same two events as before; a region that comes
+  into the page with its message in it, as the chat's does when its layout comes back, raises both with the role and none
+  without it, so it keeps the role there. The price of the shape without the role: UI Automation calls the region a group
+  instead of an alert, and someone who reads through the page no longer meets the word "alert" at the message. Two regions
+  always have the role and still raise one empty alert each when they come into the page: the lock screen's failure banner
+  (`WorkspaceGate.tsx`, one of the frozen files of BUILD_STATE §5 item 3) and the save line of an evidence review
+  (`ReviewScreen.tsx`; read from the code, not measured). The by-ear check above is owed for the new shape too.
 
 Accepted as-is, with reasons:
 

@@ -341,9 +341,11 @@ The current dark palette survives as the dark theme (lightly tuned per §4.3).
 - **Error announcements (#151 D-5).** Error slots use the shared always-mounted `ErrorBanner`
   (`components/ErrorBanner.tsx`), never the raw `{error && <Banner tone="error">…}` idiom —
   a freshly inserted pre-filled alert is missed by many screen readers (M-U1); the mounted
-  region announces the FIRST failure too. The region is
-  `aria-live="assertive" aria-atomic="true"` and never `role="alert"`: Chromium raises an alert
-  event for every `role="alert"` element that comes into the page, an empty one too (#1093).
+  region announces the FIRST failure too. The region (`ErrorRegion`, for a caller that fills it
+  itself) is `aria-live="assertive" aria-atomic="true"` and has `role="alert"` only where it comes
+  into the page already holding its message: Chromium raises an alert event for every
+  `role="alert"` element that comes into the page, an empty one too, and none for a filled region
+  without the role (#1093).
   **`role="status"` is itself a live region** (implicit
   `aria-live="polite"`), so NOTHING inside an always-mounted region may carry `role="status"`
   or `role="alert"`: the nearest live-region ancestor governs, and a nested one is inserted

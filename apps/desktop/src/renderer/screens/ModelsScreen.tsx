@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Badge, Banner, Button, ConfirmDialog, EmptyState, EngineProblemNotice, ErrorBanner, KnowledgePackToolsDialog, OcrInstallControl, OcrInstallDialog, Progress, SegmentedControl, Spinner, useToast, type BadgeTone, type EngineProblemReinstall } from '../components'
+import { Badge, Banner, Button, ConfirmDialog, EmptyState, EngineProblemNotice, ErrorBanner, ErrorRegion, KnowledgePackToolsDialog, OcrInstallControl, OcrInstallDialog, Progress, SegmentedControl, Spinner, useToast, type BadgeTone, type EngineProblemReinstall } from '../components'
 import {
   availableFamilies,
   groupModelVariants,
@@ -1959,11 +1959,12 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
               the identity, so naming it twice would be redundant. */}
           {!panelRowRendered && <strong>{panelName}</strong>}
           {/* ONE always-mounted live node for the whole panel lifetime: empty while the download
-              runs, filled on the terminal transition. Same wrapper shape as ErrorBanner (audit
-              M-U1, #1093) — a live region that only appears at failure is not reliably announced.
+              runs, filled on the terminal transition. ErrorBanner's own region (audit M-U1, #1093) —
+              a live region that only appears at failure is not reliably announced; a panel that
+              comes back with its result in it (the screen opened again) is an alert.
               The Banners inside pass role={null}: role="status" is itself a live region, and a
               nested one swallows the announcement (#436). Nothing in here may carry a role. */}
-          <div className="error-banner-region" aria-live="assertive" aria-atomic="true">
+          <ErrorRegion filled={panelJob.status === 'failed' || (panelJob.status === 'done' && panelJob.unverified)}>
             {panelJob.status === 'failed' && (
               <Banner tone="error" role={null}>
                 <p>{t('models.download.failed', { name: panelName })}</p>
@@ -1977,7 +1978,7 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
                 {t('models.download.unverifiedAfter')}
               </Banner>
             )}
-          </div>
+          </ErrorRegion>
           {panelLive ? (
             panelModel && downloadSection(panelModel)
           ) : (

@@ -2068,9 +2068,9 @@ describe('ModelsScreen — terminal download results stay visible (PR #302 F2, B
     expect(screen.getByRole('region', { name: REGION })).toBe(region)
     expect(errorRegion(region)).toBe(alert)
     await waitFor(() => expect(alert).toHaveTextContent('the connection dropped'))
-    // #436: the panel keeps its own hand-rolled copy of the ErrorBanner wrapper, and it had the
-    // same defect — a nested Banner role="status" is a live region itself, so it swallowed the
-    // announcement. Nothing inside this alert may carry a live-region role.
+    // #436: the panel fills ErrorBanner's region itself, and it had the same defect — a nested
+    // Banner role="status" is a live region itself, so it swallowed the announcement. Nothing
+    // inside this region may carry a live-region role.
     expect(alert.querySelectorAll('[role], [aria-live]')).toHaveLength(0)
   })
 
@@ -2598,6 +2598,8 @@ describe('ModelsScreen — terminal download results stay visible (PR #302 F2, B
       expect(panel().queryByText(entry.displayName)).toBeNull()
       expect(cardFor(entry.displayName)).toBeVisible()
       expect(panel().getByText('connection reset')).toBeVisible()
+      // The panel came into the page with the result in it: an alert, or a screen reader is told nothing (#1093).
+      expect(panel().getByRole('alert')).toHaveTextContent('connection reset')
       expect(
         panel().getByText(t('en', 'models.download.failed', { name: entry.displayName }))
       ).toBeVisible()
