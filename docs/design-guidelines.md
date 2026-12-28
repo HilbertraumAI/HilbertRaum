@@ -2471,6 +2471,11 @@ macOS notice's values", §3.7, §5.7, §5.8, §8.4. Cite this section as **§11.
   link in the card's footer, "Updates and help…" (the create form has the same link); and in the banner
   of the card "HilbertRaum could not start", for the cause `other` only. The calm unlock card gains one
   line, not three (`app-updates.md` §3.4).
+- **The start file on Linux** (owner 2026-12-29). Texts name the start file "Start HilbertRaum" in every
+  language and on every system. On Linux a help that tells the user to double-click it (all but
+  `UPD-NOT-A-DRIVE`'s) is followed by one paragraph of its own (`updates.notice.linuxStartFile`), which
+  names the file `start-hilbertraum.sh`; the help itself stays one text for all systems. The menu entry it names is GNOME's own label in that
+  language, never our translation. Values: `app-updates.md` §5.7 "The start file on Linux".
 - **One primary per view** (§6). The import button is primary in Settings → Updates and in the sheet,
   and secondary inside a failure banner, where the card's own action (Unlock, Create) stays the primary,
   and while the old-file question stands, whose "Use this file anyway" is then the primary (secondary

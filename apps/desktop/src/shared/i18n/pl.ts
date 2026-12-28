@@ -3393,6 +3393,11 @@ export const pl: UiCatalog<'pl'> = {
   'updates.notice.reference': 'Kod referencyjny: {code}',
   'updates.notice.moreHelp':
     'Więcej pomocy: {address}. Jeśli ta strona jest niedostępna, użyj strony {releasesAddress}.',
+  'updates.notice.linuxStartFile':
+    'W systemie Linux „Start HilbertRaum” to plik start-hilbertraum.sh na dysku. Jeśli dwukrotne ' +
+    'kliknięcie tylko otwiera go w edytorze tekstu, kliknij go prawym przyciskiem myszy i wybierz ' +
+    '„Uruchom jako program”. Otworzy się wtedy także okno aplikacji Terminal: pozostaw je otwarte, ' +
+    'dopóki HilbertRaum działa.',
   'updates.support.copy': 'Kopiuj szczegóły aktualizacji dla pomocy technicznej',
   'updates.support.what':
     'Szczegóły to zwykły tekst w języku angielskim: kod referencyjny komunikatu, z którego je ' +

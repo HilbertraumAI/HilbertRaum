@@ -23,6 +23,7 @@ import {
   oldFileMessage,
   refusalMessage,
   warningMessage,
+  withStartFileNote,
   type Translate,
   type UpdateMessage
 } from './update-messages'
@@ -795,7 +796,10 @@ export function ImportControl({
   const continuingBack = continuing?.mode === 'back'
   const lineMessage =
     place?.kind === 'notice' && stillFinish
-      ? { ...place.message, help: t(continuingBack ? 'updates.goBack.continue.help' : 'updates.offer.continue.help') }
+      ? withStartFileNote(
+          { ...place.message, help: t(continuingBack ? 'updates.goBack.continue.help' : 'updates.offer.continue.help') },
+          i18n
+        )
       : null
 
   // ---- What the place's region says (T6.9b F1a, D-1 points 1 and 2; ruling G5) ----------------------------------------

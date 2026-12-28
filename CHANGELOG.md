@@ -148,6 +148,14 @@ does work in 0.1.67 is told in its own section below. The ten entries about it s
   `-ReleaseEnvelope` (`--release-envelope`): a Kit is built only from a published, signed release's own apps and
   start files, and no drive passes the final check before the project's release keys exist.
 
+### Fixed
+
+- **On Linux, the messages about updates now name the right start file.** They said "double-click Start HilbertRaum on
+  the drive", but on Linux that file is called `start-hilbertraum.sh`, and Ubuntu's file manager opens it in a text
+  editor instead of starting it. Where a message says so, one more paragraph now appears on Linux: which file it is, and
+  that you right-click it, choose **Run as a Program** and leave the Terminal window open while HilbertRaum runs. The
+  user guide and the troubleshooting guide say the same.
+
 ## [0.1.67] — 2026-12-30
 
 A pre-release for testers. New, in short: voice dictation can be installed on a Mac and on Linux, the built-in skills come

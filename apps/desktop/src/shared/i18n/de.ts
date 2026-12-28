@@ -3394,6 +3394,11 @@ export const de: Record<keyof typeof en, string> = {
   'updates.notice.reference': 'Referenz: {code}',
   'updates.notice.moreHelp':
     'Weitere Hilfe: {address}. Falls diese Seite nicht erreichbar ist: {releasesAddress}.',
+  'updates.notice.linuxStartFile':
+    'Unter Linux ist „Start HilbertRaum“ die Datei start-hilbertraum.sh auf dem Laufwerk. Wenn ein ' +
+    'Doppelklick sie nur in einem Texteditor öffnet, klicke mit der rechten Maustaste darauf und wähle ' +
+    '„Als Anwendung ausführen“. Dabei öffnet sich auch ein Terminal-Fenster: Lass es geöffnet, solange ' +
+    'HilbertRaum läuft.',
   'updates.support.copy': 'Update-Details für den Support kopieren',
   'updates.support.what':
     'Die Details sind einfacher Text auf Englisch: die Referenz der Meldung, aus der du sie ' +

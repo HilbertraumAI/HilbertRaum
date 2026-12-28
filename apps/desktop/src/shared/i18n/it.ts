@@ -3409,6 +3409,11 @@ export const it: UiCatalog<'it'> = {
   'updates.notice.reference': 'Riferimento: {code}',
   'updates.notice.moreHelp':
     'Ulteriore aiuto: {address}. Se quella pagina non è raggiungibile, usa {releasesAddress}.',
+  'updates.notice.linuxStartFile':
+    'Su Linux, «Start HilbertRaum» è il file start-hilbertraum.sh sull’unità. Se con un doppio clic si ' +
+    'apre solo in un editor di testo, fai clic con il tasto destro sul file e scegli «Esegui come ' +
+    'programma». Si apre così anche una finestra di Terminale: lasciala aperta finché HilbertRaum è ' +
+    'in esecuzione.',
   'updates.support.copy': 'Copia i dettagli di aggiornamento per l’assistenza',
   'updates.support.what':
     'I dettagli sono testo semplice in inglese: il riferimento del messaggio da cui li copi, se c’è; ' +

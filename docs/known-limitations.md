@@ -138,6 +138,14 @@ password recovery — are documented in
   system's containment of a compromised renderer process; context isolation, the CSP, the
   navigation guards and the deny-by-default permissions are unaffected. Windows and macOS are not
   affected. Build detail: [`packaging.md`](packaging.md) "Portable build".
+- **On Linux, a double-click may open the start file in a text editor.** `start-hilbertraum.sh` is a
+  script, and GNOME's file manager (Ubuntu's own) shows a script instead of running it; its right-click
+  menu has **Run as a Program**, which also opens a Terminal window that has to stay open while
+  HilbertRaum runs. Seen on Ubuntu 24.04.5 with an exFAT drive (2026-12). From the first version after
+  0.1.67 the app's update messages say so on Linux, in GNOME's own words for that menu entry in each
+  language; a GNOME version that names the entry otherwise, or another desktop, is not covered by
+  them. Other file managers have not been checked; the way through a terminal doesn't depend on them
+  ([`troubleshooting.md`](troubleshooting.md) "Linux: the AppImage does not start").
 - **On Linux, a start without FUSE trusts whatever folder of its name it finds in the temporary
   folder (accepted).** From the first version after 0.1.66, an AppImage started with
   `APPIMAGE_EXTRACT_AND_RUN=1` unpacks itself into a folder in `TMPDIR` named after the image, keeps it

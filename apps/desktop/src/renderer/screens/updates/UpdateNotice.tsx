@@ -80,6 +80,7 @@ export function NoticeParts({ message, helpOpen, kit }: { message: UpdateMessage
         <summary>{t('updates.notice.help')}</summary>
         <div className="tech-details-body">
           <p>{message.help}</p>
+          {message.startFile !== undefined && <p>{message.startFile}</p>}
           <p>{t('updates.notice.moreHelp', { address: UPDATE_ADDRESS, releasesAddress: RELEASES_ADDRESS })}</p>
         </div>
       </details>

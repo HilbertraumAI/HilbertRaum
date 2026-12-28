@@ -2555,6 +2555,8 @@ the shape.
 - **Preload** (`window.api`): `updatesImportFile(argument?)`, `updatesStatus()`, `updatesCancel()`,
   `updatesDiscardStaged(argument)`, `updatesSupportDetails(argument?)` (PR-6b, T6.10a), and P7's
   `updatesHandoff(argument)` and `updatesNotice(argument)` (the next entry), each handing its argument on untouched.
+  `window.api.platform` is the one member that is a value and no call: `process.platform`, read by the update texts for
+  the start file's paragraph on Linux (`app-updates.md` §5.7 "The start file on Linux"; owner 2026-12-29).
 
   | Channel | Argument | Answer |
   |---|---|---|

@@ -12,7 +12,9 @@ Open the drive and **double-click the launcher** at the top level:
 
 - **Windows:** `Start HilbertRaum`
 - **macOS:** `Start HilbertRaum.command`
-- **Linux:** `start-hilbertraum.sh`
+- **Linux:** `start-hilbertraum.sh`. If a double-click only opens it in a text editor, see
+  [the Linux section below](#linux-the-appimage-does-not-start). Where a message or this guide says
+  **Start HilbertRaum** on the drive, this is the file on Linux.
 
 You do **not** need to install anything. The launcher finds the drive automatically, wherever it is
 plugged in, so the same drive works on any computer.
@@ -50,9 +52,12 @@ should not appear at all.
 **On a prepared drive, start the launcher.** `start-hilbertraum.sh` makes the AppImage executable
 for you and points the app at the drive's workspace. An AppImage started on its own from the drive
 finds the drive's workspace too (before #858 it opened a separate, empty workspace in your home
-folder; the data on the drive was untouched). If double-clicking the launcher opens
-it in a text editor or does nothing, open a terminal in the drive's top folder and run
-`./start-hilbertraum.sh`. The terminal also shows any error message that a double-click hides.
+folder; the data on the drive was untouched). If double-clicking the launcher only opens it in a text
+editor (Ubuntu's file manager does this), right-click it and choose **Run as a Program** (German:
+**Als Anwendung ausführen**). A Terminal window opens as well: leave it open while HilbertRaum runs,
+because HilbertRaum closes with it. If your file manager has no such entry, or nothing
+happens, open a terminal in the drive's top folder and run `bash start-hilbertraum.sh`. The terminal
+also shows any error message that a double-click hides.
 
 **A downloaded AppImage does nothing on double-click.** A downloaded file is not executable yet,
 and a double-click hides any error message. Make it executable once, then start it from a

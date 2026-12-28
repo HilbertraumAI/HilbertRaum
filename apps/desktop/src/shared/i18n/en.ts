@@ -3334,6 +3334,12 @@ export const en = {
   'updates.notice.reference': 'Reference: {code}',
   'updates.notice.moreHelp':
     'More help: {address}. If that page can’t be reached, use {releasesAddress}.',
+  // Linux only, under each help that says "double-click Start HilbertRaum" (update-messages.ts `startFileNote`). The
+  // menu entry is GNOME Files' own label in each language (nautilus' "Run as a Program"), never a translation of ours.
+  'updates.notice.linuxStartFile':
+    'On Linux, Start HilbertRaum is the file start-hilbertraum.sh on the drive. If a double-click only ' +
+    'opens it in a text editor, right-click it and choose Run as a Program. A Terminal window then ' +
+    'opens as well: leave it open while HilbertRaum runs.',
   'updates.support.copy': 'Copy update details for support',
   'updates.support.what':
     'The details are plain text in English: the reference of the message you copy them from, if any; ' +
