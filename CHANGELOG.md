@@ -203,8 +203,10 @@ does work in 0.1.67 is told in its own section below. The ten entries about it s
   editor instead of starting it. Where a message says so, one more paragraph now appears on Linux: which file it is, and
   that you right-click it, choose **Run as a Program** and leave the Terminal window open while HilbertRaum runs. The
   user guide and the troubleshooting guide say the same.
-- **The install of the knowledge-pack tools says more when something goes wrong.** If HilbertRaum can't cancel the
-  running install, it now says why under the progress instead of doing nothing (#1137).
+- **The install of the knowledge-pack tools helps more when something goes wrong.** If HilbertRaum can't cancel the
+  running install, it now says why under the progress instead of doing nothing. And if it could not read the details of
+  the tools, the install button no longer stays disabled until you open the screen again: pressing it reads them once
+  more (#1137).
 
 ## [0.1.67] — 2026-12-30
 
