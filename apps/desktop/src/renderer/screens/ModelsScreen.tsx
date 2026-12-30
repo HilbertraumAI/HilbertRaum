@@ -977,6 +977,9 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
     packToolsInstall.job && packToolsInstall.job.totalBytes && packToolsInstall.job.totalBytes > 0
       ? Math.min(100, Math.round((packToolsInstall.job.receivedBytes / packToolsInstall.job.totalBytes) * 100))
       : null
+  const packToolsReason = !packToolsInstall.live && packToolsInstall.blockedReason && (
+    <p className="hint mt-0 mb-0">{packToolsInstall.blockedReason}</p>
+  )
 
   // Retry (panel, terminal result only): resolve the EXACT model id from the current list and run
   // it through the same confirmation as every other download — the same gates, the same license
@@ -1768,9 +1771,10 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
           absent from the field, e.g. an older main). "Install…" opens the SAME consent dialog
           the Knowledge-packs panel's own notice opens, and is disabled like it, with the reason
           under it, while downloads are blocked (#1105). After a failed read of the tools' details it
-          reads them again; a refused Cancel shows under the running install (#1137). The error's live region is always mounted (a region inserted already holding
-          its text is missed, #151 D-5), and last, so that the empty region adds no gap between the
-          button and its reason. */}
+          reads them again; a refused Cancel shows under the running install (#1137). The error's
+          live region is always mounted (a region inserted already holding its text is missed,
+          #151 D-5), and last, so that the empty region adds no gap between the button and its
+          reason. The reason moves into it only after a press that found downloads blocked. */}
       {engine && packToolsMissing && (
         <div className="packs-tools-hint">
           <p className="hint">{t('models.packTools.row')}</p>
@@ -1819,11 +1823,10 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
                 {t('models.packTools.install')}
               </Button>
             )}
-            {!packToolsInstall.live && packToolsInstall.blockedReason && (
-              <p className="hint mt-0 mb-0">{packToolsInstall.blockedReason}</p>
-            )}
+            {!packToolsInstall.reasonAnnounced && packToolsReason}
             <div role="status">
               {packToolsInstall.error && <p className="hint error mt-0 mb-0">{packToolsInstall.error}</p>}
+              {packToolsInstall.reasonAnnounced && packToolsReason}
             </div>
           </div>
         </div>

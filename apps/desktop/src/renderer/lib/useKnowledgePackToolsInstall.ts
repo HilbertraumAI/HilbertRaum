@@ -28,6 +28,8 @@ export interface KnowledgePackToolsInstall {
   downloadsEnabled: boolean
   /** Why downloads are blocked, or null when they are allowed or the policy is not read (#1105). */
   blockedReason: string | null
+  /** `blockedReason` answers a press: it belongs in the live region, or a screen reader hears nothing (#1137). */
+  reasonAnnounced: boolean
   job: EngineDownloadJob | null
   /** `job` is in a live (queued/downloading/verifying/extracting) state. */
   live: boolean
@@ -62,6 +64,8 @@ export function useKnowledgePackToolsInstall(
   // Two errors: a job's end drops a refused start or cancel, never the read failure, which Install is there to repeat.
   const [readError, setReadError] = useState<string | null>(null)
   const [rereading, setRereading] = useState(false)
+  const rereadingRef = useRef(false)
+  const [reread, setReread] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const jobRef = useRef<EngineDownloadJob | null>(rememberedJob)
   const mountedRef = useRef(true)
@@ -110,9 +114,13 @@ export function useKnowledgePackToolsInstall(
    * meanwhile, so that the same one is announced again, but the button stays enabled and keeps the focus.
    */
   async function request(): Promise<boolean> {
+    if (rereadingRef.current) return false // pressed twice: the first read answers both
     if (readError == null) return true
+    rereadingRef.current = true
     setRereading(true)
+    setReread(true)
     const ready = await readDetails()
+    rereadingRef.current = false
     if (mountedRef.current) setRereading(false)
     return ready
   }
@@ -180,6 +188,7 @@ export function useKnowledgePackToolsInstall(
     // Shown beside the button from the first render on: a policy not read yet, or whose read failed
     // (`error` says so), must not be stated as "disabled by this drive's policy" (#1105).
     blockedReason: policy ? gate.blockedReason : null,
+    reasonAnnounced: reread,
     job,
     live,
     // The read failure is about the Install button: while an install runs, only a refused Cancel has something to say (#1137).
