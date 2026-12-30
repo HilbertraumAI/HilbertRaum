@@ -203,17 +203,18 @@ does work in 0.1.67 is told in its own section below. The ten entries about it s
   editor instead of starting it. Where a message says so, one more paragraph now appears on Linux: which file it is, and
   that you right-click it, choose **Run as a Program** and leave the Terminal window open while HilbertRaum runs. The
   user guide and the troubleshooting guide say the same.
-- **The install of the knowledge-pack tools helps more when something goes wrong.** If HilbertRaum can't cancel the
-  running install, it now says why under the progress instead of doing nothing. And if it could not read the details of
-  the tools, the install button no longer stays disabled until you open the screen again: pressing it reads them once
-  more. After a failed install, **Try again** and the reason why it is disabled no longer stand apart on a wide window
-  (#1137).
+- **The install of the knowledge-pack tools helps more when something goes wrong.** If cancelling the running install
+  fails with an error, the app now shows it under the progress. And if it could not read the details of the tools, the
+  install button no longer stays disabled until you open the screen again: pressing it reads them once more. After a
+  failed install, **Try again** and the reason why it is disabled no longer stand apart on a wide window (#1137).
 - **Sideways pages are turned upright again as soon as a damaged file is replaced.** When the file that text recognition
   uses to tell which way up a page is was damaged, pages stayed as they were until a restart, although the app said after
   a new download "Text recognition is ready — no restart needed." (#1137)
-- **A damaged language file for text recognition no longer goes unnoticed.** If the German file was empty or held no
-  language data, German pages were read with English alone, and nothing said so (the same the other way round). The app
-  now says that text recognition could not start, and the **AI Model** screen offers to download the files again (#1137).
+- **A damaged language file for text recognition no longer goes unnoticed.** If the app's German file was empty or held
+  no language data, German pages were read with English alone, and nothing said so (the same the other way round). Text
+  recognition now stays off, for both languages, until the file is replaced: **Documents** says that it could not start
+  and offers to download the files again, as the **AI Model** screen does. A damaged file for another language that you
+  added yourself is left out, and text recognition goes on with the rest (#1137).
 
 ## [0.1.67] — 2026-12-30
 

@@ -1814,10 +1814,13 @@ width (#1137). No reason is
 stated until the policy is read, and none when that read fails; the OCR row keeps the same rule.
 They are also disabled while the tools' details are missing; after a failed read they stay enabled, and a
 press reads the details again and then opens the dialog, or names the reason if downloads turn out to be
-blocked (#1137). The hook's error (the details could not be read, or a start was refused) shows in the same
+blocked (#1137). After such a press the reason stands in the status region below: the pressed button is
+disabled, and nothing else would tell a screen reader why. At mount it stays outside, or it would be read
+out at every opening. The hook's error (the details could not be read, or a start was refused) shows in the same
 place, as `.hint.error` in an always-mounted
-`role="status"` region (§6, "Error announcements"). A refused Cancel shows there too, under the progress
-of the install that runs on (#1137); the end of that install drops it. The dialog keeps its own disabled
+`role="status"` region (§6, "Error announcements"). A Cancel that fails with an error shows there too, under
+the progress of the install that runs on (#1137); the end of that install drops it. A Cancel that comes while
+the new files are being put in place raises no error and still says nothing. The dialog keeps its own disabled
 state as a second guard. The Models-screen row is a `<p className=
 "hint">`-styled block, not a `Banner`, deliberately lighter than the chat/voice engine banners
 above it — the tools are optional in a way the chat engine is not, and the row must read as
