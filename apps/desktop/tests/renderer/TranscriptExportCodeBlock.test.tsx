@@ -43,7 +43,8 @@ describe('exportTranscript — a reply cut inside a code block (#1138)', () => {
     ['a fence indented by three spaces', 'Text.\n\n   ```js\n   last line', '   ```'],
     ['backticks in the line that opens a tilde block', '~~~ `x`\nlast line', '~~~'],
     ['a list whose own blocks are closed', '1. Install:\n   ```sh\n   npm ci\n   ```\n2. Then:\n\n```js\nlast line', '```'],
-    ['a fence at the left edge under a list item', '1. Install:\n```sh\nlast line', '```']
+    ['a fence at the left edge under a list item', '1. Install:\n```sh\nlast line', '```'],
+    ['an indented fence after a list that a paragraph ended', '- a\n\nb\n  ```sh\n  last line', '  ```']
   ])('closes the block that is still open: %s', (_what, reply, closer) => {
     const { markdown, body } = exported(reply, CUT)
     expect(body).toBe(`## Assistant\n\n${reply}\n${closer}\n\n${CUT_NOTE}\n\n## You\n\nq2\n`)
@@ -56,9 +57,11 @@ describe('exportTranscript — a reply cut inside a code block (#1138)', () => {
   // A closing line in one of these files would open a block and take the note and the next turn into it.
   it.each<[string, string]>([
     ['every block is closed', '```js\na\n```\nlast line'],
+    ['every block is closed, with Windows line ends', '```js\r\na\r\n```\r\nlast line'],
     ['a fence in a list item, which ends with the item', '1. Install:\n   ```sh\n   last line'],
     ['a fence in a nested list item', '- a\n  - b\n\n    ```sh\n    last line'],
     ['a list item that ended at an unindented line of its code', '1. Install:\n   ```sh\nlast line'],
+    ['a fence in a list item whose text goes on without indentation', '- a\nb\n  ```sh\n  last line'],
     ['a fence in a quote, which ends with the quote', '> ```sh\n> last line'],
     ['backticks after the backticks: inline code', '```a``` and `b`\nlast line'],
     ['a fence indented by four spaces: plain code', 'Text.\n\n    ```js\n    last line'],
