@@ -528,10 +528,10 @@ can never change in the field. So every later release keeps these rules (the rec
   `.yml` name (any case), at any depth: release 1 reads every other such file as a manifest, and drops
   it, or lists it under "Needs a newer HilbertRaum" when it carries `id`, `display_name` and a minimum
   (MJ-4).
-- **No file whose name starts with a dot under `model-manifests/`** (app-update P8, T8.9): `prepare-drive`
-  copies it to a drive, but the sell gate's copy of the release does not carry it, so the gate refuses a Kit
-  that holds one ("not a file of this release"). None exists today ([`app-updates.md`](app-updates.md)
-  §9.5).
+- **No file or folder whose name starts with a dot under `model-manifests/` or `app-skills/`** (app-update P8,
+  T8.9): `prepare-drive` copies it to a drive, but the sell gate's copy of the release does not carry it, so
+  the gate refuses every Kit made from that commit ("not a file of this release"; [`app-updates.md`](app-updates.md)
+  §9.5). A `repo-hygiene.test.ts` row refuses a committed one (#1108).
 - **No byte-order mark.** Release 1's `.sh` flat read cannot see a key on a first line that starts with
   one (an `id` there prints empty), while the gate reader reads past it (T2.10 round 2).
 - **A newer manifest still passes the safety checks.** Release 1 drops, instead of listing, one without
@@ -1048,10 +1048,37 @@ and then fails SHA-256 verification, at the end of several GB, with a message th
 on. Hash pinning stops us being handed substituted weights silently; it does not tell us the
 substitution happened.
 
-So the periodic catalog check compares the **upstream hash**, not just the status code. For every
-committed `download.url`:
+So the catalog check compares the **upstream hash**, not just the status code. **Run it by hand before
+every release tag**, on a computer with internet access:
 
-1. **URL alive?** `HEAD`, redirects followed. A 404 means the file is gone → `download.withdrawn`.
+```bash
+node --no-warnings scripts/check-catalog-drift.mjs
+```
+
+It reads the checkout's manifests with the app's own validators and sends one `HEAD` request to every
+Hugging Face address in them (the weight, the projector, each `files:` entry), and a second one, for the same
+file on `main`, when the address names a revision. A request that gets no answer, HTTP 429 or a server error is
+sent up to three times. It downloads nothing. It is no part of the app, the build, `npm test` or CI (the tests
+give it a stand-in `fetch`). It prints one line per file:
+
+| Line | What it means | What to do |
+|---|---|---|
+| `ok` | The address serves the pinned file. | Nothing. For an address that names a revision the line also says what `main` serves today, as information. |
+| `REPLACED` | The address serves another file; every download of it is refused at its end. | Put the revision that holds the pinned file into the address (below). |
+| `WRONG SIZE` | The pinned file, but `size_bytes` is not its size. | Correct `size_bytes`. |
+| `GONE` | HTTP 404, or 401 for a repository that was deleted, made private or gated. | Another address that serves the pinned file, else `download.withdrawn` (above). |
+| `withdrawn` | The manifest records the address as withdrawn. | Nothing. The line says so if the address answers again. |
+| `NOT CHECKED` | Nothing is known: no usable answer, no hash to compare, a manifest the app refuses, or a weight on another host. | Run it again, or check the file by hand. A redirect to another huggingface.co address means the repository was renamed: put the new address into the manifest. |
+| `other host` | An engine, knowledge-pack or OCR file of `runtime-sources.yaml` (GitHub, Kiwix, jsDelivr). | Not checked by this tool. Each is checked against its pin when it is downloaded. |
+
+Exit codes: 0, every live model address serves its pinned file; 1, at least one is replaced, gone or has a
+wrong size; 3, none of those, but at least one was not checked; 2, wrong usage. A network failure is never
+an `ok`. The limits: it trusts the hash the publisher states and does not hash the file itself, and a green
+run says only what was served that day.
+
+The two questions behind it, for every committed `download.url`:
+
+1. **URL alive?** A 404 means the file is gone → `download.withdrawn`.
 2. **Same bytes?** Compare the upstream git-LFS OID (which, for a HuggingFace LFS object, *is* the
    file's SHA-256) against the manifest's `sha256`. A mismatch on a live URL is the quiet failure.
    Repointing the manifest at the new bytes is a **substitution**, and manifest numbers are
@@ -1083,7 +1110,7 @@ real and must be stated where users see it: every installed copy of the old byte
 (`bundled_on_preconfigured_drive`, the `--with-assets` default set, the model's rank) and record
 the decision in the wave's design record. Full reasoning: model-benchmarks.md §9.6.
 
-**The trap that makes step 2 easy to get wrong:** a `HEAD` that *follows* redirects returns the
+**The trap that makes step 2 easy to get wrong by hand:** a `HEAD` that *follows* redirects returns the
 CDN's own ETag, which is never the LFS OID — every HuggingFace manifest then reads as a mismatch.
 Read the OID off the `huggingface.co` 302 itself — `x-linked-etag` / `x-linked-size`, i.e. a
 request with redirects NOT followed — or ask the API
@@ -1094,7 +1121,8 @@ it: they are independent paths to the same number.
 History worth keeping: the issue-#196 blast-radius sweep checked step 1 across the whole catalog
 and step 2 for the Qwen3.6 pair only. That was enough for #196 and left one drifted manifest
 undetected for five weeks (issue #201, found by the 2026-08-20 docs/code audit). Both steps, every
-manifest.
+manifest: since #1087, whose three files had been replaced for almost four weeks before anyone looked, that
+is what the script does.
 
 When a successor file is eventually measured and productized, the withdrawn manifest is retired
 (or kept as an installed-base record) per the wave that promotes the successor — that decision

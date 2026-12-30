@@ -4046,7 +4046,8 @@ are decided scope, not oversights; the record's §7 carries the reasoning.
   moved is a file we can no longer fetch. A deleted source is recorded per-manifest
   (`download.withdrawn`) so the app refuses by name before any request instead of ending a multi-GB
   download in a 404; a live URL that now serves DIFFERENT bytes is the quieter failure and is found
-  by the periodic drift check (model-policy.md "Re-verifying the catalog against upstream").
+  by the drift check run before every release tag (`scripts/check-catalog-drift.mjs`; model-policy.md
+  "Re-verifying the catalog against upstream").
 - **v0.1.66 and older cannot download Qwen3.8 27B UD-Q4_K_M, UD-Q5_K_M and UD-Q6_K (#1087).** The
   publisher replaced the three files on 2026-11-10, so in those versions the download ends in a failed
   check after 16 to 22 GB. Later versions name the publisher's older revision, which still holds the
@@ -5336,7 +5337,8 @@ prepare"). The limits its reviews accepted, beside those the record lists (its �
   ([`troubleshooting.md`](troubleshooting.md); [`drive-layout.md`](drive-layout.md)).
 - **The sell gate refuses a Kit with a file whose name starts with a dot** in the release's `model-manifests/` or
   `app-skills/`: `prepare-drive` copies it, but the sell gate's copy of the release does not carry it,
-  so the gate names it as "not a file of this release". None exists today
+  so the gate names it as "not a file of this release". None exists today, and since #1108 a test
+  (`repo-hygiene.test.ts`) refuses a committed one
   ([`packaging.md`](packaging.md); [`app-updates.md`](app-updates.md) §9.5).
 - **After an update whose step for the chat models was skipped, the same chat models are listed as new
   again at each later update.** The step is skipped when you changed one of the chat model definitions on

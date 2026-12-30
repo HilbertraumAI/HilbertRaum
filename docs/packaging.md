@@ -1451,6 +1451,21 @@ something, the abort can land first, and `'abort'` is not dispatched twice. `dic
 "wedged child" fake hung that way for a whole 120 s budget, and its earlier timeouts had been put
 down to starved runners.
 
+**Judge a run by the state it leaves, not by the moment its script ended (#1111).** In December 2026 the
+harness of the update's start files and apply scripts (`tests/helpers/apply-harness.ts`) failed rows on
+loaded Windows runners with nothing wrong in the scripts. A start file ends within milliseconds of starting
+the apply. Its end is read from Node's clock and the apply's creation time is the system's; where Node's
+reads behind, the apply looked made after that end, was not counted as the run's, and the row was judged
+before the apply had written a line. And a kill returns before Windows has taken the process off its list,
+so a process just ended was named as left running. The first look after the end now counts such a child, a
+row that runs a start file and then the real apply script waits for what that script must leave, and the
+harness looks again until what it ended is gone, each within a bound. **What to look for on a run:** that
+the two clocks disagreed is inferred (an end read 16 ms early gives CI's failure exactly). A Windows leg that
+meets the case prints one line,
+`apply-harness (#1111): … process(es) stamped after their script's end as Node read it, by … ms …`: up to
+about 16 ms fits one timer tick, more a step of the clock. A red row in these files is read, not re-run: its
+log says what the harness saw.
+
 **What CI does NOT cover — the manual `HILBERTRAUM_*` matrix stays a separate human gate.** A green
 CI run says **nothing** about the real-`spawn` / real-binary / real-weights surface: that is the
 `HILBERTRAUM_*` manual harness matrix below (audit M-A5), which is env-gated and skips in CI. CI is
@@ -1988,6 +2003,15 @@ key file, `<run id>` the release run's number, `<mirror base>` the mirror's http
   before the tag, since every copy of the release names them. No test opens them: open
   `https://hilbertraum.ai/updates/from/<version>` and the registration page, and write one message to
   the contact.
+- **The model catalog:** run `node --no-warnings scripts/check-catalog-drift.mjs` in a checkout of the bump
+  with `npm ci` done, online (a few seconds; it downloads nothing). It asks Hugging Face whether every model
+  address still serves the file its manifest pins ([`model-policy.md`](model-policy.md) "Re-verifying the
+  catalog against upstream (the drift check)" says what each line means). It is right when it ends
+  `OK: every live model address serves the file its manifest pins.`, exit 0. **STOP** on `DRIFT:` (exit 1):
+  that model cannot be downloaded from this release. Do what model-policy.md's table says for its line, in
+  this pull request, before the next bullet (a manifest is an owned file). **STOP** on `INCOMPLETE:` (exit 3)
+  too: run it again; a file that stays `NOT CHECKED` is checked by hand (the same section, the two
+  questions) before the tag.
 - `scripts/release/owned-hashes.txt`: run `node scripts/release/owned-hashes.mjs` (about 2 minutes; it
   needs the `v*` tags, so a clone that has them) and commit the table it writes ([`app-updates.md`](app-updates.md)
   §6.3 "Its build"). The table only grows. The release workflow's payload job runs
@@ -2019,9 +2043,9 @@ git push origin refs/tags/v<version>
 - The draft holds nine files: three apps, three `llama-runtime-*.zip`, the payload, the SBOM,
   `SHA256SUMS.txt`.
 - **STOP** if a job is red. Read why. Re-run only a known Windows flake, once:
-  `gh run rerun <run id> --failed`. There are two: #458, and #1111 (on a Windows leg, a row of
-  `apply-joint.cmd*.test.ts` or `apply-script.addendum.test.ts` fails, as far as known because the test
-  harness looked too early). Any other red row, or the same row red twice, is a stop.
+  `gh run rerun <run id> --failed`. There is one: #458. Any other red row, or the same row red twice, is a
+  stop. That now holds for `apply-joint.cmd*.test.ts` and `apply-script.addendum.test.ts` too: the test
+  harness that made them fail by chance is fixed (#1111).
 
 **4. Download** (the owner).
 ```
@@ -2344,6 +2368,8 @@ The steps are the same, with these differences.
 
 - No signing, no update files, no envelope. Steps 7 to 9 and step 13 fall away. No key file is read, so the
   network stays on after step 6.
+- The catalog check of step 1 (`check-catalog-drift.mjs`) applies here too: a DIY drive gets its models by
+  download.
 - **Before the tag of `v0.1.67`**, the one DIY release before release 1 (owner 2026-12-22), all of these
   hold:
   - `keys.json` is the committed empty set. **Never tag with a test key:** the release tools take the
