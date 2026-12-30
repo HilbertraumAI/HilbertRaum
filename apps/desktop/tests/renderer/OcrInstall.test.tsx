@@ -232,6 +232,22 @@ describe('OcrInstall — Documents rows (#410)', () => {
     expect(await screen.findByText(en['models.downloads.blockedByPolicy'])).toBeInTheDocument()
   })
 
+  it('5b (#1105): when the policy cannot be read the row shows the error beside the disabled button and blames no policy', async () => {
+    stubApi(documentsScreenStubs({
+      listDocuments: vi.fn(async () => [scanDoc()]),
+      getAppStatus: vi.fn(async () => appStatusFixture({ ocrAvailable: false, ocrState: 'missing' })),
+      getOcrInstallStatus: vi.fn(async () => ocrStatus()),
+      getPolicy: vi.fn(async (): Promise<PolicyStatus> => {
+        throw new Error("Error invoking remote method 'policy:get': Error: The drive did not answer.")
+      })
+    }))
+    render(<DocumentsScreen />)
+
+    expect(await screen.findByText('The drive did not answer.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: en['ocr.install.action'] })).toBeDisabled()
+    expect(screen.queryByText(en['models.downloads.blockedByPolicy'])).not.toBeInTheDocument()
+  })
+
   it('6: with no usable source list on this drive the rows point at the offline path and offer no button', async () => {
     stubApi(documentsScreenStubs({
       listDocuments: vi.fn(async () => [scanDoc(), photoDoc()]),
