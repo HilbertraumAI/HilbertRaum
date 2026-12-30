@@ -2749,6 +2749,14 @@ deu+eng `best_int`, tesseract.js 7.0.0, DesktopDiT i7-8700):
   turn. An image with nothing to say passes through untouched. `tests/unit/ocr-orientation.test.ts`
   runs tesseract.js's own `setImage` against the markers, so a tesseract.js bump that changes how
   orientation is found reds in CI.
+- **A language file without language data** (`ocr/language-data.ts`, #1137): tesseract.js starts with the
+  languages it could load and only prints that another one failed, so with a damaged `deu` beside a whole
+  `eng`, German pages were read with English alone and nothing said so. Each start of the recognizer now
+  looks at the first 4 KB of every language file: the table a `traineddata` file starts with must name the
+  LSTM entry. An empty file, zeros, a web page saved under the name and data for the legacy engine alone fail
+  the start like a file that does not unpack (#1049): the engine reads `unavailable` with its existing texts,
+  the log names the language, and the AI Model screen offers the files again, after which `refreshOcrSlot`
+  probes the same engine. Damage past the head that still unpacks is not seen.
 - **OSD worker** (`ocr/tesseract.ts`): a second worker, `createWorker('osd', 0, { legacyCore,
   legacyLang })`, started lazily on the first unsure page, serialized on the recognizer's chain,
   same per-page timeout, torn down with it (lock, quit). Optional in every sense: no file → no
