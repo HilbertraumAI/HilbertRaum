@@ -1287,6 +1287,17 @@ password recovery — are documented in
   objects — `shared/benchmark-schema.ts`, H1/L8, owner decision G7), and the checksum-cache reader
   degrades a pre-existing corrupted row to a cache miss (BE-1, full-audit 2026-07-10).
 - The import walk (`expandPathsBoundedAsync`) follows directory symlinks during import expansion.
+- **Deleting past a link: what is left (#1141).** The app removes a link as a link. When the system refuses that, the
+  link stays, with everything it leads to ([`architecture.md`](architecture.md) "File removal under Electron's Node"
+  §4). These rare gaps remain:
+  - on Linux, a delete through Node's asynchronous `rm` (a download's partial file, an engine folder) could still empty
+    the folder behind another user's link in a folder with the sticky bit;
+  - on every system, another program can swap a folder for a link between two steps of a delete;
+  - a link that a network server follows by itself arrives as a plain folder, and its content is deleted as such;
+  - a Windows junction whose target is named by its volume and is gone looks like "nothing there" to the app: an engine
+    folder that holds one is not removed by the asynchronous `rm`, and at exactly one of the engine installer's
+    temporary names it makes every engine install fail (by reading, not seen in a run) until it is removed by hand with
+    `rmdir`.
 - Sidecar port selection has a small TOCTOU window between `findFreePort()` and the spawn.
   `LlamaServer.start` retries a bind-class immediate exit ONCE on a fresh port (REL-1), and a
   transient bind race no longer arms the embedder/reranker start-latch (F4/F7) — so a single port
@@ -3158,6 +3169,13 @@ _The **`audit §N.M`** citations in the skills/extraction residuals below refer 
   languages will recognize poorly or not at all. Coverage is availability-driven (the
   engine uses whatever `ocr/*.traineddata.gz` the drive carries), so a future language
   is one vendored file away — but only deu+eng are pinned, reviewed, and tested.
+- **A damaged German or English file switches text recognition off for both (#1137).** The app does not read
+  with the other one alone, because German pages read with English give poor text without a word about it.
+  Documents then says that text recognition could not start and offers the files again, as the **AI Model**
+  screen does. A language file you added yourself is treated differently: without usable data it is left out,
+  only the log names it, and text recognition goes on with the rest. Not noticed: a file that unpacks but
+  holds wrong data further in. An added file the recognizer cannot run (from `tessdata_best`, for example)
+  still switches text recognition off; remove or replace it, then restart the app.
 - **Recognition quality is the scan's quality.** Clean 150-DPI office scans came back
   near-perfect in the R-O3 probes (103/104 words, umlauts/ß exact); a degraded ~80-DPI
   JPEG still lost 3 of 104 words. The per-page text is searchable content, not a

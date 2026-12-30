@@ -65,6 +65,13 @@ function readOnlyFile(dir: string): Record<string, string> {
   return { remove, listed: String(readdirSync(dir).includes('read-only.bin')) }
 }
 
+/** The test made `tree/link`, a junction whose removal an access rule refuses (#1141), and looks behind it afterwards. */
+function refusedLinkInFolder(dir: string): Record<string, string> {
+  const tree = join(dir, 'tree')
+  const remove = attempt(() => removeSync(tree, { recursive: true, force: true }))
+  return { remove, listed: String(readdirSync(tree).includes('link')) }
+}
+
 app.whenReady().then(() => {
   let rows: Record<string, Record<string, string>> = {}
   let error: string | undefined
@@ -75,7 +82,10 @@ app.whenReady().then(() => {
         writeFileSync(name, 'fresh', { flag: 'wx' })
       ),
       'folder holding a held file, then a folder at its name': heldInFolder(join(scratch!, 'folder')),
-      'read-only file': readOnlyFile(join(scratch!, 'read-only'))
+      'read-only file': readOnlyFile(join(scratch!, 'read-only')),
+      ...(process.platform === 'win32' && {
+        'folder holding a refused link': refusedLinkInFolder(join(scratch!, 'refused'))
+      })
     }
   } catch (err) {
     error = String(err)

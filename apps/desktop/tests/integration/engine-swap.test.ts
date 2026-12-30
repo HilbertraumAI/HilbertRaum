@@ -650,10 +650,10 @@ describe.each(FOLDER_LINKS)('recoverEngineSwaps: %s at a temporary name goes, an
 })
 
 // #1120, reviews: a link of any kind goes by its own name alone. Here its removal is refused, as an access rule on it does.
-// The app's synchronous recursive remove (`removeSync`) then lists the entry and empties the folder behind the link, one
-// `lstat` calls a link as well as one it reads as a folder: the row of the start's own delete. Node's asynchronous `rm`
-// stops there on Windows, so the queued delete's row only says that none is called. Windows only: elsewhere `rmdir`
-// takes no link, and nothing behind one is listed.
+// Until #1141 the app's synchronous recursive remove (`removeSync`) then listed the entry and emptied the folder behind
+// the link, one `lstat` calls a link as well as one it reads as a folder: the row of the start's own delete (now also
+// held by fs-remove.test.ts). Node's asynchronous `rm` stops there on Windows, so the queued delete's row only says that
+// none is called. Windows only: elsewhere `rmdir` takes no link, and nothing behind one is listed.
 for (const [kind, make, can] of process.platform === 'win32' ? FOLDER_LINKS : []) {
   describe.skipIf(!can)(`recoverEngineSwaps: ${kind} whose removal is refused stays, and nothing behind it is touched (#1120)`, () => {
     it.each([
