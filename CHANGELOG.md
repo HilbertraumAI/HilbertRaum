@@ -206,6 +206,22 @@ does work in 0.1.67 is told in its own section below. The ten entries about it s
 - **A reply that was cut off or stopped inside a code block no longer turns the rest of a saved conversation into code.**
   The file that **Save** in a chat writes now closes the block after such a reply. Before, a Markdown viewer showed the
   messages after it as code (#1138).
+- **The install of the knowledge-pack tools helps more when something goes wrong.** If cancelling the running install
+  fails with an error, the app now shows it under the progress. And if it could not read the details of the tools, the
+  install button no longer stays disabled until you open the screen again: pressing it reads them once more. After a
+  failed install, **Try again** and the reason why it is disabled no longer stand apart on a wide window (#1137).
+- **Sideways pages are turned upright again as soon as a damaged file is replaced.** When the file that text recognition
+  uses to tell which way up a page is was damaged, pages stayed as they were until a restart, although the app said after
+  a new download "Text recognition is ready — no restart needed." (#1137)
+- **A damaged language file for text recognition no longer goes unnoticed.** If the app's German file was empty or held
+  no language data, German pages were read with English alone, and nothing said so (the same the other way round). Text
+  recognition now stays off, for both languages, until the file is replaced: **Documents** says that it could not start
+  and offers to download the files again, as the **AI Model** screen does. A damaged file for another language that you
+  added yourself is left out, and text recognition goes on with the rest (#1137).
+- **When Windows refuses to remove a link, HilbertRaum no longer empties the folder the link leads to.** Windows can
+  refuse because of an access rule, for example. This concerned a link that was itself to be deleted and a link inside
+  a deleted folder. The link now stays, and so does everything it leads to. HilbertRaum makes no such links itself
+  (#1141).
 
 ## [0.1.67] — 2026-12-30
 
