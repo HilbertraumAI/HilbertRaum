@@ -572,18 +572,20 @@ describe('TesseractOcrEngine (offline wiring — R-O2)', () => {
     expect(await engine.detectOrientation(TINY_PNG)).toBeNull()
   })
 
-  it('an orientation worker that cannot start switches detection off and leaves text recognition available (#538)', async () => {
+  it('an orientation worker that cannot start switches detection off until the file is replaced, and leaves text recognition available (#538, #1137)', async () => {
     const langDir = tmp()
-    writeFileSync(join(langDir, 'osd.traineddata.gz'), 'x')
+    const osdFile = join(langDir, 'osd.traineddata.gz')
+    writeFileSync(osdFile, 'damaged')
     let osdStarts = 0
     const mod: TesseractModule = {
       createWorker: async (langs) => {
         if (langs[0] === 'osd') {
           osdStarts += 1
-          throw new Error('legacy core missing from this build')
+          if (readFileSync(osdFile, 'utf8') === 'damaged') throw new Error('initialization failed')
         }
         return {
           recognize: async () => ({ data: { text: 'ok', confidence: 50 } }),
+          detect: async () => ({ data: { orientation_degrees: 180, orientation_confidence: 3 } }),
           terminate: async () => undefined
         }
       }
@@ -596,6 +598,9 @@ describe('TesseractOcrEngine (offline wiring — R-O2)', () => {
     expect(osdStarts).toBe(1) // not retried for every page
     expect(engine.availability()).toBe('available')
     expect((await engine.recognize(TINY_PNG)).text).toBe('ok')
+    // The files are installed again (or copied by hand): the whole one is used without a restart.
+    writeFileSync(osdFile, 'the whole file')
+    expect(await engine.detectOrientation(TINY_PNG)).toEqual({ turn: 180, confidence: 3 })
     await engine.stop()
   })
 

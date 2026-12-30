@@ -447,7 +447,8 @@ function unlistable(dir: string): boolean {
  *     no language at all is not a difference — it may just be unreadable right now (#687) — and
  *     falls through to the rules below;
  *   - an available engine with the orientation file on the drive → `'activated'`: the engine looks
- *     for that file at each detection, so a just-installed one is in use without a restart (#538);
+ *     for that file at each detection, so a just-installed one is in use without a restart (#538), also in place of a
+ *     damaged one that had switched detection off (#1137);
  *   - otherwise `'unchanged'`.
  * The probe is awaited, bounded by the engine's own start timeout. NEVER throws: a fault is
  * logged and reads as `'startFailed'`.
