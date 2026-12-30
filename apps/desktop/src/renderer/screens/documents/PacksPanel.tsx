@@ -189,6 +189,10 @@ export function PacksPanel({ onAskPack }: Props = {}): JSX.Element {
     }
   }
 
+  async function onInstallTools(): Promise<void> {
+    if (await toolsInstall.request()) setToolsDialogOpen(true)
+  }
+
   // The typed add-result DTO (#301 P5, finding L1, plan §9.19 (c)3): 'cancelled' does nothing;
   // 'success' toasts + refreshes; 'partial' refreshes AND banners the generic mixed-add copy
   // (the added packs are real — they just aren't the whole story); 'failure' banners the
@@ -306,9 +310,10 @@ export function PacksPanel({ onAskPack }: Props = {}): JSX.Element {
           explanation, and the one primary action. The consent dialog itself is unchanged
           (`KnowledgePackToolsDialog`: size, license, source, the acknowledgement). #1105: the
           action is disabled while downloads are blocked or the tools' details are missing, with
-          the hook's error and reason under it. A refused Cancel shows there too, while the install
-          runs on (#1137). The error's live region is always mounted: a region inserted already
-          holding its text is missed (#151 D-5). */}
+          the hook's error and reason under it. After a failed read it stays enabled and reads the
+          details again; a refused Cancel shows there too, while the install runs on (#1137). The
+          error's live region is always mounted: a region inserted already holding its text is
+          missed (#151 D-5). */}
       {!toolsInstalled && (
         <div className="card packs-setup">
           <div className="packs-setup-title">{t('packs.setup.title')}</div>
@@ -339,9 +344,9 @@ export function PacksPanel({ onAskPack }: Props = {}): JSX.Element {
               <Button
                 size="sm"
                 variant="primary"
-                disabled={!toolsInstall.downloadsEnabled || toolsInstall.family == null}
+                disabled={!toolsInstall.canRequest}
                 title={toolsInstall.blockedReason ?? undefined}
-                onClick={() => setToolsDialogOpen(true)}
+                onClick={() => void onInstallTools()}
               >
                 {t('models.engine.retry')}
               </Button>
@@ -350,9 +355,9 @@ export function PacksPanel({ onAskPack }: Props = {}): JSX.Element {
             <div className="actions">
               <Button
                 variant="primary"
-                disabled={!toolsInstall.downloadsEnabled || toolsInstall.family == null}
+                disabled={!toolsInstall.canRequest}
                 title={toolsInstall.blockedReason ?? undefined}
-                onClick={() => setToolsDialogOpen(true)}
+                onClick={() => void onInstallTools()}
               >
                 {t('packs.tools.install')}
               </Button>

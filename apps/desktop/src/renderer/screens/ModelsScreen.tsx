@@ -349,6 +349,9 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
   const packToolsInstall = useKnowledgePackToolsInstall(packToolsMissing, () => {
     void runAndSurface(refresh, (m) => mountedRef.current && setError(m))
   })
+  async function installPackTools(): Promise<void> {
+    if (await packToolsInstall.request()) setPackToolsDialogOpen(true)
+  }
   // #410: the quiet OCR row — the SAME dialog/hook the Documents rows use. Shown while this drive
   // has a usable download list and a pinned language file is missing (or does not match its pin),
   // plus, after a job this visit ran, until the screen is left (so its outcome — "ready" or
@@ -1764,8 +1767,8 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
           only while `missingOptionalFamilies` names `kiwix_tools` (never when installed or
           absent from the field, e.g. an older main). "Install…" opens the SAME consent dialog
           the Knowledge-packs panel's own notice opens, and is disabled like it, with the reason
-          under it, while downloads are blocked (#1105). A refused Cancel shows under the running
-          install (#1137). The error's live region is always mounted (a region inserted already holding
+          under it, while downloads are blocked (#1105). After a failed read of the tools' details it
+          reads them again; a refused Cancel shows under the running install (#1137). The error's live region is always mounted (a region inserted already holding
           its text is missed, #151 D-5), and last, so that the empty region adds no gap between the
           button and its reason. */}
       {engine && packToolsMissing && (
@@ -1798,9 +1801,9 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
                 {packToolsInstall.job.error && <p className="hint">{packToolsInstall.job.error}</p>}
                 <Button
                   size="sm"
-                  disabled={!packToolsInstall.downloadsEnabled || packToolsInstall.family == null}
+                  disabled={!packToolsInstall.canRequest}
                   title={packToolsInstall.blockedReason ?? undefined}
-                  onClick={() => setPackToolsDialogOpen(true)}
+                  onClick={() => void installPackTools()}
                 >
                   {t('models.engine.retry')}
                 </Button>
@@ -1808,9 +1811,9 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
             ) : (
               <Button
                 size="sm"
-                disabled={!packToolsInstall.downloadsEnabled || packToolsInstall.family == null}
+                disabled={!packToolsInstall.canRequest}
                 title={packToolsInstall.blockedReason ?? undefined}
-                onClick={() => setPackToolsDialogOpen(true)}
+                onClick={() => void installPackTools()}
               >
                 {t('models.packTools.install')}
               </Button>
