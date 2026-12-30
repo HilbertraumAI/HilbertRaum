@@ -1764,9 +1764,10 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
           only while `missingOptionalFamilies` names `kiwix_tools` (never when installed or
           absent from the field, e.g. an older main). "Install…" opens the SAME consent dialog
           the Knowledge-packs panel's own notice opens, and is disabled like it, with the reason
-          under it, while downloads are blocked (#1105). The error's live region is always mounted
-          (a region inserted already holding its text is missed, #151 D-5), and last, so that the
-          empty region adds no gap between the button and its reason. */}
+          under it, while downloads are blocked (#1105). A refused Cancel shows under the running
+          install (#1137). The error's live region is always mounted (a region inserted already holding
+          its text is missed, #151 D-5), and last, so that the empty region adds no gap between the
+          button and its reason. */}
       {engine && packToolsMissing && (
         <div className="packs-tools-hint">
           <p className="hint">{t('models.packTools.row')}</p>
@@ -1818,9 +1819,7 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
               <p className="hint mt-0 mb-0">{packToolsInstall.blockedReason}</p>
             )}
             <div role="status">
-              {!packToolsInstall.live && packToolsInstall.error && (
-                <p className="hint error mt-0 mb-0">{packToolsInstall.error}</p>
-              )}
+              {packToolsInstall.error && <p className="hint error mt-0 mb-0">{packToolsInstall.error}</p>}
             </div>
           </div>
         </div>
