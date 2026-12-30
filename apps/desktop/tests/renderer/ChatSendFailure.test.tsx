@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { DOC_TASK_BUSY_MESSAGE, type Conversation, type Message, type RuntimeStatus } from '../../src/shared/types'
 import type { PreloadApi } from '../../src/preload'
 import { ChatScreen } from '../../src/renderer/screens/ChatScreen'
-import { assertNoUnexpectedApiCalls, stubApi } from '../helpers/renderer'
+import { assertNoUnexpectedApiCalls, errorRegion, stubApi } from '../helpers/renderer'
 import { chatScreenStubs, conversationRow, deferred, flushFakeTimers, renderChatScreen } from '../helpers/chat-screen'
 import { assistantMsg, makeConversation, userMsg } from '../helpers/chat-fixtures'
 import { renderInLanguage } from '../helpers/render-language'
@@ -116,7 +116,7 @@ describe('ChatScreen — draft restore on pre-persist send failure (CR-1)', () =
       await flushFakeTimers()
 
       expect((screen.getByPlaceholderText('Message…') as HTMLTextAreaElement).value).toBe(composer)
-      expect(screen.getByRole('alert').textContent ?? '').toMatch(banner)
+      expect(errorRegion().textContent ?? '').toMatch(banner)
       // The transcript (not the composer, whose text content mirrors its value) holds the question
       // shownTimes times: no optimistic copy survives the failure refresh.
       expect(screen.queryAllByText(typed, { ignore: 'textarea, script, style' })).toHaveLength(shownTimes)
@@ -193,7 +193,7 @@ describe('ChatScreen — draft restore on pre-persist send failure (CR-1)', () =
       // The question shows exactly once, in the transcript — no duplicate vector anywhere.
       expect(screen.getAllByText('quantum question')).toHaveLength(1)
       // The refresh failure itself still surfaces (never silent).
-      expect(screen.getByRole('alert').textContent ?? '').toMatch(/list failed after send/)
+      expect(errorRegion().textContent ?? '').toMatch(/list failed after send/)
     } finally {
       vi.useRealTimers()
     }
@@ -214,7 +214,7 @@ describe('ChatScreen — the document-task busy banner and its cancel (D26)', ()
     fireEvent.change(screen.getByPlaceholderText('Message…'), { target: { value: 'q' } })
     fireEvent.click(screen.getByRole('button', { name: 'Send' }))
     await flushFakeTimers()
-    expect(screen.getByRole('alert').textContent ?? '').toMatch(/document task/i)
+    expect(errorRegion().textContent ?? '').toMatch(/document task/i)
     fireEvent.click(screen.getByRole('button', { name: 'Cancel document task' }))
     await flushFakeTimers()
   }
@@ -264,7 +264,7 @@ describe('ChatScreen — the document-task busy banner and its cancel (D26)', ()
 
       // TEETH: with the old no-op catch the banner keeps the busy copy and the failure vanishes.
       expect(cancelDocTask).toHaveBeenCalled()
-      expect(screen.getByRole('alert').textContent ?? '').toMatch(/cancel exploded/)
+      expect(errorRegion().textContent ?? '').toMatch(/cancel exploded/)
     } finally {
       vi.useRealTimers()
     }
@@ -373,7 +373,7 @@ describe('ChatScreen — a "model is starting" refusal clears once the model is 
         await flushFakeTimers()
       }
       expect(screen.getByPlaceholderText('Message…')).toBeInTheDocument() // the model is back
-      const alerts = screen.queryAllByRole('alert').map((el) => el.textContent ?? '').join(' ')
+      const alerts = errorRegion().textContent ?? ''
       if (stays) expect(alerts).toContain(refusal)
       else expect(alerts).not.toContain(refusal)
     } finally {
@@ -421,7 +421,7 @@ describe('ChatScreen — a "model is starting" refusal clears once the model is 
       fireEvent.click(screen.getByRole('button', { name: t(screenLang, 'chat.send.send') }))
       await flushFakeTimers()
 
-      const alerts = (): string => screen.queryAllByRole('alert').map((el) => el.textContent ?? '').join(' ')
+      const alerts = (): string => errorRegion().textContent ?? ''
       expect(alerts()).toContain(refusal) // shown verbatim, in main's language, while the re-read is out
       reread.resolve(runtimeStatus()) // the model is back
       await flushFakeTimers()
@@ -463,7 +463,7 @@ describe('ChatScreen — "Send again" on a question that got no answer (#613)', 
       fireEvent.change(screen.getByPlaceholderText('Message…'), { target: { value: 'the question' } })
       fireEvent.click(screen.getByRole('button', { name: 'Send' }))
       await flushFakeTimers()
-      expect(screen.getByRole('alert').textContent).toContain(t('en', 'main.chat.connectionLost'))
+      expect(errorRegion().textContent).toContain(t('en', 'main.chat.connectionLost'))
 
       fireEvent.click(sendAgain()!)
       await flushFakeTimers()
@@ -471,7 +471,7 @@ describe('ChatScreen — "Send again" on a question that got no answer (#613)', 
       // Mid-answer: the question is on screen once, its button gone, the crash banner cleared.
       expect(screen.getAllByText('the question')).toHaveLength(1)
       expect(sendAgain()).toBeNull()
-      expect(screen.getByRole('alert').textContent).not.toContain(t('en', 'main.chat.connectionLost'))
+      expect(errorRegion().textContent).not.toContain(t('en', 'main.chat.connectionLost'))
 
       await act(async () => {
         history = [...history, assistantMsg('a1', 'the answer')]

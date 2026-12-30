@@ -160,6 +160,44 @@ does work in 0.1.67 is told in its own section below. The ten entries about it s
   to do in this copy. The same goes for the message that this version can't read the workspace.
 - **The top of the lock screen can always be reached.** When a long message made the card taller than the window, its top,
   often with the heading, was cut off, and scrolling did not bring it back.
+- **An antivirus scan or a backup that is reading the AI engine no longer makes the app blame your AI model.** On
+  Windows, if another program was using one of the engine's files at the moment a model started, the app could say the
+  model "could not be loaded on this computer" and not try it again until the next restart, or switch the graphics
+  card off. Now it says that the AI engine could not read one of its files just now and asks you to try again in a
+  minute; the model and the graphics card stay as they were. A graphics card that an earlier version switched off for
+  this reason is switched on again, unless it was the engine's program file itself that was in use: then **Try GPU
+  again** is needed once. Dictation, audio import, translation, image questions and document search handle it the same
+  way. If Windows refuses one of the engine's files for good (a security program or
+  a file permission), the AI Model screen says that Windows security blocked the engine instead of blaming the model
+  (#1102).
+- **A freshly installed AI engine that loses a file can be installed again.** If a security program takes or changes a
+  file of the engine right after its install, the AI Model screen now says so, asks you to allow the engine's files in
+  that program first, and offers **Install the AI engine again**. Before, it named the Visual C++ Redistributable as the
+  likely cause on Windows and offered no new install. The same goes for the voice engine. After a start that fails over
+  the engine's own files, HilbertRaum now also checks those files again, instead of going by its first check until it is
+  restarted (#1026).
+- **When a virus scanner removes a file of the AI engine during its installation**, the message no longer blames the
+  download's layout. It says to try again (#1017).
+- **Cleaning up after an engine install no longer reaches through a link** placed at one of the installer's temporary
+  folders on the drive (#1120).
+- **HilbertRaum now also says why the model in use was not started when another model's definition is broken.** One
+  broken file in the drive's `model-manifests/` folder used to silence the notice that the model in use isn't
+  available in this version, although the file was another model's. Now only a file or folder that cannot be read just
+  now, or a broken definition that may be that model's own, holds the notice back. The notice also no longer appears
+  when the drive's `model-manifests/` folder cannot be read for a moment (#1062).
+- **The knowledge-pack tools can no longer be "installed" while downloads are blocked.** When the drive's policy or
+  **Allow internet access for downloads and updates** in Settings blocks downloads, **Install…** on the AI Model screen
+  and **Install the knowledge-pack tools…** under Documents → Knowledge packs were still enabled and opened a window
+  whose **Start download** could not be pressed. Both buttons, and their **Try again**, are now disabled with the reason
+  beside them, like the other downloads. If the app cannot read the details of the tools, or refuses to start the
+  download, it now says why there instead of doing nothing. **Download OCR files** no longer says that the drive's
+  policy disables downloads when the app could not read that policy (#1105).
+- **After an unlock, the Tab key goes on in the screen that opens.** The first Tab after the password used to start at the
+  top of the window, in the navigation bar. It now goes to the first control of the open screen; Shift+Tab goes back to
+  the bar. Most screens also no longer send screen readers an empty alert each time they open; the lock screen and an
+  evidence review still do (#1093).
+- **A damaged text-recognition (OCR) language file is reported at once.** When such a file was cut short, for example
+  by a broken copy, the app took 30 seconds to show text recognition as unavailable. It now does so right away (#1049).
 
 ## [0.1.67] — 2026-12-30
 

@@ -1153,8 +1153,8 @@ describe('shell scripts — no capture read after a call that rewrites it', () =
 })
 
 // GNU tar reads a `C:` in an archive name as a remote host, so under Git Bash `tar -xzf 'C:\…'` opens nothing (#767). No CI
-// leg runs a shell script with a tar archive on Windows, yet release.yml runs fetch-runtime.sh under Git Bash; so the shape
-// is checked as text: a script hands tar its archive on stdin (`-f -`).
+// leg runs a shell script with a tar archive on Windows, yet a person may run one under Git Bash; so the shape is checked as
+// text: a script hands tar its archive on stdin (`-f -`).
 describe('shell scripts — tar reads its archive from stdin', () => {
   const BY_NAME = /\btar\s+(-[A-Za-z]*f|--file)[\s=]+(?!-(\s|$))\S/
 

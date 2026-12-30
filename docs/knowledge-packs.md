@@ -76,7 +76,8 @@ Linux the project's files-only release `engines-1` on GitHub), and asks you to a
 before it fetches and SHA-256-verifies the pinned kiwix-tools 3.8.1 build for your platform. A
 mirror of that offer sits on the **AI Model** screen. The install needs
 **Settings → Allow internet access for downloads and updates** to be on (it is on by
-default) and a drive policy that permits downloads.
+default) and a drive policy that permits downloads; while one of them blocks it, the install button
+is disabled and the reason stands beside it.
 
 From the repository you can provision them up front instead, without the app:
 

@@ -1240,6 +1240,11 @@ export const nl: UiCatalog<'nl'> = {
     'De engine is net geïnstalleerd en kan nog steeds niet starten, dus de bestanden zijn ' +
     'waarschijnlijk niet de oorzaak. Een verouderde Microsoft Visual C++ Redistributable (x64) ' +
     'kan dit ook veroorzaken: installeer de actuele versie en kies daarna “Opnieuw controleren”.',
+  'models.engineProblem.filesMissingAfterInstall':
+    'De engine is net geïnstalleerd en een van de bestanden ontbreekt al of is beschadigd. ' +
+    'Misschien heeft een beveiligingsprogramma op deze computer (bijvoorbeeld een ' +
+    'antivirusprogramma) dat bestand verwijderd of gewijzigd. Sta in dat geval eerst de bestanden ' +
+    'van de engine toe in dat programma. Installeer de engine daarna opnieuw.',
   'models.engineProblem.reinstall': 'AI-engine opnieuw installeren',
   'models.engineProblem.voiceReinstall': 'Spraakengine opnieuw installeren',
   'models.engineProblem.reinstalled': 'De AI-engine is opnieuw geïnstalleerd.',

@@ -1348,6 +1348,11 @@ export const fr: UiCatalog<'fr'> = {
     'sont donc probablement pas en cause. Un Microsoft Visual C++ Redistributable (x64) obsolète ' +
     'peut aussi provoquer ce problème\u00A0: installez la version actuelle, puis choisissez ' +
     '«\u00A0Vérifier à nouveau\u00A0».',
+  'models.engineProblem.filesMissingAfterInstall':
+    'Le moteur vient d’être installé et l’un de ses fichiers est déjà manquant ou endommagé. Un ' +
+    'programme de sécurité sur cet ordinateur (un antivirus, par exemple) l’a peut-être supprimé ' +
+    'ou modifié. Si c’est le cas, autorisez d’abord les fichiers du moteur dans ce programme. ' +
+    'Réinstallez ensuite le moteur.',
   'models.engineProblem.reinstall': 'Réinstaller le moteur d’IA',
   'models.engineProblem.voiceReinstall': 'Réinstaller le moteur vocal',
   'models.engineProblem.reinstalled': 'Le moteur d’IA a été réinstallé.',

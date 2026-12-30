@@ -1271,6 +1271,11 @@ export const es: UiCatalog<'es'> = {
     'El motor se acaba de instalar y sigue sin poder iniciarse, así que probablemente sus ' +
     'archivos no son la causa. Un Microsoft Visual C++ Redistributable (x64) desactualizado ' +
     'también puede causarlo: instala la versión actual y luego elige «Volver a comprobar».',
+  'models.engineProblem.filesMissingAfterInstall':
+    'El motor se acaba de instalar y uno de sus archivos ya falta o está dañado. Puede que un ' +
+    'programa de seguridad de este equipo (por ejemplo, un antivirus) lo haya quitado o ' +
+    'modificado. Si es así, permite primero los archivos del motor en ese programa. Luego vuelve a ' +
+    'instalar el motor.',
   'models.engineProblem.reinstall': 'Volver a instalar el motor de IA',
   'models.engineProblem.voiceReinstall': 'Volver a instalar el motor de voz',
   'models.engineProblem.reinstalled': 'Se volvió a instalar el motor de IA.',

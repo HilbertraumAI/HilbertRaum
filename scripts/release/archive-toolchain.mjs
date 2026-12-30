@@ -18,11 +18,12 @@
 //   lockfile's own electron package (that tarball fetched and checked by its integrity first, the file read from it
 //   with node:zlib and a small ustar reader, never from a node_modules folder) and Electron's SHASUMS256.txt beside
 //   the zips; the two lists must agree (ruling Q6);
-// - the Node files of --node-version (the version the release run's log names: release.yml asks for a major only, so
-//   the run takes the newest of it; T5.5 S-2), checked against nodejs.org's SHASUMS256.txt beside them: the Windows
-//   zip and installer, the macOS arm64 archive and installer, the Linux x64 archive. The version is named missing unless
-//   a file of --build-logs shows that exact x.y.z, a number no longer one holds (setup-node prints the version it
-//   installs, `node: v<x.y.z>`; T5.7 m-4); the files are downloaded for the version given either way;
+// - the Node files of --node-version (the version the release run's log names, which release.yml pins since #1077; an
+//   earlier tag's asks for a major only, and the run took the newest of it; T5.5 S-2), checked against nodejs.org's
+//   SHASUMS256.txt beside them: the Windows zip and installer, the macOS arm64 archive and installer, the Linux x64
+//   archive. The version is named missing unless a file of --build-logs shows that exact x.y.z, a number no longer one
+//   holds (setup-node prints the version it installs, `node: v<x.y.z>`; T5.7 m-4); the files are downloaded for the
+//   version given either way;
 // - every file model-manifests/runtime-sources.yaml pins with a sha256 (read by the app's validator, F-24): each engine
 //   family's builds, the kiwix corresponding-source tarballs and the OCR data.
 // Each goes to downloads/<host>/<the address's path> (the address's own layout, so a rebuild can serve the folder as a
@@ -63,9 +64,10 @@
 // the runner image versions when no log names them, the Node version when no log shows it. All into toolchain-archive.json (one entry per file kept: path, size, sha256, source, the pin it matched
 // or "no pin: copied"), written last.
 //
-// Any refusal (a hash mismatch, an answer other than HTTP 200, an answer longer than its cap, a file that cannot be
-// written) removes everything this run wrote, the out folder included: nothing is left behind. The checks that need no
-// download (the checkout, the pins, the folders, every address) run before the out folder is made.
+// Any refusal (a hash mismatch, an answer other than HTTP 200, an answer longer than its cap, a download that fails on
+// the way, named with its address and the reason, issue #1081, a file that cannot be written) removes everything this run
+// wrote, the out folder included: nothing is left behind. The checks that need no download (the checkout, the pins, the
+// folders, every address) run before the out folder is made.
 //
 // What it reaches: exactly the addresses the pins name (the lockfile's, the yaml's), Electron's release downloads on
 // github.com and nodejs.org's dist folder, each an anonymous https GET (no credential, no cookie); a host's redirect is
@@ -462,11 +464,34 @@ function digestsOf(path, algorithms = []) {
   }
 }
 
+/**
+ * Why a download threw (issue #1081). node's fetch reports every network failure as a TypeError ("fetch failed", or
+ * "terminated" in the middle of a body) whose `cause` holds the reason: its code, with the host a failed name lookup asked
+ * for (a redirect's may be another than the pin's); of an AggregateError, which node gives when no address of a host
+ * answers, each different reason; else its message, on one line, with no address's credential, query or fragment (the
+ * file host GitHub redirects to takes a signed query, which is a secret while it holds).
+ */
+function downloadFault(err) {
+  const reason = (e) => {
+    if (Array.isArray(e?.errors) && e.errors.length > 0) return [...new Set(e.errors.map(reason))].join(', ')
+    if (typeof e?.code === 'string') return typeof e.hostname === 'string' ? `${e.code} ${e.hostname}` : e.code
+    const message = String(e?.message ?? '').replace(/\/\/[^/\s]*@/g, '//').replace(/[?#]\S*/g, '').replace(/\s+/g, ' ').trim()
+    return message === '' ? codeOf(e) : message
+  }
+  return reason(err?.cause ?? err)
+}
+
 /** One download into the archive: HTTP 200, no longer than `cap`; its digests. */
 async function fetchInto(io, ledger, out, d, cap, algorithms) {
   const path = join(out, ...d.path.split('/'))
   ledger.file(path)
-  const got = await io.download(d.url, path, cap)
+  let got
+  try {
+    got = await io.download(d.url, path, cap)
+  } catch (err) {
+    // The pin's address holds no credential, query or fragment: placeOf refused any other before the first request.
+    refuse(`${d.url} could not be downloaded (${downloadFault(err)})`)
+  }
   if (got?.status !== 200) refuse(`${d.url} answers HTTP ${got?.status}: nothing is kept (run the tool again once the host answers)`)
   let digests
   try {
@@ -924,8 +949,8 @@ export const HELP = `archive-toolchain: the toolchain archive of a Kit tag (docs
       --build-logs <folder> [--walk-build <folder>] --out <a new folder>
 
 --checkout       a git checkout of the Kit tag: HEAD at the tag, no tracked change; the pins are read from git at it
---node-version   the Node version the release run used (its log names it; release.yml asks for a major only); named
-                 missing unless a file of --build-logs shows that exact x.y.z
+--node-version   the Node version the release run used (its log names it; release.yml pins it, an early tag's
+                 names the major only); named missing unless a file of --build-logs shows that exact x.y.z
 --electron-builder-cache-win, --electron-builder-cache-mac, --electron-builder-cache-linux
                  each build leg's electron-builder cache: the file electron-builder-cache-<leg>.tar of the release
                  run's artifact electron-builder-cache-<leg>, by that exact name (copied whole: no pin covers it); a

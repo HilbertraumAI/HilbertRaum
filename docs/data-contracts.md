@@ -123,11 +123,12 @@ the AI Model screen instead of Diagnostics. `TranslateErrorCode` and `VisionErro
 INTERPOLATED `main.ingest.engineLibraryMissing` (`{library}` = the file name) — display-map
 translated; rows that stored the raw loader line before #530 (absolute drive path included) are
 rewritten to them at every session start. Settings: a `gpuAutoDisabled` whose `gpuLastError`
-classifies as a load refusal is cleared (both fields) at every session start. No schema change.
+classifies as a load refusal, or holds the exit code of a held engine library (#1102, `architecture.md`
+"Engine load failures" §15), is cleared (with its error) at every session start. No schema change.
 #532 (`architecture.md` "Engine load failures" §8): `EngineProblem` gained the additive-optional
 `afterInstall?: boolean` — a `'files-damaged'` verdict about the very program this session's
 engine install put on the drive (session-only, like the verdict; the UI then offers no second
-reinstall). Since #670 (§10 there) the verdict keeps it for every later `'files-damaged'` report
+reinstall, except, since #1026, when `exit` is `'not started'`: §16 there). Since #670 (§10 there) the verdict keeps it for every later `'files-damaged'` report
 until it is dropped, whichever program reports (on a Kit, the `cpu/` net); since #678 (§11) a `cpu/`
 net the reinstall replaced is a fresh copy too. The shape is unchanged.
 App-update PR-8b (T8.8 E13, owner C29; "The AI engine after an update" below): `EngineProblem` gained the
@@ -137,10 +138,12 @@ App-update W-70 (P3, T3.11; `docs/app-updates.md` §7.7): `AppStatus` gained the
 `activeModelUnavailable?: boolean` (absent reads as `false`): `activeModelId` names a model this version
 cannot list, so the auto-start never starts it and Home shows its no-model state ("No model selected
 yet", "Needs a model", "Choose a model") instead of "Getting ready…" / "Starting". "Cannot list" = no
-entry of `discoverManifests().manifests` has the id (an id listed only as needing a newer version is not
-listed), and either the walk returned no errors or the id is in its `unsupported` list; worked out once per
-unlocked session and model id; a non-string or empty id reads `false`. The same session's auto-start
-after unlock, create or the plaintext start sends the notice `main.models.activeUnavailable` (copy deck
+entry of `discoverModelManifests().manifests` has the id (an id listed only as needing a newer version is
+not listed), and either the id is in the walk's `unsupported` list or no file that gave no entry can be its
+definition (#1062: `failed`, one text per broken file, null for a file or drive folder that could not be
+read just now; a broken file that states another id does not count against it, one that names this id or
+states none does); worked out once per unlocked session and model id; a non-string or empty id reads
+`false`. The same session's auto-start after unlock, create or the plaintext start sends the notice `main.models.activeUnavailable` (copy deck
 C09, `{model}` = the id; `runtime:notice` target `models`, "Go to AI Model") once, starts nothing, and
 writes nothing: `activeModelId` stays byte for byte, no settings row, no audit event, no `update.log`
 line. A manual start of such a model keeps `main.models.unknown`. Settings gained
@@ -150,8 +153,9 @@ change.
 #1012 (`security-model.md` "Re-hash sidecar binaries before spawn"): a `'files-damaged'` verdict can
 also come from the pre-spawn check — a file the engine copy's install marker records is missing, or
 (code review round 6) changed, and the program was never started. Its `exit` is then `'not started'` and it carries no `name`. Same shape,
-same channels, same "Install again" offer. An engine file the check could not read just now
-(`EngineFilesUnreadableError`, no verdict) is reported with the new key `main.engine.filesUnreadable`:
+same channels, same "Install again" offer. An engine file the check could not read just now, or (#1102)
+that another program holds at the start itself (`EngineFilesUnreadableError`, no verdict), is reported
+with the new key `main.engine.filesUnreadable`:
 - `TranslateErrorCode` gained `'filesUnreadable'`;
 - a document translation task fails with that key's text, which is now a friendly task error;
 - `documents.error_message` gained the key's English text as a persist-canonical, exact-match value (an
@@ -659,7 +663,7 @@ record, not a damaged file. The card shows "No checksum" (`models.state.noChecks
 and offers no Download. `ModelState`, `ModelStartVerdict` and every start gate are unchanged: the model is still
 refused outside developer leniency. Every manifest path (`local_path`, `mmproj.local_path`, `files[].local_path`) is
 resolved against the **drive root**.
-✅ **A manifest for a newer HilbertRaum (#847)** — `DiscoveryResult { manifests, unsupported, errors }`:
+✅ **A manifest for a newer HilbertRaum (#847)** — `DiscoveryResult { manifests, unsupported, errors, failed }`:
 a `role` this build does not know, or a `min_app_version` above the app (`setManifestAppVersion`, set once
 at startup from `app.getVersion()` and by the sell gate from `--app-version`; unset = unknown, which is
 fail-safe), routes a file to `unsupported: { manifest: UnsupportedManifest, sourceFile }[]`
@@ -3974,8 +3978,8 @@ whole renderer-visible surface.
   are present and current by their marker. It needs an explicit `families` list of REQUIRED
   families and a real boolean (else `main.engine.badRequest`), and main admits it only for
   families holding a `'files-damaged'` verdict this session (else `main.engine.nothingToRepair`).
-  Since #678 (`architecture.md` "Engine load failures" §11) that verdict must not be `afterInstall`,
-  the rule the screen already offered by, and the job replaces the builds the verdict names: the
+  Since #678 (`architecture.md` "Engine load failures" §11) that verdict must not be `afterInstall`
+  (#1026, §16 there: unless its `exit` is `'not started'`), the rule the screen already offered by, and the job replaces the builds the verdict names: the
   main build, the chat engine's `cpu/` net, or both. The request and job shapes are unchanged.
   `EngineStatus` gains `reinstallableFamilies?: string[]` (required families with a host build
   whose binary IS on the drive). `EngineDownloadJob` gains `families?: string[]` (what the job

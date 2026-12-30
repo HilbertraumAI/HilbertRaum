@@ -500,17 +500,25 @@ const unlistedVerdicts = new WeakMap<object, { epoch: number; modelId: string; u
 const unavailableNoticed = new WeakMap<object, number>()
 
 /**
+ * An `id` key with a value, in YAML or JSON (#1062); it also finds the one in a text that does not parse. In YAML only at
+ * the start of a line: an indented one belongs to another key, so the file does not say whose definition it is.
+ */
+const STATES_AN_ID = /(?:^|[{,]\s*)["']?id["']?[ \t]*:[ \t]*["']?[^\s"'#]/m
+
+/**
  * W-70 (app-update plan, T3.11; frozen): is `modelId` a model this version cannot list, i.e. no entry of
  * `discoverModelManifests(...).manifests` has it, and the walk can say so? It can when the id is listed only as needing a
  * newer HilbertRaum (`unsupported`: the usual case after a "Go back", where the restored content keeps the newer
- * version's definitions), or when the walk reported no error at all (an id no definition names). Not this case (false):
- * any definition file the walk could not read or parse (review R1-3: an antivirus hold on a freshly plugged-in stick;
- * the walk reports a read and a validation failure alike), since the held file may be the active model's own and the
- * sentence would then be false; also no definitions folder, or one that cannot be read. The start path then runs as
- * before and says what is wrong; the cost is that an id whose only definition fails validation (a later writer's breach
- * of F-23) gets no notice either. A listed model whose weight file is missing or whose role is not chat is listed. The
- * verdict is kept for the unlocked session (`unlockEpoch`) and the id, so the status the shell polls costs one manifest
- * walk per session, not one per poll; a failed folder read is not kept. Never throws.
+ * version's definitions), or when no file that gave no entry can be its definition (#1062): each was read, states an
+ * id, and nowhere names this one. Not this case (false), since the sentence could be false: a file, or the drive's
+ * definitions folder, that could not be read just now (review R1-3: an antivirus hold on a freshly plugged-in stick); a
+ * broken definition that names this id, or states none (an empty file), since the user may then have a definition of the
+ * active model to mend, and "isn't available in this version" would blame the version; also no definitions folder, or
+ * a bundled one that cannot be read. The start path then runs as before and says what is wrong; the cost is that an id
+ * whose only definition fails validation (a later writer's breach of F-23) gets no notice either. A listed model whose
+ * weight file is missing or whose role is not chat is listed. The verdict is kept for the unlocked session (`unlockEpoch`)
+ * and the id, so the status the shell polls costs one manifest walk per session, not one per poll; a walk that throws is
+ * not kept. Never throws.
  */
 export function activeModelUnlisted(ctx: Pick<AppContext, 'workspace' | 'manifestSources'>, modelId: string): boolean {
   try {
@@ -521,7 +529,8 @@ export function activeModelUnlisted(ctx: Pick<AppContext, 'workspace' | 'manifes
     const walk = discoverModelManifests(ctx.manifestSources)
     const unlisted =
       !walk.manifests.some((m) => m.manifest.id === modelId) &&
-      (walk.errors.length === 0 || walk.unsupported.some((u) => u.manifest.id === modelId))
+      (walk.unsupported.some((u) => u.manifest.id === modelId) ||
+        walk.failed.every((text) => text !== null && STATES_AN_ID.test(text) && !text.includes(modelId)))
     unlistedVerdicts.set(ctx.workspace, { epoch, modelId, unlisted })
     return unlisted
   } catch {
