@@ -613,7 +613,7 @@ carries ONLY the language data under `ocr/`:
   orientation data that turns sideways pages upright, never a recognition language — exactly as
   tesseract.js reads them (`langPath` + gzip — never decompressed on the drive). A drive with only
   `deu` + `eng` reads pages as they come; the in-app download fetches just `osd` there, and it is
-  used at once (the engine looks for it at each orientation check).
+  used at once (the engine looks for it at each orientation check), also when it replaces a damaged one.
 - A drive WITHOUT the `ocr/` files still works fully: detected scans show the friendly
   notice without the OCR offer, and photo imports fail per-file with friendly copy.
   `assertCommercialDrive` + both build-commercial-drive script gates verify the files

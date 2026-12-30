@@ -2754,7 +2754,9 @@ deu+eng `best_int`, tesseract.js 7.0.0, DesktopDiT i7-8700):
   same per-page timeout, torn down with it (lock, quit). Optional in every sense: no file → no
   detection (the file is looked for at each call until the worker starts, so an in-app install is
   used at once and `refreshOcrSlot` reports `activated`); a failed start, a timeout or a death
-  switches detection off for the engine's life and never changes `availability()`. Worker starts
+  switches detection off for the file the worker was started on (told apart by its size and time)
+  and never changes `availability()`. A file put in its place gets its own try, so an install that
+  replaces a damaged one works without a restart, as the screen says (#1137). Worker starts
   are serialized (the `process.on('worker')` capture window would otherwise see both threads).
   `listOcrLanguages` leaves `osd` out — before, a dropped-in `osd.traineddata.gz` became a
   "language" and failed the LSTM-only start.

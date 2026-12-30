@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { statSync } from 'node:fs'
 import { join } from 'node:path'
 import { createRequire } from 'node:module'
 import type { Worker } from 'node:worker_threads'
@@ -36,8 +36,9 @@ import { OCR_ORIENTATION_LANG, orientImage, type OcrTurn } from './orientation'
 // Orientation (#538): a page turns upright through an orientation marker on its bytes
 // (`orientation.ts`), and `detectOrientation` runs Tesseract OSD in a SECOND, lazily started
 // worker — the legacy-capable core (`legacyCore`) over the drive's `osd.traineddata.gz`. That
-// worker is optional in every sense: no file → no detection; a failed start or a death → detection
-// is off for this engine's life and is logged, but the recognizer's availability never changes.
+// worker is optional in every sense: no file → no detection; a failed start, a timeout or a death →
+// detection is off until that file is replaced (#1137), and a failed start or a death is logged; the
+// recognizer's availability never changes.
 // It is serialized on the same chain and torn down with the recognizer (lock, quit).
 
 /** OEM 1 = LSTM_ONLY. The vendored traineddata is LSTM-only (the WASM core
@@ -211,8 +212,10 @@ export class TesseractOcrEngine implements OcrEngine {
   private osdStarting: Promise<TesseractWorker> | null = null
   private readonly osdRaw = new Set<Worker>()
   private readonly osdInflight = new Set<(err: Error) => void>()
-  /** The OSD worker could not start, timed out or died: detection stays off for this engine. */
+  /** The OSD worker could not start, timed out or died on `osdFile`: detection stays off for that file. */
   private osdBroken = false
+  /** The orientation file the last OSD worker was started on (see `osdOff`). */
+  private osdFile: string | null = null
   /**
    * Worker starts run one at a time: the `process.on('worker')` capture window would otherwise see
    * both workers' threads, and a failed start reaps everything it captured.
@@ -449,12 +452,10 @@ export class TesseractOcrEngine implements OcrEngine {
     image: Buffer,
     opts: { signal?: AbortSignal } = {}
   ): Promise<OcrOrientation | null> {
-    if (this.stopped || this.osdBroken) return null
+    if (this.stopped) return null
     // The file is looked for at each call until the worker has started, so a file installed in-app
     // mid-session (#410 installer) is used without a restart.
-    if (!this.osdWorker && !existsSync(join(this.opts.langDir, `${OCR_ORIENTATION_LANG}.traineddata.gz`))) {
-      return null
-    }
+    if (!this.osdWorker && this.osdOff()) return null
     this.queued += 1
     const run = this.chain.then(async (): Promise<OcrOrientation | null> => {
       if (opts.signal?.aborted) throw new DOMException('OCR recognition aborted', 'AbortError')
@@ -472,12 +473,28 @@ export class TesseractOcrEngine implements OcrEngine {
     return run
   }
 
+  /** The orientation file on the drive now, told apart by its size and time; null when there is none. */
+  private readOsdFile(): string | null {
+    try {
+      const stat = statSync(join(this.opts.langDir, `${OCR_ORIENTATION_LANG}.traineddata.gz`))
+      return `${stat.size}:${stat.mtimeMs}`
+    } catch {
+      return null
+    }
+  }
+
+  /** There is no orientation file, or it is the one detection was switched off on. A new one gets its own try (#1137). */
+  private osdOff(): boolean {
+    const file = this.readOsdFile()
+    return file === null || (this.osdBroken && file === this.osdFile)
+  }
+
   private ensureOsdWorker(): Promise<TesseractWorker> {
     if (this.stopped) return Promise.reject(new Error('OCR engine is stopped'))
-    // A detection queued before a failed start or a death must not start (or reach) a worker again.
-    if (this.osdBroken) return Promise.reject(new Error('OCR orientation detection is off'))
     if (this.osdWorker) return Promise.resolve(this.osdWorker)
     if (!this.osdStarting) {
+      // A detection queued before a failed start or a death must not start a worker again.
+      if (this.osdOff()) return Promise.reject(new Error('OCR orientation detection is off'))
       this.osdStarting = this.startOsdWorker()
       this.osdStarting.catch(() => {
         this.osdStarting = null
@@ -487,6 +504,9 @@ export class TesseractOcrEngine implements OcrEngine {
   }
 
   private async startOsdWorker(): Promise<TesseractWorker> {
+    // Read before the start: a file replaced while the worker starts on the old one is a new file.
+    this.osdFile = this.readOsdFile()
+    this.osdBroken = false
     let spawned: { worker: TesseractWorker; raws: Worker[] }
     try {
       spawned = await this.spawn([OCR_ORIENTATION_LANG], OEM_TESSERACT_ONLY, {

@@ -208,6 +208,9 @@ does work in 0.1.67 is told in its own section below. The ten entries about it s
   the tools, the install button no longer stays disabled until you open the screen again: pressing it reads them once
   more. After a failed install, **Try again** and the reason why it is disabled no longer stand apart on a wide window
   (#1137).
+- **Sideways pages are turned upright again as soon as a damaged file is replaced.** When the file that text recognition
+  uses to tell which way up a page is was damaged, pages stayed as they were until a restart, although the app said after
+  a new download "Text recognition is ready — no restart needed." (#1137)
 
 ## [0.1.67] — 2026-12-30
 
