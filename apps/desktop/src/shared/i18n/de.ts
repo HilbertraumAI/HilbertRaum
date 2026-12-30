@@ -1371,6 +1371,8 @@ export const de: Record<keyof typeof en, string> = {
   // #532: eine frische, per SHA-256 geprüfte Kopie lädt trotzdem nicht — daher keine zweite Neuinstallation.
   'models.engineProblem.filesDamagedAfterInstall': 'Sie wurde gerade installiert und kann trotzdem nicht starten, ihre Dateien sind also wahrscheinlich nicht die Ursache. In der Anleitung zur Fehlerbehebung steht, was du sonst prüfen kannst.',
   'models.engineProblem.filesDamagedAfterInstallWin': 'Sie wurde gerade installiert und kann trotzdem nicht starten, ihre Dateien sind also wahrscheinlich nicht die Ursache. Auch ein veraltetes Microsoft Visual C++ Redistributable (x64) kann das auslösen: Installiere das aktuelle und wähle dann „Erneut prüfen“.',
+  // #1026: eine frische Kopie, der seither eine Datei fehlt; die Neuinstallation wird wieder angeboten.
+  'models.engineProblem.filesMissingAfterInstall': 'Sie wurde gerade installiert, und schon fehlt eine ihrer Dateien oder ist beschädigt. Vielleicht hat ein Sicherheitsprogramm auf diesem Computer (zum Beispiel ein Virenscanner) die Datei entfernt oder verändert. Wenn ja, lass zuerst die Dateien der Engine in diesem Programm zu. Installiere die Engine dann neu.',
   'models.engineProblem.reinstall': 'KI-Engine neu installieren',
   'models.engineProblem.voiceReinstall': 'Sprach-Engine neu installieren',
   'models.engineProblem.reinstalled': 'Die KI-Engine wurde neu installiert.',

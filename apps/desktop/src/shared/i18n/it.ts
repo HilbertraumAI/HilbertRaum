@@ -1305,6 +1305,11 @@ export const it: UiCatalog<'it'> = {
     'la causa non sono i suoi file. Può dipendere anche da un Microsoft Visual C++ ' +
     'Redistributable (x64) non aggiornato: installa quello attuale, poi scegli «Controlla di ' +
     'nuovo».',
+  'models.engineProblem.filesMissingAfterInstall':
+    'Il motore è appena stato installato e uno dei suoi file già manca o è danneggiato. Un ' +
+    'programma di sicurezza su questo computer (ad esempio un antivirus) potrebbe averlo rimosso o ' +
+    'modificato. In questo caso, consenti prima i file del motore in quel programma. Poi installa ' +
+    'di nuovo il motore.',
   'models.engineProblem.reinstall': 'Installa di nuovo il motore IA',
   'models.engineProblem.voiceReinstall': 'Installa di nuovo il motore vocale',
   'models.engineProblem.reinstalled': 'Il motore IA è stato installato di nuovo.',

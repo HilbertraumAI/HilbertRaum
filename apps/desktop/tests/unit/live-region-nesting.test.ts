@@ -20,11 +20,14 @@ import * as ts from 'typescript'
 //
 // Known limits, stated so nobody reads more assurance into a green run than it earns:
 //   - A child COMPONENT that renders a live region internally (e.g. <Toast/>) is invisible here;
-//     the scan does not resolve component bodies.
+//     the scan does not resolve component bodies. `LIVE_COMPONENTS` names the one that wraps children.
 //   - A role supplied by a computed expression (`role={cond ? 'status' : undefined}`) is skipped.
 // Both are only reachable by ear. The by-ear leg stays the acceptance for #436/#437.
 
 const LIVE_ROLES = new Set(['alert', 'status', 'log', 'timer', 'marquee'])
+
+/** Components that are a live region around their children (the scan does not resolve component bodies). */
+const LIVE_COMPONENTS = new Set(['ErrorRegion'])
 
 /** The renderer is the only tree with JSX; main/preload have none to scan. */
 function listRendererFiles(): string[] {
@@ -60,8 +63,9 @@ function literalAttr(node: ts.JsxElement | ts.JsxSelfClosingElement, name: strin
   return undefined
 }
 
-/** Does this element declare a live region via a literal `role` or `aria-live`? */
+/** Is this element a live region: one of `LIVE_COMPONENTS`, or by a literal `role` or `aria-live`? */
 function isLiveRegion(node: ts.JsxElement | ts.JsxSelfClosingElement): boolean {
+  if (LIVE_COMPONENTS.has(tagOf(node))) return true
   const role = literalAttr(node, 'role')
   if (role !== undefined && LIVE_ROLES.has(role)) return true
   const live = literalAttr(node, 'aria-live')

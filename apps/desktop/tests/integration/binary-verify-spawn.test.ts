@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { EventEmitter } from 'node:events'
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ChildProcess, SpawnOptions } from 'node:child_process'
@@ -508,6 +508,103 @@ describe('#1012 — spawn seams and a recorded file that cannot be read, through
     })
     expect(engineProblemFor('whisper_cpp')).toBeNull()
     expect(spawned).toBe(false)
+  })
+})
+
+// #1102: another program (an antivirus scan, a backup) takes hold of an engine file after the session's check said `ok`.
+// Windows then ends the start itself: exit 0xC0000043 when a library is held, the spawn error EBUSY (thrown by Node) when
+// it is the program (both measured 2026-12-26). That is the `unreadable` of the rows above met a moment later, so each
+// seam answers as it does there, and the kept `ok` is dropped. The last lines of each row prove the drop: the program's
+// bytes change, and the next attempt refuses them instead of spawning on the old verdict.
+describe('#1102 — spawn seams and an engine file held after its check, through the REAL verifier', () => {
+  const LIBRARY_HELD = 0xc0000043
+  const programHeld = (): Error => Object.assign(new Error('spawn EBUSY'), { code: 'EBUSY', syscall: 'spawn' })
+
+  it.each(['library', 'program'])('LlamaServer.start, a held %s: the typed unreadable error, no verdict, the next start checks again', async (held) => {
+    initBinaryVerification(false)
+    const bin = await binaryWithMarker('llama-server.exe', 'ok')
+    let spawns = 0
+    const server = new LlamaServer({
+      binPath: bin,
+      modelPath: '/m.gguf',
+      contextTokens: 2048,
+      spawn: () => {
+        spawns++
+        if (held === 'program') throw programHeld()
+        const child = new FakeLlamaChild()
+        queueMicrotask(() => child.emit('exit', LIBRARY_HELD, null))
+        return child
+      },
+      fetchImpl: (async () => ({ ok: false, status: 503 }) as Response) as typeof fetch,
+      findPort: async () => 51006,
+      healthIntervalMs: 1
+    })
+    await expect(server.start()).rejects.toMatchObject({ name: 'EngineFilesUnreadableError' })
+    expect(engineProblemFor('llama_cpp')).toBeNull()
+    writeFileSync(bin, 'other bytes')
+    await expect(server.start()).rejects.toMatchObject({ name: 'EngineCannotRunError' })
+    expect(spawns).toBe(1)
+  })
+
+  it.each(['library', 'program'])('the GPU probe, a held %s: no answer, no verdict, the next probe checks again', async (held) => {
+    initBinaryVerification(false)
+    const bin = await binaryWithMarker('llama-server.exe', 'ok')
+    let spawns = 0
+    const spawn: SpawnFn = () => {
+      spawns++
+      if (held === 'program') throw programHeld()
+      const child = new FakeProbeChild()
+      queueMicrotask(() => child.emit('close', LIBRARY_HELD, null))
+      return child
+    }
+    expect(await probeGpuDevices(bin, { spawn })).toBeNull()
+    expect(engineProblemFor('llama_cpp')).toBeNull()
+    writeFileSync(bin, 'other bytes')
+    expect(await probeGpuDevices(bin, { spawn })).toBeNull()
+    expect(spawns).toBe(1)
+  })
+
+  it.each(['library', 'program'])('the engine check ("Check again"), a held %s: unchecked, never "loads"; the next one checks again', async (held) => {
+    initBinaryVerification(false)
+    const bin = await binaryWithMarker('llama-server.exe', 'ok')
+    let spawns = 0
+    const spawn: SpawnFn = () => {
+      spawns++
+      if (held === 'program') throw programHeld()
+      const child = new FakeProbeChild()
+      queueMicrotask(() => child.emit('close', LIBRARY_HELD, null))
+      return child
+    }
+    expect(await checkProgramLoads('llama_cpp', bin, ['--version'], { spawn })).toBe('unchecked')
+    expect(engineProblemFor('llama_cpp')).toBeNull()
+    writeFileSync(bin, 'other bytes')
+    expect(await checkProgramLoads('llama_cpp', bin, ['--version'], { spawn })).toBe('refused')
+    expect(spawns).toBe(1)
+  })
+
+  it.each(['library', 'program'])('WhisperCliTranscriber.transcribe, a held %s: the typed unreadable error, no verdict, the next call checks again', async (held) => {
+    initBinaryVerification(false)
+    const bin = await binaryWithMarker('whisper-cli.exe', 'ok')
+    const workDir = mkdtempSync(join(tmpdir(), 'hilbertraum-verify-spawn-work-'))
+    let spawns = 0
+    const transcriber = createWhisperCliTranscriber({
+      id: 'whisper-small-multilingual',
+      binPath: bin,
+      modelPath: '/m/ggml-small.bin',
+      spawnImpl: (_cmd: string, _args: string[], _o: SpawnOptions): ChildProcess => {
+        spawns++
+        if (held === 'program') throw programHeld()
+        const child = new EventEmitter() as unknown as ChildProcess
+        queueMicrotask(() => child.emit('close', LIBRARY_HELD, null))
+        return child
+      }
+    })
+    const transcribe = (): Promise<unknown> => transcriber.transcribe('/audio/meeting.mp3', { workDir })
+    await expect(transcribe()).rejects.toMatchObject({ name: 'EngineFilesUnreadableError' })
+    expect(engineProblemFor('whisper_cpp')).toBeNull()
+    writeFileSync(bin, 'other bytes')
+    await expect(transcribe()).rejects.toMatchObject({ name: 'EngineCannotRunError' })
+    expect(spawns).toBe(1)
   })
 })
 

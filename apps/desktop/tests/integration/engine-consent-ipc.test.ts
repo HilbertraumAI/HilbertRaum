@@ -621,6 +621,33 @@ describe('downloadEngine({ families, reinstall }) — the damaged-files repair (
     }
   })
 
+  // #1026: a security program that takes a file of the copy the app just installed. The verdict is about a fresh copy
+  // (`afterInstall`), which refused every further reinstall although this damage is what a reinstall repairs.
+  it('a fresh copy that loses a file after its install: the real check refuses it, and it can be installed again (#1026)', async () => {
+    const d = makeDrive()
+    await installChatEngine(d)
+    initBinaryVerification(false) // a packaged build: the check is enforced
+    try {
+      reportEngineProblem(DAMAGED, llamaBin(d.root))
+      const first = (await invoke(d.handlers, IPC.downloadEngine, { families: ['llama_cpp'], reinstall: true })).result as EngineDownloadJob
+      expect((await settle(d, first)).status).toBe('done')
+
+      writeFileSync(llamaBin(d.root), 'changed since')
+      const spawn: SpawnFn = () => {
+        throw new Error('a changed program must not be started')
+      }
+      expect(await checkProgramLoads('llama_cpp', llamaBin(d.root), ['--version'], { spawn, timeoutMs: 200 })).toBe('refused')
+      expect(engineProblemFor('llama_cpp')).toMatchObject({ reason: 'files-damaged', afterInstall: true })
+
+      const again = (await invoke(d.handlers, IPC.downloadEngine, { families: ['llama_cpp'], reinstall: true })).result as EngineDownloadJob
+      expect((await settle(d, again)).status).toBe('done')
+      expect(engineProblemFor('llama_cpp')).toBeNull()
+      expect(await verifyBinaryBeforeSpawn(llamaBin(d.root))).toBe('ok')
+    } finally {
+      verifierInert()
+    }
+  })
+
   it.each<[string, EngineProblem | null]>([
     ['no verdict at all', null],
     ['a verdict a reinstall cannot fix (a missing system library)', { ...DAMAGED, reason: 'library-missing', name: 'libgomp.so.1' }],
@@ -904,7 +931,7 @@ describe('downloadEngine({ families, update }) — pause, update, resume (#516)'
     const { result } = await invoke(d.handlers, IPC.downloadEngine, { families: ['llama_cpp'], update: true })
     const job = await settle(d, result as EngineDownloadJob)
     expect(job.status).toBe('failed')
-    expect(job.error).toBe(tMain('main.engine.binaryMissing'))
+    expect(job.error).toBe(tMain('main.engine.extractFailed'))
     expect(runtime.stop).toHaveBeenCalledTimes(1)
     expect(versionOnDrive(d)).toBe('b150')
     await vi.waitFor(() => expect(runtime.start).toHaveBeenCalledWith(expect.objectContaining({ modelId: 'chat-test' })), { timeout: hangBudgetMs(5000) })

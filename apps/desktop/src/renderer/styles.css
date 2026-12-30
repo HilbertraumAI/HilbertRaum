@@ -2532,7 +2532,7 @@ code, pre, kbd { font-family: var(--font-mono); }
   border: 0;
 }
 
-/* ErrorBanner (audit M-U1): always-mounted role="alert" wrapper. Empty when there is no
+/* ErrorBanner (audit M-U1): always-mounted live-region wrapper. Empty when there is no
    message — no padding/margin of its own, so it collapses to zero height; the inner
    Banner carries the visible spacing. */
 .error-banner-region { display: contents; }

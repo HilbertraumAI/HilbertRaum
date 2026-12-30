@@ -1319,6 +1319,11 @@ export const pl: UiCatalog<'pl'> = {
     'Został właśnie zainstalowany i nadal nie może się uruchomić, więc jego pliki raczej nie są ' +
     'przyczyną. Może to też powodować nieaktualny pakiet Microsoft Visual C++ Redistributable ' +
     '(x64): zainstaluj aktualną wersję, a potem wybierz „Sprawdź ponownie”.',
+  'models.engineProblem.filesMissingAfterInstall':
+    'Został właśnie zainstalowany, a jednego z jego plików już brakuje albo jest on uszkodzony. ' +
+    'Być może program zabezpieczający na tym komputerze (na przykład program antywirusowy) usunął ' +
+    'lub zmienił ten plik. Jeśli tak, najpierw zezwól w tym programie na pliki silnika. Potem ' +
+    'zainstaluj silnik ponownie.',
   'models.engineProblem.reinstall': 'Zainstaluj silnik AI ponownie',
   'models.engineProblem.voiceReinstall': 'Zainstaluj silnik mowy ponownie',
   'models.engineProblem.reinstalled': 'Silnik AI został ponownie zainstalowany.',
