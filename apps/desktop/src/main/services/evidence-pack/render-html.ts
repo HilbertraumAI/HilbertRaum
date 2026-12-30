@@ -404,12 +404,15 @@ export function renderEvidencePackHtml(model: EvidencePackModel): string {
         ? 'packExport.coverage.modeStructured'
         : 'packExport.coverage.modeWholeDoc'
   push(`<p>${s(modeKey)}</p>`)
-  if (model.honesty.chunksCovered != null && model.honesty.chunksTotal != null) {
-    push(
-      `<p>${s('packExport.coverage.inputStatement', { covered: model.honesty.chunksCovered, total: model.honesty.chunksTotal })}</p>`
-    )
-  } else {
+  // #1140: an answer that covers only the beginning can carry the counts of the whole document: a deep index counts
+  // what it was built from, a read in parts every section. They would say that all of it was used, so neither this
+  // section nor the technical details state them. Fewer sections than the document has are what the answer used.
+  const { beginningOnly, answerModeRaw, chunksCovered, chunksTotal } = model.honesty
+  const wholeDocumentCounts = beginningOnly && (answerModeRaw === 'tree' || (chunksCovered ?? 0) >= (chunksTotal ?? 0))
+  if (chunksCovered == null || chunksTotal == null) {
     push(`<p class="hint">${s('packExport.coverage.inputUnknown')}</p>`)
+  } else if (!wholeDocumentCounts) {
+    push(`<p>${s('packExport.coverage.inputStatement', { covered: chunksCovered, total: chunksTotal })}</p>`)
   }
   if (model.honesty.answerTruncated === true) {
     // Reused review copy — the identical §15.2 statement the summary view shows.
@@ -551,13 +554,13 @@ export function renderEvidencePackHtml(model: EvidencePackModel): string {
     push(
       `<dt>${s('packExport.generation.techMode')}</dt><dd>${model.honesty.answerModeRaw ? `<span class="mono">${esc(model.honesty.answerModeRaw)}</span>` : unavailable}</dd>`
     )
-    push(
-      `<dt>${s('packExport.generation.techCoverage')}</dt><dd>${
-        model.honesty.chunksCovered != null && model.honesty.chunksTotal != null
-          ? `${model.honesty.chunksCovered} / ${model.honesty.chunksTotal}`
-          : unavailable
-      }</dd>`
-    )
+    if (!wholeDocumentCounts) {
+      push(
+        `<dt>${s('packExport.generation.techCoverage')}</dt><dd>${
+          chunksCovered != null && chunksTotal != null ? `${chunksCovered} / ${chunksTotal}` : unavailable
+        }</dd>`
+      )
+    }
     const chunkIds = model.evidence
       .map((srcEntry) => srcEntry.key)
       .filter((k) => k.length > 0)

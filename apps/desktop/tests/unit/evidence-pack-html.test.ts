@@ -7,6 +7,7 @@ import {
 } from '../../src/main/services/evidence-pack/render-html'
 import { t, tCount } from '../../src/shared/i18n'
 import type {
+  CoverageInfo,
   EndedEarly,
   EvidencePackOptions,
   EvidenceReviewDetail,
@@ -425,6 +426,31 @@ describe('honesty rendering', () => {
     expect(html).toContain(t('en', 'review.summary.truncated'))
     expect(html).toContain(t('en', 'review.summary.stopped.user'))
     expect(html).not.toContain(t('en', 'packExport.coverage.noTruncationRecord'))
+  })
+
+  // The app stores the counts of the whole document with an answer that was written from a part of it.
+  it.each<[string, CoverageInfo]>([
+    ['from the deep index', { mode: 'tree', treeStatus: 'ready', chunksCovered: 9, chunksTotal: 9, treeLevels: 2, truncated: true }],
+    ['from the deep index, which leaves out an empty section', { mode: 'tree', treeStatus: 'ready', chunksCovered: 8, chunksTotal: 9, treeLevels: 2, truncated: true }],
+    ['read in parts', { mode: 'capped', chunksCovered: 9, chunksTotal: 9, truncated: true }]
+  ])('an answer that covers only the beginning states no section counts of the whole document: %s (#1140)', (_what, coverageSnapshot) => {
+    const { chunksCovered: covered, chunksTotal: total } = coverageSnapshot
+    const html = render(makeDetail({ coverageSnapshot }), { includeTechnicalDetails: true })
+    expect(html).not.toContain(t('en', 'packExport.coverage.inputStatement', { covered, total }))
+    expect(html).not.toContain(`${covered} / ${total}`)
+    // The counts are recorded, they are only not those of the answer: no "no record", no "Unavailable".
+    expect(html).not.toContain(t('en', 'packExport.coverage.inputUnknown'))
+    expect(html).not.toContain(t('en', 'packExport.generation.techCoverage'))
+  })
+
+  it.each<[string, CoverageInfo]>([
+    ['the excerpts that fit', { mode: 'capped', chunksCovered: 3, chunksTotal: 9, truncated: true, labelledExcerpts: true }],
+    ['the whole document', { mode: 'tree', treeStatus: 'ready', chunksCovered: 9, chunksTotal: 9, treeLevels: 2, truncated: false }]
+  ])('states the section counts that are those of the answer: %s (#1140)', (_what, coverageSnapshot) => {
+    const { chunksCovered: covered, chunksTotal: total } = coverageSnapshot
+    const html = render(makeDetail({ coverageSnapshot }), { includeTechnicalDetails: true })
+    expect(html).toContain(t('en', 'packExport.coverage.inputStatement', { covered, total }))
+    expect(html).toContain(`<dt>${t('en', 'packExport.generation.techCoverage')}</dt><dd>${covered} / ${total}</dd>`)
   })
 
   it('always states that file paths are never included', () => {
