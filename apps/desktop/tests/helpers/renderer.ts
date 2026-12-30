@@ -73,6 +73,17 @@ export function assertNoUnexpectedApiCalls(): void {
   )
 }
 
+/**
+ * The shared `ErrorBanner`'s region (the download panel's too), empty or not. It is an assertive live region that has
+ * `role="alert"` only where it was mounted already holding a message (#1093), so a query by role finds it only there.
+ * Throws unless `root` holds exactly one.
+ */
+export function errorRegion(root: ParentNode = document): HTMLElement {
+  const regions = root.querySelectorAll<HTMLElement>('[aria-live="assertive"]')
+  if (regions.length !== 1) throw new Error(`Expected one assertive live region, found ${regions.length}.`)
+  return regions[0]
+}
+
 /** Drop the record of unmocked calls: only for a suite that makes them on purpose (`stubApi.test.ts`). */
 export function forgetUnexpectedApiCalls(): void {
   unexpectedCalls = new Map()

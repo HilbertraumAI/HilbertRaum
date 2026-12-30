@@ -568,3 +568,36 @@ describe('the gate after a refused create (#955 item 3)', () => {
     expect(getWorkspaceState).toHaveBeenCalledTimes(2) // App's at start, the gate's after the refusal
   })
 })
+
+// #1093: the field the unlock was sent from leaves the page with the gate, so the next Tab started at the top of the
+// window, in the rail. <main> now has the focus for a moment and gives it back: Chromium goes on from there (measured in
+// the app: the next Tab is the open screen's first control). jsdom has no such starting point (user-event's Tab counts
+// from the focused element alone), so this row holds the two halves it can see.
+describe('the focus after an unlock (#1093)', () => {
+  it('<main> takes the focus once and gives it back to the page body, and keeps no tabindex', async () => {
+    stubApi(
+      appShellStubs({
+        getWorkspaceState: vi.fn(async () => LOCKED_ENCRYPTED_WORKSPACE),
+        unlockWorkspace: vi.fn(async (): Promise<WorkspaceActionResult> => ({ ok: true, state: UNLOCKED_ENCRYPTED_WORKSPACE }))
+      })
+    )
+    const focused: Element[] = []
+    const onFocusIn = (e: FocusEvent): void => void focused.push(e.target as Element)
+    document.addEventListener('focusin', onFocusIn)
+    try {
+      const user = userEvent.setup()
+      render(<App />)
+      await user.type(await screen.findByPlaceholderText(t('en', 'gate.passwordPlaceholder')), 'my-passphrase')
+      focused.length = 0
+      await user.keyboard('{Enter}')
+
+      const main = await screen.findByRole('main')
+      await waitFor(() => expect(focused).toEqual([main]))
+      // A refused update takes the focus only from the body or its own place (`UpdateNotice.tsx`): <main> must not keep it.
+      expect(document.activeElement).toBe(document.body)
+      expect(main).not.toHaveAttribute('tabindex')
+    } finally {
+      document.removeEventListener('focusin', onFocusIn)
+    }
+  })
+})
