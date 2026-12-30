@@ -1729,7 +1729,8 @@ FE-4/FE-5) are unchanged — see Wave P4/P5 above.
         its teardown awaits the turn's settle (R1), so the database is still open.
       - **The evidence snapshot** records the cause as `answerEndedEarly`, replacing #600's
         `answerStopped` boolean. The pack, the review footer and the review summary say
-        `review.summary.stopped.<cause>`.
+        `review.summary.stopped.<cause>`, beside the "cut off" sentence when an older answer holds both
+        (the pack since #1140; since #742 a new answer holds one of the two).
       - **The UI.** The transcript shows one "Reply stopped" label with a hint per cause
         (`chat.endedEarly.hint.*`) and the "Not answered" note per cause (`chat.unanswered.*`).
         Design record: design-guidelines §11.21 "#612 amendment".

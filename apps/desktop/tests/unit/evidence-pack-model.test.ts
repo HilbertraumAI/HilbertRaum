@@ -173,6 +173,17 @@ describe('buildEvidencePackModel (spec §16.1 normalization)', () => {
     }
   })
 
+  it.each<[string, CoverageInfo | null, { beginningOnly: boolean; unreadableSections: number }]>([
+    ['a deep index read in part, counted whole', { mode: 'tree', treeStatus: 'ready', chunksCovered: 9, chunksTotal: 9, truncated: true }, { beginningOnly: true, unreadableSections: 0 }],
+    ['a read cut to the first sections', { mode: 'capped', chunksCovered: 3, chunksTotal: 9, truncated: true, labelledExcerpts: true }, { beginningOnly: true, unreadableSections: 0 }],
+    ['a deep index read whole', { mode: 'tree', treeStatus: 'ready', chunksCovered: 9, chunksTotal: 9, truncated: false }, { beginningOnly: false, unreadableSections: 0 }],
+    ['a listing with unreadable sections', { mode: 'extract', chunksCovered: 40, chunksTotal: 40, unparsedChunks: 3 }, { beginningOnly: false, unreadableSections: 3 }],
+    ['no coverage record', null, { beginningOnly: false, unreadableSections: 0 }]
+  ])('takes from the stored coverage what the answer left out: %s (#1140)', (_what, coverageSnapshot, facts) => {
+    const model = buildEvidencePackModel(makeDetail({ coverageSnapshot }), packOptions(), META)
+    expect(model.honesty).toMatchObject(facts)
+  })
+
   it('degrades absent metadata to null — never invented (spec §20.2/§25.5)', () => {
     const model = buildEvidencePackModel(
       makeDetail({
