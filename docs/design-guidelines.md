@@ -1808,7 +1808,9 @@ network gate reuses the Models screen's own copy verbatim (`lib/downloadGate.ts`
 on in Settings" must never diverge by entry point. While the gate is closed the buttons themselves
 (the panel's Install, the row's "Install…", and "Try again" on both) are disabled, with the reason
 as their tooltip and in a hint line under them (#1105; on the Models screen in the engine notices'
-`.engine-install` group): a user must not open a dialog that cannot be confirmed. No reason is
+`.engine-install` group): a user must not open a dialog that cannot be confirmed. After a failed install
+"Try again" stands under the lines that say what happened, so the reason stays directly under it at every
+width (#1137). No reason is
 stated until the policy is read, and none when that read fails; the OCR row keeps the same rule.
 They are also disabled while the tools' details are missing; after a failed read they stay enabled, and a
 press reads the details again and then opens the dialog, or names the reason if downloads turn out to be

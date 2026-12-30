@@ -1796,9 +1796,10 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
           )}
           <div className="engine-install">
             {packToolsInstall.live ? null : packToolsInstall.job?.status === 'failed' ? (
-              <div className="download-progress">
-                <p className="hint">{t('packs.tools.failed')}</p>
-                {packToolsInstall.job.error && <p className="hint">{packToolsInstall.job.error}</p>}
+              // In the group's column, not beside the button, so that the reason under it stays with it (#1137).
+              <>
+                <p className="hint mt-0 mb-0">{t('packs.tools.failed')}</p>
+                {packToolsInstall.job.error && <p className="hint mt-0 mb-0">{packToolsInstall.job.error}</p>}
                 <Button
                   size="sm"
                   disabled={!packToolsInstall.canRequest}
@@ -1807,7 +1808,7 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
                 >
                   {t('models.engine.retry')}
                 </Button>
-              </div>
+              </>
             ) : (
               <Button
                 size="sm"
