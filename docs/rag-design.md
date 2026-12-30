@@ -3354,7 +3354,10 @@ The generation snapshot records `answerTruncated` as a positive flag only (`mess
 truncated = 1` → `true`, else `null` — a pre-migration row never gains a "complete" claim)
 and carries the full `CoverageInfo` verbatim in `coverage_snapshot_json` (parsed by the same
 tolerant `parseCoverage`), so the §14.10 INPUT-vs-OUTPUT truncation story renders in reviews
-exactly as in chat. All other generation fields (model id/display name, skill, app version)
+exactly as in chat. The pack prints the section counts only where they are those of the answer (#1140): an
+answer that covers only the beginning (`truncated`) can carry the counts of the whole document (`tree`, or as
+many sections covered as there are), and then its count line and the technical "Coverage counters" row are
+left out. All other generation fields (model id/display name, skill, app version)
 are synthesized from the conversation row + live catalog + injected app version at CREATION
 time; absent facts stay null and render "Unavailable" — never invented (spec §20.2/§25.5).
 
