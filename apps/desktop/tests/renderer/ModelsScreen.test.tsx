@@ -3111,6 +3111,7 @@ describe('ModelsScreen — knowledge-pack tools row (#339 P8-2)', () => {
     const install = within(row).getByRole('button', { name: 'Install…' })
     expect(install).toBeDisabled() // before the row's own read of the policy too
     expect(await within(row).findByText(reason)).toBeInTheDocument()
+    expect(within(row).getByRole('status')).toBeEmptyDOMElement() // nothing was pressed: not read out at every opening (#1137)
     expect(install).toBeDisabled()
     expect(install).toHaveAccessibleDescription(reason)
   })
@@ -3138,8 +3139,9 @@ describe('ModelsScreen — knowledge-pack tools row (#339 P8-2)', () => {
 
     expect(install).toBeEnabled()
     await user.click(install)
-    expect(await within(row).findByText(reason)).toBeInTheDocument()
-    expect(region).toBeEmptyDOMElement()
+    // In the live region, once: the pressed button is disabled now, and nothing else would say why.
+    expect(await within(region).findByText(reason)).toBeInTheDocument()
+    expect(within(row).getAllByText(reason)).toHaveLength(1)
     expect(install).toBeDisabled()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })

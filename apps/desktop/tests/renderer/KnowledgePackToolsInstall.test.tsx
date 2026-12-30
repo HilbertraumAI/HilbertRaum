@@ -190,6 +190,9 @@ describe('PacksPanel — knowledge-pack tools install (#339 P8-2)', () => {
       const button = await screen.findByRole('button', { name: 'Install the knowledge-pack tools…' })
       expect(button).toBeDisabled() // before the policy is read too
       expect(await screen.findByText(tr('en', reasonKey))).toBeInTheDocument()
+      // Not in the live region: nothing was pressed, and it would be read out at every opening (#1137).
+      const card = screen.getByText(tr('en', 'packs.setup.title')).parentElement!
+      expect(within(card).getByRole('status')).toBeEmptyDOMElement()
       expect(button).toBeDisabled()
       expect(button).toHaveAccessibleDescription(tr('en', reasonKey))
     }
@@ -241,9 +244,10 @@ describe('PacksPanel — knowledge-pack tools install (#339 P8-2)', () => {
     expect(await within(region).findByText('The drive did not answer.')).toBeInTheDocument()
     expect(screen.queryByText(tr('en', 'models.downloads.blockedByPolicy'))).toBeNull()
 
-    // The press reads again. The line goes meanwhile, so that the same error is announced again, and the button
-    // stays enabled: disabling it would drop the keyboard focus.
+    // The press reads again, a second one meanwhile does not. The line goes, so that the same error is announced
+    // again, and the button stays enabled: disabling it would drop the keyboard focus.
     expect(install).toBeEnabled()
+    await user.click(install)
     await user.click(install)
     expect(getEngineStatus).toHaveBeenCalledTimes(2)
     expect(region).toBeEmptyDOMElement()
@@ -257,6 +261,26 @@ describe('PacksPanel — knowledge-pack tools install (#339 P8-2)', () => {
     reads[2].resolve(engineStatusWithMissingTools())
     expect(within(await screen.findByRole('dialog')).getByText('Install the knowledge-pack tools?')).toBeInTheDocument()
     expect(screen.queryByText('The drive did not answer.')).toBeNull()
+  })
+
+  it('#1137: a press that finds downloads blocked says the reason in the live region, once, with no dialog', async () => {
+    const user = userEvent.setup()
+    const reason = tr('en', 'models.downloads.enableInSettings')
+    stubApi(packToolsStubs({
+      getKnowledgePackStatus: async () => ({ toolsInstalled: false, refreshing: false, revision: 0 }),
+      listKnowledgePacks: async () => [],
+      getEngineStatus: vi.fn(async () => engineStatusWithMissingTools())
+        .mockRejectedValueOnce(new Error("Error invoking remote method 'engine:status': Error: The drive did not answer.")),
+      getPolicy: async () => makePolicyStatus({ network: { allowModelDownloads: true }, allowNetworkSetting: false })
+    }))
+    render(<PacksPanel />)
+    const card = (await screen.findByText(tr('en', 'packs.setup.title'))).parentElement!
+    const region = within(card).getByRole('status')
+    await within(region).findByText('The drive did not answer.')
+    await user.click(screen.getByRole('button', { name: 'Install the knowledge-pack tools…' }))
+    expect(await within(region).findByText(reason)).toBeInTheDocument()
+    expect(within(card).getAllByText(reason)).toHaveLength(1)
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   // Downloads allowed, but no build of the tools for this computer: there is nothing the dialog could state.

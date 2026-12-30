@@ -293,6 +293,9 @@ export function PacksPanel({ onAskPack }: Props = {}): JSX.Element {
 
   // #958: the interface language's order, not SQLite's NOCASE order (A-Z only folding). Display only.
   const sortedPacks = useMemo(() => inNameOrder(packs ?? [], lang, (p) => p.title), [packs, lang])
+  const toolsReason = !toolsInstall.live && toolsInstall.blockedReason && (
+    <p className="hint">{toolsInstall.blockedReason}</p>
+  )
   const loaded = packs != null
   const hasPacks = packs != null && packs.length > 0
   const addButton = (
@@ -313,7 +316,8 @@ export function PacksPanel({ onAskPack }: Props = {}): JSX.Element {
           the hook's error and reason under it. After a failed read it stays enabled and reads the
           details again; a refused Cancel shows there too, while the install runs on (#1137). The
           error's live region is always mounted: a region inserted already holding its text is
-          missed (#151 D-5). */}
+          missed (#151 D-5). The reason moves into it only after a press that found downloads
+          blocked; from the start it would be read out at every opening. */}
       {!toolsInstalled && (
         <div className="card packs-setup">
           <div className="packs-setup-title">{t('packs.setup.title')}</div>
@@ -368,10 +372,9 @@ export function PacksPanel({ onAskPack }: Props = {}): JSX.Element {
           )}
           <div role="status">
             {toolsInstall.error && <p className="hint error">{toolsInstall.error}</p>}
+            {toolsInstall.reasonAnnounced && toolsReason}
           </div>
-          {!toolsInstall.live && toolsInstall.blockedReason && (
-            <p className="hint">{toolsInstall.blockedReason}</p>
-          )}
+          {!toolsInstall.reasonAnnounced && toolsReason}
         </div>
       )}
 
