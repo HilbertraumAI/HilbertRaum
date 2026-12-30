@@ -304,7 +304,10 @@ export function PacksPanel({ onAskPack }: Props = {}): JSX.Element {
 
       {/* First run (§11.16): the tools-missing notice is a setup card — a title, the plain
           explanation, and the one primary action. The consent dialog itself is unchanged
-          (`KnowledgePackToolsDialog`: size, license, source, the acknowledgement). */}
+          (`KnowledgePackToolsDialog`: size, license, source, the acknowledgement). #1105: the
+          action is disabled while downloads are blocked or the tools' details are missing, with
+          the hook's error and reason under it. The error's live region is always mounted: a region
+          inserted already holding its text is missed (#151 D-5). */}
       {!toolsInstalled && (
         <div className="card packs-setup">
           <div className="packs-setup-title">{t('packs.setup.title')}</div>
@@ -332,16 +335,33 @@ export function PacksPanel({ onAskPack }: Props = {}): JSX.Element {
             <div className="download-progress">
               <p className="hint">{t('packs.tools.failed')}</p>
               {toolsInstall.job.error && <p className="hint">{toolsInstall.job.error}</p>}
-              <Button size="sm" variant="primary" onClick={() => setToolsDialogOpen(true)}>
+              <Button
+                size="sm"
+                variant="primary"
+                disabled={!toolsInstall.downloadsEnabled || toolsInstall.family == null}
+                title={toolsInstall.blockedReason ?? undefined}
+                onClick={() => setToolsDialogOpen(true)}
+              >
                 {t('models.engine.retry')}
               </Button>
             </div>
           ) : (
             <div className="actions">
-              <Button variant="primary" onClick={() => setToolsDialogOpen(true)}>
+              <Button
+                variant="primary"
+                disabled={!toolsInstall.downloadsEnabled || toolsInstall.family == null}
+                title={toolsInstall.blockedReason ?? undefined}
+                onClick={() => setToolsDialogOpen(true)}
+              >
                 {t('packs.tools.install')}
               </Button>
             </div>
+          )}
+          <div role="status">
+            {!toolsInstall.live && toolsInstall.error && <p className="hint error">{toolsInstall.error}</p>}
+          </div>
+          {!toolsInstall.live && toolsInstall.blockedReason && (
+            <p className="hint">{toolsInstall.blockedReason}</p>
           )}
         </div>
       )}
