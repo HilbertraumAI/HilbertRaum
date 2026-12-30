@@ -137,6 +137,7 @@ export function useKnowledgePackToolsInstall(
 
   async function cancel(): Promise<void> {
     if (!job) return
+    setError(null) // a second refusal is announced again (#1137)
     try {
       const next = await window.api.cancelEngineDownload(job.jobId)
       rememberedJob = next
@@ -147,6 +148,7 @@ export function useKnowledgePackToolsInstall(
   }
 
   const gate = computeDownloadGate(policy, t)
+  const live = job != null && JOB_LIVE.has(job.status)
   return {
     family,
     downloadsEnabled: gate.downloadsEnabled,
@@ -154,8 +156,9 @@ export function useKnowledgePackToolsInstall(
     // (`error` says so), must not be stated as "disabled by this drive's policy" (#1105).
     blockedReason: policy ? gate.blockedReason : null,
     job,
-    live: job != null && JOB_LIVE.has(job.status),
-    error: error ?? readError,
+    live,
+    // The read failure explains a disabled Install; while an install runs, only a refused Cancel has something to say (#1137).
+    error: error ?? (live ? null : readError),
     start,
     cancel
   }
