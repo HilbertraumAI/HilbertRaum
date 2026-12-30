@@ -24,13 +24,20 @@ export interface RemoveOptions {
   /** An absent path is not an error (as `rm -f`). */
   force?: boolean
   /** A folder goes with everything in it. A link inside it (a Windows junction included) is removed as a link, never
-   *  followed. Without it a folder at the path throws `ERR_FS_EISDIR` and stays. */
+   *  followed: when the system refuses to remove it, it stays, and so does all it leads to (#1141). Without it a folder
+   *  at the path throws `ERR_FS_EISDIR` and stays. */
   recursive?: boolean
 }
 
 const isWindows = process.platform === 'win32'
-/** The codes a folder that `rmdir` refused for its contents gives (Windows answers EPERM for a non-empty folder). */
-const NOT_EMPTY_CODES: ReadonlySet<string> = new Set(['ENOTEMPTY', 'EEXIST', 'EPERM'])
+/**
+ * The codes after which a folder is listed and emptied: `rmdir` refused it for its contents. The same two sets as in
+ * Node 24's rimraf.js. On Windows EPERM is not one of them (#1141): a folder with content answers ENOTEMPTY there, in
+ * Node and in Electron, and EPERM is a refusal, such as an access rule's. What was refused may be a junction that
+ * `lstat` reads as a plain folder (its target is named by its volume or its device), and to list it would be to empty
+ * the folder behind it.
+ */
+const NOT_EMPTY_CODES: ReadonlySet<string> = new Set(isWindows ? ['ENOTEMPTY', 'EEXIST'] : ['ENOTEMPTY', 'EEXIST', 'EPERM'])
 const SEPARATOR = Buffer.from(sep)
 
 type FsPath = string | Buffer
@@ -51,7 +58,7 @@ function isDirectoryError(path: string): NodeJS.ErrnoException {
  * `unlink` and a folder with `rmdir`, so the name is free at once even while another program holds the file. The
  * algorithm is Node 22's JavaScript `rmSync` (lib/internal/fs/rimraf.js, `rimrafSync`) without its retries: an absent
  * path throws ENOENT unless `force`, a folder throws `ERR_FS_EISDIR` unless `recursive`, a read-only file on Windows is
- * made writable and removed, and a link is removed as a link.
+ * made writable and removed, and a link is removed as a link or, when that is refused, stays (#1141).
  */
 export function removeSync(path: string, options: RemoveOptions = {}): void {
   let stats: Stats
@@ -83,6 +90,9 @@ function removeEntry(path: FsPath, known?: Stats): void {
   } catch (err) {
     const code = codeOf(err)
     if (code === 'ENOENT') return
+    // #1141: a link that was refused ends here, on every system. The steps below are for files and folders: `stat`
+    // follows a link, and listing one lists the folder behind it.
+    if (stats.isSymbolicLink()) throw err
     if (code === 'EPERM') {
       if (isWindows) return fixWindowsEperm(path, err)
       return removeFolder(path, err)

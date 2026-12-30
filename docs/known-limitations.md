@@ -1287,6 +1287,13 @@ password recovery — are documented in
   objects — `shared/benchmark-schema.ts`, H1/L8, owner decision G7), and the checksum-cache reader
   degrades a pre-existing corrupted row to a cache miss (BE-1, full-audit 2026-07-10).
 - The import walk (`expandPathsBoundedAsync`) follows directory symlinks during import expansion.
+- **Deleting past a link: what is left (#1141).** The app removes a link as a link. When the system refuses that, the
+  link stays, with everything it leads to ([`architecture.md`](architecture.md) "File removal under Electron's Node"
+  §4). Two rare gaps remain. On Linux, a delete that goes through Node's asynchronous `rm` (a download's partial file,
+  an engine folder) could still empty the folder behind another user's link in a folder with the sticky bit. And a
+  Windows junction whose target is named by its volume and is gone looks like "nothing there" to the app: at exactly one
+  of the engine installer's temporary names, every engine install fails (by reading, not seen in a run) until the
+  junction is removed by hand with `rmdir`.
 - Sidecar port selection has a small TOCTOU window between `findFreePort()` and the spawn.
   `LlamaServer.start` retries a bind-class immediate exit ONCE on a fresh port (REL-1), and a
   transient bind race no longer arms the embedder/reranker start-latch (F4/F7) — so a single port
