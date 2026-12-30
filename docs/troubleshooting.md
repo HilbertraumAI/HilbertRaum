@@ -1235,6 +1235,27 @@ it fetches only what that older list names).
 
 ---
 
+## "Text recognition (OCR) is not available in this build"
+
+**Documents** says this when the text-recognition files are on the drive but text recognition could not
+start. Until it is fixed, photos are stored without readable text and scans can't be made searchable.
+
+- **Download OCR files stands under the message:** the German or the English file on the drive is damaged,
+  for example by a copy that was cut short. Both languages are off until it is replaced. Choose the button
+  and confirm the files; text recognition then starts **without a restart**. The same download is on the
+  **AI Model** screen, and both need the internet once. Afterwards, use **Re-index** on photos you added
+  meanwhile. On a drive you set up yourself, running `fetch-runtime --family ocr` again also works: it
+  replaces a file that does not match its checksum. Restart the app after it.
+- **There is no button:** restart the app first. Another program, such as an antivirus scan, may have held
+  a file while the app started, and the app tries again only at its next start. If the message comes back,
+  copy this version of HilbertRaum onto the drive again: a file of the app itself may be missing.
+- **You added a file for another language to `ocr/` yourself:** one that holds no usable data is left out,
+  and text recognition goes on with the rest; the log names it ("OCR language files left out"). A file the
+  recognizer cannot run, such as one from `tessdata_best`, still stops text recognition. Remove it or
+  replace it, then restart the app.
+
+---
+
 ## OCR text is nonsense, or the row says "Text recognition was unsure"
 
 Text recognition reports how sure it was of each page. When it was unsure of some, the

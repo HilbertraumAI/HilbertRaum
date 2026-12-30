@@ -3158,13 +3158,13 @@ _The **`audit §N.M`** citations in the skills/extraction residuals below refer 
   languages will recognize poorly or not at all. Coverage is availability-driven (the
   engine uses whatever `ocr/*.traineddata.gz` the drive carries), so a future language
   is one vendored file away — but only deu+eng are pinned, reviewed, and tested.
-- **One damaged language file switches text recognition off as a whole (#1137).** If one of the language
-  files in `ocr/` is damaged, the app does not read with the others alone, because German pages read with
-  English give poor text without a word about it. Documents then says that text recognition could not start, and
-  the **AI Model** screen offers the German and English files again; another language's file you added
-  yourself must be replaced or removed by hand, followed by a restart. The check looks at the start of
-  each file, and the files are packed, so most other damage fails the start as well; a file that unpacks
-  but holds wrong data further in is not noticed.
+- **A damaged German or English file switches text recognition off for both (#1137).** The app does not read
+  with the other one alone, because German pages read with English give poor text without a word about it.
+  Documents then says that text recognition could not start and offers the files again, as the **AI Model**
+  screen does. A language file you added yourself is treated differently: without usable data it is left out,
+  only the log names it, and text recognition goes on with the rest. Not noticed: a file that unpacks but
+  holds wrong data further in. An added file the recognizer cannot run (from `tessdata_best`, for example)
+  still switches text recognition off; remove or replace it, then restart the app.
 - **Recognition quality is the scan's quality.** Clean 150-DPI office scans came back
   near-perfect in the R-O3 probes (103/104 words, umlauts/ß exact); a degraded ~80-DPI
   JPEG still lost 3 of 104 words. The per-page text is searchable content, not a
