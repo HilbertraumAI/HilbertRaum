@@ -29,6 +29,7 @@ import {
   TESSERACT_WORKER_ENTRY,
   type TesseractModule
 } from '../../src/main/services/ocr/tesseract'
+import { holdsLanguageData } from '../../src/main/services/ocr/language-data'
 import { imageOrientation } from '../../src/main/services/ocr/orientation'
 import { log } from '../../src/main/services/logging'
 import { makeMixedPdf, makeScanOnlyPdf, makeHybridPdf, TINY_PNG } from '../helpers/fixtures'
@@ -196,7 +197,7 @@ describe('OCR factory (availability-driven, D9: null — never a mock)', () => {
     const root = tmp()
     const dir = ocrAssetsDir(root)
     mkdirSync(dir, { recursive: true })
-    // #538: the orientation data is not a language — read with, it would fail the LSTM-only start.
+    // #538: the orientation data is not a language: the recognizer cannot read with it.
     writeFileSync(join(dir, 'osd.traineddata.gz'), 'x')
     expect(createSelectedOcrEngine({ rootPath: root })).toBeNull()
     writeFileSync(join(dir, 'eng.traineddata.gz'), 'x')
@@ -248,12 +249,15 @@ function fakeTesseract(): {
 
 /** The start of a language file, as Tesseract lays it out: the number of entries, then each entry's offset (-1: absent),
  *  here with the LSTM entry (17) alone, or with none. The entry points at the file's end, so it holds no data. */
-function languageFile(o: { lstm?: boolean } = {}): Buffer {
-  const file = Buffer.alloc(4 + 24 * 8, 0xff)
-  file.writeUInt32LE(24, 0)
+function languageFile(o: { lstm?: boolean; entries?: number } = {}): Buffer {
+  const entries = o.entries ?? 24
+  const file = Buffer.alloc(4 + entries * 8, 0xff)
+  file.writeUInt32LE(entries, 0)
   if (o.lstm !== false) file.writeBigInt64LE(BigInt(file.length), 4 + 17 * 8)
   return file
 }
+
+const WEB_PAGE = Buffer.from('<!DOCTYPE html><html><body>404 Not Found</body></html>'.repeat(8))
 
 describe('TesseractOcrEngine (offline wiring — R-O2)', () => {
   afterEach(() => {
@@ -607,7 +611,7 @@ describe('TesseractOcrEngine (offline wiring — R-O2)', () => {
     expect(osdStarts).toBe(1) // not retried for every page
     expect(engine.availability()).toBe('available')
     expect((await engine.recognize(TINY_PNG)).text).toBe('ok')
-    // The files are installed again (or copied by hand): the whole one is used without a restart.
+    // The files are installed again: the whole one is used without a restart.
     writeFileSync(osdFile, 'the whole file')
     expect(await engine.detectOrientation(TINY_PNG)).toEqual({ turn: 180, confidence: 3 })
     await engine.stop()
@@ -1012,7 +1016,7 @@ describe('TesseractOcrEngine — worker boundary (#232)', () => {
   it.each([
     ['is empty', Buffer.alloc(0)],
     ['holds only zeros (a copy whose data never reached the drive)', Buffer.alloc(8192)],
-    ['is a web page saved under its name', Buffer.from('<!DOCTYPE html><html><body>404 Not Found</body></html>'.repeat(8))],
+    ['is a web page saved under its name', WEB_PAGE],
     ['has no data for the engine OCR runs on', gzipSync(languageFile({ lstm: false }))]
   ])('a language file that %s ends the start unavailable, also beside a whole one, until it is replaced', async (_what, bytes) => {
     const langDir = tmp()
@@ -1029,6 +1033,79 @@ describe('TesseractOcrEngine — worker boundary (#232)', () => {
     expect(await engine.probe()).toBe(true)
     expect(engine.availability()).toBe('available')
     await engine.stop()
+  })
+
+  // Someone can put another language beside the app's own files by hand. tesseract.js skips one without data and reads
+  // with the rest, so it must not cost the rest (#1137); one that is cut short failed the whole start before.
+  it.each([
+    ['has no data for the engine OCR runs on', gzipSync(languageFile({ lstm: false }))],
+    ['is a web page saved under its name', WEB_PAGE],
+    ['is cut short', gzipSync(languageFile()).subarray(0, -1)]
+  ])('a language file added by hand that %s is left out, named in the log, and OCR runs with the rest', async (_what, bytes) => {
+    const langDir = tmp()
+    for (const own of ['deu', 'eng']) writeFileSync(join(langDir, `${own}.traineddata.gz`), gzipSync(languageFile()))
+    writeFileSync(join(langDir, 'fra.traineddata.gz'), bytes)
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => undefined)
+    try {
+      const { mod, starts } = fakeTesseract()
+      const engine = new TesseractOcrEngine({
+        langDir,
+        languages: ['deu', 'eng', 'fra'],
+        ownLanguages: ['deu', 'eng'],
+        loadTesseract: async () => mod,
+        probeRequired: true
+      })
+      expect(await engine.probe()).toBe(true)
+      await engine.recognize(TINY_PNG) // the probe let its worker go, so this starts a second one
+      expect(starts.map((s) => s.langs)).toEqual([['deu', 'eng'], ['deu', 'eng']])
+      expect(engine.languages).toEqual(['deu', 'eng']) // what a reading is stored with
+      expect(warn.mock.calls).toEqual([['OCR language files left out: they hold no language data', { langs: ['fra'] }]])
+      await engine.stop()
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it('a drive whose only language file was added by hand and holds no data ends the start unavailable (#1137)', async () => {
+    const langDir = tmp()
+    writeFileSync(join(langDir, 'fra.traineddata.gz'), WEB_PAGE)
+    const { mod, starts } = fakeTesseract()
+    const engine = new TesseractOcrEngine({
+      langDir,
+      languages: ['fra'],
+      ownLanguages: ['deu', 'eng'],
+      loadTesseract: async () => mod,
+      probeRequired: true
+    })
+    expect(await engine.probe()).toBe(false)
+    expect(engine.availability()).toBe('unavailable')
+    expect(starts).toEqual([])
+    await engine.stop()
+  })
+
+  // Shapes that published or repacked files have. A file refused by mistake switches text recognition off, so each is also
+  // held without its LSTM entry: a shape that is not read at all passes as "left to the library", and would hide here.
+  const filler = Buffer.from(Array.from({ length: 20_000 }, (_, i) => (Math.imul(i, 2_654_435_761) >>> 13) & 0xff))
+  it.each<[string, (data: Buffer) => Buffer]>([
+    ['packed and longer than the part that is read', (data) => gzipSync(Buffer.concat([data, filler]))],
+    ['packed with its name in the header', (data) => {
+      const gz = gzipSync(data)
+      gz[3] = 0x08 // FNAME
+      return Buffer.concat([gz.subarray(0, 10), Buffer.from('deu.traineddata\0'), gz.subarray(10)])
+    }],
+    ['packed in two parts', (data) => Buffer.concat([gzipSync(data.subarray(0, 100)), gzipSync(data.subarray(100))])],
+    ['packed without compression', (data) => gzipSync(Buffer.concat([data, filler]), { level: 0 })],
+    ['not packed', (data) => data]
+  ])('a language file %s is judged by its LSTM entry, read in part or as a whole (#1137)', async (_shape, pack) => {
+    const file = join(tmp(), 'deu.traineddata.gz')
+    for (const whole of [false, true]) {
+      for (const entries of [18, 24]) {
+        writeFileSync(file, pack(languageFile({ entries })))
+        expect(await holdsLanguageData(file, { whole })).toBe(true)
+      }
+      writeFileSync(file, pack(languageFile({ lstm: false })))
+      expect(await holdsLanguageData(file, { whole })).toBe(false)
+    }
   })
 
   // P2 exit (owner call 2026-11-25): a language file that gunzips but is not language data. tesseract.js 7.0.0's worker
