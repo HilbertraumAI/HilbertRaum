@@ -215,6 +215,10 @@ does work in 0.1.67 is told in its own section below. The ten entries about it s
   recognition now stays off, for both languages, until the file is replaced: **Documents** says that it could not start
   and offers to download the files again, as the **AI Model** screen does. A damaged file for another language that you
   added yourself is left out, and text recognition goes on with the rest (#1137).
+- **When Windows refuses to remove a link, HilbertRaum no longer empties the folder the link leads to.** Windows can
+  refuse because of an access rule, for example. This concerned a link that was itself to be deleted and a link inside
+  a deleted folder. The link now stays, and so does everything it leads to. HilbertRaum makes no such links itself
+  (#1141).
 
 ## [0.1.67] — 2026-12-30
 
