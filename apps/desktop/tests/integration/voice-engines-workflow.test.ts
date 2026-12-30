@@ -26,10 +26,10 @@ const WHISPER_COMMIT = '23ee03506a91ac3d3f0071b40e66a430eebdfa1d'
 const WHISPER_TAG = 'v1.8.6'
 const CONTAINER_IMAGE = 'ubuntu:22.04@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb'
 const ACTIONS = [
-  'actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5',
-  'actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093',
-  'actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020',
-  'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02'
+  'actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09',
+  'actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131',
+  'actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38',
+  'actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f'
 ]
 const MAC_ARCHIVE = 'whisper-cli-v1.8.6-hr1-macos-arm64.tar.gz'
 const LINUX_ARCHIVE = 'whisper-cli-v1.8.6-hr1-linux-x64.tar.gz'

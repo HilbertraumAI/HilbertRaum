@@ -442,6 +442,8 @@ export interface CheckOptions {
   throwawayKeys?: string
   /** The mirror's base address (post; record §9.9, O14, T5.12). */
   mirror?: string
+  /** The folder of the update files for the mirror only (kit and fix; record §9.4, #1078). */
+  mirrorOnly?: string
 }
 interface CheckDraftModule {
   checkDraft(options: CheckOptions, io: CheckIo): Promise<void>
@@ -904,6 +906,7 @@ if (worldFile) {
     served[url] = 0
     return new Response(new ReadableStream({
       pull(controller) {
+        if (answer.breaks && at >= total) return controller.error(new TypeError('terminated', { cause: Object.assign(new Error(answer.breaks.message), { code: answer.breaks.code }) }))
         if (at >= total) return controller.close()
         const chunk = new Uint8Array(Math.min(65536, total - at))
         if (at < body.length) chunk.set(body.subarray(at, Math.min(at + chunk.length, body.length)))
@@ -922,4 +925,6 @@ export interface StandInFetch {
   readonly file?: string
   /** Bytes served after the body (an answer longer than it should be). */
   readonly extra?: number
+  /** The connection breaks after the body: the error node's fetch ends a body with, by its cause. */
+  readonly breaks?: { readonly code: string; readonly message: string }
 }

@@ -4247,7 +4247,8 @@ the figures they support are quoted in the text.
   bundle and the panel learns the result through `packs:changed`; the hook is skipped when the
   workspace no longer admits work. The network gate is REUSED, not extended
   (`policy.network.allowModelDownloads ∧ allowNetwork`, the owner's ruling: no new policy key —
-  the surfaced copy says "engine and knowledge-pack tools", P8-5). Tests:
+  the surfaced copy says "engine and knowledge-pack tools", P8-5); while it is closed, both entry
+  points' buttons are disabled with the reason beside them (#1105). Tests:
   `engine-consent-ipc.test.ts` (the explicit request installs kiwix alone and reconciles once;
   the argument-less call never fetches it; malformed and mixed payloads are refused before any
   gate; the PID-registry refusal; `optionalFamilies` from the pin; the every-file `installed`),

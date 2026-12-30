@@ -4382,7 +4382,8 @@ app-update P8 (T8.9, PR-8a; [`app-updates.md`](app-updates.md) §9.5) the gate a
 copies the gate tool carries from the checkout of the release tag, and refuses every entry of an engine
 family's folder whose name starts with `win@`, `mac@` or `linux@` (26 checks). A limit: a file whose name
 starts with a dot in the checkout's `model-manifests/` or `app-skills/` is copied to the drive by
-`prepare-drive` but not carried by the tool, so the gate refuses a Kit that holds one; none exists today.
+`prepare-drive` but not carried by the tool, so the gate refuses a Kit that holds one; none exists today,
+and since #1108 a `repo-hygiene.test.ts` row refuses a committed one.
 
 Logs are content-free (no paths/hashes/secrets). **Residual:** a drive provisioned by a `fetch-runtime`
 predating this change has no recorded hash and is tolerated (`skip-legacy`) until rebuilt — trust there

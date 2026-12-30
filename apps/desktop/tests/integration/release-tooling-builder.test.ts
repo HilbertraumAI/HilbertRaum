@@ -10,7 +10,7 @@ import { makeUstarFile, ustarMember } from '../helpers/archives'
 import { tempRoot } from '../helpers/db-fixtures'
 import { hangBudgetMs, testBudgetMs } from '../helpers/hang-budget'
 import { DESKTOP_ROOT, REPO_ROOT } from '../helpers/repo-files'
-import { RELEASE_PAYLOAD_TYPE } from '../helpers/update-bundles'
+import { makeBundleSigner, RELEASE_PAYLOAD_TYPE } from '../helpers/update-bundles'
 import { keySet, semver } from '../helpers/update-inputs'
 import {
   describeTools,
@@ -18,6 +18,7 @@ import {
   encryptedPem,
   ENVELOPE_NAME,
   gitEnv,
+  gitIn,
   GOLDEN,
   GOLDEN_APPS,
   goldenBytes,
@@ -573,6 +574,96 @@ describeTools('build-hrupdate reads every file back through release 1’s reader
   })
 })
 
+// ---- --keys-of: an envelope only an older release tag's key set verifies (issue #1074; record §2.2 "The custody case") ----
+
+/** A key the release's own keys.json no longer holds, while v1.1.0's still does. */
+const RETIRED_KEY = makeBundleSigner()
+/**
+ * The builder's inputs with the checkout a git clone of three release tags: v1.0.0 (an empty key set), v1.1.0 (RETIRED_KEY
+ * and TEST_KEYS[0]; the tag files-1 beside it, no release tag) and the release's own v1.2.0 at HEAD (`own`, TEST_KEYS by
+ * default); the envelope is signed by `signers`.
+ */
+function custodyBuild(label: string, signers: Parameters<typeof handEnvelope>[1], own: readonly Buffer[] = TEST_KEYS.map((k) => k.spki)): BuildScenario {
+  const s = buildScenario(label, { envelopeBytes: handEnvelope(goldenBytes(), signers) })
+  gitIn(s.checkout, ['init', '-q'])
+  const release = (tag: string, keys: readonly Buffer[]): void => {
+    writeFileSync(join(s.checkout, ...KEYS_JSON_PATH), keysJsonText(keys))
+    gitIn(s.checkout, ['add', '-A'])
+    gitIn(s.checkout, ['commit', '-q', '-m', `release ${tag}`])
+    gitIn(s.checkout, ['tag', tag])
+  }
+  release('v1.0.0', [])
+  release('v1.1.0', [RETIRED_KEY.spki, TEST_KEYS[0].spki])
+  gitIn(s.checkout, ['tag', 'files-1'])
+  release('v1.2.0', own)
+  return s
+}
+const keysOfArgv = (s: BuildScenario, tag: string): string[] => [...buildArgv(s), '--keys-of', tag]
+
+describeTools('build-hrupdate --keys-of <tag>: the read-back under the key set sign-release --keys-of signed with (#1074; record §2.2)', () => {
+  it(
+    'packs an envelope that only an older tag’s key signed, which it refuses without the option; names the set, says that it shows nothing about a supported version, and warns that the release’s own set does not verify it',
+    () => {
+      const s = custodyBuild('keys-of', [RETIRED_KEY])
+      buildRefused(s, /^build-hrupdate: release 1's reader \(updates\/bundle\.ts\) refuses HilbertRaum_Update_1\.2\.0\.hrupdate on win32 \(UPD-UNKNOWN-SIGNER\) in the read-back; the files this run wrote are removed$/)
+      const run = runBuilder(keysOfArgv(s, 'v1.1.0'))
+      expect(run.stderr, run.raw).toEqual([])
+      expect(run.status, run.raw).toBe(0)
+      expect(readdirSync(s.outDir).sort()).toEqual([...UPDATE_FILE_NAMES].sort())
+      for (const [name, f] of Object.entries(UPDATE_FILES_1_2_0)) expect(readFileSync(join(s.outDir, name)).equals(expectedUpdateFile(s.envelopeBytes, f.members)), name).toBe(true)
+      expect(run.stdout.slice(-4)).toEqual([
+        expect.stringMatching(/^build-hrupdate: read back: each file through release 1's reader \(updates\/bundle\.ts\) on the systems whose app it carries, under the keys\.json of tag v1\.1\.0 \(2 keys\), not the checkout's own \(--keys-of\), and member by member /),
+        "build-hrupdate: --keys-of: the keys.json of tag v1.1.0 is the set you named; that it verifies member 0 does not show that a supported version does: check-draft pre refuses the release when a supported tag's key set verifies no signature of it (record §9.3 step 4)",
+        "build-hrupdate: warning: no key of the checkout's own keys.json (3 keys) verifies member 0 (UPD-UNKNOWN-SIGNER): the app 1.2.0 cannot verify its own release, and the sell gate builds no Kit from it; a second signature by a key of that set ends both (sign-release --add-to; record §2.2)",
+        `build-hrupdate: wrote 4 update files into ${s.outDir}`
+      ])
+    },
+    testBudgetMs(60_000)
+  )
+
+  it(
+    'writes the same bytes with and without the option for an envelope both sets verify, and then warns of nothing',
+    () => {
+      const s = custodyBuild('keys-of-both', [TEST_KEYS[1], RETIRED_KEY])
+      const without = runBuilder(buildArgv(s))
+      expect(without.status, without.raw).toBe(0)
+      const outDir = join(s.root, 'out with --keys-of')
+      mkdirSync(outDir)
+      const run = runBuilder([...buildArgv(s, { outDir }), '--keys-of', 'v1.1.0'])
+      expect(run.status, run.raw).toBe(0)
+      for (const name of UPDATE_FILE_NAMES) expect(readFileSync(join(outDir, name)).equals(readFileSync(join(s.outDir, name))), name).toBe(true)
+      expect(run.stdout).toContain("build-hrupdate: the checkout's own keys.json (3 keys) verifies member 0 too")
+      expect(run.stdout.filter((l) => l.includes('warning'))).toEqual([])
+    },
+    testBudgetMs(60_000)
+  )
+
+  let refusals: BuildScenario | null = null
+  it.each<[string, string, RegExp]>([
+    ['a tag that is no release tag', 'files-1', /^build-hrupdate: --keys-of files-1 is no release tag \(a v\* tag of the checkout\); nothing written$/],
+    ['the release’s own tag', 'v1.2.0', /^build-hrupdate: --keys-of v1\.2\.0 is the release's own tag: its keys\.json is the one used without --keys-of; nothing written$/],
+    ['a tag the checkout does not hold', 'v0.9.0', /^build-hrupdate: --keys-of v0\.9\.0 is no release tag of the checkout; nothing written$/],
+    ['a tag whose key set is empty', 'v1.0.0', /^build-hrupdate: the keys\.json of tag v1\.0\.0 holds no key \(an empty key set\); nothing written$/]
+  ])('refuses --keys-of naming %s in the signer’s words, before anything is written', (_label, tag, why) => {
+    refusals ??= custodyBuild('keys-of-refusals', [RETIRED_KEY])
+    buildRefused(refusals, why, keysOfArgv(refusals, tag))
+  })
+
+  it(
+    'removes every file it wrote when the named set holds no key that signed member 0, though the checkout’s own does: only the named set is read back under',
+    () => {
+      const s = custodyBuild('keys-of-other', [TEST_KEYS[1]])
+      buildRefused(s, /^build-hrupdate: release 1's reader \(updates\/bundle\.ts\) refuses HilbertRaum_Update_1\.2\.0\.hrupdate on win32 \(UPD-UNKNOWN-SIGNER\) in the read-back; the files this run wrote are removed$/, keysOfArgv(s, 'v1.1.0'))
+    },
+    testBudgetMs(60_000)
+  )
+
+  it('still refuses a checkout whose own keys.json holds no key: the option names a second set, it does not replace the release’s own', () => {
+    const s = custodyBuild('keys-of-own-empty', [RETIRED_KEY], [])
+    buildRefused(s, /^build-hrupdate: the checkout's keys\.json .+ holds no key \(an empty key set\): the read-back verifies member 0 under it; nothing written$/, keysOfArgv(s, 'v1.1.0'))
+  })
+})
+
 /** The key-proof mode's command line over `s` (T5.7 M-1): the envelope, the candidate's checkout, the out folder. */
 const proofArgv = (s: BuildScenario): string[] => ['--key-proof', '--envelope', s.envelope, '--checkout', s.checkout, '--out-dir', s.outDir]
 
@@ -583,10 +674,12 @@ describeTools('build-hrupdate’s command line (T5.4)', () => {
     ['a flag twice', (s) => [...buildArgv(s), '--apply', s.apply]],
     ['an unknown flag', (s) => [...buildArgv(s), '--force']],
     ['a value after --mirror-only', (s) => [...buildArgv(s), '--mirror-only', 'yes']],
+    ['--keys-of twice', (s) => [...buildArgv(s), '--keys-of', 'v1.1.0', '--keys-of', 'v1.0.0']],
     // The key-proof mode takes the envelope, the checkout and the out folder only (T5.7 M-1).
     ['--key-proof with --artifacts', (s) => [...proofArgv(s), '--artifacts', s.artifacts]],
     ['--key-proof with --apply', (s) => [...proofArgv(s), '--apply', s.apply]],
     ['--key-proof with --mirror-only', (s) => [...proofArgv(s), '--mirror-only']],
+    ['--key-proof with --keys-of', (s) => [...proofArgv(s), '--keys-of', 'v1.1.0']],
     ['--key-proof twice', (s) => ['--key-proof', ...proofArgv(s)]],
     ['--key-proof without --checkout', (s) => ['--key-proof', '--envelope', s.envelope, '--out-dir', s.outDir]],
     ['a value after --key-proof', (s) => ['--key-proof', 'yes', ...proofArgv(s).slice(1)]]
@@ -596,7 +689,7 @@ describeTools('build-hrupdate’s command line (T5.4)', () => {
     expect(r.status, r.raw).toBe(2)
     // Two lines, the release mode's and the key-proof mode's (T5.7 M-1; _Was:_ the release mode's line alone).
     expect(r.stderr).toEqual([
-      expect.stringMatching(/^build-hrupdate: usage: node scripts\/release\/build-hrupdate\.mjs --envelope .+ --artifacts .+ --checkout .+ --apply .+ --out-dir .+ \[--mirror-only\]$/),
+      expect.stringMatching(/^build-hrupdate: usage: node scripts\/release\/build-hrupdate\.mjs --envelope .+ --artifacts .+ --checkout .+ --apply .+ --out-dir .+ \[--mirror-only\] \[--keys-of .+\]$/),
       expect.stringMatching(/^build-hrupdate: usage: node scripts\/release\/build-hrupdate\.mjs --key-proof --envelope .+ --checkout .+ --out-dir .+$/)
     ])
     expect(readdirSync(s.outDir)).toEqual([])

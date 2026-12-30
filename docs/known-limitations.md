@@ -4053,7 +4053,8 @@ are decided scope, not oversights; the record's §7 carries the reasoning.
   moved is a file we can no longer fetch. A deleted source is recorded per-manifest
   (`download.withdrawn`) so the app refuses by name before any request instead of ending a multi-GB
   download in a 404; a live URL that now serves DIFFERENT bytes is the quieter failure and is found
-  by the periodic drift check (model-policy.md "Re-verifying the catalog against upstream").
+  by the drift check run before every release tag (`scripts/check-catalog-drift.mjs`; model-policy.md
+  "Re-verifying the catalog against upstream").
 - **v0.1.66 and older cannot download Qwen3.8 27B UD-Q4_K_M, UD-Q5_K_M and UD-Q6_K (#1087).** The
   publisher replaced the three files on 2026-11-10, so in those versions the download ends in a failed
   check after 16 to 22 GB. Later versions name the publisher's older revision, which still holds the
@@ -4118,6 +4119,18 @@ inside the other silences the outer one.**
   live-region role nested inside another, so the shape cannot return unnoticed. **The by-ear
   re-verification (Narrator, on a real failure and on a wrong-password unlock) is still
   outstanding** — the DOM half is pinned, the audible half needs the hardware box.
+
+  Since #1093 `ErrorBanner`'s container, which the AI Model screen's download panel shares, is `aria-live="assertive"
+  aria-atomic="true"` and has `role="alert"` only where it comes into the page already holding a message: Chromium raises
+  an alert event for every `role="alert"` element that comes into the page, an empty one too, so opening a screen raised an
+  empty alert (one per card on the AI Model screen). Measured on Windows (UI Automation and MSAA events, no screen reader):
+  a message that comes into the mounted region, or changes in it, raises the same two events as before; a region that comes
+  into the page with its message in it, as the chat's does when its layout comes back, raises both with the role and none
+  without it, so it keeps the role there. The price of the shape without the role: UI Automation calls the region a group
+  instead of an alert, and someone who reads through the page no longer meets the word "alert" at the message. Two regions
+  always have the role and still raise one empty alert each when they come into the page: the lock screen's failure banner
+  (`WorkspaceGate.tsx`, one of the frozen files of BUILD_STATE §5 item 3) and the save line of an evidence review
+  (`ReviewScreen.tsx`; read from the code, not measured). The by-ear check above is owed for the new shape too.
 
 Accepted as-is, with reasons:
 
@@ -4996,12 +5009,6 @@ P4's reviews accepted as built:
   outside that folder. The row over the committed `keys.json` finds RFC 8032's test keys and every key a
   committed vector names, not a test key that no committed file names (one a test makes at run time, or
   the update walk's one-time key).
-- **The key-check steps still ask the registry once when vitest is missing.** `release.yml`'s three
-  key-check steps run `npx --no-install vitest`, which never installs vitest; with no local vitest it
-  still sends one registry request for vitest's metadata before it fails, and it would run a vitest
-  already in npm's own npx cache. CI always has its local vitest after `npm ci`. The older #769
-  packaged-app step still runs plain `npx vitest`, which would install a missing vitest (a follow-up;
-  [`packaging.md`](packaging.md) "The release workflow").
 
 ## App updates: the import and staging ([`app-updates.md`](app-updates.md) §3, §4)
 
@@ -5347,7 +5354,8 @@ prepare"). The limits its reviews accepted, beside those the record lists (its �
   ([`troubleshooting.md`](troubleshooting.md); [`drive-layout.md`](drive-layout.md)).
 - **The sell gate refuses a Kit with a file whose name starts with a dot** in the release's `model-manifests/` or
   `app-skills/`: `prepare-drive` copies it, but the sell gate's copy of the release does not carry it,
-  so the gate names it as "not a file of this release". None exists today
+  so the gate names it as "not a file of this release". None exists today, and since #1108 a test
+  (`repo-hygiene.test.ts`) refuses a committed one
   ([`packaging.md`](packaging.md); [`app-updates.md`](app-updates.md) §9.5).
 - **After an update whose step for the chat models was skipped, the same chat models are listed as new
   again at each later update.** The step is skipped when you changed one of the chat model definitions on

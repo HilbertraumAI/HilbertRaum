@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Badge, Banner, Button, ConfirmDialog, EmptyState, EngineProblemNotice, ErrorBanner, KnowledgePackToolsDialog, OcrInstallControl, OcrInstallDialog, Progress, SegmentedControl, Spinner, useToast, type BadgeTone, type EngineProblemReinstall } from '../components'
+import { Badge, Banner, Button, ConfirmDialog, EmptyState, EngineProblemNotice, ErrorBanner, ErrorRegion, KnowledgePackToolsDialog, OcrInstallControl, OcrInstallDialog, Progress, SegmentedControl, Spinner, useToast, type BadgeTone, type EngineProblemReinstall } from '../components'
 import {
   availableFamilies,
   groupModelVariants,
@@ -1763,11 +1763,14 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
           visually lighter than the two engine banners above (a hint line, not a Banner) — shown
           only while `missingOptionalFamilies` names `kiwix_tools` (never when installed or
           absent from the field, e.g. an older main). "Install…" opens the SAME consent dialog
-          the Knowledge-packs panel's own notice opens. */}
+          the Knowledge-packs panel's own notice opens, and is disabled like it, with the reason
+          under it, while downloads are blocked (#1105). The error's live region is always mounted
+          (a region inserted already holding its text is missed, #151 D-5), and last, so that the
+          empty region adds no gap between the button and its reason. */}
       {engine && packToolsMissing && (
         <div className="packs-tools-hint">
           <p className="hint">{t('models.packTools.row')}</p>
-          {packToolsInstall.live && packToolsInstall.job ? (
+          {packToolsInstall.live && packToolsInstall.job && (
             <div className="download-progress">
               <Progress
                 label={
@@ -1786,19 +1789,40 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
                 {t('models.download.cancel')}
               </Button>
             </div>
-          ) : packToolsInstall.job?.status === 'failed' ? (
-            <div className="download-progress">
-              <p className="hint">{t('packs.tools.failed')}</p>
-              {packToolsInstall.job.error && <p className="hint">{packToolsInstall.job.error}</p>}
-              <Button size="sm" onClick={() => setPackToolsDialogOpen(true)}>
-                {t('models.engine.retry')}
-              </Button>
-            </div>
-          ) : (
-            <Button size="sm" onClick={() => setPackToolsDialogOpen(true)}>
-              {t('models.packTools.install')}
-            </Button>
           )}
+          <div className="engine-install">
+            {packToolsInstall.live ? null : packToolsInstall.job?.status === 'failed' ? (
+              <div className="download-progress">
+                <p className="hint">{t('packs.tools.failed')}</p>
+                {packToolsInstall.job.error && <p className="hint">{packToolsInstall.job.error}</p>}
+                <Button
+                  size="sm"
+                  disabled={!packToolsInstall.downloadsEnabled || packToolsInstall.family == null}
+                  title={packToolsInstall.blockedReason ?? undefined}
+                  onClick={() => setPackToolsDialogOpen(true)}
+                >
+                  {t('models.engine.retry')}
+                </Button>
+              </div>
+            ) : (
+              <Button
+                size="sm"
+                disabled={!packToolsInstall.downloadsEnabled || packToolsInstall.family == null}
+                title={packToolsInstall.blockedReason ?? undefined}
+                onClick={() => setPackToolsDialogOpen(true)}
+              >
+                {t('models.packTools.install')}
+              </Button>
+            )}
+            {!packToolsInstall.live && packToolsInstall.blockedReason && (
+              <p className="hint mt-0 mb-0">{packToolsInstall.blockedReason}</p>
+            )}
+            <div role="status">
+              {!packToolsInstall.live && packToolsInstall.error && (
+                <p className="hint error mt-0 mb-0">{packToolsInstall.error}</p>
+              )}
+            </div>
+          </div>
         </div>
       )}
 
@@ -1934,12 +1958,13 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
               rendered (visible, single/face, or an expanded group member) it already carries
               the identity, so naming it twice would be redundant. */}
           {!panelRowRendered && <strong>{panelName}</strong>}
-          {/* ONE always-mounted alert node for the whole panel lifetime: empty while the download
-              runs, filled on the terminal transition. Same wrapper shape as ErrorBanner (audit
-              M-U1) — a live region that only appears at failure is not reliably announced.
+          {/* ONE always-mounted live node for the whole panel lifetime: empty while the download
+              runs, filled on the terminal transition. ErrorBanner's own region (audit M-U1, #1093) —
+              a live region that only appears at failure is not reliably announced; a panel that
+              comes back with its result in it (the screen opened again) is an alert.
               The Banners inside pass role={null}: role="status" is itself a live region, and a
               nested one swallows the announcement (#436). Nothing in here may carry a role. */}
-          <div className="error-banner-region" role="alert" aria-live="assertive">
+          <ErrorRegion filled={panelJob.status === 'failed' || (panelJob.status === 'done' && panelJob.unverified)}>
             {panelJob.status === 'failed' && (
               <Banner tone="error" role={null}>
                 <p>{t('models.download.failed', { name: panelName })}</p>
@@ -1953,7 +1978,7 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
                 {t('models.download.unverifiedAfter')}
               </Banner>
             )}
-          </div>
+          </ErrorRegion>
           {panelLive ? (
             panelModel && downloadSection(panelModel)
           ) : (
