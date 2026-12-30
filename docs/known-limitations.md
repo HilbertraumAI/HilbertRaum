@@ -4998,12 +4998,6 @@ P4's reviews accepted as built:
   outside that folder. The row over the committed `keys.json` finds RFC 8032's test keys and every key a
   committed vector names, not a test key that no committed file names (one a test makes at run time, or
   the update walk's one-time key).
-- **The key-check steps still ask the registry once when vitest is missing.** `release.yml`'s three
-  key-check steps run `npx --no-install vitest`, which never installs vitest; with no local vitest it
-  still sends one registry request for vitest's metadata before it fails, and it would run a vitest
-  already in npm's own npx cache. CI always has its local vitest after `npm ci`. The older #769
-  packaged-app step still runs plain `npx vitest`, which would install a missing vitest (a follow-up;
-  [`packaging.md`](packaging.md) "The release workflow").
 
 ## App updates: the import and staging ([`app-updates.md`](app-updates.md) §3, §4)
 

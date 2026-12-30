@@ -267,8 +267,8 @@ interface ArchiveWorld {
   readonly root: string
   readonly checkout: string
   readonly out: string
-  /** The stand-in host's answers by address: a status, and the bytes it writes (null: none written). */
-  readonly answers: Map<string, { status: number; bytes: Buffer | null }>
+  /** The stand-in host's answers by address: a status, and the bytes it writes (null: none written); `throws`: no answer. */
+  readonly answers: Map<string, { status: number; bytes: Buffer | null; throws?: Error }>
   readonly options: ArchiveOptions
 }
 const arCheckouts = new Map<string, string>()
@@ -330,7 +330,7 @@ function arWorld(label: string, o: ArchiveWorldOptions = {}, fresh = false): Arc
     const tar = o.caches?.[leg] === undefined ? AR_CACHES[leg] : o.caches[leg]
     if (tar !== null) caches[cacheOption[leg]] = join(folder(`eb-cache-${leg}`, { [cacheTarName(leg)]: tar }), cacheTarName(leg))
   }
-  const answers = new Map<string, { status: number; bytes: Buffer | null }>()
+  const answers: ArchiveWorld['answers'] = new Map()
   for (const url of Object.values(AR_NPM)) answers.set(url, { status: 200, bytes: npmBytes(url, o.electronTarball) })
   for (const url of [...Object.values(AR_ENGINES), ...AR_ELECTRON_FILES.map(electronAt), ...AR_NODE_FILES.map(nodeAt)]) answers.set(url, { status: 200, bytes: standInBytes(url) })
   // Electron's list in its own form (`<sha256> *<name>`), nodejs.org's in sha256sum's (`<sha256>  <name>`), each with a line
@@ -361,6 +361,7 @@ async function runArchive(w: ArchiveWorld, more: Partial<ArchiveOptions> = {}): 
     download: async (url, path, maxBytes) => {
       requests.push({ url, maxBytes })
       const answer = w.answers.get(url) ?? { status: 404, bytes: null }
+      if (answer.throws !== undefined) throw answer.throws
       if (answer.status === 200 && answer.bytes !== null) writeFileSync(path, answer.bytes, { flag: 'wx' })
       return { status: answer.status }
     }
@@ -851,6 +852,7 @@ describeTools('archive-toolchain refuses before any download: the checkout, the 
       () => `model-manifests/runtime-sources.yaml at v1.2.0 pins ${AR_ENGINES.llamaWin} with two sha256 values`
     ],
     ['a Node version release.yml does not ask for', () => ({ w: arWorld('pre-node'), more: { nodeVersion: '22.20.0' } }), () => '.github/workflows/release.yml at v1.2.0 asks for Node 24, which --node-version 22.20.0 is not'],
+    ['another patch of the exact Node version release.yml pins (#1077)', () => ({ w: arWorld('pre-node-exact', { workflow: arWorkflow("'24.11.1'") }), more: { nodeVersion: '24.11.2' } }), () => '.github/workflows/release.yml at v1.2.0 asks for Node 24.11.1, which --node-version 24.11.2 is not'],
     ['a node-version that names no version (lts/*)', () => ({ w: arWorld('pre-node-lts', { workflow: arWorkflow("'lts/*'") }) }), () => '.github/workflows/release.yml at v1.2.0 asks for Node lts/*, which --node-version 24.11.1 is not'],
     ['a release.yml that names no node-version', () => ({ w: arWorld('pre-node-none', { workflow: arWorkflow(null) }) }), () => '.github/workflows/release.yml at v1.2.0 names no node-version'],
     [
@@ -1040,6 +1042,39 @@ describeTools('archive-toolchain refuses a download that is not its pin’s, and
     expect(run.requests.length).toBeGreaterThan(0)
     expect(existsSync(w.out)).toBe(false)
   })
+
+  // node's fetch throws the same TypeError, "fetch failed", for every network failure. The errors have the forms Node
+  // 24.23's fetch gave for a failed local lookup, a closed port on both loopback addresses and a time limit; only the cause
+  // that names an address is made up (no message of Node's was seen to name one).
+  const fetchFailed = (cause: Error): Error => new TypeError('fetch failed', { cause })
+  const coded = (code: string, message: string, more: Record<string, unknown> = {}): Error => Object.assign(new Error(message), { code, ...more })
+  it.each<[string, Error, string]>([
+    [
+      'a name lookup that failed, by the host asked for: the file host GitHub redirects to, not the pin’s',
+      fetchFailed(coded('ENOTFOUND', 'getaddrinfo ENOTFOUND release-assets.githubusercontent.com', { syscall: 'getaddrinfo', hostname: 'release-assets.githubusercontent.com' })),
+      'ENOTFOUND release-assets.githubusercontent.com'
+    ],
+    [
+      'a host none of whose addresses answers (an AggregateError), each reason once',
+      fetchFailed(
+        Object.assign(new AggregateError([coded('ETIMEDOUT', 'connect ETIMEDOUT 192.0.2.1:443'), coded('ETIMEDOUT', 'connect ETIMEDOUT 192.0.2.2:443'), coded('ENETUNREACH', 'connect ENETUNREACH 2001:db8::1:443 - Local (:::0)')]), { code: 'ETIMEDOUT' })
+      ),
+      'ETIMEDOUT, ENETUNREACH'
+    ],
+    [
+      'a cause without a code, by its message on one line, a redirect’s address in it without its credential and its signed query',
+      fetchFailed(new Error('cannot follow https://user:word@files.example.invalid/a.zip?sp=r&sig=c2VjcmV0&jwt=ey.J0 of the\nanswer')),
+      'cannot follow https://files.example.invalid/a.zip of the answer'
+    ],
+    ['a download past its time limit, which has no cause', new DOMException('The operation was aborted due to timeout', 'TimeoutError'), 'The operation was aborted due to timeout'],
+    ['a full disk, no network failure', coded('ENOSPC', 'ENOSPC: no space left on device, write'), 'ENOSPC']
+  ])('names the address and the reason of %s (#1081)', async (_name, error, reason) => {
+    const w = arWorld('failed')
+    w.answers.set(AR_ENGINES.llamaWin, { status: 0, bytes: null, throws: error })
+    const run = await runArchive(w)
+    expect(run.refusal).toBe(`${AR_ENGINES.llamaWin} could not be downloaded (${reason})`)
+    expect(existsSync(w.out)).toBe(false)
+  })
 })
 
 /** archive-toolchain's CLI over `w` with STAND_IN_HOOK answering the world's addresses; its lines and what was served. */
@@ -1127,6 +1162,22 @@ describeTools('archive-toolchain’s command line (T5.12)', () => {
       expect(r.status).toBe(1)
       expect(r.served[url]).toBeGreaterThan(1_048_576)
       expect(r.served[url]).toBeLessThan(1_048_576 + 4 * 65536)
+      expect(existsSync(w.out)).toBe(false)
+    },
+    testBudgetMs(60_000)
+  )
+
+  it(
+    'names the address and the reason of a connection that breaks in the middle of a file, and leaves nothing behind (#1081)',
+    () => {
+      const w = arWorld('cli-breaks')
+      const fetches = standInAnswers(w)
+      const url = nodeAt(AR_NODE_FILES[3])
+      fetches[url] = { status: 200, base64: Buffer.alloc(100_000).toString('base64'), breaks: { code: 'UND_ERR_SOCKET', message: 'other side closed' } }
+      const r = runArchiveCli(w, archiveArgv(w), fetches)
+      expect(r.stderr).toEqual([`archive-toolchain: ${url} could not be downloaded (UND_ERR_SOCKET); nothing left behind`])
+      expect(r.status).toBe(1)
+      expect(r.served[url]).toBe(100_000)
       expect(existsSync(w.out)).toBe(false)
     },
     testBudgetMs(60_000)

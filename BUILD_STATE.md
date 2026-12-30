@@ -429,7 +429,7 @@ manual release acceptance, release 1 of the app update (item 3), one drafted pha
      into retrieval via `ragSettingsFrom`; clamping changes behavior for extreme-value users —
      needs its own small decision before any bound).
    - **SC-1 (owner-observed):** the SHA-pinned workflow actions are validated by the next tag /
-     `workflow_dispatch` run (the packaging tests don't execute workflows).
+     `workflow_dispatch` run (the packaging tests don't execute workflows). Since #1065 every action but `cla.yml`'s runs on Node 24: that one is archived and needs a replacement (#1065 stays open for it), and `action-gh-release` v3.0.6 first runs at the next tag.
    - Watch-items **PF-5** (listDocuments load-all at ~10k docs — known-limitations, with DB-8) and
      **PF-8** (resident-cache RAM at the 1M-chunk bound — the architecture P4b deferral record)
      are recorded at those sites.
