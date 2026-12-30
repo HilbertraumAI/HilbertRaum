@@ -246,6 +246,15 @@ function fakeTesseract(): {
   return { mod, starts, recognized, terminated }
 }
 
+/** The start of a language file, as Tesseract lays it out: the number of entries, then each entry's offset (-1: absent),
+ *  here with the LSTM entry (17) alone, or with none. The entry points at the file's end, so it holds no data. */
+function languageFile(o: { lstm?: boolean } = {}): Buffer {
+  const file = Buffer.alloc(4 + 24 * 8, 0xff)
+  file.writeUInt32LE(24, 0)
+  if (o.lstm !== false) file.writeBigInt64LE(BigInt(file.length), 4 + 17 * 8)
+  return file
+}
+
 describe('TesseractOcrEngine (offline wiring — R-O2)', () => {
   afterEach(() => {
     vi.useRealTimers()
@@ -997,6 +1006,31 @@ describe('TesseractOcrEngine — worker boundary (#232)', () => {
     expect(timedOut.availability()).toBe('unavailable')
   })
 
+  // #1137: tesseract.js 7.0.0 starts with the languages it could load and only prints that another one failed (measured
+  // for each of these files beside the whole English one), so German pages were read with English alone and nothing said
+  // so. The fake starts whatever the files hold, like the real one does as long as one of them is whole.
+  it.each([
+    ['is empty', Buffer.alloc(0)],
+    ['holds only zeros (a copy whose data never reached the drive)', Buffer.alloc(8192)],
+    ['is a web page saved under its name', Buffer.from('<!DOCTYPE html><html><body>404 Not Found</body></html>'.repeat(8))],
+    ['has no data for the engine OCR runs on', gzipSync(languageFile({ lstm: false }))]
+  ])('a language file that %s ends the start unavailable, also beside a whole one, until it is replaced', async (_what, bytes) => {
+    const langDir = tmp()
+    writeFileSync(join(langDir, 'deu.traineddata.gz'), bytes)
+    // Whole, and not compressed: tesseract.js reads that as well, so it must not count as damaged.
+    writeFileSync(join(langDir, 'eng.traineddata.gz'), languageFile())
+    const { mod } = fakeTesseract()
+    const engine = new TesseractOcrEngine({ langDir, languages: ['deu', 'eng'], loadTesseract: async () => mod, probeRequired: true })
+    expect(await engine.probe()).toBe(false)
+    expect(engine.availability()).toBe('unavailable')
+
+    // The files are downloaded again; the same engine is then probed again (`refreshOcrSlot`).
+    writeFileSync(join(langDir, 'deu.traineddata.gz'), gzipSync(languageFile()))
+    expect(await engine.probe()).toBe(true)
+    expect(engine.availability()).toBe('available')
+    await engine.stop()
+  })
+
   // P2 exit (owner call 2026-11-25): a language file that gunzips but is not language data. tesseract.js 7.0.0's worker
   // answers the failed `initialize` twice, `reject('initialization failed')` and then `resolve()`
   // (worker-script/index.js:305-312), and its message handler then reads the settled job's entry again
@@ -1007,16 +1041,16 @@ describe('TesseractOcrEngine — worker boundary (#232)', () => {
   // The REAL tesseract.js here, the one test in this file that loads it: its WASM core from node_modules, the language
   // file from a temp folder, no network. The start timer is faked, so the probe can only settle through the failure
   // itself, never through the 30 s bound.
+  // Both files start as a language file does, or the check before the start would end it first (#1137).
   it.each([
-    ['that is not language data', (gz: Buffer) => gz],
+    ['that holds no language data past its start', (gz: Buffer) => gz],
     ['cut short, so it does not unpack (#1049)', (gz: Buffer) => gz.subarray(0, gz.length - 1)]
   ])('a language file %s ends the start unavailable at once, and nothing escapes as an uncaught exception', async (_what, damage) => {
     // setImmediate stays real: the engine's worker start waits one real macrotask (its capture hop).
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     await withUncaughtCapture(async (captured) => {
       const langDir = tmp()
-      const junk = Buffer.from('placeholder - not tesseract language data\n'.repeat(64))
-      writeFileSync(join(langDir, 'eng.traineddata.gz'), damage(gzipSync(junk)))
+      writeFileSync(join(langDir, 'eng.traineddata.gz'), damage(gzipSync(languageFile())))
       // Every thread the start spawns, so the row ends only once each has exited (nothing can land after the capture).
       const exits: Promise<void>[] = []
       const onWorker = (raw: Worker): void => {

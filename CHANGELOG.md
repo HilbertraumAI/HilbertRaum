@@ -211,6 +211,9 @@ does work in 0.1.67 is told in its own section below. The ten entries about it s
 - **Sideways pages are turned upright again as soon as a damaged file is replaced.** When the file that text recognition
   uses to tell which way up a page is was damaged, pages stayed as they were until a restart, although the app said after
   a new download "Text recognition is ready — no restart needed." (#1137)
+- **A damaged language file for text recognition no longer goes unnoticed.** If the German file was empty or held no
+  language data, German pages were read with English alone, and nothing said so (the same the other way round). The app
+  now says that text recognition could not start, and the **AI Model** screen offers to download the files again (#1137).
 
 ## [0.1.67] — 2026-12-30
 

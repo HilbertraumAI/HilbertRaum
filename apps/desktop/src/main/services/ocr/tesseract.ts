@@ -10,6 +10,7 @@ import type {
   OcrRecognizeOptions,
   OcrResult
 } from './index'
+import { holdsLanguageData } from './language-data'
 import { OCR_ORIENTATION_LANG, orientImage, type OcrTurn } from './orientation'
 
 // tesseract.js OCR backend. Node mode only: the worker script
@@ -251,6 +252,9 @@ export class TesseractOcrEngine implements OcrEngine {
   private async startWorker(): Promise<TesseractWorker> {
     let spawned: { worker: TesseractWorker; raws: Worker[] }
     try {
+      // One language without data beside a whole one would start, and read its pages with the other alone (#1137).
+      const bad = this.opts.languages.filter((lang) => !holdsLanguageData(join(this.opts.langDir, `${lang}.traineddata.gz`)))
+      if (bad.length > 0) throw new Error(`no language data in the file for ${bad.join(', ')}`)
       spawned = await this.spawn([...this.opts.languages], OEM_LSTM_ONLY, {})
     } catch (err) {
       // The rejection reaches the caller as a per-document error.

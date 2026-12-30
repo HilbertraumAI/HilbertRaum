@@ -796,8 +796,8 @@ installed only at its own pinned hash (`OCR_PINS`, `ocr-install.ts:87`; `status(
 other pointer, `ocr-install.ts:151`, is `resolveOcrSources`, which only chooses the download
 address). So release 1 shows that language as not installed and offers "Download OCR files" again,
 and an accepted download puts its own pinned file over the newer one. Until then its OCR engine
-still reads every `<lang>.traineddata.gz` it finds in `ocr/`, by name and unverified
-(`listOcrLanguages`, `ocr/factory.ts:26`). Data that the tesseract.js release 1 bundles (7.0.0
+still reads every `<lang>.traineddata.gz` it finds in `ocr/`, by name and without its hash
+(`listOcrLanguages`, `ocr/factory.ts:26`; it only looks whether the file holds language data at all, #1137). Data that the tesseract.js release 1 bundles (7.0.0
 today) and its core cannot read would therefore break OCR on a Kit that went back. The three places
 a data bump edits together are in "The OCR asset class" below.
 
