@@ -15283,9 +15283,10 @@ P0–P6). Unit: `evidence-segment`, `evidence-review-gate`, `evidence-pane-mode`
 `evidence-pack-model`, `evidence-pack-html`, `evidence-pack-print-pdf`,
 `citation-snippet-boundary` (enrichment leg). Integration: `evidence-reviews`,
 `evidence-snapshot`, `evidence-reviews-ipc`, `evidence-review-batch-ops` (AUD-12/13/14),
-`regenerate-evidence-review-guard` (AUD-01), `evidence-pack-export` (8 golden packs: the
-five §29.5 classes, outdated-acknowledged and the two ZIM archive-mixed packs, under
-`tests/fixtures/evidence-packs/`, regenerated only under `UPDATE_EVIDENCE_PACK_GOLDENS=1`),
+`regenerate-evidence-review-guard` (AUD-01), `evidence-pack-export` (9 golden packs: the
+five §29.5 classes, outdated-acknowledged, the two ZIM archive-mixed packs and the shortened
+change list of #1140, under `tests/fixtures/evidence-packs/`, regenerated only under
+`UPDATE_EVIDENCE_PACK_GOLDENS=1`),
 `evidence-pack-export-async-fs` (AUD-15), `evidence-pack-export-concurrent` (AUD-17),
 `evidence-freshness`, `evidence-source-context-overlap` (AUD-08),
 `evidence-review-open-perf` (spec §26: 30 sources through real IPC, open < 1 s asserted,

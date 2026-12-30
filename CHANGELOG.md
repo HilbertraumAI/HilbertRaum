@@ -206,6 +206,12 @@ does work in 0.1.67 is told in its own section below. The ten entries about it s
 - **A reply that was cut off or stopped inside a code block no longer turns the rest of a saved conversation into code.**
   The file that **Save** in a chat writes now closes the block after such a reply. Before, a Markdown viewer showed the
   messages after it as code (#1138).
+- **An evidence pack now says when an answer covers only the beginning of a document.** Such an answer was described as
+  "whole-document analysis", and the pack could say that every section had been available to the AI. Now the part
+  "Coverage and limitations" begins with a warning, as an HTML file and as a PDF, and the pack states only the numbers
+  of sections that are true for the answer. If the answer compared several documents, the warning says that it does not
+  fully cover all of them. An older answer that was both cut off and stopped now shows both. A pack that you already
+  saved stays as it is; create the evidence pack again from the same review to get the correct one (#1140).
 - **The install of the knowledge-pack tools helps more when something goes wrong.** If cancelling the running install
   fails with an error, the app now shows it under the progress. And if it could not read the details of the tools, the
   install button no longer stays disabled until you open the screen again: pressing it reads them once more. After a
