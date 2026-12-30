@@ -7819,6 +7819,14 @@ dialog is unchanged; its job is audited like every engine job (below).
   badge in the chat and gets no line in the file, so the export of a message without a stored flag is
   unchanged; and a coverage **mode** this version does not know, which the badge reads as a deep index,
   gets no line either. `Coverage.test.tsx` holds that badge and file tell the same answers apart.
+- **A code block a cut left open is closed in the file (#1138).** A reply that is marked as cut off or stopped can end
+  inside a fenced code block; a Markdown viewer then showed the note and the turns after it as code. The export adds the
+  one closing line (same character, length and indentation) right after the text; the stored message and every unmarked
+  message stay as they are. `openCodeBlockCloser` (`services/open-code-block.ts`) finds the open block by reading the
+  file from the top, as a viewer does, with CommonMark's rules for fences, list items, quotes and raw HTML. A block
+  inside a list item or a quote gets no line: it ends with the item or the quote, before the note. A closing line where
+  nothing is open would open a block, so where a line can be read two ways (a fence right after an inline tag, or in a
+  list item that may have ended) the file stays as it was.
 - **Copy / save (support hand-off).** Each Diagnostics card — **App & runtime**, **Hardware
   benchmark**, **Logs** — has a **Copy** button that writes a plain-text rendering of exactly the
   rows shown to the clipboard (confirmed by a transient toast), so a user can paste the lot into a

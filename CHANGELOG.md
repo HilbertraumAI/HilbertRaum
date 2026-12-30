@@ -203,6 +203,9 @@ does work in 0.1.67 is told in its own section below. The ten entries about it s
   editor instead of starting it. Where a message says so, one more paragraph now appears on Linux: which file it is, and
   that you right-click it, choose **Run as a Program** and leave the Terminal window open while HilbertRaum runs. The
   user guide and the troubleshooting guide say the same.
+- **A reply that was cut off inside a code block no longer turns the rest of a saved conversation into code.** The file
+  that **Save** in a chat writes now closes the block after such a reply. Before, a Markdown viewer showed the note about
+  the cut and the messages after it as part of the code (#1138).
 
 ## [0.1.67] — 2026-12-30
 
