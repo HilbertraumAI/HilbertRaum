@@ -10,7 +10,7 @@ import type {
   OcrRecognizeOptions,
   OcrResult
 } from './index'
-import { holdsLanguageData } from './language-data'
+import { languagesWithoutData } from './language-data'
 import { OCR_ORIENTATION_LANG, orientImage, type OcrTurn } from './orientation'
 
 // tesseract.js OCR backend. Node mode only: the worker script
@@ -97,6 +97,11 @@ export interface TesseractOcrEngineOptions {
   langDir: string
   /** Languages to recognize with (files proven present by the factory). */
   languages: string[]
+  /**
+   * The app's own files among them, which it can install again: one without data fails the start. Any other was added by
+   * hand and is left out of the start instead (#1137). Default: all of them are its own.
+   */
+  ownLanguages?: readonly string[]
   /**
    * Injection seam for tests: returns the tesseract.js module (its `createWorker`).
    * Default lazily `require`s the real pinned package on first recognition.
@@ -186,7 +191,8 @@ async function loadRealTesseract(): Promise<TesseractModule> {
 
 export class TesseractOcrEngine implements OcrEngine {
   readonly id: string
-  readonly languages: readonly string[]
+  /** What pages are read with: `opts.languages` without those a start left out (#1137). */
+  languages: readonly string[]
 
   private readonly opts: TesseractOcrEngineOptions
   private readonly recognizeTimeoutMs: number
@@ -252,10 +258,8 @@ export class TesseractOcrEngine implements OcrEngine {
   private async startWorker(): Promise<TesseractWorker> {
     let spawned: { worker: TesseractWorker; raws: Worker[] }
     try {
-      // One language without data beside a whole one would start, and read its pages with the other alone (#1137).
-      const bad = this.opts.languages.filter((lang) => !holdsLanguageData(join(this.opts.langDir, `${lang}.traineddata.gz`)))
-      if (bad.length > 0) throw new Error(`no language data in the file for ${bad.join(', ')}`)
-      spawned = await this.spawn([...this.opts.languages], OEM_LSTM_ONLY, {})
+      await this.checkLanguages()
+      spawned = await this.spawn([...this.languages], OEM_LSTM_ONLY, {})
     } catch (err) {
       // The rejection reaches the caller as a per-document error.
       this.state = 'unavailable'
@@ -274,6 +278,24 @@ export class TesseractOcrEngine implements OcrEngine {
     this.worker = spawned.worker
     this.state = 'available'
     return spawned.worker
+  }
+
+  /**
+   * Settle what the recognizer starts with (#1137). tesseract.js starts as long as one language loads, so a damaged file of
+   * the app's own beside a whole one would have its pages read with the other alone: that fails the start. A file added by
+   * hand that holds no data is left out, and fails it only when nothing else is there.
+   */
+  private async checkLanguages(): Promise<void> {
+    const { langDir, languages, ownLanguages = languages } = this.opts
+    const { damaged, leftOut } = await languagesWithoutData(langDir, languages, ownLanguages)
+    const usable = languages.filter((lang) => !leftOut.includes(lang))
+    // Once, not at every start: the list shrinks at the first.
+    if (usable.length < this.languages.length) {
+      log.warn('OCR language files left out: they hold no language data', { langs: leftOut })
+    }
+    this.languages = usable
+    if (damaged.length > 0) throw new Error(`no language data in the file for ${damaged.join(', ')}`)
+    if (usable.length === 0) throw new Error('no language data in any language file')
   }
 
   /** Serialize worker starts (see `spawnTail`). */
