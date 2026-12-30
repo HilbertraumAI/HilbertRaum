@@ -1240,6 +1240,11 @@ export const nl: UiCatalog<'nl'> = {
     'De engine is net geïnstalleerd en kan nog steeds niet starten, dus de bestanden zijn ' +
     'waarschijnlijk niet de oorzaak. Een verouderde Microsoft Visual C++ Redistributable (x64) ' +
     'kan dit ook veroorzaken: installeer de actuele versie en kies daarna “Opnieuw controleren”.',
+  'models.engineProblem.filesMissingAfterInstall':
+    'De engine is net geïnstalleerd en een van de bestanden ontbreekt al of is beschadigd. ' +
+    'Misschien heeft een beveiligingsprogramma op deze computer (bijvoorbeeld een ' +
+    'antivirusprogramma) dat bestand verwijderd of gewijzigd. Sta in dat geval eerst de bestanden ' +
+    'van de engine toe in dat programma. Installeer de engine daarna opnieuw.',
   'models.engineProblem.reinstall': 'AI-engine opnieuw installeren',
   'models.engineProblem.voiceReinstall': 'Spraakengine opnieuw installeren',
   'models.engineProblem.reinstalled': 'De AI-engine is opnieuw geïnstalleerd.',
@@ -3484,6 +3489,12 @@ export const nl: UiCatalog<'nl'> = {
     'downloaden via {address}/from/{version}. Is er op deze schijf nooit een nieuwere versie ' +
     'gebruikt, laat de bestanden dan zoals ze zijn en lees de handleiding voor probleemoplossing in ' +
     'de map docs op de schijf.',
+  'main.workspace.schemaUnreadableNoImport':
+    'Je wachtwoord klopt, maar deze versie van HilbertRaum kan de werkruimte niet lezen. ' +
+    'Waarschijnlijk is de werkruimte het laatst gebruikt met een nieuwere versie. Je werkruimte ' +
+    'is ongewijzigd. Om de werkruimte te openen, heb je de nieuwere versie nodig. Is er op deze ' +
+    'schijf nooit een nieuwere versie gebruikt, laat de bestanden dan zoals ze zijn en lees de ' +
+    'handleiding voor probleemoplossing in de map docs op de schijf.',
   'main.workspace.vaultMissing':
     'Je wachtwoord klopt, maar het versleutelde bestand van de werkruimte ontbreekt op de schijf, en ' +
     'er is geen kopie meer waarmee het hersteld kan worden. Maak geen nieuwe werkruimte aan. Zet het ' +
@@ -3516,6 +3527,10 @@ export const nl: UiCatalog<'nl'> = {
     'Deze werkruimte is het laatst gebruikt met een nieuwere versie van HilbertRaum, dus deze versie ' +
     'kan de werkruimte niet openen. Je werkruimte is ongewijzigd. Om de werkruimte te openen, rond ' +
     'je eerst de update af die op deze schijf is gestart: kies “Update voortzetten”.',
+  'main.workspace.newerNoImport':
+    'Deze werkruimte is het laatst gebruikt met een nieuwere versie van HilbertRaum, dus deze ' +
+    'versie kan de werkruimte niet openen. Je werkruimte is ongewijzigd. Om de werkruimte te ' +
+    'openen, heb je de nieuwere versie nodig.',
   'main.workspace.createFailed': 'De werkruimte kon niet worden aangemaakt.',
   'main.workspace.passwordTooShort': 'Het wachtwoord moet minstens {min} tekens lang zijn.',
   'main.workspace.exists':

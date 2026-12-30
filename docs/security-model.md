@@ -2056,7 +2056,9 @@ the vault and its start path (T2.7) led to these rules, as built in `workspace-v
   no stored copy (it imports the original again, or reports the source missing), and the shared import
   and re-index step refuses a document id that is not a bare name before it builds any store path (it
   fails as its source missing, and writes nothing) (`ingestion/index.ts` `prepareDocument`,
-  `deleteDocument`).
+  `deleteDocument`). An id with a colon counts as no bare name either: on NTFS it names a stream of
+  another file, which no folder listing shows. The preview, the two exports and the OCR task refuse such an id before they name a
+  decrypted temp after it, and end as they do when the file is gone (`isBareDocumentId`, #1054).
 - **No marker write behind a linked `config/`.** The start, the unlock and the create neither write nor
   remove the #875 marker when `config/` is a link to a folder elsewhere, and the start's log line names
   the folder kind (`configFolderLinked`, `linkedStartFolders`), as for a linked workspace or `logs/`
@@ -2118,8 +2120,7 @@ copy placed beside an existing workspace can replace it at the next unlock, sinc
 failed lock's unencrypted copy for that unlock and cannot authenticate one (the replacement is visible,
 the whole workspace at once, and the store guard bounds what its rows can delete); start-time reads can
 follow a link at a fixed name or a linked folder to a network path before any password (FU-P2-2); the
-preview, export and text-recognition temps are named after the document's id (FU-P2-8); the key
-derivation's worst case inside the bounds is about 55 s ("Key derivation" above).
+key derivation's worst case inside the bounds is about 55 s ("Key derivation" above).
 
 ### Encrypted document cache (spec §3.5: "database AND document cache")
 Imports copy each file into `workspace/documents/` so the drive is self-contained. In an encrypted
@@ -2161,7 +2162,8 @@ every imported document readable on a lost drive.
 - **Crash recovery:** `shredStalePlaintext` (startup, encrypted vaults) also sweeps stray
   `*.parse*`/`*.tmp` transients under `workspace/documents/` **and `workspace/images/`** plus the
   DB's `.tmp` write-temp (the stored copies — `<id><ext>.enc` — match neither pattern, so they
-  survive).
+  survive; the copy of a refused file such as `notes.parse`, whose extension would match, is kept
+  without it, as `<id>.enc`, #1053).
 - **Legacy migration:** a document imported before this existed (or in plaintext mode) keeps its
   plaintext stored copy until **re-indexed**, which upgrades it to `.enc` in place and shreds the
   plaintext. Since the app-update P2 security round only a plaintext copy inside the store folder is
@@ -4134,7 +4136,12 @@ re-hashes all of them before the first spawn of a session (owner decision 2026-1
     - the translate view, a document translation task, an audio import and dictation stop at once with
       that same message (round 4): a `filesUnreadable` job code, the friendly task error, the persisted
       row text (display-mapped) and the dictation error. There is no per-window retry and no generic
-      failure copy.
+      failure copy;
+    - #1102: a file that another program takes hold of after the session's `ok` is the same case. Windows
+      ends the start itself (exit 0xC0000043, or the spawn error EBUSY), each engine spawn site answers it
+      as `unreadable`, and the kept `ok` is dropped, so the next attempt hashes the copy again
+      (`noteEngineFileHeld`; `architecture.md` "Engine load failures" §15). The knowledge-pack tools are
+      outside: a kiwix file held after its check is still their generic start failure.
 - **Cost:** the b12110 Windows copy is 52 files, 94.5 MB. Measured (app-update T3.12a, 2026-11-25: the
   real check, a fresh process per run, a same-size stand-in copy of 52 files and 92.5 MB, file pages
   purged first, Norton 360 active) for the first spawn of a session: about 2.5 s on a USB 2 stick when
@@ -4148,7 +4155,11 @@ re-hashes all of them before the first spawn of a session (owner decision 2026-1
     file cannot be read, every attempt checks the copy again, up to that file. While one is missing,
     every attempt checks it again too, with the `stat` pass alone for the engines (below). An attempt is
     each rung of a chat start, each helper start and each probe call; after the first pass the OS file
-    cache normally absorbs it.
+    cache normally absorbs it. #1102: a library that another program holds open for writing while it shares
+    reading hashes right but ends the start, so until the holder lets go every attempt pays one hash of the
+    whole copy and one spawn. Nothing retries by itself, but an import queue pays it per document.
+    #1026: a start that the loader refused over the engine's own files (`files-damaged`) drops the kept `ok` too, so
+    the next attempt pays one more hash of the copy, or the `stat` pass alone when a file is gone.
   - **A missing program or library** is found by the `stat` pass, so a quarantined DLL costs one `stat`
     per file before it on each attempt, and no file is hashed (round 6).
   - **`missing-other`** for the engines (round 7): the `stat` pass alone, on each attempt. A quarantined
@@ -4186,7 +4197,8 @@ Also not covered:
 - a library that stays unreadable, for example behind a security product's access refusal. It is
   `unreadable` at every start: no verdict and no "Install again" offer, and the chat runs on the demo
   runtime (`known-limitations.md`). A drive that fails to read it (`EIO`) is a different case since
-  T3.12: that counts as missing, with the "Install again" offer.
+  T3.12: that counts as missing, with the "Install again" offer. A library the check can read but Windows
+  denies at the start (exit 0xC0000022) is the `blocked` verdict since #1102.
 
 An attacker who can write the engine folder can usually also replace the app itself. A follow-up proposes
 refusing an unrecorded library in a copy whose marker records more than the program, and starting the
@@ -4372,7 +4384,8 @@ app-update P8 (T8.9, PR-8a; [`app-updates.md`](app-updates.md) §9.5) the gate a
 copies the gate tool carries from the checkout of the release tag, and refuses every entry of an engine
 family's folder whose name starts with `win@`, `mac@` or `linux@` (26 checks). A limit: a file whose name
 starts with a dot in the checkout's `model-manifests/` or `app-skills/` is copied to the drive by
-`prepare-drive` but not carried by the tool, so the gate refuses a Kit that holds one; none exists today.
+`prepare-drive` but not carried by the tool, so the gate refuses a Kit that holds one; none exists today,
+and since #1108 a `repo-hygiene.test.ts` row refuses a committed one.
 
 Logs are content-free (no paths/hashes/secrets). **Residual:** a drive provisioned by a `fetch-runtime`
 predating this change has no recorded hash and is tolerated (`skip-legacy`) until rebuilt — trust there

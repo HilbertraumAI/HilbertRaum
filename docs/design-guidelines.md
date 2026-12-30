@@ -341,7 +341,12 @@ The current dark palette survives as the dark theme (lightly tuned per §4.3).
 - **Error announcements (#151 D-5).** Error slots use the shared always-mounted `ErrorBanner`
   (`components/ErrorBanner.tsx`), never the raw `{error && <Banner tone="error">…}` idiom —
   a freshly inserted pre-filled alert is missed by many screen readers (M-U1); the mounted
-  region announces the FIRST failure too. **`role="status"` is itself a live region** (implicit
+  region announces the FIRST failure too. The region (`ErrorRegion`, for a caller that fills it
+  itself) is `aria-live="assertive" aria-atomic="true"` and has `role="alert"` only where it comes
+  into the page already holding its message: Chromium raises an alert event for every
+  `role="alert"` element that comes into the page, an empty one too, and none for a filled region
+  without the role (#1093).
+  **`role="status"` is itself a live region** (implicit
   `aria-live="polite"`), so NOTHING inside an always-mounted region may carry `role="status"`
   or `role="alert"`: the nearest live-region ancestor governs, and a nested one is inserted
   already holding its text, which reintroduces M-U1 one level down. `ErrorBanner` shipped that
@@ -1800,7 +1805,15 @@ something the pinned build doesn't back. The acknowledgement is required for the
 model's is: this is the one place kiwix-tools' GPL-3.0-or-later terms are surfaced at all. The
 network gate reuses the Models screen's own copy verbatim (`lib/downloadGate.ts`, extracted from
 `ModelsScreen.tsx` so the two surfaces read one computation) — "disabled by policy" and "turn it
-on in Settings" must never diverge by entry point. The Models-screen row is a `<p className=
+on in Settings" must never diverge by entry point. While the gate is closed the buttons themselves
+(the panel's Install, the row's "Install…", and "Try again" on both) are disabled, with the reason
+as their tooltip and in a hint line under them (#1105; on the Models screen in the engine notices'
+`.engine-install` group): a user must not open a dialog that cannot be confirmed. No reason is
+stated until the policy is read, and none when that read fails; the OCR row keeps the same rule.
+They are also disabled while the tools' details are missing, and the hook's error (the details could
+not be read, or a start was refused) shows in the same place, as `.hint.error` in an always-mounted
+`role="status"` region (§6, "Error announcements"). The dialog keeps its own disabled state as a
+second guard. The Models-screen row is a `<p className=
 "hint">`-styled block, not a `Banner`, deliberately lighter than the chat/voice engine banners
 above it — the tools are optional in a way the chat engine is not, and the row must read as
 secondary. `lib/useKnowledgePackToolsInstall.ts` is the shared poll/cancel/remembered-job hook
@@ -2074,9 +2087,19 @@ Engineering record: `architecture.md` "Engine load failures" §8.
    replaces the `cpu/` net too when the OS refused it (alone, when the main build ran fine), so the
    same sentence follows a fresh `cpu/` copy that is refused again. Check again checks the `cpu/` net
    when it is the only program refused, instead of saying the engine runs again.
+   **One exception (#1026, owner 2026-12-27): a fresh copy that lost a file.** When the check before the
+   start found one of its files gone or changed, the files ARE the cause, and a security program on the
+   computer most often is behind it. Then the reinstall is offered again, however often that happens, and
+   the sentence gives the order that can end it: "It was just installed, and one of its files is already
+   missing or damaged. A security program on this computer (an antivirus program, for example) may have
+   removed or changed it. If so, first allow the engine's files in that program. Then install the engine
+   again." "If so" leaves the way open for everyone without such a program. It names no button (one sentence
+   serves both engines) and does not point to the guide, which holds the rest: a file restored from
+   quarantine needs only Check again, and what to do when the program takes the file again. Where the
+   drive's policy forbids the download, the sentence is point 2's, with the guide.
 5. **Copy:** `models.engineProblem.{filesDamagedReinstall, filesDamagedAfterInstall,
-   filesDamagedAfterInstallWin, reinstall, voiceReinstall, reinstalled, voiceReinstalled}`,
-   `diag.engine.reason.filesDamagedAfterInstall`, `main.engine.nothingToRepair` (en + de).
+   filesDamagedAfterInstallWin, filesMissingAfterInstall, reinstall, voiceReinstall, reinstalled,
+   voiceReinstalled}`, `diag.engine.reason.filesDamagedAfterInstall`, `main.engine.nothingToRepair`.
    **Tests:** `EngineProblem.test.tsx` "Install the engine again (#532)".
 
 ### 11.18 A file attached in a chat that can't be read yet — design record (IMPLEMENTED 2026-10-05, #570–#573)
@@ -2926,7 +2949,7 @@ screen now keeps the active chat model pinned above a compact library of alterna
   on it, and the model's own row may be filtered away or collapsed. Presentation is derived from
   the polled job (no second copy of it), independently of the row's state/withdrawal guards, so a
   refresh that returns the model as `installed` or stops listing it cannot erase the result; the
-  last known display name, falling back to the model id, keeps it named. ONE alert element is
+  last known display name, falling back to the model id, keeps it named. ONE live region is
   mounted for the panel's whole lifetime — empty during progress, filled on the terminal
   transition — so the outcome is announced on an element that was already in the tree. While the
   panel owns a job the row does not repeat its progress or result. **Naming the model (#315):**

@@ -1740,6 +1740,7 @@ FE-4/FE-5) are unchanged — see Wave P4/P5 above.
       - The OS session-end lock (`emergencyLock`, #248) closes the database without aborting, so a
         partial it cuts is not saved at all, as before.
       - The Markdown transcript export carries neither "Reply cut off" (#498) nor "Reply stopped".
+        *Since #1019 it carries both ("Diagnostics & transcript export" below).*
       - A partial still replays into later prompts as if complete (the Stop button's long-standing
         behaviour).
 
@@ -5138,6 +5139,7 @@ Hardware legs still open: two processes on NVIDIA/Windows, AMD/Windows, a Mac.
 | Vulkan present but slower than CPU (weak iGPU) | no crash; honest §8 copy; Settings toggle exists; no auto-benchmark in v1 |
 | Rungs 1–2 both fail (binary-level breakage) | rung 3 pure-CPU build |
 | The OS refuses the program (a missing system library like `libgomp.so.1`, a system too old, the Visual C++ runtime missing, Smart App Control) | `EngineCannotRunError` on every rung it hits → **neither verdict**: nothing persisted, nothing latched, the probe answers *unknown*; the session verdict drives the AI Model banner and `main.runtime.engineCannotRun`; Check again or a restart heals it (#530, "Engine load failures — design record") |
+| Another program holds a file of the engine as it starts (an antivirus scan, a backup) | `EngineFilesUnreadableError` on every rung it hits → nothing persisted, nothing latched, neither the GPU nor the model named; the files-unreadable notice, and the next start checks the files again (#1102, "Engine load failures" §15) |
 | Stale flag after a driver upgrade | "Try GPU again" (re-probes, clears flags) |
 
 **Release acceptance:** the manual 9-machine hardware matrix lives in **BUILD_STATE §5**
@@ -5208,7 +5210,8 @@ model, memory or the archive instead. Code cites this record as "Engine load fai
 4. **The verdict is never persisted, and is never a GPU or model verdict.** It heals on restart
    and on **Check again**. There is no automatic re-check on window focus.
 5. **State written before #530 heals at unlock.** A `gpuAutoDisabled` whose `gpuLastError`
-   classifies as a load refusal is cleared, and failed document rows lose the raw loader line.
+   classifies as a load refusal is cleared (so is one that names a held library, #1102, §15), and failed
+   document rows lose the raw loader line.
    Audit rows that already hold a path are left as they are (append-only, local); new code writes
    none.
 6. **Copy.** The UI names the library and the package (`libgomp1` / `libgomp`). The shell command
@@ -5233,6 +5236,8 @@ caller's old handling byte for byte.
 | exit 0xC0000135 / 0xC0000139 / 0xC000007B with a VC++ DLL absent from `%SystemRoot%\System32` | `vc-runtime-missing` (`name` = that DLL) |
 | … with all three present | `files-damaged` |
 | exit 0xC0E90002 | `blocked` (code integrity / Smart App Control) |
+| exit 0xC0000022 (#1102, §15) | `blocked` (the loader was denied a library: security software, a file permission) |
+| exit 0xC0000043, Windows spawn error EBUSY (#1102, §15) | none, null: another program holds the file; `noteEngineFileHeld` answers it as `unreadable` |
 | Windows spawn error EPERM / `UNKNOWN` / EACCES (`classifySpawnError` — policy, security software, quarantine); only an error of the spawn (`syscall` `spawn…`), never a failed `kill()` the child's `'error'` event also reports (#658 review) | `blocked` |
 
 `classifyLoadFailureMessage` applies the same classifier to a stored message (the `exited before
@@ -5452,11 +5457,12 @@ restart, install. Three things blocked an in-app repair:
   reinstall replaced is a fresh copy itself. The banner then says the files are
   probably not the cause, points Windows users to the Visual C++ Redistributable (the
   presence-only check in §7), and offers no second reinstall. Diagnostics says "reported damaged
-  right after a fresh install".
+  right after a fresh install". *Amended by #1026 (§16): when the check before the start found a file of
+  the fresh copy gone or changed, the reinstall is offered again.*
 - **Renderer:** `EngineProblemNotice` takes an optional `reinstall` slot. `ModelsScreen` fills it
   from `engineJobControls`, the progress, Cancel, error and gate controls shared with the
   install banners. The slot is filled only for `engineProblemOffersReinstall` (damaged files, not
-  `afterInstall`) and for a family in `reinstallableFamilies`. Check again is disabled while the
+  `afterInstall`, but for §16's case) and for a family in `reinstallableFamilies`. Check again is disabled while the
   reinstall runs, and a toast confirms a finished one. The chat engine's banner suppresses the
   deep-link scroll (the "Voice dictation" #539 amendment).
 
@@ -5697,7 +5703,7 @@ install never fetches it.
   takes a list and adds it, so a later `cpu/`-only install leaves the main build fresh), and a fresh
   `cpu/` copy refused as damaged is marked `afterInstall` like a fresh main build (§8, §10).
 - **The IPC gate** (`registerEngineIpc.ts`): `repairable` applies the renderer's own
-  `engineProblemOffersReinstall` (damaged files, not `afterInstall`), and the reinstall passes the
+  `engineProblemOffersReinstall` (damaged files, not `afterInstall`; §16 has the exception), and the reinstall passes the
   refused builds to the manager (`reinstallBuilds`).
 - **The manager** (`runtime-download.ts`): a reinstall takes each named family's main build and/or its
   `cpu/` net plan (#516's `EnginePlan.cpuNet`, an `InstallStep` with `main: false`). The `cpu/` net is
@@ -5955,6 +5961,111 @@ started with nothing checked. A `cpu/` net's own damaged marker fell back to the
   `assets.test.ts` (the reading table, and "complete"); `binary-verify-spawn.test.ts` "#1028" (one engine
   row, both kiwix seams); `engine-consent-ipc.test.ts` (the repair); `commercial-drive.test.ts` (the gate's
   lines); `script-execution.test.ts` (both twins re-fetch, and a byte-order mark still skips).
+
+### §15 #1102 amendment — an engine file held at the start is `unreadable` too (2026-12-26)
+
+The pre-spawn check keeps its `ok` for the session. When another program (an antivirus scan, a backup)
+took hold of an engine file after that, Windows ended every start itself. Nothing classified that, so the
+GPU rung and its CPU control "died the same way" and the ladder blamed the model and latched it for the
+session. When the hold ended between the two rungs, the CPU rung started and the GPU was switched off
+instead (`gpuAutoDisabled`, which outlives the session).
+
+**Measured** (Windows 11, Node 24.23, a copy of llama.cpp b11183 Vulkan on NVMe, `--version`; #1102 itself
+was measured on b12110 with a model):
+
+| What was done to the copy | The start | Reading the file |
+|---|---|---|
+| `ggml-base.dll` or `llama-server-impl.dll` open with no sharing | exit 0xC0000043, no stderr, about 55 ms | EBUSY |
+| `ggml-base.dll` open for writing by a program that shares reading | exit 0xC0000043 | works |
+| `llama-server.exe` itself open with no sharing | `spawn EBUSY`, thrown by Node | EBUSY |
+| `ggml-base.dll`, permission to execute denied | exit 0xC0000022, no stderr | works |
+| `ggml-base.dll`, permission to read denied | exit 0xC0000022 | EPERM |
+| `llama-server.exe`, permission to execute denied | `spawn EPERM`, thrown by Node | works |
+
+- **A held file is `unreadable`, not a refusal.** `noteEngineFileHeld(binPath, outcome)` (`engine-load.ts`)
+  knows the two shapes, the library's exit 0xC0000043 and the program's spawn error EBUSY. Each spawn site
+  asks it and then answers as it does for `unreadable` in §13: `LlamaServer` and whisper-cli throw
+  `EngineFilesUnreadableError`, the probe resolves `null`, and "Check again" is `unchecked` (it read
+  `loads`, which cleared a standing verdict and said the engine runs again). Everything behind them, the
+  ladder, the embedder, the reranker, translation, vision, dictation and audio import, already handled that
+  error, so nothing else changed and no text was added.
+- **The kept `ok` is dropped** (`invalidateBinaryVerification`), so the next attempt reads the copy again.
+  The holder may have written to the file. While a hold with no sharing lasts, that next check meets it
+  itself and nothing is spawned. A hold that shares reading passes the check every time and ends the start
+  again (second row above), so each attempt then costs one hash of the whole copy and one spawn: once per
+  rung of a chat start, and once per document or question for the helpers. Nothing restarts a walk by
+  itself (`security-model.md`, "When it is paid").
+- **A denied library is `blocked`** (0xC0000022), and the kept `ok` stays. It is the same answer Windows
+  gives for a denied program, one file later, and that one is `blocked` since #530 (`spawn EPERM`, #658).
+  A denial does not end by waiting, and with only the execute right denied every file still reads and
+  hashes right, so "could not read one of its files just now, try again in a minute" would come back at
+  every start, each time after reading the whole copy. `blocked` names Windows security, keeps the banner
+  with "Check again", and blames neither the GPU nor the model. When reading is denied as well and already
+  is at a session's first check, that check answers `unreadable` as before (§13).
+- **0xC0000022 also reaches two heals of stored state** (§5), which read old messages through the same
+  classifier. At the next session start a `gpuAutoDisabled` whose stored error is `(code 3221225506)` is
+  cleared, and a failed document row from before #634 with that code gets the engine's text. Both are
+  right: the message itself shows a denied library, not a GPU or document fault.
+- **A graphics card that an earlier version switched off is switched on again** (owner, 2026-12-27). At the
+  next session start a `gpuAutoDisabled` whose stored error is `llama-server exited before becoming healthy
+  (code 3221225539)` is cleared with its error and its stamp, on any system: Windows ended that start before the
+  engine ran, so it says nothing about the card. `isHeldEngineFileMessage` reads the stored text only. It is not
+  part of the classifier, for which a held file stays no refusal and which also rewrites failed documents. A crash
+  after a good start with the same code is stored in other words and keeps the flag. It cannot loop: a held
+  file no longer writes that error, and a card that is broken as well costs one failed start, which stores its
+  own error.
+- **Not covered.**
+  - A library the engine loads by itself while it runs (`ggml-vulkan.dll`, the `ggml-cpu-*` backends) does
+    not end the program with 0xC0000043 when it is held: `--version` exits 0 without it (measured). What
+    follows is read from the code, not run. With `ggml-vulkan.dll` held, a model start runs on the
+    processor without a notice. If the device probe runs during the hold, it exits 0 with no device; that is
+    an answer, so it is kept for the session and saved as "no graphics card" (the tile reads "None", the
+    model pick goes by RAM) until "Try GPU again" or the next session's probe. With one `ggml-cpu-*` file
+    held the engine presumably takes a slower variant. With all of them held it finds no CPU backend, which is
+    §3's `files-damaged` with "Install again".
+  - The knowledge-pack tools are outside this record (§2.3). A kiwix file held after their check is still
+    their generic start failure, which keeps the packs off until the pack set changes or the app restarts.
+  - Linux: a program file open for writing makes the start fail with `spawn ETXTBSY`, the counterpart of
+    EBUSY. It stays unclassified (not measured), so both rungs fail alike and the model is blamed as before.
+  - A `gpuAutoDisabled` that an earlier version set because the program file itself was held (its stored error
+    ends in `spawn EBUSY`) is not healed at unlock. "Try GPU again" clears it.
+- **Tests:** `binary-verify-spawn.test.ts` "#1102" (each spawn site with a held library and a held program,
+  through the real verifier, and the dropped `ok`); `runtime-ladder-exit-wiring.test.ts` "#1102" (the
+  ladder over the real `LlamaServer`: the notice, no latch, and the next start in the same session on the
+  GPU); `engine-load.test.ts` (0xC0000022); `engine-health.test.ts` (the heal of the GPU flag, for both codes).
+
+### §16 #1026 amendment — a fresh copy that lost a file can be installed again (2026-12-27)
+
+`afterInstall` (§8) was made for a whole fresh copy that the loader still refuses: its files are not the
+cause. Since #1012 (§13) the check before the start reports `files-damaged` too, and there a file of the copy
+**is** gone or changed, most often because an antivirus program took it again. Such a verdict carried
+`afterInstall` as well, so the screen blamed the Visual C++ runtime and offered no reinstall.
+
+- **The rule** (`shared/engine-problem.ts`). An `afterInstall` verdict whose `exit` is `'not started'`
+  (`ENGINE_NOT_STARTED`, the one constant `reportDamagedEngineFiles` writes and the copy reads) is a fresh copy
+  that lost a file. It offers the reinstall again, every time (owner decision 2026-12-27; design-guidelines
+  §11.17), and its reason is `models.engineProblem.filesMissingAfterInstall`: a security program may have done it,
+  allow the engine's files there first, then install again. Where the drive's policy forbids the download the
+  reason is `filesDamaged`, which points to the troubleshooting guide. A refusal by the loader keeps §8's two
+  sentences and no reinstall. The flag itself, Diagnostics' phrase and the verdict store are unchanged, and the IPC
+  gate follows, since `repairable` asks the same function.
+- **A file taken after the session's check passed.** The check keeps its `ok` for the session, and the probe that
+  follows a chat-engine install is what asks first. When a library goes after that, the loader refuses the program
+  (0xC0000135, the three system DLLs present), which is §8's verdict: the Visual C++ sentence and no reinstall. So a
+  refusal over the engine's own files also drops the kept `ok` (`reportEngineProblem`), and the next attempt reads
+  the copy again: a file is gone, and the rule above holds, or the copy is whole, and §8's sentence stays. In a chat start with
+  the graphics card on, that attempt is the same start's next rung, so the user meets the right sentence at once. With the
+  graphics card off, and for the voice engine, the first refusal still shows §8's sentence, and "Check again" or the next
+  try corrects it. The price is one hash of the copy per such refusal. A healthy start, a held file (§15) and a `blocked`
+  program do not come here, and the check's own verdict (`'not started'`) stays kept as before.
+- **Not covered: a library whose loss ends nothing.** The engine loads `ggml-vulkan.dll` by itself while it runs. When that
+  file goes after the check, the model runs on the processor, for that session without a notice and without this sentence
+  (read from the code and §15's measurement, not run with a model). The next session's first check finds it gone and offers
+  the install with the ordinary "Install it again to replace them".
+- **Tests:** `EngineProblem.test.tsx` (the offer and the sentence; the policy row); `engine-consent-ipc.test.ts`
+  "#1026" (installed, a file changed, refused by the real check, installed again through the real handler);
+  `runtime-ladder-exit-wiring.test.ts` "#1026" (a library taken after the check: the same start and "Check again" say so;
+  an engine that starts is not hashed again).
 
 ## In-app engine updates — design record (#516, 2026-10-05)
 
@@ -6260,8 +6371,8 @@ in place on a read-only drive) stays the app-update plan's.
   it cannot read (Zip64, an unknown format) skips the check with a log line.
 - **Stage** (`stageEngineInstall(plan, stagingDir)`, per step): wait for queued deletes; delete a stale
   `<os>.new` (marker first); move the verified archive in (#856: tar runs inside the folder with
-  `./<name>`); extract; flatten; remove the left-out executables (#729); the SEC-2 link sweep; delete
-  the archive; every required file present; chmod; hash every file into the marker; flush every file
+  `./<name>`); extract; flatten (the emptied release folder goes too, #1052); remove the left-out executables
+  (#729); the SEC-2 link sweep; delete the archive; every required file present; chmod; hash every file into the marker; flush every file
   to the device; write the marker LAST, inside `.new`, and flush it (lens F CE-F1: a marker written
   after the move made a quit there reinstall over the kept copy). Phase 1 is unchanged: the archives
   still download into the install folder, which a first install creates. *Amended by #998 and #1000
@@ -6300,6 +6411,27 @@ in place on a read-only drive) stays the app-update plan's.
   minute" holds once the holder has let go; while it still holds a folder, the job ends `filesInUse`
   again with nothing touched. Deletes of a copy (`removeEngineFolder`) get Node's own `rm` retries
   on Windows, 15 tries of 100 ms more each (12 s), for a scanner still reading a failed copy.
+- **A link at one of the four temporary names goes as a link (#1120).** `isRealFolder` asks `lstat` and then the
+  system's own resolution (`folderContainment`), because `lstat` reads a Windows junction whose target is named by
+  its volume or its device as a plain folder. Behind any link neither the marker is removed, nor is a copy taken
+  for whole, nor its `cpu/` net carried by the start's rule. The same test decides what a job may not delete
+  (`irreplaceableLeftover`), whether a net is whole (`netWhole`) and what the job's own carry takes. Whatever
+  is no real folder there, a link of any kind or a file, goes by its own name alone: `unlink`, then a plain `rmdir`
+  (`removeNonFolder`), one try each. A refusal leaves it, logged. It never goes by a recursive remove: when Windows
+  refuses to remove a link, the app's synchronous one (`removeSync`) lists the entry and empties the folder behind it
+  (seen with a real junction and a played refusal). Node's asynchronous `rm` stops there on Windows.
+  - **Where the system cannot resolve the path** `lstat`'s answer stands, so a whole copy is never read as none
+    there; a junction of those two kinds still reads as a folder there. That is a drive whose driver does not answer,
+    and probably (not tried) a junction to a volume that has no drive letter.
+  - **The cost**, only when the install folder itself was a link the user made. A swap that was cut off, or whose
+    own carry was refused, does not bring the `cpu/` net back from behind the link now at `.old`; the drive then
+    has no net, as after a first install in the app. And a junction of those two kinds at `.old` is no longer moved
+    back as the old engine: when the new copy is not whole either, the drive has no engine until the next install.
+    What the link reaches stays as it is.
+  - **The gaps left:** another program swapping a folder for a link between the test and the removal; a link deeper
+    inside a copy the start deletes, when Windows refuses to remove that link (`removeSync` as above); the start
+    reads a marker behind a link before it judges the link (`heldEngineMarker`; nothing is shown or sent); and a
+    job's carry out of an install folder that was a link takes the net from behind it, which is the install's own.
 - **The spawn gate's bound is not the worst case (review round 1).** One step can take the extractor's
   5 minutes plus several 12 s rename budgets (the archive's move, the flatten, the swap's renames, a move
   back, the carry), the hashing, the flush and waits on queued deletes, and a job has up to two steps per
@@ -6526,9 +6658,9 @@ of the outage gain is owed with the exFAT walk (T8.5c).
 Accepted (no code): a `FileHandle.sync()` that hangs on a failing stick keeps the job busy until a restart
 (the models keep running; before #1000 the pause stayed instead). A helper spawned during a reinstall's
 unpack (no pause there) holds the old copy: Windows then refuses the swap's rename (`filesInUse`), POSIX
-swaps under it and the helper runs the old copy from `.old` until it stops. The pre-swap check's copy
-`main.engine.binaryMissing` ("the archive layout may have changed") reads wrong for a file a scanner took;
-rewording it is a follow-up.
+swaps under it and the helper runs the old copy from `.old` until it stops. The pre-swap check said
+`main.engine.binaryMissing` ("the archive layout may have changed") for a file a scanner took; since #1017 it
+says `main.engine.extractFailed`, as does the same check of a pin folder's stage.
 
 Tests: `extract-child.test.ts` (a cancel waits for the exit; a child that never exits: SIGKILL at the
 grace, given up on after the bound; the deadline; an undelivered kill; the controls);
@@ -7677,6 +7809,16 @@ dialog is unchanged; its job is audited like every engine job (below).
 ## Diagnostics & transcript export (audit round)
 - `getRuntimeStatus` (read-only runtime health), `getLogTail` (tail of the local `app.log`), and
   `exportConversation` (spec §7.6 transcript export via the OS save dialog) round out spec §7.11/§7.6.
+- **The transcript says how far an answer reaches (#1019).** `exportTranscript` (`services/chat.ts`)
+  writes one English `Note:` paragraph for each thing the chat shows beside a message's text: the
+  coverage badge (under the sources, and only when the answer cites something, as on screen), "Reply cut
+  off", "Reply stopped" and "Not answered", the last three with their cause. A value a newer version
+  stored reads as it does on screen. Two cases differ on purpose, because the file is passed on and
+  states only what the app recorded: a cited answer that stores **no** coverage (a row from before the
+  column, or an answer drawn from knowledge packs alone) shows the "most relevant passages" fallback
+  badge in the chat and gets no line in the file, so the export of a message without a stored flag is
+  unchanged; and a coverage **mode** this version does not know, which the badge reads as a deep index,
+  gets no line either. `Coverage.test.tsx` holds that badge and file tell the same answers apart.
 - **Copy / save (support hand-off).** Each Diagnostics card — **App & runtime**, **Hardware
   benchmark**, **Logs** — has a **Copy** button that writes a plain-text rendering of exactly the
   rows shown to the clipboard (confirmed by a transient toast), so a user can paste the lot into a
@@ -12615,7 +12757,7 @@ phase moved):
 
 | ID (aliases · folded) | Sev | Phase | PR | Disposition |
 |---|---|---|---|---|
-| **REL-6** (H-05) | HIGH | 1 | #268 + #269 | **fixed** — tesseract.js sets the browser idiom `worker.onerror` on its Node `worker_threads.Worker` and never settles `createWorker()` on a load failure, so the packaged `asarUnpack` gap (the worker's hoisted deps stayed inside `app.asar`) surfaced as an `uncaughtException` that killed the whole app while `ocrAvailable` — inferred from asset presence — said true, and every PNG/JPG import auto-OCRs. 1-a: `ocr/tesseract.ts` `startWorker` (`:227`) subscribes `process.on('worker')` (`:254`) so the raw worker's `error` is caught before it reaches the process, bounds the start (`DEFAULT_OCR_WORKER_START_TIMEOUT_MS = 30_000`, `:48` — also the only settle for a corrupt traineddata `status:'reject'`), passes tesseract's `errorHandler`, rejects the page in flight and re-probes once after a live death; the engine latches `'unavailable'` and STAYS on `ctx` (nulling would collapse "language files missing" and "recognizer cannot run here" into one state); packaged builds run one startup execution probe (`probeRequired: !isDev`) and `registerCoreIpc.ts:69` reports `ocrState` beside the now-honest `ocrAvailable`; decision 2 default: a photo imports without text and its row carries `IMAGE_OCR_UNAVAILABLE_MESSAGE` (`parsers/image.ts:38`; row `failed`, stored copy kept, re-index later recognises it; EN+DE copy shipped on the default, owner review pending — STATE Q22). 1-b: `asar-unpack-closure.test.ts` walks the worker entry's literal `require` graph and asserts every module is covered at BOTH candidate asar destinations (electron-builder 26 flattens a source-nested package to top level — the first draft gave a false green), so `electron-builder.yml` `asarUnpack` went from 2 to 10 globs (`:168-183`); the packaged Windows startup probe answered `ok` in 277 ms. Tests: `ocr.test.ts` "TesseractOcrEngine — worker boundary (#232)" with REAL eval-Workers (pre-fix pinned as a hung `recognize()` + an escaped uncaughtException), `ocr-task.test.ts` (real pipeline: row `failed` + note, engine never called). Records: `packaging.md` asar bullet, `known-limitations.md`, the DEP-1 record's follow-up 2 (this file). Residual (measurement, not containment): the interactive packaged recognition smoke per platform — BUILD_STATE §5 18(c). #232 closed. |
+| **REL-6** (H-05) | HIGH | 1 | #268 + #269 | **fixed** — tesseract.js sets the browser idiom `worker.onerror` on its Node `worker_threads.Worker` and never settles `createWorker()` on a load failure, so the packaged `asarUnpack` gap (the worker's hoisted deps stayed inside `app.asar`) surfaced as an `uncaughtException` that killed the whole app while `ocrAvailable` — inferred from asset presence — said true, and every PNG/JPG import auto-OCRs. 1-a: `ocr/tesseract.ts` `startWorker` (`:227`) subscribes `process.on('worker')` (`:254`) so the raw worker's `error` is caught before it reaches the process, bounds the start (`DEFAULT_OCR_WORKER_START_TIMEOUT_MS = 30_000`, `:48` — also the only settle for a corrupt traineddata `status:'reject'` until #1049, since when `errorHandler` fails the start at once), passes tesseract's `errorHandler`, rejects the page in flight and re-probes once after a live death; the engine latches `'unavailable'` and STAYS on `ctx` (nulling would collapse "language files missing" and "recognizer cannot run here" into one state); packaged builds run one startup execution probe (`probeRequired: !isDev`) and `registerCoreIpc.ts:69` reports `ocrState` beside the now-honest `ocrAvailable`; decision 2 default: a photo imports without text and its row carries `IMAGE_OCR_UNAVAILABLE_MESSAGE` (`parsers/image.ts:38`; row `failed`, stored copy kept, re-index later recognises it; EN+DE copy shipped on the default, owner review pending — STATE Q22). 1-b: `asar-unpack-closure.test.ts` walks the worker entry's literal `require` graph and asserts every module is covered at BOTH candidate asar destinations (electron-builder 26 flattens a source-nested package to top level — the first draft gave a false green), so `electron-builder.yml` `asarUnpack` went from 2 to 10 globs (`:168-183`); the packaged Windows startup probe answered `ok` in 277 ms. Tests: `ocr.test.ts` "TesseractOcrEngine — worker boundary (#232)" with REAL eval-Workers (pre-fix pinned as a hung `recognize()` + an escaped uncaughtException), `ocr-task.test.ts` (real pipeline: row `failed` + note, engine never called). Records: `packaging.md` asar bullet, `known-limitations.md`, the DEP-1 record's follow-up 2 (this file). Residual (measurement, not containment): the interactive packaged recognition smoke per platform — BUILD_STATE §5 18(c). #232 closed. |
 | **GAP-4** (H-06 · DOC-7) | HIGH | 2 | #271 | **fixed** — the canonical gate returned ten checks, none about the app artifact, launcher, version, arch or platform; both builder scripts warned and printed SELLABLE anyway. `assertCommercialDrive(root, manifests, runtime, whisper, ocr, opts: { platforms, appVersion })` (`commercial-drive.ts:457`, options type `:276`) gained `platformMatrixDeclared` (no/empty/unknown/duplicate platforms or an empty version → not sellable), `appArtifactsPresent` (exactly ONE artifact of the built version per declared platform per `KIT_PLATFORM_SPECS` `:257` — win `HilbertRaum-<v>-portable.exe`, mac `HilbertRaum-<v>-mac-arm64.app.zip` or an extracted `.app` whose `Info.plist` version matches, linux `HilbertRaum-<v>.AppImage`; an unrecognised name, an undeclared platform, 0 or >1, zero bytes or another version fail), `launchersPresent`, `runtimeHashed`. A Node entry `src/main/tools/assert-commercial-drive.ts` → `out/tools/assert-commercial-drive.mjs` (own `vite.tools.config.ts`, built by `npm run build`) is what `build-commercial-drive.{ps1,sh}` run for the verdict: SELLABLE only from its exit code; `-DryRun` reaches the verdict; `-VerifyOnly`/`--verify-only` runs only the gate; a prior `HilbertRaum-*` file or `*.app` at the root refuses the run before step 1 (never deleted — Q19). Decision 12 default: a declared platform matrix (`-Platforms`/`--platforms`, default all three); user-guide §1 says a kit's label names its platforms (DOC-7). B5 inverted: `commercial-drive.test.ts:762,776` (no app / zero-byte app; also wrong arch, missing launcher, hashless marker, tampered binary); `script-execution.test.ts` (`LEGS` `:83`) executes both scripts against scratch targets on both OS legs. The boot on each sold platform stays a manual release-acceptance step (BUILD_STATE §5 item 1's demo), not a gate input. #233 closed. |
 | **SEC-11** (H-07 · NEW-4, DOC-1) | HIGH | 2 | #271 | **fixed** — the scripts reimplemented only a version/backend subset of the gate and `fetch-runtime.*` installed a placeholder-hash archive and then minted a marker whose hash came from the EXTRACTED binary (an unverified install looked authoritative). Now the scripts call the gate (row above), whose `runtimeHashed` refuses a hashless marker or a hash ≠ bytes; `fetch-runtime -Commercial`/`--commercial` (`fetch-runtime.ps1:347,375`, `.sh:338,364`) refuses a placeholder `sha256` before any download (also under `-DryRun`, also for the OCR family), does NOT skip a hashless marker, and writes the marker's `binaries` hash only after a verified archive (NEW-4); `packaging.md`'s "the scripts add a native cross-check of the same invariants" became "the scripts call the gate; their native checks are a pre-flight" (DOC-1). In-app: `isCommercialPolicy` (`policy.ts:184`) + `setBinaryVerificationPosture` (`binary-verifier.ts:80`) right after `loadPolicy`; **the spawn-time refusal of hashless markers on commercial drives is wired and tested but OFF** — `REFUSE_HASHLESS_MARKERS_ON_COMMERCIAL_DRIVES = false` (`:55`): refusing already-sold kits is the owner's call (STATE Q23), flipping the constant is the whole enablement; DIY drives keep the documented tolerance. Kits provisioned before #271 are NOT SELLABLE until re-run through the builders. Adjacent and unchanged: the build-time member-traversal half of BUILD_STATE §8 L-7. #234 closed. |
 | **REL-7** (H-08 · DOC-2, DOC-13) | HIGH | 3 | #272 | **fixed** — the documented update copied a new versioned artifact beside the old one and all three launchers took the FIRST match (name-sorted on Windows/Linux → the older one); with 0.1.58 running and 0.1.59 launched, 0.1.59's startup sweep and 0.1.58's unguarded lock-on-quit replay #208 and corrupt `.enc` permanently (sequence A); the reverse silently loses the session delta (B). Now every launcher counts matches and REFUSES to start while more than one app artifact sits at the root, naming what to delete and never deleting (`Start HilbertRaum.cmd:47`; `start-hilbertraum.sh:46`, glob narrowed to `HilbertRaum-*.AppImage`; `Start HilbertRaum.command:66` counts extracted `.app` bundles AND `*-mac-arm64.app.zip`s and refuses before its `$HOME/Library/Caches` write, with a `${HOME:-}` guard); `/check` / `--check` resolves the app without starting it (the `.cmd` report enables delayed expansion for its own lines only — a `& ( ) ! ^ %` path prints verbatim). Decision 3 default (interim): no signed current-release manifest (#220). Docs: `drive-layout.md` "Updating a drive" step 3 = delete the prior artifact and any extracted `.app` FIRST, copy, verify the version under Settings → Diagnostics (DOC-2); `troubleshooting.md` "Two app versions on the drive" + the version floor (only ≥ 0.1.59 refuses a second instance — DOC-13); `security-model.md` single-instance bullet; `packaging.md` launcher table; the builders already refuse a prior artifact (Phase 2). B9 → `launcher-execution.test.ts` (16 cases, seven `refuses …` at `:78-239`; `.cmd` on Windows, bash legs under Git Bash / ubuntu CI). The Windows adjacent-version walk RAN on a scratch root with the real 0.1.57/0.1.59 artifacts (refusal, `/check`, the single-artifact launch); the GUI version-check leg and the macOS/Linux walks are release acceptance before those kits ship. Residual: starting an artifact directly (double-click) bypasses the launcher (`known-limitations.md`). #235 closed. |
