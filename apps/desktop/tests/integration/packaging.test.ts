@@ -20,7 +20,9 @@ import {
   type LockPackages,
   type PackedPackage
 } from '../helpers/asar-layout'
+import { hangBudgetMs } from '../helpers/hang-budget'
 import { builderConfig, DESKTOP_ROOT, filesUnder, lockPackages, REPO_ROOT, repoText, type BuilderConfig } from '../helpers/repo-files'
+import { bashLegSkipped, outputOf } from '../helpers/script-legs'
 import { KIT_PLATFORM_SPECS } from '../../src/main/services/commercial-drive'
 import { resolveAppSkillsDir } from '../../src/main/services/drive'
 import { discoverModelManifests, resolveBundledManifestsDir } from '../../src/main/services/models'
@@ -578,12 +580,11 @@ describe('the real-archive rows cannot skip where a build is required (#769)', (
       [PACKED_ENV.exe]: `${unpacked}/${cfg.executableName}.exe`,
       [PACKED_ENV.required]: '1'
     })
-    const files = (step!.run ?? '').split(/\s+/).filter((arg) => arg.endsWith('.test.ts'))
-    expect(files.sort()).toEqual([
-      'tests/integration/asar-unpack-closure.test.ts',
-      'tests/integration/packaging.test.ts',
-      'tests/integration/third-party-notices.test.ts'
-    ])
+    // `npm test -- <files>`, as ci.yml runs vitest: never npx, which would install a missing vitest (#1067). Vitest fails
+    // on a file it cannot find only when it finds none of them, so each named file is looked up here (and by this row in
+    // the step itself).
+    const files = ['tests/integration/packaging.test.ts', 'tests/integration/third-party-notices.test.ts', 'tests/integration/asar-unpack-closure.test.ts']
+    expect(step!.run).toBe(`npm test -- ${files.join(' ')}`)
     for (const file of files) expect(existsSync(join(DESKTOP_ROOT, file)), file).toBe(true)
     const packageAt = steps.findIndex((s) => s.run === 'npm run package:win')
     expect(packageAt, 'build-win runs npm run package:win').toBeGreaterThan(-1)
@@ -814,10 +815,10 @@ describe("the user-data folder's name never moves (app-update W-15, spike 8)", (
 // `continue-on-error:` and no `shell:` on the step (a shell template decides the step's exit code), none on its job, no
 // default shell for the job or the workflow, and a release job gated on the tag alone (review R-3). The steps never set
 // HILBERTRAUM_PACKED_REQUIRED, which demands the executable too (the #769 rows above). The mac leg resolves its
-// `release/mac-<arch>/` folder in the step, with a Bash 3.2 script that refuses anything but one match. The command
-// runs vitest with `npx --no-install` (T4.5 L-2): with no local vitest, plain npx would install the newest one from the
-// registry and run it, unpinned; `--no-install` makes that a failed step. It still asks the registry for vitest's
-// metadata first, and it would run a vitest already in npm's own npx cache (T4.5 security-fix, npx-probe).
+// `release/mac-<arch>/` folder in the step, with a Bash 3.2 script that refuses anything but one match. The command is
+// `npm test -- <file>` (#1068), the form ci.yml uses: with no local vitest it fails and asks the registry for nothing, and
+// a file it cannot find fails it. (_Was:_ `npx --no-install vitest run <file>`, T4.5 L-2, which asked the registry for
+// vitest's metadata first and would have run a vitest from npm's own npx cache.)
 describe("release.yml's three build legs check the packed app's embedded update keys (app-update W-3)", () => {
   interface Step {
     name?: string
@@ -838,7 +839,7 @@ describe("release.yml's three build legs check the packed app's embedded update 
     'continue-on-error'?: unknown
   }
   const TEST_FILE = 'tests/unit/updates-bundle-check.test.ts'
-  const COMMAND = `npx --no-install vitest run ${TEST_FILE}`
+  const COMMAND = `npm test -- ${TEST_FILE}`
   const cfg = builderConfig()
   const output = (cfg.directories as { output: string }).output
   const workflow = parseYaml(repoText('.github', 'workflows', 'release.yml')) as { jobs: Record<string, Job>; defaults?: unknown }
@@ -922,12 +923,98 @@ describe("release.yml's three build legs check the packed app's embedded update 
       `${PACKED_ENV.asar}="$1" ${COMMAND}`
     ])
   })
+
+  // #1067, #1068: what `npm test -- <file>` promises the steps above and the #769 step. npx may fetch what the lockfile
+  // did not install. `vitest run` ends with an error when it finds no test file; a flag in the script (--passWithNoTests),
+  // the same setting in vitest.config.ts or a bare `vitest` would let a step whose file was renamed pass.
+  it('no step of release.yml uses npx, and npm test in apps/desktop is "vitest run" and nothing more (#1067, #1068)', () => {
+    const npx = Object.entries(jobs).flatMap(([job, j]) =>
+      j.steps.flatMap((s) => (s.run ?? '').split('\n').filter((l) => /(^|[\s;&|("'])npx(\.cmd)?(\s|$)/.test(l)).map((l) => `${job}: ${l.trim()}`))
+    )
+    expect(npx).toEqual([])
+    const pkg = JSON.parse(repoText('apps', 'desktop', 'package.json')) as { scripts: Record<string, string> }
+    expect(pkg.scripts.test).toBe('vitest run')
+    expect(repoText('apps', 'desktop', 'vitest.config.ts').includes('passWithNoTests'), 'vitest.config.ts names passWithNoTests').toBe(false)
+  })
+})
+
+// App-update F-7 (docs/app-updates.md §5.6, "Later writers' duty"): release 1's Mac start file refuses, at every start, an
+// app zip that fails its two checks, so a release must not carry one. The step first runs at a dispatch or a tag; its
+// wiring is read here on every PR: once, on the zip the job uploads, with nothing that lets it pass red. Its script is run
+// here too, on the POSIX legs. That the release job waits for build-mac is held by the key check's rows above.
+describe("release.yml's build-mac checks the app zip as the Mac start file does (app-update F-7)", () => {
+  interface Step {
+    name?: string
+    run?: string
+    with?: Record<string, unknown>
+  }
+  const steps = (parseYaml(repoText('.github', 'workflows', 'release.yml')) as { jobs: Record<string, { steps: Step[] }> }).jobs['build-mac']!.steps
+
+  it('once, between the zip and its upload, and nothing lets it pass red', () => {
+    const found = steps.filter((s) => /\bunzip -tqq\b/.test(s.run ?? ''))
+    expect(found).toHaveLength(1)
+    const at = steps.indexOf(found[0]!)
+    expect(Object.keys(found[0]!).sort(), 'a name and the script, nothing else').toEqual(['name', 'run'])
+    const zipAt = steps.findIndex((s) => /\bditto -c -k\b/.test(s.run ?? ''))
+    const uploadAt = steps.findIndex((s) => s.with?.name === 'mac-app')
+    expect(zipAt).toBeGreaterThan(-1)
+    expect(at).toBeGreaterThan(zipAt)
+    expect(uploadAt).toBeGreaterThan(at)
+    // The step's file pattern is the upload's: the same zip.
+    expect(found[0]!.run).toContain(`set -- ${String(steps[uploadAt]!.with?.path)}\n`)
+    expect(found[0]!.run!.startsWith('set -euo pipefail\n')).toBe(true)
+  })
+
+  // The script as release.yml holds it, with stand-ins for `unzip` (it ends with the row's code) and for macOS's `ditto`,
+  // which unpacks a small app with the row's fault: the file of that name is a plain file that may not run. The real one
+  // leaves the link and the helper so when it cannot read the zip to its end (launcher-execution.test.ts). Git Bash calls a
+  // file runnable when it starts with `#!`, and its `ln -s` copies unless told to make a link.
+  const DITTO = `#!/bin/bash
+[ "$1 $2" = "-x -k" ] && [ -f "$3" ] && [ -d "$4" ] || exit 64
+contents="$4/HilbertRaum.app/Contents"
+versions="$contents/Frameworks/Electron Framework.framework/Versions"
+helper="$contents/Frameworks/HilbertRaum Helper.app/Contents/MacOS"
+mkdir -p "$contents/MacOS" "$versions/A" "$helper"
+MSYS=winsymlinks:sys ln -s A "$versions/Current"
+for program in "$contents/MacOS/HilbertRaum" "$helper/HilbertRaum Helper"; do
+  echo "#!/bin/bash" > "$program"
+  chmod 755 "$program"
+done
+for file in "$versions/Current" "$contents/MacOS/HilbertRaum" "$helper/HilbertRaum Helper"; do
+  if [ "$(basename "$file")" = "$DITTO_FAULT" ]; then rm "$file"; echo A > "$file"; fi
+done
+`
+  it.skipIf(bashLegSkipped).each<[string, { unzip?: number; fault?: string }, number, RegExp]>([
+    ['passes a whole app', {}, 0, /^unzip -tqq HilbertRaum-1\.2\.3-mac-arm64\.app\.zip ended with 0\s*$/],
+    ['stops at a zip that unzip calls damaged', { unzip: 2 }, 1, /calls this zip damaged/],
+    ['stops at a framework whose Versions/Current is no link', { fault: 'Current' }, 1, /no link: .*\/Electron Framework\.framework\/Versions\/Current$/m],
+    ['stops at a helper app whose program may not run', { fault: 'HilbertRaum Helper' }, 1, /no program that may run: .*\/HilbertRaum Helper\.app\/Contents\/MacOS\/HilbertRaum Helper$/m],
+    ['stops at an app whose own program may not run', { fault: 'HilbertRaum' }, 1, /no program that may run: .*\/HilbertRaum\.app\/Contents\/MacOS\/HilbertRaum$/m]
+  ])('the script %s', (_name, { unzip = 0, fault = '' }, status, says) => {
+    const root = mkdtempSync(join(tmpdir(), 'hilbertraum-mac-zip-check-'))
+    const [stubs, work, temp] = ['stubs', 'work', 'temp'].map((name) => join(root, name)) as [string, string, string]
+    for (const dir of [stubs, work, temp]) mkdirSync(dir)
+    writeFileSync(join(stubs, 'ditto'), DITTO, { mode: 0o755 })
+    writeFileSync(join(stubs, 'unzip'), `#!/bin/bash\nexit ${unzip}\n`, { mode: 0o755 })
+    writeFileSync(join(work, 'HilbertRaum-1.2.3-mac-arm64.app.zip'), '')
+    writeFileSync(join(root, 'step.sh'), steps.find((s) => /\bunzip -tqq\b/.test(s.run ?? ''))!.run!)
+    // `bash -e <file>` is how a runner starts a step without a shell:. The stand-ins go first on PATH inside bash: Git Bash
+    // puts its own folder, which has an unzip, before the PATH it is given.
+    const r = spawnSync('bash', ['-c', 'PATH="$(cd "$1" && pwd):$PATH"; exec bash -e "$2"', 'step', stubs, join(root, 'step.sh')], {
+      cwd: work,
+      encoding: 'utf8',
+      timeout: hangBudgetMs(10_000),
+      env: { ...process.env, RUNNER_TEMP: temp, DITTO_FAULT: fault }
+    })
+    expect(r.status, outputOf(r)).toBe(status)
+    expect(outputOf(r)).toMatch(says)
+  })
 })
 
 // App-update W-17 (T6.4a, L1-m-7; docs/app-updates.md §5.10, "The build-date step"): a build whose tree has tracked
 // changes embeds no release date, and the key check's step then fails with date-not-found. So each build leg prints git's
 // own list of tracked changes directly before its first build, where the log shows why (a step between the two could
-// change a tracked file the print never saw; T6.4a review B m-7). A plain command step: no new npx form (#1067, #1068),
+// change a tracked file the print never saw; T6.4a review B m-7). A plain command step: no npx (#1067, #1068),
 // no if:, nothing that could stop the leg on its own. The order is read here on every PR, since a workflow change first
 // runs at a dispatch or a tag.
 describe("release.yml's three build legs print their tracked changes before the build (app-update W-17)", () => {
@@ -962,7 +1049,7 @@ describe("release.yml's three build legs print their tracked changes before the 
 //   it was built on; the tools inside an image still move);
 // - the `payload` job: after the three build legs, with no tag test (a dispatch reaches it: T5.8's dry run reads its
 //   payload), read access only, a full checkout (every `v*` tag for make-payload's case-only twin; never sparse: a sparse
-//   checkout's left-out files are skip-worktree entries, which make-payload refuses), Node 24, the owned-hash table's
+//   checkout's left-out files are skip-worktree entries, which make-payload refuses), the pinned Node, the owned-hash table's
 //   check (app-update T8.2, F-29: `owned-hashes.mjs --check` needs that full history), `npm ci` (the yaml
 //   package), the three legs' apps in one folder under their canonical names, then make-payload with the committed inputs
 //   file and, until P7, the fixture apply scripts; the tag-gated release job takes the payload into dist before
@@ -972,7 +1059,7 @@ describe("release.yml's three build legs print their tracked changes before the 
 // - the SBOM in build-linux after its last build: the pinned npm only for `npm sbom`, the lockfile left as it is, plus
 //   hand-written components for Electron as shipped and the engine pins; an asset of its own, never in the signed payload;
 // - the draft's fixed file list and notes name every new asset; `prerelease: true` stays (G-11 (a));
-// - the actions and their pinned commits (W-60's rebuild inputs, #1065): T5.5 added none.
+// - the actions, their pinned commits and versions (W-60's rebuild inputs, #1065): T5.5 added none.
 describe("release.yml's release side: pinned labels, the payload job, the Linux zip, engine sizes, the SBOM (app-update T5.5)", () => {
   interface Step {
     name?: string
@@ -1008,6 +1095,8 @@ describe("release.yml's release side: pinned labels, the payload job, the Linux 
   const SBOM_FILE = 'hilbertraum-release-sbom.cdx.json'
   const KEY_CHECK = 'tests/unit/updates-bundle-check.test.ts'
   const NO_SECRET = /secrets\.|github\.token/
+  /** One exact Node 24 release; the row on the pinned Node holds every job to the same one (#1077). */
+  const EXACT_NODE = /^24\.\d+\.\d+$/
   /** The release job's draft step, the one step that creates a release. */
   const draftStep = (): Step | undefined => stepsOf('release').find((s) => (s.uses ?? '').startsWith('softprops/action-gh-release@'))
   const draftFiles = (): string[] =>
@@ -1036,6 +1125,23 @@ describe("release.yml's release side: pinned labels, the payload job, the Linux 
     })
   })
 
+  // #1077: with a major alone, setup-node takes the newest 24.x each runner holds, so two legs of one release could build
+  // with two versions while the toolchain archive keeps one. A leg with no setup-node step would build with whatever Node
+  // its image starts with. The walk builds the apps it walks, with the release's version.
+  it('every job of release.yml that builds, tests or writes the payload sets up one and the same exact Node, and so does the update walk (#1077)', () => {
+    const nodesOf = (file: string): Array<[string, unknown]> =>
+      Object.entries((parseYaml(repoText('.github', 'workflows', file)) as { jobs: Record<string, Job> }).jobs).flatMap(([job, j]) =>
+        (j.steps ?? []).filter((s) => without(s.uses) === 'actions/setup-node').map((s): [string, unknown] => [job, s.with?.['node-version']])
+      )
+    const release = nodesOf('release.yml')
+    const walk = nodesOf('update-walk.yml')
+    expect(release.map(([job]) => job)).toEqual(['test-win', ...LEGS, 'payload'])
+    expect(walk.length).toBeGreaterThan(0)
+    const node = release[0]![1]
+    expect(node).toEqual(expect.stringMatching(EXACT_NODE))
+    expect([...release, ...walk].filter(([, version]) => version !== node), `every one is ${String(node)}`).toEqual([])
+  })
+
   it('the payload job: after the three build legs, no tag test, read access only, a full checkout, Node 24, the owned-hash check and npm ci, the three apps in one folder, then make-payload', () => {
     const job = jobs.payload
     expect(job, 'release.yml has a payload job').toBeDefined()
@@ -1053,7 +1159,7 @@ describe("release.yml's release side: pinned labels, the payload job, the Linux 
     const steps = stepsOf('payload')
     expect(steps.map((s) => (s.uses !== undefined ? { uses: without(s.uses), with: s.with } : { run: codeLines(s) }))).toEqual([
       { uses: 'actions/checkout', with: { 'fetch-depth': 0, 'persist-credentials': false } },
-      { uses: 'actions/setup-node', with: { 'node-version': 24, cache: 'npm' } },
+      { uses: 'actions/setup-node', with: { 'node-version': expect.stringMatching(EXACT_NODE), cache: 'npm' } },
       // T8.2 (record §6.3 "Its build"): the committed owned-hash table checked against the full history.
       { run: ['node --no-warnings scripts/release/owned-hashes.mjs --check'] },
       { run: ['npm ci'] },
@@ -1345,27 +1451,63 @@ describe("release.yml's release side: pinned labels, the payload job, the Linux 
       code: packLines(leg)
     })
     const upload = steps[keyAt + 2]
-    expect(upload?.uses).toBe(RELEASE_ACTIONS.find((a) => a.startsWith('actions/upload-artifact@')))
+    expect(upload?.uses).toBe(RELEASE_ACTIONS.find((a) => a.startsWith('actions/upload-artifact@'))?.split(' ')[0])
     expect(upload?.with).toEqual({ name: `electron-builder-cache-${leg}`, path: `\${{ runner.temp }}/electron-builder-cache-${leg}.tar`, 'if-no-files-found': 'error', 'retention-days': 90 })
     expect({ if: upload?.if, 'continue-on-error': upload?.['continue-on-error'] }).toEqual({ if: undefined, 'continue-on-error': undefined })
     expect(uploads().filter((u) => u.name === `electron-builder-cache-${leg}`).map((u) => u.job), `electron-builder-cache-${leg} is uploaded once, by ${job}`).toEqual([job])
   })
 
-  // W-60's rebuild inputs (#1065; T5.12 archives them): the actions release.yml uses, each at its pinned commit. T5.5
-  // added none; a bump before the M1 cut is the owner's pick, and changes this list.
+  // W-60's rebuild inputs (#1065; T5.12 archives them): the actions release.yml uses, each at its pinned commit with the
+  // version that commit is (a commit moved without its comment, or the other way round, fails). T5.5 added none. Since
+  // #1065 each is a release that runs on Node 24.
   const RELEASE_ACTIONS = [
-    'actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5', // v4.3.1
-    'actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093', // v4.3.0
-    'actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020', // v4.4.0
-    'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02', // v4.6.2
-    'softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65' // v2.6.2
+    'actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0',
+    'actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0',
+    'actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0',
+    'actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0',
+    'softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6'
   ]
+  /** A workflow text's `uses:` lines, from the action's name on: the commit and the comment behind it. */
+  const usesLines = (text: string): string[] =>
+    text
+      .split('\n')
+      .filter((l) => /^\s*(?:- )?uses:/.test(l))
+      .map((l) => l.trim().replace(/^(?:- )?uses: /, ''))
   it('uses only the five actions it used before T5.5, each at its pinned commit with its version comment (W-60; #1065)', () => {
     const used = [...new Set(Object.values(jobs).flatMap((j) => (j.steps ?? []).flatMap((s) => (s.uses === undefined ? [] : [s.uses]))))].sort()
-    expect(used).toEqual(RELEASE_ACTIONS)
-    const lines = workflowText.split('\n').filter((l) => /^\s*(?:- )?uses:/.test(l))
+    expect(used).toEqual(RELEASE_ACTIONS.map((a) => a.split(' ')[0]))
+    const lines = usesLines(workflowText)
     expect(lines.length).toBeGreaterThan(10)
-    for (const line of lines) expect(line.trim()).toMatch(/^(?:- )?uses: [a-z-]+\/[a-z-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/)
+    expect([...new Set(lines)].sort()).toEqual(RELEASE_ACTIONS)
+  })
+
+  // #1065: an action moves in every workflow at once. update-walk.yml's and voice-engines.yml's own test files hold their
+  // pins to release.yml's; nothing else reads ci.yml's. cla.yml's one action is no other workflow's: its repository is
+  // archived and has no release that runs on Node 24. The cache: since its v5, setup-node restores and saves an npm cache
+  // by default when the root package.json's packageManager names npm, as ours does, so a step that says nothing would give
+  // one to a job meant to run without (the walk, the engine files). Each setup-node step says which it wants.
+  it('every workflow pins its actions by commit and version, those release.yml uses at its pins, and each setup-node step says whether it caches npm (#1065)', () => {
+    const pins = new Map(RELEASE_ACTIONS.map((a) => [a.split('@')[0], a]))
+    const files = filesUnder(join(REPO_ROOT, '.github', 'workflows'), /\.ya?ml$/)
+    const wrong: string[] = []
+    let setups = 0
+    for (const file of files) {
+      const text = readFileSync(file, 'utf8')
+      const name = relative(REPO_ROOT, file).split(sep).join('/')
+      const steps = Object.values((parseYaml(text) as { jobs: Record<string, Job> }).jobs).flatMap((j) => j.steps ?? [])
+      const lines = usesLines(text)
+      expect(lines, `${name}: every step that uses an action does it on a line of its own`).toHaveLength(steps.filter((s) => s.uses !== undefined).length)
+      for (const line of lines) {
+        const pin = pins.get(line.split('@')[0]) ?? line
+        if (line !== pin || !/@[0-9a-f]{40} # v\d+\.\d+\.\d+$/.test(line)) wrong.push(`${name}: ${line}`)
+      }
+      for (const step of steps.filter((s) => without(s.uses) === 'actions/setup-node')) {
+        setups++
+        if ((step.with?.cache === 'npm') === (step.with?.['package-manager-cache'] === false)) wrong.push(`${name}: setup-node with ${JSON.stringify(step.with)}`)
+      }
+    }
+    expect(setups, 'the scan found the setup-node steps').toBeGreaterThan(10)
+    expect(wrong).toEqual([])
   })
 
   // The committed inputs file (record §2.4; T5.1 Q1): the owner's decisions make-payload reads, at the path the payload
