@@ -203,6 +203,9 @@ does work in 0.1.67 is told in its own section below. The ten entries about it s
   editor instead of starting it. Where a message says so, one more paragraph now appears on Linux: which file it is, and
   that you right-click it, choose **Run as a Program** and leave the Terminal window open while HilbertRaum runs. The
   user guide and the troubleshooting guide say the same.
+- **Deleting a folder can no longer empty another folder that a link inside it leads to.** This could happen when
+  Windows refused to remove the link itself, for example because of an access rule. The link now stays, and so does
+  everything it leads to. HilbertRaum makes no such links itself (#1141).
 
 ## [0.1.67] — 2026-12-30
 

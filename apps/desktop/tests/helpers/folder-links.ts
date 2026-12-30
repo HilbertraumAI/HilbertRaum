@@ -7,11 +7,11 @@
 // Junctions need no privilege; the volume's GUID comes from `mountvol <root> /L`, and its device number is found by
 // trying each one against a marker file (both read-only). Every junction made here points at a folder the caller names;
 // remove one with `unlinkFolder` (the link only), never by a recursive removal through it.
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, readdirSync, rmdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, parse } from 'node:path'
+import { dirname, join, parse } from 'node:path'
 import { tempRoot } from './db-fixtures'
 
 const isWindows = process.platform === 'win32'
@@ -104,6 +104,37 @@ export const FOLDER_LINKS: Array<[string, FolderLink, boolean]> = [
   ...UNSEEN_JUNCTIONS,
   ['a symbolic link', dirSymlink, canLink(dirSymlink)]
 ]
+
+const EVERYONE = '*S-1-1-0'
+
+function icacls(args: string[]): void {
+  const r = spawnSync('icacls', args, { encoding: 'utf8', windowsHide: true })
+  if (r.status !== 0) throw new Error(`icacls ${args.join(' ')} failed: ${r.stdout ?? ''}${r.stderr ?? ''}`)
+}
+
+/**
+ * Windows only (#1141): an access rule under which nobody can delete the link at `link`, while it still opens and leads
+ * to its target. Returns the undo; run it in `finally`, the temp-root sweep cannot remove the link before. Two deny
+ * entries, for either right alone is enough to delete: "Delete" on the link itself (`/L`, never its target; `DE` and
+ * not `D`, which also stops the link from being opened) and "Delete subfolders and files" on the folder that holds it.
+ * It then tries the link itself, and throws when it goes: no row may pass on a link that was never refused.
+ */
+export function denyRemoval(link: string): () => void {
+  const holder = dirname(link)
+  icacls([link, '/deny', `${EVERYONE}:(DE)`, '/L'])
+  icacls([holder, '/deny', `${EVERYONE}:(DC)`])
+  const undo = (): void => {
+    icacls([holder, '/remove:d', EVERYONE])
+    icacls([link, '/remove:d', EVERYONE, '/L'])
+  }
+  try {
+    rmdirSync(link)
+  } catch {
+    return undo // refused, as the row needs
+  }
+  icacls([holder, '/remove:d', EVERYONE])
+  throw new Error(`denyRemoval: ${link} went although an access rule denies its deletion`)
+}
 
 /** Removes the link at `link` itself (never what it reaches), when there is one. */
 export function unlinkFolder(link: string): void {
