@@ -1780,7 +1780,10 @@ describe('DocumentsScreen — OCR initiation + progress (OCR-R P1)', () => {
   it('#232: a recognizer that cannot run in this build explains itself (ocrUnavailable + banner), no button, no "files missing" copy', async () => {
     stubApi(documentsScreenStubs({
       listDocuments: vi.fn(async () => [scanDoc()]),
-      getAppStatus: vi.fn(async () => appStatus({ ocrAvailable: false, ocrState: 'unavailable' }))
+      getAppStatus: vi.fn(async () => appStatus({ ocrAvailable: false, ocrState: 'unavailable' })),
+      // Read to offer the files again if one of the app's own is damaged (#1137, OcrInstall.test.tsx); here none is.
+      getOcrInstallStatus: async () => NO_OCR_SOURCES,
+      getPolicy: async () => makePolicyStatus()
     }))
     render(<DocumentsScreen />)
     await screen.findByText('scan.pdf')
@@ -2027,7 +2030,9 @@ describe('DocumentsScreen — OCR initiation + progress (OCR-R P1)', () => {
   ] as const)('#575: with OCR %s, the scanned-pages caption names the OCR files: %s', async (ocrState, named) => {
     stubApi(documentsScreenStubs({
       listDocuments: vi.fn(async () => [doc({ title: 'letter.pdf', scannedPages: { count: 2, pageCount: 3 } })]),
-      getAppStatus: vi.fn(async () => appStatus({ ocrAvailable: false, ocrState }))
+      getAppStatus: vi.fn(async () => appStatus({ ocrAvailable: false, ocrState })),
+      getOcrInstallStatus: async () => NO_OCR_SOURCES, // read while 'unavailable' (#1137)
+      getPolicy: async () => makePolicyStatus()
     }))
     render(<DocumentsScreen />)
     const caption = translate('en', 'docs.ocr.scannedPages', { count: 2, total: 3 })
