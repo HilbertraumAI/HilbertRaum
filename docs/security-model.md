@@ -2035,7 +2035,7 @@ the vault and its start path (T2.7) led to these rules, as built in `workspace-v
   created exclusively (`openWriteTemp`; `logging.ts`). A folder at the name makes the write fail. The
   unlock's decrypt checks, just before its rename, that the name still holds the one regular file it
   wrote.
-- **No delete through a link.** The app's synchronous deletes, the vault's among them (`removeSync`, `fs-remove.ts`),
+- **No delete through a refused link.** The app's synchronous deletes, the vault's among them (`removeSync`, `fs-remove.ts`),
   remove a link as a link. When the system refuses that (an access rule, a security program), the link stays, the
   caller gets the refusal, and the folder behind the link keeps its content, for a link at the path and for one inside
   a deleted folder. Before #1141 that folder was emptied

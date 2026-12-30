@@ -121,11 +121,19 @@ function icacls(args: string[]): void {
  */
 export function denyRemoval(link: string): () => void {
   const holder = dirname(link)
-  icacls([link, '/deny', `${EVERYONE}:(DE)`, '/L'])
-  icacls([holder, '/deny', `${EVERYONE}:(DC)`])
   const undo = (): void => {
-    icacls([holder, '/remove:d', EVERYONE])
-    icacls([link, '/remove:d', EVERYONE, '/L'])
+    try {
+      icacls([holder, '/remove:d', EVERYONE])
+    } finally {
+      icacls([link, '/remove:d', EVERYONE, '/L'])
+    }
+  }
+  try {
+    icacls([link, '/deny', `${EVERYONE}:(DE)`, '/L'])
+    icacls([holder, '/deny', `${EVERYONE}:(DC)`])
+  } catch (err) {
+    undo()
+    throw err
   }
   try {
     rmdirSync(link)

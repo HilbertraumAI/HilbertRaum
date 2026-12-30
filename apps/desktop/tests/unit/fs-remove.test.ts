@@ -16,7 +16,7 @@ import { basename, dirname, join, relative } from 'node:path'
 import { removeSync } from '../../src/main/services/fs-remove'
 import { tempRoot } from '../helpers/db-fixtures'
 import { runSmokeChild } from '../helpers/electron-smoke-child'
-import { denyRemoval, FOLDER_LINKS, unlinkFolder } from '../helpers/folder-links'
+import { denyRemoval, FOLDER_LINKS, UNSEEN_JUNCTIONS, unlinkFolder } from '../helpers/folder-links'
 import { testBudgetMs } from '../helpers/hang-budget'
 import { DESKTOP_ROOT, filesUnder } from '../helpers/repo-files'
 
@@ -149,7 +149,28 @@ describe('removeSync: rmSync’s contract, with unlink and rmdir (#1112)', () =>
         expect(filesOf(outside)).toEqual(OUTSIDE_FILES)
         expect(readdirSync(dirname(link))).toEqual([basename(link)])
       } finally {
-        undo()
+        try {
+          undo()
+        } finally {
+          unlinkFolder(link)
+        }
+      }
+    })
+  })
+
+  // #1141: `lstat` answers ENOENT for these two junctions once their target is gone, though the folder's listing names
+  // them; a folder that held one stayed for good, with ENOTEMPTY.
+  describe.each(UNSEEN_JUNCTIONS)('%s whose target is gone goes with the folder that holds it (#1141)', (_kind, make, can) => {
+    it.skipIf(!can)('deep inside a removed folder', () => {
+      const root = tempRoot('fsremove')
+      const link = join(root, 'tree', 'a', 'link')
+      mkdirSync(dirname(link), { recursive: true })
+      make(join(root, 'gone'), link)
+      expect(readdirSync(dirname(link))).toEqual(['link'])
+      try {
+        removeSync(join(root, 'tree'), { recursive: true, force: true })
+        expect(readdirSync(root)).toEqual([])
+      } finally {
         unlinkFolder(link)
       }
     })
@@ -243,8 +264,11 @@ describe.skipIf(ELECTRON_BIN === null || !displayReachable)(
         })
         behindRefusedLink = filesOf(outside)
       } finally {
-        undo()
-        unlinkFolder(link)
+        try {
+          undo()
+        } finally {
+          unlinkFolder(link)
+        }
       }
       result = run.result
       expect(result.error, run.stderr).toBeUndefined()

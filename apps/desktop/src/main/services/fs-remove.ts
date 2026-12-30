@@ -78,7 +78,10 @@ function removeEntry(path: FsPath, known?: Stats): void {
     try {
       stats = lstatSync(path)
     } catch (err) {
-      if (codeOf(err) === 'ENOENT') return
+      if (codeOf(err) === 'ENOENT') {
+        if (isWindows) removeUnseenLink(path)
+        return
+      }
       // Windows can answer EPERM on a stat; Node's rimraf makes the entry writable and goes on.
       if (isWindows && codeOf(err) === 'EPERM') return fixWindowsEperm(path, err)
       throw err
@@ -99,6 +102,20 @@ function removeEntry(path: FsPath, known?: Stats): void {
     }
     if (code !== 'EISDIR') throw err
     removeFolder(path, err)
+  }
+}
+
+/**
+ * A child its folder's listing has just named and `lstat` calls absent. Mostly another program removed it meanwhile. It
+ * can also be a junction whose target is named by its volume or its device and is gone: `lstat` answers ENOENT for that
+ * one, and the folder that holds it could never be removed (#1141). One plain `rmdir` takes such a junction, never
+ * anything with content. Its refusal is not reported here: the `rmdir` of the folder above then answers, as before.
+ */
+function removeUnseenLink(path: FsPath): void {
+  try {
+    rmdirSync(path)
+  } catch {
+    /* gone, or it stays and the folder above says so */
   }
 }
 
