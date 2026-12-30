@@ -6837,7 +6837,8 @@ pre-flights name (b) only, from a fixed list of family folders that a `script-dr
 committed `runtime-sources.yaml`. S-7's dry run prints the real run's skip line. A limit: a file whose name
 starts with a dot in the checkout's `model-manifests/` or `app-skills/` is copied to the drive by
 `prepare-drive` but not carried by the tool's globs, so the gate refuses a Kit that holds one; none exists
-today. The builders' own early skills check still counts skill folders (it only fails early).
+today, and since #1108 a `repo-hygiene.test.ts` row refuses a committed one. The builders' own early skills
+check still counts skill folders (it only fails early).
 
 **The envelope half's design** (T5.10's blast-radius sheet, the orchestrator's decisions, 2026-11-29;
 built in P5, "As built in P5" follows it then):
