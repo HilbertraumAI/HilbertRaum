@@ -417,6 +417,16 @@ describe('honesty rendering', () => {
     expect(html).toContain(t('en', 'review.summary.truncated'))
   })
 
+  it('an answer that was cut off and stopped names both, as the review summary does (#1140)', () => {
+    const detail = makeDetail()
+    detail.generationSnapshot!.answerTruncated = true
+    detail.generationSnapshot!.answerEndedEarly = 'user'
+    const html = render(detail)
+    expect(html).toContain(t('en', 'review.summary.truncated'))
+    expect(html).toContain(t('en', 'review.summary.stopped.user'))
+    expect(html).not.toContain(t('en', 'packExport.coverage.noTruncationRecord'))
+  })
+
   it('always states that file paths are never included', () => {
     expect(render(makeDetail())).toContain(t('en', 'packExport.sources.pathNote'))
   })

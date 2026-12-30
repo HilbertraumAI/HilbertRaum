@@ -156,6 +156,11 @@ export interface EvidencePackHonesty {
   answerModeRaw: string | null
   chunksCovered: number | null
   chunksTotal: number | null
+  /** #1140: the stored coverage says the answer covers only the beginning of the document. The two
+   *  counts above may then still be those of the whole document. */
+  beginningOnly: boolean
+  /** #1140: sections the stored coverage names as not readable; 0 = none recorded. */
+  unreadableSections: number
   /** True only when truncation was honestly RECORDED; null = no record (never "false"). */
   answerTruncated: boolean | null
   /** #600/#612 — why the answer was recorded as ended early (a model stop, the Stop button, lock or
@@ -354,6 +359,8 @@ export function buildEvidencePackModel(
       typeof detail.coverageSnapshot?.chunksTotal === 'number'
         ? detail.coverageSnapshot.chunksTotal
         : null,
+    beginningOnly: detail.coverageSnapshot?.truncated === true,
+    unreadableSections: Math.max(0, detail.coverageSnapshot?.unparsedChunks ?? 0),
     // Positive record only (the P1 generation-snapshot rule): true when honestly recorded
     // as cut off, null otherwise — absence of a record is never rendered as "complete".
     answerTruncated: gen?.answerTruncated === true ? true : null,

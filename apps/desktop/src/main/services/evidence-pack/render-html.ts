@@ -414,11 +414,14 @@ export function renderEvidencePackHtml(model: EvidencePackModel): string {
   if (model.honesty.answerTruncated === true) {
     // Reused review copy — the identical §15.2 statement the summary view shows.
     warning(s('review.summary.truncated'))
-  } else if (model.honesty.answerEndedEarly != null) {
+  }
+  if (model.honesty.answerEndedEarly != null) {
     // #600/#612: ended early by a model stop, the Stop button, lock or quit — not a truncation, and
     // never "no truncation". The identical statement the review summary shows, naming the cause.
+    // #1140: an older answer can be both; the summary shows both, and so does the pack.
     warning(s(`review.summary.stopped.${model.honesty.answerEndedEarly}`))
-  } else {
+  }
+  if (model.honesty.answerTruncated !== true && model.honesty.answerEndedEarly == null) {
     push(`<p class="hint">${s('packExport.coverage.noTruncationRecord')}</p>`)
   }
   if (model.honesty.unresolvedSources > 0) {
