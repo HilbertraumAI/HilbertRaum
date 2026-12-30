@@ -338,19 +338,22 @@ export function PacksPanel({ onAskPack }: Props = {}): JSX.Element {
               </Button>
             </div>
           ) : toolsInstall.job?.status === 'failed' ? (
-            <div className="download-progress">
+            <>
               <p className="hint">{t('packs.tools.failed')}</p>
               {toolsInstall.job.error && <p className="hint">{toolsInstall.job.error}</p>}
-              <Button
-                size="sm"
-                variant="primary"
-                disabled={!toolsInstall.canRequest}
-                title={toolsInstall.blockedReason ?? undefined}
-                onClick={() => void onInstallTools()}
-              >
-                {t('models.engine.retry')}
-              </Button>
-            </div>
+              {/* Below the lines, not beside them, so that the reason under it stays with it (#1137). */}
+              <div className="actions">
+                <Button
+                  size="sm"
+                  variant="primary"
+                  disabled={!toolsInstall.canRequest}
+                  title={toolsInstall.blockedReason ?? undefined}
+                  onClick={() => void onInstallTools()}
+                >
+                  {t('models.engine.retry')}
+                </Button>
+              </div>
+            </>
           ) : (
             <div className="actions">
               <Button

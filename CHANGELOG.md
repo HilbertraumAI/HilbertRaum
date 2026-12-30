@@ -206,7 +206,8 @@ does work in 0.1.67 is told in its own section below. The ten entries about it s
 - **The install of the knowledge-pack tools helps more when something goes wrong.** If HilbertRaum can't cancel the
   running install, it now says why under the progress instead of doing nothing. And if it could not read the details of
   the tools, the install button no longer stays disabled until you open the screen again: pressing it reads them once
-  more (#1137).
+  more. After a failed install, **Try again** and the reason why it is disabled no longer stand apart on a wide window
+  (#1137).
 
 ## [0.1.67] — 2026-12-30
 
