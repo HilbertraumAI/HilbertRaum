@@ -17608,7 +17608,8 @@ _2026-12-20, branch `fix/1112-unlink-held-files`. Code that ships removes files 
   Node 22's JavaScript `rimrafSync` (`lib/internal/fs/rimraf.js`): `lstat` first, a file or link by
   `unlinkSync` (a junction is removed as a link, never followed), a folder by `rmdirSync`, emptied
   child by child when it is not empty, and a Windows EPERM answered by `chmod 0o666` and one more try.
-  Two steps differ from that port since #1141 (§4): what counts as "not empty" on Windows, and a refused link.
+  Three steps differ from that port since #1141 (§4): what counts as "not empty" on Windows, a refused link, and a
+  listed child that `lstat` calls absent.
   A folder without `recursive` throws `ERR_FS_EISDIR`, as `rmSync` does. The 33 synchronous calls in
   nine files changed only their name.
 - **No retries.** No synchronous caller passed `maxRetries`, and a synchronous wait would block the
@@ -17620,7 +17621,8 @@ _2026-12-20, branch `fix/1112-unlink-held-files`. Code that ships removes files 
 
 - `tests/unit/fs-remove.test.ts`, three layers:
   - the contract on the suite's runtime (absent paths, `ERR_FS_EISDIR`, trees, read-only files, a
-    junction removed as a link, a refused link (§4), a held file's name free at once);
+    junction removed as a link, a refused link and a junction whose target is gone (§4), a held file's name free at
+    once);
   - the four §1 cases, and on Windows a refused junction inside a folder (§4), in a real Electron main
     process (`tests/helpers/fsRemoveSmokeRunner.ts`), which
     skip where the Electron binary is absent, as in CI (#795);
@@ -17649,26 +17651,40 @@ _2026-12-20, branch `fix/1112-unlink-held-files`. Code that ships removes files 
   | the same, deletion denied | link | EPERM | EPERM |
   | a junction whose target is named by its volume | folder | EPERM | ok |
   | the same, deletion denied | folder | EPERM | EPERM |
+  | the same, target gone (its folder or its volume) | ENOENT | EPERM | ok |
   | a folder with content, read-only or not, a long or non-ASCII path too | folder | EPERM | ENOTEMPTY |
   | the same, deletion denied | folder | EPERM | EPERM |
   | a read-only file | file | ok | - |
   | a file held without delete sharing | file | EBUSY | - |
 
-  So EPERM from `rmdir` never means "not empty" on Windows. exFAT answers ENOTEMPTY as well (measured in the app-update
-  wave, a folder that still held an entry). Symbolic links could not be made on that PC.
-- **The change, two lines.** On Windows EPERM no longer counts as "not empty", as in Node 24's own rimraf.js; this
+  Symbolic links could not be made on that PC. On a real exFAT USB stick, in both runtimes, a folder that holds a file or
+  an empty folder answers ENOTEMPTY too, and `removeSync` removes a plain folder, one with a non-ASCII name, one with a
+  read-only file and one with a long path. With a file inside held open it answers ENOTEMPTY and the folder stays; once
+  the file is closed it goes. So on NTFS and exFAT EPERM from `rmdir` did not mean "not empty" in any row. Not measured:
+  FAT32, network folders, cloud-synced folders, Windows 10.
+- **The change.** On Windows EPERM no longer counts as "not empty", as in Node 24's own rimraf.js; this
   covers the junctions that `lstat` reads as folders. And a link (`lstat`) whose `unlink` is refused ends there with that
   refusal, on every system: Linux checks who may delete an entry before it checks that the entry is a folder, so in a
   folder with the sticky bit `rmdir` of another user's link answers EPERM, not ENOTDIR (known from the kernel's order of
   checks, not measured; with that answer played, the old code emptied the folder behind the link on Linux too).
+- **A junction that `lstat` cannot see.** When its target is named by its volume or its device and is gone, `lstat`
+  answers ENOENT, so `removeSync` passed it by, and the folder that held it stayed for good, with ENOTEMPTY. On Windows a
+  child that the listing has just named and `lstat` calls absent now gets one plain `rmdir`, which takes a link or an
+  empty folder and nothing with content. What it answers is not reported; the `rmdir` of the folder above is. So when
+  another program removed the entry meanwhile, or put a file or a full folder in its place, the answer is the same as
+  before; a live junction put there goes as a link, with its target whole (these four races were compared).
 - **What else changed.** A folder that itself may not be deleted, while its files may, now keeps its content on Windows;
-  before, it was emptied first. The error is EPERM as before. And a refused link whose target is gone is now reported;
-  before, that passed for removed. Everything else answers as before: old and new were compared over 33 cases
-  on Windows (Node and Electron) and 13 on Linux.
+  before, it was emptied first. The error is EPERM as before. And a refused link whose target is gone is now reported
+  (one that `lstat` sees); before, that passed for removed. Everything else answers as before: old and new were compared
+  over 33 cases on Windows (Node and Electron) and 13 on Linux.
 - **Left.** Node's asynchronous `rm` stops at a refused link on Windows (measured), but its set for macOS and Linux still
   holds EPERM (rimraf.js), so the sticky-bit case above is open there. Another program can still swap a folder for a link
-  between two steps of a removal. A junction whose target is named by its volume and is gone reads as absent to
-  `lstat`: `removeSync` and `rm` leave it, and a folder that holds one stays, with ENOTEMPTY.
+  between two steps of a removal. A link that a network server follows by itself arrives as a plain folder, and no
+  program on this side can tell. A junction that `lstat` cannot see is still passed by where it is the path itself
+  (`removeSync` and `rm` answer "nothing there"), which is what blocks an engine install at a temporary name; and `rm`
+  still leaves a folder that holds one, with ENOTEMPTY. An EPERM from deep inside a folder makes every folder above it
+  walk its content a second time, as before #1141: a refused link is tried 2 to the power of its depth times
+  (measured: 256 times in 0.2 s at 8 folders down, 4,096 in 3.3 s at 12).
 
 ## App scheme `hilbertraum://app/` — design record (#560)
 
