@@ -13,7 +13,8 @@
 # (the build options, the checks and the archive form are written there); `rehost` runs scripts/release/rehost-engines.mjs
 # over this checkout's model-manifests/runtime-sources.yaml; `pins` gathers the three, refuses a file name made twice, and
 # writes voice-engines-pins.json (each file's name, size and sha256, and each build's facts) and the same in the summary.
-# Only the actions release.yml pins, at the same commits (voice-engines-workflow.test.ts reads all of it on every PR).
+# Only the actions release.yml pins, at the same commits (voice-engines-workflow.test.ts reads all of it on every PR), and
+# no npm cache: setup-node would keep one by itself since its v5 (package.json's packageManager names npm).
 name: voice-engines
 
 on:
@@ -44,9 +45,9 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with: { persist-credentials: false }
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with: { repository: ggml-org/whisper.cpp, ref: '${{ env.WHISPER_COMMIT }}', path: whisper.cpp, persist-credentials: false }
       - name: Check the source is whisper.cpp v1.8.6 at its commit
         run: |
@@ -60,7 +61,7 @@ jobs:
           test "$tag" = "$WHISPER_COMMIT"
       - name: Build, check and pack whisper-cli, twice (scripts/build-voice-engine.sh)
         run: bash scripts/build-voice-engine.sh --os mac --source whisper.cpp --out voice-engine-out
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with: { name: voice-engine-mac, path: voice-engine-out, if-no-files-found: error }
 
   whisper-linux:
@@ -82,9 +83,9 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends ca-certificates git build-essential cmake binutils file
           dpkg-query -W -f='${Package} ${Version}\n' gcc g++ cmake binutils libc6 libc6-dev make git tar gzip
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with: { persist-credentials: false }
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with: { repository: ggml-org/whisper.cpp, ref: '${{ env.WHISPER_COMMIT }}', path: whisper.cpp, persist-credentials: false }
       # The container runs as root and the workspace belongs to the runner's user, so git refuses both folders without this.
       - name: Let git read the two checkouts
@@ -105,7 +106,7 @@ jobs:
       # host's folders, which the container does not see.
       - name: Build, check and pack whisper-cli, twice, and the source archive (scripts/build-voice-engine.sh)
         run: bash scripts/build-voice-engine.sh --os linux --source whisper.cpp --out voice-engine-out --glibc-max 2.34
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with: { name: voice-engine-linux, path: voice-engine-out, if-no-files-found: error }
 
   rehost:
@@ -113,15 +114,15 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with: { persist-credentials: false }
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with: { node-version: 24 }
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with: { node-version: 24, package-manager-cache: false }
       # The validator reads the yaml with the lockfile's `yaml` package; no package's install script runs.
       - run: npm ci --ignore-scripts
       - name: Download, check and keep each file (scripts/release/rehost-engines.mjs)
         run: node scripts/release/rehost-engines.mjs --checkout . --out "$RUNNER_TEMP/rehost"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with: { name: rehost, path: '${{ runner.temp }}/rehost', if-no-files-found: error }
 
   pins:
@@ -130,13 +131,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with: { node-version: 24 }
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with: { node-version: 24, package-manager-cache: false }
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with: { name: voice-engine-mac, path: '${{ runner.temp }}/parts/whisper-mac' }
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with: { name: voice-engine-linux, path: '${{ runner.temp }}/parts/whisper-linux' }
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with: { name: rehost, path: '${{ runner.temp }}/parts/rehost' }
       # Every file of the release in one folder, under its own name: a name made twice refuses the run, and so does a
       # file whose job recorded another size or sha256 than what arrived, or that its job did not record.
@@ -201,5 +202,5 @@ jobs:
             console.log(lines.join("\n"));
             console.log(`pins: wrote ${join(release, PINS)}: ${files.length} files`);
           '
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with: { name: engine-release, path: '${{ runner.temp }}/engine-release', if-no-files-found: error }

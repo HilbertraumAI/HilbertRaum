@@ -18,6 +18,7 @@ import {
   classifySpawnError,
   clearEngineProblemFor,
   describeLoadFailure,
+  noteEngineFileHeld,
   pathFreeSpawnError,
   reportEngineProblem,
   reportDamagedEngineFiles
@@ -960,6 +961,8 @@ export class LlamaServer {
    * Node puts in the message (`spawn <path> EACCES` reached document rows); the log keeps it.
    */
   private throwLaunchFailure(err: unknown): never {
+    // #1102: another program holds the program file: `unreadable`, as at the pre-spawn check.
+    if (noteEngineFileHeld(this.opts.binPath, err)) throw new EngineFilesUnreadableError('llama-server')
     const failure = classifySpawnError(err, this.opts.platform)
     const raw = err instanceof Error ? err.message : String(err)
     if (failure) {
@@ -983,6 +986,9 @@ export class LlamaServer {
    * model or memory fault. The raw tail (it holds the drive path) goes to the local log once.
    */
   private throwIfEngineCannotRun(): void {
+    // #1102: another program holds one of its libraries: `unreadable`, as at the pre-spawn check. Every rung died of it
+    // alike, so the ladder blamed the model and latched it.
+    if (noteEngineFileHeld(this.opts.binPath, this.exitCode)) throw new EngineFilesUnreadableError('llama-server')
     const tail = this.redactedTail()
     const failure = classifyLoadFailure({
       exitCode: this.exitCode,

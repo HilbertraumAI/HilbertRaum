@@ -4,7 +4,7 @@ import { screen, cleanup, fireEvent, act } from '@testing-library/react'
 import { STREAM_FLUSH_MS } from '../../src/renderer/lib/polling'
 import type { Message } from '../../src/shared/types'
 import { t } from '../../src/shared/i18n'
-import { assertNoUnexpectedApiCalls, stubApi } from '../helpers/renderer'
+import { assertNoUnexpectedApiCalls, errorRegion, stubApi } from '../helpers/renderer'
 import {
   chatScreenStubs,
   conversationRow,
@@ -120,7 +120,7 @@ describe('ChatScreen — many-token stream buffering (#147 coverage add)', () =>
       expect(screen.getByRole('button', { name: /Send again/ })).toBeInTheDocument()
       // Persisted ⇒ no draft restore.
       expect((screen.getByPlaceholderText('Message…') as HTMLTextAreaElement).value).toBe('')
-      expect(screen.getByRole('alert')).toHaveTextContent(t('en', 'main.chat.connectionLost'))
+      expect(errorRegion()).toHaveTextContent(t('en', 'main.chat.connectionLost'))
       expect(screen.getByRole('button', { name: 'Send' })).toBeInTheDocument()
     } finally {
       vi.useRealTimers()

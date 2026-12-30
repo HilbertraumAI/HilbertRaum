@@ -1271,6 +1271,11 @@ export const es: UiCatalog<'es'> = {
     'El motor se acaba de instalar y sigue sin poder iniciarse, así que probablemente sus ' +
     'archivos no son la causa. Un Microsoft Visual C++ Redistributable (x64) desactualizado ' +
     'también puede causarlo: instala la versión actual y luego elige «Volver a comprobar».',
+  'models.engineProblem.filesMissingAfterInstall':
+    'El motor se acaba de instalar y uno de sus archivos ya falta o está dañado. Puede que un ' +
+    'programa de seguridad de este equipo (por ejemplo, un antivirus) lo haya quitado o ' +
+    'modificado. Si es así, permite primero los archivos del motor en ese programa. Luego vuelve a ' +
+    'instalar el motor.',
   'models.engineProblem.reinstall': 'Volver a instalar el motor de IA',
   'models.engineProblem.voiceReinstall': 'Volver a instalar el motor de voz',
   'models.engineProblem.reinstalled': 'Se volvió a instalar el motor de IA.',
@@ -3544,6 +3549,12 @@ export const es: UiCatalog<'es'> = {
     'reciente, puedes descargar uno desde {address}/from/{version}. Si en esta unidad nunca se usó ' +
     'una versión más reciente, deja los archivos como están y consulta la guía de solución de ' +
     'problemas que está en la carpeta docs de la unidad.',
+  'main.workspace.schemaUnreadableNoImport':
+    'Tu contraseña es correcta, pero esta versión de HilbertRaum no puede leer el espacio de ' +
+    'trabajo. Probablemente se usó por última vez con una versión más reciente. Tu espacio de ' +
+    'trabajo no ha cambiado. Para abrirlo, necesitas la versión más reciente. Si en esta unidad ' +
+    'nunca se usó una versión más reciente, deja los archivos como están y consulta la guía de ' +
+    'solución de problemas que está en la carpeta docs de la unidad.',
   'main.workspace.vaultMissing':
     'Tu contraseña es correcta, pero el archivo cifrado del espacio de trabajo falta en la unidad y ' +
     'no quedó ninguna copia para recuperarlo. No crees un espacio de trabajo nuevo. Vuelve a poner ' +
@@ -3579,6 +3590,10 @@ export const es: UiCatalog<'es'> = {
     'Este espacio de trabajo se usó por última vez con una versión más reciente de HilbertRaum, por ' +
     'eso esta versión no puede abrirlo. Tu espacio de trabajo no ha cambiado. Para abrirlo, primero ' +
     'termina la actualización que se empezó en esta unidad: elige «Continuar la actualización».',
+  'main.workspace.newerNoImport':
+    'Este espacio de trabajo se usó por última vez con una versión más reciente de HilbertRaum, ' +
+    'por eso esta versión no puede abrirlo. Tu espacio de trabajo no ha cambiado. Para abrirlo, ' +
+    'necesitas la versión más reciente.',
   'main.workspace.createFailed': 'No se pudo crear el espacio de trabajo.',
   'main.workspace.passwordTooShort': 'La contraseña debe tener al menos {min} caracteres.',
   'main.workspace.exists':

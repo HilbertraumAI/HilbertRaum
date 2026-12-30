@@ -1516,6 +1516,9 @@ export async function assertCommercialDrive(
       // each to MATCH the on-disk bytes (#234). A sold drive must ship these hashes so the app
       // can re-verify each executable before spawn; a hashless marker (an older fetch-runtime,
       // or an unverified archive) fails the gate and must be re-fetched.
+      /** #1017: the way out of a line whose engine fetch-runtime takes for installed: it never hashes the files again. */
+      const fetchAnew =
+        `delete ${build.extractTo} and run build-commercial-drive again (fetch-runtime skips an engine it finds installed)`
       for (const p of required) {
         const name = basename(p)
         const expected = marker.binaries?.[markerBinaryKey(plan.extractTo, p)]
@@ -1529,7 +1532,7 @@ export async function assertCommercialDrive(
           fail(
             'hashed',
             `${label}: ${name} does not match the SHA-256 recorded in the install ` +
-              'marker — the binary or the marker was modified after install; re-run fetch-runtime --commercial'
+              `marker — the binary or the marker was modified after install; ${fetchAnew}`
           )
         }
       }
@@ -1544,7 +1547,7 @@ export async function assertCommercialDrive(
         if (requiredKeys.has(key)) continue
         const file = recordedFilePath(plan.extractTo, key)
         if (file === null) {
-          fail('hashed', `${label}: the install marker records ${printable(key)}, which is not inside ${build.extractTo} — re-run fetch-runtime --commercial`)
+          fail('hashed', `${label}: the install marker records ${printable(key)}, which is not inside ${build.extractTo} — ${fetchAnew}`)
           continue
         }
         if (nested.some((d) => file === d || file.startsWith(`${d}${sep}`))) continue
@@ -1560,7 +1563,7 @@ export async function assertCommercialDrive(
           fail(
             'hashed',
             `${label}: ${printable(key)} does not match the SHA-256 recorded in the install marker — the file or the ` +
-              'marker was modified after install; re-run fetch-runtime --commercial'
+              `marker was modified after install; ${fetchAnew}`
           )
         }
       }
@@ -1585,8 +1588,7 @@ export async function assertCommercialDrive(
           fail(
             'hashed',
             `${label}: ${counted} not recorded in the install marker: ${listed} — delete what does not belong to the ` +
-              `engine; for an engine installed by an older fetch-runtime, delete ${build.extractTo} and run ` +
-              'build-commercial-drive again (fetch-runtime skips an engine it finds installed)'
+              `engine; for an engine installed by an older fetch-runtime, ${fetchAnew}`
           )
         }
       }

@@ -1192,6 +1192,8 @@ describe('assertCommercialDrive', () => {
   // Phase 14: when the runtime-sources pin is passed, every pinned build's
   // .hilbertraum-runtime.json install marker must match (version + backend).
   describe('runtime install markers (Phase 14)', () => {
+    /** The gate's way out of an engine fetch-runtime takes for installed (#1017), for the win build. */
+    const FETCH_ANEW = 'delete runtime/llama.cpp/win and run build-commercial-drive again (fetch-runtime skips an engine it finds installed)'
     const sources = (): RuntimeSources => {
       const res = validateRuntimeSources({
         llama_cpp: {
@@ -1529,7 +1531,8 @@ describe('assertCommercialDrive', () => {
       expect(res.ok).toBe(false)
       expect(res.checks.runtimeCurrent).toBe(true)
       expect(res.checks.runtimeHashed).toBe(false)
-      expect(res.problems.some((p) => /does not match the SHA-256 recorded/.test(p))).toBe(true)
+      // #1017: fetch-runtime takes the engine for installed and never hashes it again, so a re-run is no way out.
+      expect(res.problems.filter((p) => /does not match the SHA-256 recorded/.test(p))).toEqual([expect.stringContaining(FETCH_ANEW)])
     })
 
     it('fails when the marker HASH was tampered (binary untouched, recorded hash rewritten)', async () => {
@@ -1555,8 +1558,8 @@ describe('assertCommercialDrive', () => {
     // (an antivirus took it, a hand edit) is caught before it ships. It used to pass: the gate looked at the
     // program alone. What is recorded is verified; a marker that records only the program passes as before.
     it.each([
-      { name: 'missing', damage: (dll: string) => rmSync(dll), reported: /ggml\.dll is recorded in the install marker but missing/ },
-      { name: 'modified', damage: (dll: string) => writeFileSync(dll, 'TAMPERED'), reported: /ggml\.dll does not match the SHA-256 recorded/ }
+      { name: 'missing', damage: (dll: string) => rmSync(dll), reported: /ggml\.dll is recorded in the install marker but missing.* — re-run fetch-runtime --commercial$/ },
+      { name: 'modified', damage: (dll: string) => writeFileSync(dll, 'TAMPERED'), reported: /ggml\.dll does not match the SHA-256 recorded.* delete runtime\/llama\.cpp\/win and run build-commercial-drive again \(fetch-runtime skips an engine it finds installed\)$/ }
     ])('fails when a further file the marker records is $name (#998)', async ({ damage, reported }) => {
       const root = tempDir('hilbertraum-commercial-rt-recorded-')
       writePolicy(root, buildPolicyJson({ kit: true }))
@@ -1603,7 +1606,9 @@ describe('assertCommercialDrive', () => {
       const res = await assertCommercialDrive(root, [chat], sources(), null, null, kit())
       expect(res.ok).toBe(false)
       expect(res.checks.runtimeHashed).toBe(false)
-      expect(res.problems.some((p) => /records \.\.\/\.\.\/\.\.\/README\.md, which is not inside runtime\/llama\.cpp\/win/.test(p))).toBe(true)
+      expect(res.problems.filter((p) => /records \.\.\/\.\.\/\.\.\/README\.md, which is not inside runtime\/llama\.cpp\/win/.test(p))).toEqual([
+        expect.stringContaining(FETCH_ANEW)
+      ])
     })
 
     // ---- T3.8 (W-33; T3.12 review 1 M-2, Δ-61): every file in an engine folder is in its copy's map ----

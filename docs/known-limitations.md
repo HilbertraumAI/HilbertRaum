@@ -3670,7 +3670,14 @@ All of these are decided scope, not oversights; the design record's §7 carries 
 - **A second refusal of a fresh copy is not a damaged copy.** If the copy the app just installed
   is refused as damaged too, the banner says its files are probably not the cause (on Windows,
   usually an outdated Visual C++ Redistributable) and offers no second reinstall. That marker
-  lasts until the app restarts.
+  lasts until the app restarts. When the app's own check found a file of the new copy gone or changed, it
+  says that instead and offers the reinstall again (#1026). It checks each engine once per session, and once
+  more after a start that Windows refused over the engine's own files. So when a file goes later in the session,
+  the voice engine, or the AI engine with the graphics card switched off, can name the Visual C++
+  Redistributable once; "Check again" or the next try then says that a file is gone.
+- **The AI engine's graphics library (`ggml-vulkan.dll`) can go without a word.** If an antivirus program takes it
+  after the session's check, the engine still starts and the model runs on the processor, without a notice.
+  The next start of HilbertRaum finds the file gone and offers to install the engine again (#1026, open).
 
 ## GPU acceleration ([`architecture.md`](architecture.md) GPU record)
 
@@ -4054,7 +4061,8 @@ are decided scope, not oversights; the record's §7 carries the reasoning.
   moved is a file we can no longer fetch. A deleted source is recorded per-manifest
   (`download.withdrawn`) so the app refuses by name before any request instead of ending a multi-GB
   download in a 404; a live URL that now serves DIFFERENT bytes is the quieter failure and is found
-  by the periodic drift check (model-policy.md "Re-verifying the catalog against upstream").
+  by the drift check run before every release tag (`scripts/check-catalog-drift.mjs`; model-policy.md
+  "Re-verifying the catalog against upstream").
 - **v0.1.66 and older cannot download Qwen3.8 27B UD-Q4_K_M, UD-Q5_K_M and UD-Q6_K (#1087).** The
   publisher replaced the three files on 2026-11-10, so in those versions the download ends in a failed
   check after 16 to 22 GB. Later versions name the publisher's older revision, which still holds the
@@ -4119,6 +4127,18 @@ inside the other silences the outer one.**
   live-region role nested inside another, so the shape cannot return unnoticed. **The by-ear
   re-verification (Narrator, on a real failure and on a wrong-password unlock) is still
   outstanding** — the DOM half is pinned, the audible half needs the hardware box.
+
+  Since #1093 `ErrorBanner`'s container, which the AI Model screen's download panel shares, is `aria-live="assertive"
+  aria-atomic="true"` and has `role="alert"` only where it comes into the page already holding a message: Chromium raises
+  an alert event for every `role="alert"` element that comes into the page, an empty one too, so opening a screen raised an
+  empty alert (one per card on the AI Model screen). Measured on Windows (UI Automation and MSAA events, no screen reader):
+  a message that comes into the mounted region, or changes in it, raises the same two events as before; a region that comes
+  into the page with its message in it, as the chat's does when its layout comes back, raises both with the role and none
+  without it, so it keeps the role there. The price of the shape without the role: UI Automation calls the region a group
+  instead of an alert, and someone who reads through the page no longer meets the word "alert" at the message. Two regions
+  always have the role and still raise one empty alert each when they come into the page: the lock screen's failure banner
+  (`WorkspaceGate.tsx`, one of the frozen files of BUILD_STATE §5 item 3) and the save line of an evidence review
+  (`ReviewScreen.tsx`; read from the code, not measured). The by-ear check above is owed for the new shape too.
 
 Accepted as-is, with reasons:
 
@@ -4748,10 +4768,10 @@ short form, and the duties later versions keep are its §6.11 and §7.7.
   lands in a folder of that name (R2-3a); an import that fails between its two refreshes shows a newly
   marked row as "Files missing" until the next refresh (R2-3b).
 
-**F-27's list (T2.11)**
-- A file the app refuses whose name holds `.parse` is stored as `<id>.parse.enc`, which the next start's
-  sweep removes; the failed row then has no copy. Your original file is untouched (S-1; follow-up
-  candidate FU-P2-4).
+**The kept copy of a file the app can't read (#1053)**
+- If the file's extension starts with `.parse` (for example `notes.parse`), 0.1.67 and older versions kept
+  its copy as `<id>.parse.enc`. The next start still removes a copy with such a name, and the failed row
+  then has no copy; your original file is untouched. Copies made since then have another name and stay.
 
 **Manifests and skills of a later version (T2.7's F-23/F-25 reviews)**
 - An app skill only a later version bundles stays a "Files missing" row that cannot be deleted, after a
@@ -4762,8 +4782,6 @@ short form, and the duties later versions keep are its §6.11 and §7.7.
 - Deleting a skill row whose folder the app may not remove (a row another version wrote) says "Skill
   deleted" with no log line, and after a check that proves nothing a readable folder comes back as a new
   row, switched off (re-check R1-n2).
-- The skill export and the loader follow a stored row's folder name unchecked, for reads only: exporting a
-  row another program wrote reads the folder it names (re-check R1-n3; follow-up candidate FU-P2-7).
 - An active model this version cannot list (a newer version chose it before a "Go back") is never
   started: since P3 (W-70) the unlock's notice says so once and Home shows "Choose a model" instead of
   "Getting ready…" / "Starting"; pick another on the AI Model screen (R2 m-1; P3's limits of it are in
@@ -4785,8 +4803,6 @@ short form, and the duties later versions keep are its §6.11 and §7.7.
   its encrypted copy stays in the workspace folder, with no message. Up to 0.1.66 it was removed there too.
   The same can happen once on any drive when another program blocks the check at that moment. USB sticks,
   internal disks and network drives with a letter resolve normally (the final review, 2026-12-26).
-- The preview, the export and text recognition name their short-lived decrypted temp files after the
-  document's id, with a random suffix, and shred them afterwards (follow-up candidate FU-P2-8).
 - With a hand-set relative `HILBERTRAUM_DRIVE_ROOT` (the launchers always set a full path), an interrupted
   password change waits for the unlock (S-d).
 
@@ -4906,14 +4922,18 @@ reviews accepted as built is below, grouped by part.
 - **The notice may not show**: on a plaintext workspace's start it may be sent before a window listens;
   the notice bar has one slot, so a later notice replaces it; and an engine that heals in the same session
   removes it with every other AI Model notice. Home's "Choose a model" still shows in each case.
-- **No notice while any model definition on the drive is broken**: an active model that no definition
-  names gets the notice only when the definitions folder was read without errors, or the model is listed
-  as needing a newer version; otherwise it takes the ordinary start path (a definition that cannot be
-  read just now must not stop a listed model for the session).
+- **No notice while the app cannot tell whether the model has a definition**: an active model that no
+  definition names gets the notice only when it is listed as needing a newer version, or when every file
+  the app could not use was read, states an ID, and nowhere names the active model. A file, or the drive's
+  `model-manifests/` folder, that cannot be read at the unlock holds it back for the session; so does a
+  broken definition that names the model (its own, or another whose text holds its ID) or that states no ID
+  (an empty file, or a file that is no definition). The model then takes the ordinary start path: the
+  notice would say that this version does not have it, while the user has a broken file to repair. Nothing
+  in the app names the broken file; only its log does (#1062).
 - **With the auto-start switched off**, Home shows "Choose a model" for such a model and no notice says
   why. The notice names the model by its id, not its display name.
-- **An unreadable definitions folder is read again at every status poll** (one failed folder read each,
-  not kept).
+- **An unreadable folder of the app's own definitions is read again at every status poll** (one failed
+  folder read each, not kept).
 
 **The sell gate (W-33's M1 half; T3.8)**
 - **An empty `updates/` folder passes**, like an empty `logs/`.
@@ -4993,12 +5013,6 @@ P4's reviews accepted as built:
   outside that folder. The row over the committed `keys.json` finds RFC 8032's test keys and every key a
   committed vector names, not a test key that no committed file names (one a test makes at run time, or
   the update walk's one-time key).
-- **The key-check steps still ask the registry once when vitest is missing.** `release.yml`'s three
-  key-check steps run `npx --no-install vitest`, which never installs vitest; with no local vitest it
-  still sends one registry request for vitest's metadata before it fails, and it would run a vitest
-  already in npm's own npx cache. CI always has its local vitest after `npm ci`. The older #769
-  packaged-app step still runs plain `npx vitest`, which would install a missing vitest (a follow-up;
-  [`packaging.md`](packaging.md) "The release workflow").
 
 ## App updates: the import and staging ([`app-updates.md`](app-updates.md) §3, §4)
 
@@ -5012,10 +5026,6 @@ import"). The import prepares an update on the drive; **Restart and update**, bu
 phase's second half, installs it ("App updates: the hand-off" below). What its reviews and measurements
 accepted as built, each limit also stated in the record:
 
-- **The message about a workspace from a newer version can name a button that is not there.** It says
-  "choose Install update from a file…". Where this copy cannot install update files (0.1.67 has no update
-  key; a copy started without its drive; an update setting that forbids it), a line stands in the button's
-  place and says what to do instead. The workspace is unchanged (the final review, 2026-12-26).
 - **A sweep can outlast the channels' 10 s wait on a cap-sized or hostile drive.** A start whose sweep
   must remove an `.incoming-<v>/` of thousands of members (an import of a file near the 4,096-member cap,
   cut by a kill) took 33.6 s for 4,096 members on an exFAT USB 3 stick; a drive someone filled with 2,000
@@ -5299,10 +5309,10 @@ prepare"). The limits its reviews accepted, beside those the record lists (its �
   quietly runs its own definition.
 - **A drive model folder the app cannot read leaves only the built-in models.** HilbertRaum then lists
   the models it ships, writes one warning to its own log (not to `update.log`) and shows nothing else.
-  When the model in use is defined only in that folder, the AI Model screen's notice that the model in
-  use is not listed stays until the next start, even when the folder can be read again
-  ([`app-updates.md`](app-updates.md) §6.2, W-70). A link at the folder's own path is followed; inside
-  it, the usual rules hold.
+  When the model in use is defined only in that folder, it is not started and no notice says why until
+  the next unlock, even when the folder can be read again ([`app-updates.md`](app-updates.md) §6.2, W-70;
+  #1062). A folder that is not there at all names no model, so the notice shows. A link at the folder's own
+  path is followed; inside it, the usual rules hold.
 - **A file put back by hand to an older version that HilbertRaum once shipped is replaced** at the next
   update: the app recognises it as its own, unchanged file. A file you changed in any other way is kept
   as it is ([`app-updates.md`](app-updates.md) §6.3).
@@ -5344,7 +5354,8 @@ prepare"). The limits its reviews accepted, beside those the record lists (its �
   ([`troubleshooting.md`](troubleshooting.md); [`drive-layout.md`](drive-layout.md)).
 - **The sell gate refuses a Kit with a file whose name starts with a dot** in the release's `model-manifests/` or
   `app-skills/`: `prepare-drive` copies it, but the sell gate's copy of the release does not carry it,
-  so the gate names it as "not a file of this release". None exists today
+  so the gate names it as "not a file of this release". None exists today, and since #1108 a test
+  (`repo-hygiene.test.ts`) refuses a committed one
   ([`packaging.md`](packaging.md); [`app-updates.md`](app-updates.md) §9.5).
 - **After an update whose step for the chat models was skipped, the same chat models are listed as new
   again at each later update.** The step is skipped when you changed one of the chat model definitions on
@@ -5421,15 +5432,14 @@ accepted, beside those the record lists (its §6.6 "Recorded limits of PR-8b's e
   first.** One HilbertRaum runs at a time per account, not per drive. The second start removes the
   first install's unfinished files as if they were left over; that install then fails and is offered
   again ([`app-updates.md`](app-updates.md) §6.6).
-- **The clean-up of a temporary engine folder can act through a link on the drive.** If someone has replaced
-  one of the installer's temporary folders by a link to another folder, the app can change that other folder.
-  With any link at the replaced engine's place, the next start can move a folder named `cpu` out of it and into
-  the drive's engine folder. With a kind of Windows link that reads as a plain folder, the clean-up can also
-  remove one small file there, the one that marks an engine copy as installed (that copy then reads as not
-  installed until it is installed again), and an engine behind the link can be taken as the drive's own. Nothing
-  is sent. Windows and Linux keep no links on exFAT, the Kit's file system; macOS keeps them there in its own
-  way. Placing such a link needs write access to the drive, and whoever has that can already replace the app
-  (#1120; the fix is planned for the first update, owner 2026-12-21).
+- **An engine folder that you replaced by a link is not brought back after a cut-off install.** From `0.2.0` on, a
+  start removes a link at one of the installer's temporary folders as a link and changes nothing behind it
+  (#1120). So if the engine folder itself was a link, and an engine install was cut off half-way, the drive can be left
+  without the old engine or its `cpu/` copy: install the engine again. What the link points to stays as it was, except
+  its `cpu/` folder, which an install that finishes takes along. One kind of Windows link reads as a plain folder. Where
+  Windows cannot say where such a link leads, it is still not recognised, and the clean-up can act through it as before:
+  on a drive where Windows cannot resolve paths, and probably (not tried) when the link leads to a volume without a
+  drive letter.
 - **Two copies of each engine.** The engine the drive had stays for the version before the update, so
   the drive holds both until a later update removes the older new-engine folders; the engine the Kit
   shipped with stays for the drive's life.
@@ -5562,10 +5572,16 @@ The security program:
 
 The AI engine:
 
-- **A library of the AI engine that another program locks after the app's first check in a session**
-  makes the model start fail; the app then blames the model and does not try that model again in the
-  session (until the app restarts, the engine is installed again, or the model is checked with "Verify
-  checksum" or downloaded again). #1102, open; owner 2026-12-16: fix after this phase.
+- **Three cases of an engine file held by another program stay as they were** (#1102; the model start itself
+  is fixed). While `ggml-vulkan.dll` is held, the engine program still starts without it: a model may then
+  run on the processor for that session without a notice, and if the graphics check at the unlock falls into
+  that moment, the app records "no graphics card" and picks models by memory until "Try GPU again" or the next
+  session (both read from the code, not run with a model). A knowledge-pack tool file that another program
+  takes hold of only after its check keeps the packs off until the pack set changes or the app restarts. And
+  when an earlier version switched the graphics card off because the engine's program file itself was held, "Try
+  GPU again" is still needed once; after a held library of the engine the card is switched on again by itself.
+- **A model file that another program holds still blames the model** (#1102, open): that fix covers the engine's
+  own files only.
 - **On a PC whose engine has no separate CPU copy, four cases were not walked**: an interruption while
   that copy is carried over, a reinstall refused by the running model, the server a killed app leaves
   behind, and a held marker of that copy alone. The engine's own tests cover the states (the review of

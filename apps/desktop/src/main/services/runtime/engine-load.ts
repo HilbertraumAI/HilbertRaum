@@ -1,6 +1,9 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { EngineProblem, EngineProblemFamily, EngineProblemReason } from '../../../shared/types'
+import { ENGINE_NOT_STARTED } from '../../../shared/engine-problem'
+import { invalidateBinaryVerification } from '../binary-verifier'
+import { log } from '../logging'
 
 // Engine load failures (#530; design record: architecture.md "Engine load failures"). An engine
 // program can be ON the drive, pass the pre-spawn hash check, and still never run: the operating
@@ -10,13 +13,15 @@ import type { EngineProblem, EngineProblemFamily, EngineProblemReason } from '..
 // chat ladder blamed the GPU or the model, the GPU probe recorded "no graphics card", and the
 // embedder stored the loader's raw line — absolute drive path included — on every document.
 //
-// This module holds the three pieces every spawn site shares:
+// This module holds the four pieces every spawn site shares:
 //   1. `classifyLoadFailure` — pure: exit code + signal + stderr → a reason, or null for every
 //      failure that is not the loader's (those keep their old handling, byte for byte), but for
 //      one engine-files message the program prints itself (#998: `no CPU backend found`);
 //   2. `EngineCannotRunError` — the typed, path-free error a spawn site throws instead;
 //   3. the session verdict store — in memory only, NEVER persisted (a restart after the fix starts
-//      clean), read by `getAppStatus` and cleared by "Check again".
+//      clean), read by `getAppStatus` and cleared by "Check again";
+//   4. `noteEngineFileHeld` (#1102) — NOT pure: it recognises a start that failed because another
+//      program holds an engine file, drops the copy's kept pre-spawn check result and logs it.
 //
 // The shapes below were measured, not guessed (2026-10-01, the pinned b11146 / whisper b5130
 // archives in stock Ubuntu containers, and llama-server.exe from Node 24 on Windows 11):
@@ -29,6 +34,8 @@ import type { EngineProblem, EngineProblemFamily, EngineProblemReason } from '..
 //     — so the exit code alone can never decide; the text does.
 //   - Windows: exit 0xC0000135 (a DLL not found) / 0xC0000139 (an entry point not found), no
 //     stderr at all, about 20 ms after the spawn; Node reports the NTSTATUS unsigned.
+//   - Windows, a file held or denied (2026-12-26, b11183): a held library exits 0xC0000043, a denied
+//     one 0xC0000022, both with no stderr; a held program is the spawn error EBUSY, a denied one EPERM.
 //   - macOS (not measured — no Mac in the project): dyld prints `Library not loaded: …` /
 //     `Symbol not found: …` and aborts (SIGABRT).
 
@@ -56,6 +63,10 @@ const STATUS_ENTRYPOINT_NOT_FOUND = 0xc0000139
 const STATUS_INVALID_IMAGE_FORMAT = 0xc000007b
 /** Code integrity / Smart App Control refused an image (seen on the dev box, 2026-09-04). */
 const STATUS_CODE_INTEGRITY_BLOCKED = 0xc0e90002
+/** #1102: the loader was denied one of the libraries (a file permission, or security software that blocks it). */
+const STATUS_ACCESS_DENIED = 0xc0000022
+/** #1102: another program holds one of the libraries without sharing it. No refusal: {@link noteEngineFileHeld}. */
+const STATUS_SHARING_VIOLATION = 0xc0000043
 
 /**
  * The Microsoft Visual C++ 2015–2022 runtime. Every Windows engine build imports these three
@@ -170,7 +181,9 @@ export function classifyLoadFailure(input: LoadFailureInput): LoadFailure | null
   // Windows: no text at all — the NTSTATUS exit code is the whole story.
   if (input.exitCode != null) {
     const status = input.exitCode >>> 0
-    if (status === STATUS_CODE_INTEGRITY_BLOCKED) return failure('blocked')
+    // #1102: a denied library is the denied program's spawn error EPERM (`classifySpawnError`), one file later. It is
+    // not `unreadable`: with a deny-execute permission every file still reads, so "try again in a minute" never ends.
+    if (status === STATUS_CODE_INTEGRITY_BLOCKED || status === STATUS_ACCESS_DENIED) return failure('blocked')
     if (
       status === STATUS_DLL_NOT_FOUND ||
       status === STATUS_ENTRYPOINT_NOT_FOUND ||
@@ -210,12 +223,47 @@ export function classifySpawnError(err: unknown, platform: NodeJS.Platform = pro
   return { reason: 'blocked', os: 'win', exit: `spawn error ${code}` }
 }
 
+/**
+ * #1102: did a start fail because another program (an antivirus scan, a backup) holds one of the engine's files without
+ * sharing it? If so this also ACTS: it drops the copy's kept check result, since the holder may have changed the file
+ * (the next attempt reads the copy again), and logs it. `outcome` is the program's exit code, or the spawn error.
+ * Windows ends such a start itself: exit 0xC0000043 when a library is held, the spawn error EBUSY when it is the program
+ * (measured; architecture.md "Engine load failures" §15). That is the pre-spawn check's `unreadable`, met after the check
+ * had said `ok`: the two classifiers above answer null for it, and the spawn site answers as it does for `unreadable`
+ * (no verdict, nothing blamed or latched).
+ */
+export function noteEngineFileHeld(binPath: string, outcome: unknown): boolean {
+  const { code, syscall } = (outcome ?? {}) as { code?: unknown; syscall?: unknown }
+  const libraryHeld = typeof outcome === 'number' && outcome >>> 0 === STATUS_SHARING_VIOLATION
+  const programHeld = code === 'EBUSY' && typeof syscall === 'string' && syscall.startsWith('spawn')
+  if (!libraryHeld && !programHeld) return false
+  invalidateBinaryVerification(binPath)
+  log.warn('Another program is holding a file of an engine, so it did not start (the files are checked again next time)', {
+    binPath,
+    detail: libraryHeld ? describeExit(outcome, null) : 'spawn error EBUSY'
+  })
+  return true
+}
+
 /** A spawn error's message without the program's absolute path (Node writes `spawn <path> <CODE>`). */
 export function pathFreeSpawnError(err: unknown): string {
   const code = (err as { code?: unknown } | null)?.code
   if (typeof code === 'string' && code.length > 0) return `spawn ${code}`
   const message = err instanceof Error ? err.message : String(err)
   return message.replace(/^spawn \S+ /, 'spawn ')
+}
+
+/** How a program ended before it was ready, as the sidecars write it into their start errors. */
+const FAILED_START_STATUS = /exited before becoming healthy \((?:code (-?\d+)|signal (\S+?))\)/
+
+/**
+ * #1102: does a stored start error hold the exit code of a held library? Pure, for a `gpuLastError` that a version before
+ * the fix wrote: Windows never let the engine run, so nothing was learned about the card. Kept apart from
+ * {@link classifyLoadFailureMessage}: a held file is no refusal, and that answer also rewrites failed documents.
+ */
+export function isHeldEngineFileMessage(message: string): boolean {
+  const code = FAILED_START_STATUS.exec(message)?.[1]
+  return code != null && Number(code) >>> 0 === STATUS_SHARING_VIOLATION
 }
 
 /**
@@ -227,7 +275,7 @@ export function classifyLoadFailureMessage(
   message: string,
   opts: Pick<LoadFailureInput, 'platform' | 'systemDllExists'> = {}
 ): LoadFailure | null {
-  const status = /exited before becoming healthy \((?:code (-?\d+)|signal (\S+?))\)/.exec(message)
+  const status = FAILED_START_STATUS.exec(message)
   const exitCode = status?.[1] != null ? Number(status[1]) : null
   const signal = status?.[2] ?? null
   return classifyLoadFailure({ exitCode, signal, stderr: message, ...opts })
@@ -266,7 +314,8 @@ export class EngineCannotRunError extends Error {
  * or indexer holding it, a denied read), or the copy changed while it was read. That is neither a tamper
  * nor damage: no verdict is recorded, nothing is cached, and the next attempt reads the files again. A
  * spawn site throws this instead of starting; the start ladder counts it as no evidence about the GPU,
- * the model or the MTP flags (`factory.ts`). The message is path-free.
+ * the model or the MTP flags (`factory.ts`). The message is path-free. #1102: also thrown when the check passed and
+ * Windows then found a file held at the start itself ({@link noteEngineFileHeld}).
  */
 export class EngineFilesUnreadableError extends Error {
   constructor(program: string) {
@@ -341,7 +390,8 @@ const dropListeners = new Set<(family: EngineProblemFamily, why: EngineVerdictDr
 /**
  * #532: the programs each family's engine install put on the drive THIS session — fresh copies,
  * checked against their pinned SHA-256 before they were unpacked. A "its own files are damaged"
- * verdict about one of them is marked `afterInstall`: installing it once more would not help. #670:
+ * verdict about one of them is marked `afterInstall`: installing it once more would not help (#1026: unless the check
+ * before the start found a file of it gone or changed, `shared/engine-problem.ts`). #670:
  * so is every later damaged-files report of that verdict, whichever program it is about. #678: the
  * main build and, when the job replaced it too, the `cpu/` net.
  */
@@ -368,10 +418,18 @@ function notifyListeners(): void {
   }
 }
 
-/** Record that the program at `binPath` cannot run (first-hand evidence from a spawn). Never throws. */
+/**
+ * Record that the program at `binPath` cannot run (first-hand evidence from a spawn). Never throws.
+ * #1026: when the program WAS started and its own files are the reason, this also drops the session's kept check result:
+ * a file may have gone since that check said `ok`. The next attempt (the ladder's next rung, the next start, "Check
+ * again") then reads the copy again and says which case it is: a file gone or changed ({@link reportDamagedEngineFiles}),
+ * or a whole copy the loader still refuses. The price is one hash of the copy per such refusal; a healthy start never
+ * comes here.
+ */
 export function reportEngineProblem(problem: EngineProblem, binPath: string): void {
   const previous = problems.get(problem.family)
   const damaged = problem.reason === 'files-damaged'
+  if (damaged && problem.exit !== ENGINE_NOT_STARTED) invalidateBinaryVerification(binPath)
   // #532: the classifier never sets `afterInstall`; only the store knows the program is a fresh copy.
   // #670: once that copy was refused as damaged, the verdict keeps saying so until it is dropped.
   // T8.8 E13: a damaged pin folder (`pinFolder`) never says so: its copy was whole and lost a file since (an antivirus
@@ -406,7 +464,7 @@ export function reportDamagedEngineFiles(
     family,
     reason: 'files-damaged',
     os: osOf(platform),
-    exit: 'not started',
+    exit: ENGINE_NOT_STARTED,
     ...(about.pinFolder === true ? { pinFolder: true } : {})
   }
   reportEngineProblem(problem, binPath)

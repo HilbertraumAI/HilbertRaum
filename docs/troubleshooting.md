@@ -199,8 +199,26 @@ checksum-verified copy is refused as damaged too, so its files are probably not 
 offers no second reinstall. On Windows this usually means an outdated Visual C++ Redistributable
 whose files are present: install the current one (above), then choose Check again. An antivirus
 program that removed one of the engine's files is the other common cause; its own window says
-so and lets you restore the file. On Linux and macOS, check that the drive's file system kept the
+so and lets you restore the file. If you cannot tell which of the two it is, choose **Check
+again**: HilbertRaum then checks the engine's files anew, and if one is gone it says so and offers to
+install the engine again. On Linux and macOS, check that the drive's file system kept the
 engine's files intact (copy it to an internal disk and try from there).
+
+**"It was just installed, and one of its files is already missing or damaged".** The new copy was
+complete when it was installed, and a file of it has gone or changed since. Most often an antivirus
+program took it.
+1. Open your antivirus program and look at its history or quarantine. If it lists a file from the
+   `runtime/` folder on the drive, allow the file there and restore it. Then choose **Check again**.
+2. If there is nothing to restore, or the message stays, allow the engine's files in that program first
+   and then choose **Install the AI engine again** (for the voice engine: **Install the voice engine
+   again**).
+3. If the message comes back after that, the program took the file again. HilbertRaum unpacks a new copy
+   in a folder of its own beside the engine (`win.new`, `mac.new` or `linux.new`), so allowing one file
+   by its place on the drive does not cover the next copy. Allow the whole `runtime/` folder on the
+   drive, then install the engine again. On a computer that others manage, ask them to do it.
+
+Without such a program, a drive that is failing or was pulled out too early is the likelier cause: copy
+your workspace to another disk before you go on.
 
 **macOS: "It needs a newer version of macOS".** Update macOS, then choose Check again.
 

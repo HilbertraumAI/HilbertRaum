@@ -1193,6 +1193,11 @@ export const tr: UiCatalog<'tr'> = {
     'Motor az önce kuruldu ve yine de başlayamıyor; bu yüzden sorunun nedeni büyük olasılıkla ' +
     'dosyaları değil. Güncel olmayan bir Microsoft Visual C++ Redistributable (x64) paketi de ' +
     'buna yol açabilir: güncel sürümü kurun, ardından “Yeniden kontrol et” düğmesine tıklayın.',
+  'models.engineProblem.filesMissingAfterInstall':
+    'Motor az önce kuruldu, ancak dosyalarından biri şimdiden eksik veya hasarlı. Bu ' +
+    'bilgisayardaki bir güvenlik programı (örneğin bir virüsten koruma programı) dosyayı kaldırmış ' +
+    'veya değiştirmiş olabilir. Öyleyse önce o programda motorun dosyalarına izin verin. Ardından ' +
+    'motoru yeniden kurun.',
   'models.engineProblem.reinstall': 'Yapay zekâ motorunu yeniden kur',
   'models.engineProblem.voiceReinstall': 'Ses motorunu yeniden kur',
   'models.engineProblem.reinstalled': 'Yapay zekâ motoru yeniden kuruldu.',
@@ -3347,6 +3352,12 @@ export const tr: UiCatalog<'tr'> = {
     'güncelleme dosyanız yoksa {address}/from/{version} adresinden indirebilirsiniz. Bu sürücüde ' +
     'hiçbir zaman daha yeni bir sürüm kullanılmadıysa dosyaları olduğu gibi bırakın ve sürücüdeki ' +
     'docs klasöründe bulunan sorun giderme kılavuzuna bakın.',
+  'main.workspace.schemaUnreadableNoImport':
+    'Parolanız doğru, ancak HilbertRaum’un bu sürümü çalışma alanını okuyamıyor. Çalışma alanı ' +
+    'büyük olasılıkla en son daha yeni bir sürümle kullanıldı. Çalışma alanınız değişmedi. Açmak ' +
+    'için daha yeni sürüme ihtiyacınız var. Bu sürücüde hiçbir zaman daha yeni bir sürüm ' +
+    'kullanılmadıysa dosyaları olduğu gibi bırakın ve sürücüdeki docs klasöründe bulunan sorun ' +
+    'giderme kılavuzuna bakın.',
   'main.workspace.vaultMissing':
     'Parolanız doğru, ancak çalışma alanının şifreli dosyası sürücüde yok ve onu kurtarmak için ' +
     'hiçbir kopya kalmadı. Yeni bir çalışma alanı oluşturmayın. Dosyayı yerine koyun veya çalışma ' +
@@ -3379,6 +3390,9 @@ export const tr: UiCatalog<'tr'> = {
     'Bu çalışma alanı en son HilbertRaum’un daha yeni bir sürümüyle kullanıldı, bu yüzden bu sürüm ' +
     'onu açamıyor. Çalışma alanınız değişmedi. Açmak için önce bu sürücüde başlatılan güncellemeyi ' +
     'tamamlayın: “Güncellemeye devam et” seçeneğini seçin.',
+  'main.workspace.newerNoImport':
+    'Bu çalışma alanı en son HilbertRaum’un daha yeni bir sürümüyle kullanıldı, bu yüzden bu ' +
+    'sürüm onu açamıyor. Çalışma alanınız değişmedi. Açmak için daha yeni sürüme ihtiyacınız var.',
   'main.workspace.createFailed': 'Çalışma alanı oluşturulamadı.',
   'main.workspace.passwordTooShort': 'Parola en az {min} karakter olmalıdır.',
   'main.workspace.exists':

@@ -1305,6 +1305,11 @@ export const it: UiCatalog<'it'> = {
     'la causa non sono i suoi file. Può dipendere anche da un Microsoft Visual C++ ' +
     'Redistributable (x64) non aggiornato: installa quello attuale, poi scegli «Controlla di ' +
     'nuovo».',
+  'models.engineProblem.filesMissingAfterInstall':
+    'Il motore è appena stato installato e uno dei suoi file già manca o è danneggiato. Un ' +
+    'programma di sicurezza su questo computer (ad esempio un antivirus) potrebbe averlo rimosso o ' +
+    'modificato. In questo caso, consenti prima i file del motore in quel programma. Poi installa ' +
+    'di nuovo il motore.',
   'models.engineProblem.reinstall': 'Installa di nuovo il motore IA',
   'models.engineProblem.voiceReinstall': 'Installa di nuovo il motore vocale',
   'models.engineProblem.reinstalled': 'Il motore IA è stato installato di nuovo.',
@@ -3594,6 +3599,12 @@ export const it: UiCatalog<'it'> = {
     'scaricarne uno da {address}/from/{version}. Se su questa unità non è mai stata usata una ' +
     'versione più recente, lascia i file come sono e consulta la guida alla risoluzione dei problemi ' +
     'nella cartella docs dell’unità.',
+  'main.workspace.schemaUnreadableNoImport':
+    'La tua password è corretta, ma questa versione di HilbertRaum non può leggere l’area di ' +
+    'lavoro. Probabilmente è stata usata l’ultima volta con una versione più recente. La tua area ' +
+    'di lavoro non è stata modificata. Per aprirla, ti serve la versione più recente. Se su ' +
+    'questa unità non è mai stata usata una versione più recente, lascia i file come sono e ' +
+    'consulta la guida alla risoluzione dei problemi nella cartella docs dell’unità.',
   'main.workspace.vaultMissing':
     'La tua password è corretta, ma il file crittografato dell’area di lavoro manca dall’unità e non ' +
     'è rimasta nessuna copia da cui recuperarlo. Non creare una nuova area di lavoro. Rimetti il ' +
@@ -3628,6 +3639,10 @@ export const it: UiCatalog<'it'> = {
     'quindi questa versione non può aprirla. La tua area di lavoro non è stata modificata. Per ' +
     'aprirla, completa prima l’aggiornamento avviato su questa unità: scegli «Continua ' +
     'l’aggiornamento».',
+  'main.workspace.newerNoImport':
+    'Questa area di lavoro è stata usata l’ultima volta con una versione più recente di ' +
+    'HilbertRaum, quindi questa versione non può aprirla. La tua area di lavoro non è stata ' +
+    'modificata. Per aprirla, ti serve la versione più recente.',
   'main.workspace.createFailed': 'Non è stato possibile creare l’area di lavoro.',
   'main.workspace.passwordTooShort': 'La password deve avere almeno {min} caratteri.',
   'main.workspace.exists':

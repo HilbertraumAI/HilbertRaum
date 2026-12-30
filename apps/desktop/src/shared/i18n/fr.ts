@@ -1348,6 +1348,11 @@ export const fr: UiCatalog<'fr'> = {
     'sont donc probablement pas en cause. Un Microsoft Visual C++ Redistributable (x64) obsolète ' +
     'peut aussi provoquer ce problème\u00A0: installez la version actuelle, puis choisissez ' +
     '«\u00A0Vérifier à nouveau\u00A0».',
+  'models.engineProblem.filesMissingAfterInstall':
+    'Le moteur vient d’être installé et l’un de ses fichiers est déjà manquant ou endommagé. Un ' +
+    'programme de sécurité sur cet ordinateur (un antivirus, par exemple) l’a peut-être supprimé ' +
+    'ou modifié. Si c’est le cas, autorisez d’abord les fichiers du moteur dans ce programme. ' +
+    'Réinstallez ensuite le moteur.',
   'models.engineProblem.reinstall': 'Réinstaller le moteur d’IA',
   'models.engineProblem.voiceReinstall': 'Réinstaller le moteur vocal',
   'models.engineProblem.reinstalled': 'Le moteur d’IA a été réinstallé.',
@@ -3739,6 +3744,13 @@ export const fr: UiCatalog<'fr'> = {
     'vous pouvez en télécharger un à l’adresse {address}/from/{version}. Si aucune version plus ' +
     'récente n’a jamais été utilisée sur ce disque, laissez les fichiers tels quels et consultez le ' +
     'guide de dépannage dans le dossier docs du disque.',
+  'main.workspace.schemaUnreadableNoImport':
+    'Votre mot de passe est correct, mais cette version de HilbertRaum ne peut pas lire l’espace ' +
+    'de travail. Cet espace de travail a probablement été utilisé pour la dernière fois avec une ' +
+    'version plus récente. Votre espace de travail n’a pas été modifié. Pour l’ouvrir, il vous ' +
+    'faut la version plus récente. Si aucune version plus récente n’a jamais été utilisée sur ce ' +
+    'disque, laissez les fichiers tels quels et consultez le guide de dépannage dans le dossier ' +
+    'docs du disque.',
   'main.workspace.vaultMissing':
     'Votre mot de passe est correct, mais le fichier chiffré de l’espace de travail est absent du ' +
     'disque, et aucune copie ne permet de le récupérer. Ne créez pas de nouvel espace de travail. ' +
@@ -3779,6 +3791,10 @@ export const fr: UiCatalog<'fr'> = {
     'HilbertRaum, c’est pourquoi cette version ne peut pas l’ouvrir. Votre espace de travail n’a pas ' +
     'été modifié. Pour l’ouvrir, terminez d’abord la mise à jour lancée sur ce disque\u00A0: ' +
     'choisissez «\u00A0Poursuivre la mise à jour\u00A0».',
+  'main.workspace.newerNoImport':
+    'Cet espace de travail a été utilisé pour la dernière fois avec une version plus récente de ' +
+    'HilbertRaum, c’est pourquoi cette version ne peut pas l’ouvrir. Votre espace de travail n’a ' +
+    'pas été modifié. Pour l’ouvrir, il vous faut la version plus récente.',
   'main.workspace.createFailed': 'L’espace de travail n’a pas pu être créé.',
   'main.workspace.passwordTooShort': 'Le mot de passe doit comporter au moins {min} caractères.',
   'main.workspace.exists':

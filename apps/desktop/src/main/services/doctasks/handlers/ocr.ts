@@ -16,6 +16,7 @@ import type { OcrPage, OcrTurn } from '../../ocr'
 import { readUpright } from '../../ocr/upright'
 import { shredFile } from '../../workspace-vault'
 import { resolveStoredCopy } from '../../ingestion/stored-copy'
+import { isBareDocumentId } from '../../ingestion/stored-copy-leaf'
 import { isAbortError } from '../../chat'
 import { log } from '../../logging'
 import type { DocTaskCtx, InternalTask } from '../context'
@@ -179,6 +180,8 @@ async function readStoredPdfBytes(documentId: string, ctx: DocTaskCtx): Promise<
     if (stored) {
       if (stored.encrypted) {
         if (!cipher) throw new Error(tMain('main.task.sourceUnreadable'))
+        // #1054: the transient is named after the id (`isBareDocumentId`).
+        if (!isBareDocumentId(documentId)) throw new Error(tMain('main.task.sourceUnreadable'))
         const transient = join(storeDir, `${documentId}.parse-ocr.pdf`)
         // #237: registered so a lock/quit that outlasts the doc-task settle still sweeps it.
         const op = ingestionDeps.plaintextOps?.register('doc-task')
