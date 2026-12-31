@@ -1177,7 +1177,7 @@ export class EngineDownloadManager {
     const controller = new AbortController()
     this.active = { jobId: job.jobId, controller }
     this.runSettled = false // F-33: busy until run() actually settles (not just until cancelled)
-    this.deps.log?.('Engine download started', {
+    this.deps.log?.(opts.archiveSource ? 'Engine install from a file started' : 'Engine download started', {
       jobId: job.jobId,
       families: steps.map((s) => `${s.family}:${s.plan.os}/${s.plan.arch}/${s.plan.backend}`),
       ...(reinstall ? { reinstall } : {}),
@@ -1309,7 +1309,7 @@ export class EngineDownloadManager {
       job.status = 'cancelled'
       this.noteEnd(job, 'cancelled')
       if (this.active?.jobId === jobId) this.active.controller.abort()
-      this.deps.log?.('Engine download cancelled', { jobId })
+      this.deps.log?.(job.way === 'file' ? 'Engine install from a file cancelled' : 'Engine download cancelled', { jobId })
     }
     return { ...job }
   }
@@ -2166,7 +2166,8 @@ export class EngineDownloadManager {
       this.noteEnd(job, 'install')
     }
     this.deps.log?.('Engine install failed', {
-      error: String(err),
+      // #1118: a step's own message speaks of a download, and no window shows it for an install from a file.
+      error: job.way === 'file' && err instanceof EngineStepError ? err.reason : String(err),
       ...(keep ? { kept: 'the only whole copies, for the next attempt or start' } : {})
     })
     return 'failed'
