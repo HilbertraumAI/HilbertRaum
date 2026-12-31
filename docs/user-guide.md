@@ -122,8 +122,9 @@ enter your password on a single unlock screen.
 
 **If the screen says "This computer also holds a HilbertRaum workspace of its own":** HilbertRaum was
 used on this computer without the drive before. Started from the drive, it opens the drive's workspace;
-the other one stays as it is. The same lines say how to open the other one. HilbertRaum doesn't show
-this on a Mac.
+the other one stays as it is. The same lines say how to open the other one. Don't skip the first
+step, quitting HilbertRaum: only one HilbertRaum runs at a time, so a second start just brings the open
+window to the front. HilbertRaum doesn't show these lines on a Mac.
 
 ---
 

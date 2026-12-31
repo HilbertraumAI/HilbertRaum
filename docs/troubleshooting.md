@@ -485,11 +485,16 @@ documents from one computer are then not there on the next.
 4. Copy its `workspace` folder to the top of the stick, **and** its file `config/workspace.json` into the
    stick's `config` folder. The two belong together: `config/workspace.json` holds the key, and without it
    no password opens the workspace. Do this only when the stick holds no workspace of its own yet; if it
-   does, don't replace it, because its chats and documents would be lost. Copy the `models` folder too if
-   you don't want to download the models again.
-5. Start HilbertRaum from the stick with that start file, unlock with the same password, and check that
-   your chats and documents are there. If the **AI Model** screen says that the AI engine is missing,
-   install it there.
+   does, don't replace it, because its chats and documents would be lost. Then copy what else you use:
+   `user-skills` if you added skills of your own, `zim` if you keep knowledge packs there, and `models` if
+   you don't want to download the models again. What you leave out stays on the computer. From the stick,
+   HilbertRaum then shows "Files missing" for a skill, and "File missing" for a knowledge pack as soon as you
+   use the stick on another computer.
+5. Start HilbertRaum from the stick with that start file and unlock with the same password. Check that your
+   chats and documents are there, **and** that **Settings → Privacy & data** now says "Your data is on the
+   drive HilbertRaum runs from". If it says "on this computer", HilbertRaum opened the old copy: quit it and
+   start it from the stick again. The AI engine and the files for reading scans are not part of the move; if a
+   screen says that they are missing, install them there.
 6. The copy on the computer is still there, locked with the same password. While it is, the lock screen
    says "This computer also holds a HilbertRaum workspace of its own" (not on a Mac). Remove it only when
    you are sure that you don't need it any more: delete `workspace` and `config/workspace.json` in the
