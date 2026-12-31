@@ -222,6 +222,14 @@ does work in 0.1.67 is told in its own section below. The ten entries about it s
   refuse because of an access rule, for example. This concerned a link that was itself to be deleted and a link inside
   a deleted folder. The link now stays, and so does everything it leads to. HilbertRaum makes no such links itself
   (#1141).
+- **HilbertRaum says "on this computer" when your data is on the computer.** If you start the downloaded app without a
+  drive that was set up for it, your chats, documents and models are kept in your user account on the computer, but the
+  app said "Everything stays on this drive". The lock screen, the first steps, the messages when something goes wrong and
+  **Settings → Privacy & data** now name the right place. If you started the app from a stick, the lock screen also says
+  that your workspace is not on that stick. **Settings → Privacy & data** now says in words where your data is. On a
+  prepared drive, one line is new: if the computer also holds a HilbertRaum workspace of its own, the lock screen tells
+  you, and how to open that one (not on a Mac). Some other texts, for example about documents and models, still say
+  "drive". The troubleshooting guide says how to bring your data from the computer to a stick (#1146).
 
 ## [0.1.67] — 2026-12-30
 

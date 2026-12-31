@@ -23,8 +23,9 @@ a portable drive. Your prompts, documents, embeddings, and chat history stay loc
   use the larger, more capable model. The app checks your laptop and picks the best fit for you.
 - **A free USB port** — ideally **USB-3** (the blue port) for the best speed.
 
-You do **not** need an internet connection, an account, or a credit card to use the app. Nothing you
-type or import ever leaves the drive.
+You do **not** need an internet connection, an account, or a credit card to use the app. Everything
+stays where HilbertRaum keeps your data: on your drive, or on this computer. **Settings → Privacy &
+data** shows which, and the folder.
 
 > Setting it up yourself from the source code instead? That's the **DIY** path — see the project
 > [README](../README.md), which covers downloading the models and pointing the app at them.
@@ -74,6 +75,12 @@ prepared drive:
 3. A fresh download has **no AI models yet** — the app starts in demo mode. Get the models either
    with the `prepare-drive --with-assets` script (README step 2) or from inside the app on the
    **AI Model** screen (each download asks first and is checksum-verified).
+4. **Where your data goes:** a downloaded app keeps your data and the models **on the computer**, in
+   your user account, also when you start it from a USB stick. The stick then holds only the app, and
+   the lock screen says so when the app can tell. Only on a drive set up for HilbertRaum (README step 2,
+   or a Kit) does everything lie on the drive. If your data is on the computer and you want it on a
+   stick, see "My data is on the computer, not on my stick" in
+   [`troubleshooting.md`](troubleshooting.md).
 
 ### From a normal install
 Launch the app from your Start menu / Applications folder as usual.
@@ -81,16 +88,21 @@ Launch the app from your Start menu / Applications folder as usual.
 > The launcher finds the drive **from its own location** every time, so the same drive works no
 > matter which drive letter it gets. It sets `HILBERTRAUM_DRIVE_ROOT` for you — nothing to configure.
 
+> **"This drive" and "this computer".** This guide is written for a prepared drive, so it says "on this
+> drive" and "on the drive". When your data is on the computer, read "on this computer" there. The app
+> itself says "on this computer" on the screens that tell where your data is; some of its other texts,
+> for example about documents and models, still say "drive".
+
 ---
 
 ## 3. First run — guided setup
 
 The first launch walks you through a short, full-window setup:
 
-1. **Welcome.** A quick orientation: everything stays on this drive — no internet, no
-   account, no tracking. Click **Get started**.
+1. **Welcome.** A quick orientation: everything stays on this drive (or on this computer, when
+   HilbertRaum keeps your data there) — no internet, no account, no tracking. Click **Get started**.
 2. **Create your password.** This password locks everything in your workspace — chats,
-   settings, and the stored copies of your imported documents — on the drive. (Model files
+   settings, and the stored copies of your imported documents. (Model files
    are not encrypted — they are public weights, not your data. The local diagnostics log is
    encrypted along with your workspace.) The password is
    **never stored** anywhere, and if you forget it the data cannot be recovered — that's
@@ -108,6 +120,11 @@ The first launch walks you through a short, full-window setup:
 Setup ends in **Chat**, ready for your first question. On every later launch you just
 enter your password on a single unlock screen.
 
+**If the screen says "This computer also holds a HilbertRaum workspace of its own":** HilbertRaum was
+used on this computer without the drive before. Started from the drive, it opens the drive's workspace;
+the other one stays as it is. The same lines say how to open the other one. HilbertRaum doesn't show
+this on a Mac.
+
 ---
 
 ## 4. Finding your way around
@@ -118,7 +135,8 @@ HilbertRaum mark at the top is the **Home** button. Settings has five tabs: **Ge
 **Privacy & data**, **Skills**, **Updates** (§14) and **Diagnostics (advanced)** (see §10).
 
 A quiet **🔒 Local · Offline** status sits in the chat header. Hover it for the short version — *"Everything stays on this drive. No internet
-connection is used."* — or click it to open the full privacy details. If you have enabled
+connection is used."* (or *"… on this computer. …"*, when your data is there) — or click it to open the
+full privacy details. If you have enabled
 internet access for downloads, it says so honestly: **Local · Downloads allowed**
 (your chats and documents stay local either way).
 
