@@ -472,7 +472,7 @@ code, pre, kbd { font-family: var(--font-mono); }
 
 /* AI Model screen (width: the shared `.screen` frame, §14) */
 .model-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 16px; padding: 12px 16px; }
-.model-card > .tech-details { grid-column: 1 / -1; }
+.model-card > .tech-details, .model-card > .error-banner-region > .banner { grid-column: 1 / -1; }
 .model-row-actions { display: flex; align-items: center; gap: 8px; }
 .model-row-actions:empty { display: none; }
 .model-row-actions .download-progress { max-width: 320px; }
