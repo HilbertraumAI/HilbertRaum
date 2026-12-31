@@ -10,6 +10,7 @@ import {
   type PlaceQuestionInput
 } from '../../src/main/services/place-question'
 import type { ReconcileFileSystem } from '../../src/main/services/updates/reconcile'
+import type { StagingStats } from '../../src/main/services/updates/staging'
 import { resolvePaths } from '../../src/main/services/workspace'
 import { buildPolicyJson } from '../../src/main/services/drive'
 import { hangBudgetMs, within } from '../helpers/hang-budget'
@@ -24,7 +25,9 @@ const VERSION = '0.2.0'
 const WINDOWS_APP = `HilbertRaum-${VERSION}-portable.exe`
 const LINUX_APP = `HilbertRaum-${VERSION}.AppImage`
 
-const slashes = (path: string): string => path.split('\\').join('/').replace(/(.)\/$/, '$1')
+/** One spelling for a path of either system. The module joins with the slash of the machine the test runs on, so on Linux
+ *  a file of the made-up `E:\` is asked for as `E:\/config`. */
+const slashes = (path: string): string => path.replace(/[\\/]+/g, '/').replace(/(.)\/$/, '$1')
 
 interface Disk {
   /** The app file as the folder lists it, where the start names it in other letters. */
@@ -58,8 +61,18 @@ function madeUp({ files = {}, links = {}, refused = [], silent = [], free = 64e9
     if (linked.has(at)) return 'link'
     return entries.has(at) ? (entries.get(at) === null ? 'folder' : 'file') : null
   }
-  const stats = (kind: string, size: number): never =>
-    ({ size: BigInt(size), isFile: () => kind === 'file', isDirectory: () => kind === 'folder', isSymbolicLink: () => kind === 'link' }) as never
+  const stats = (kind: string, size: number): StagingStats => ({
+    size: BigInt(size),
+    nlink: 1n,
+    ino: 0n,
+    dev: 0n,
+    isFile: () => kind === 'file',
+    isDirectory: () => kind === 'folder',
+    isSymbolicLink: () => kind === 'link'
+  })
+  const unused = async (): Promise<never> => {
+    throw new Error('the question changes nothing')
+  }
   const sizeOf = (path: string): number => Buffer.byteLength(entries.get(slashes(path)) ?? '')
   const missing = (): never => {
     throw Object.assign(new Error('not there'), { code: 'ENOENT' })
@@ -81,8 +94,11 @@ function madeUp({ files = {}, links = {}, refused = [], silent = [], free = 64e9
         read: async (buffer: Buffer, offset: number, length: number, position: number) => ({
           bytesRead: bytes.copy(buffer, offset, position, position + length)
         }),
-        close: async () => undefined
-      } as never
+        close: async () => undefined,
+        write: unused,
+        sync: unused,
+        chmod: unused
+      }
     },
     statfs: async () => ({ bsize: 1_000, bavail: free / 1_000 })
   }
