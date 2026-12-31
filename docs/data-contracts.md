@@ -3515,7 +3515,9 @@ AS-BUILT shapes; P5 was renderer/i18n-only — no shared-shape changes.
   (frozen snapshots), review summary (fixed-order decision counts, `lastExportedAt` =
   newest PRIOR export), item-by-item (links resolve to 1-based register indexes; option
   filters honest — hidden unreviewed items are COUNTED, their register relations kept),
-  evidence + source registers, coverage/limitations (creation-time facts + an explicit
+  evidence + source registers, coverage/limitations (creation-time facts, with two derived
+  flags since #1140: `honesty.beginningOnly`, the stored coverage's `truncated`, and
+  `honesty.severalDocuments`, more than one document in the evidence register; + an explicit
   not-re-verified statement — the freshness engine is P4), generation (absent → null →
   "Unavailable"), integrity. `EVIDENCE_PACK_SCHEMA_VERSION = 1` stamps the pack AND the
   `evidence_exports.schema_version` column.
