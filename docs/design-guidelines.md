@@ -341,7 +341,12 @@ The current dark palette survives as the dark theme (lightly tuned per §4.3).
 - **Error announcements (#151 D-5).** Error slots use the shared always-mounted `ErrorBanner`
   (`components/ErrorBanner.tsx`), never the raw `{error && <Banner tone="error">…}` idiom —
   a freshly inserted pre-filled alert is missed by many screen readers (M-U1); the mounted
-  region announces the FIRST failure too. **`role="status"` is itself a live region** (implicit
+  region announces the FIRST failure too. The region (`ErrorRegion`, for a caller that fills it
+  itself) is `aria-live="assertive" aria-atomic="true"` and has `role="alert"` only where it comes
+  into the page already holding its message: Chromium raises an alert event for every
+  `role="alert"` element that comes into the page, an empty one too, and none for a filled region
+  without the role (#1093).
+  **`role="status"` is itself a live region** (implicit
   `aria-live="polite"`), so NOTHING inside an always-mounted region may carry `role="status"`
   or `role="alert"`: the nearest live-region ancestor governs, and a nested one is inserted
   already holding its text, which reintroduces M-U1 one level down. `ErrorBanner` shipped that
@@ -410,8 +415,18 @@ Diagnostics free space agree to the digit. The download dialog used to divide by
 whole number, so a 14.4 GB card offered "13 GB": under, the direction that lets a too-full drive
 look fine. Memory and graphics-memory figures are a different quantity and stay binary.
 
+**"This drive" only where the data is on a drive (#1146).** Without a prepared drive HilbertRaum keeps
+the workspace, the models and everything else on the computer, in the user's account. So a new text that
+says "this drive" or "the drive" gets a second form, `<key>@computer`, in all ten catalogs
+(`architecture.md` i18n record §3.1), unless it is true only on a prepared drive (its policy, its
+updates). Better still, write the sentence so that it needs no place. The second form says "on this
+computer", "HilbertRaum's data folder" or "your user account", never "app data" on its own; where the
+drive's text gives advice ("check that the drive is connected"), the form gives the advice that helps on
+a computer. A sentence about the drive the app was started from shows only when that is known for certain.
+
 **Ambient privacy signal:** subtle lock/shield glyph + "Local · Offline", neutral color.
-Hover/click popover: "Everything stays on this drive. No internet connection is used."
+Hover/click popover: "Everything stays on this drive. No internet connection is used." (with the data
+on the computer: "Everything stays on this computer. …").
 **[adapted — placement superseded, #151 D-4]** The signal lives at the **foot of the nav
 rail** on every screen (§11.7/§12.1), NOT in the chat header as originally written here;
 when the user has enabled network for model downloads it says so honestly (e.g. "Downloads
@@ -436,7 +451,13 @@ Qualität bleibt top.").
   KI-Modell) · document → Dokument · re-index → neu indexieren · offline → offline ·
   "Ask my documents" → „Meine Dokumente fragen“ · lock/unlock → sperren/entsperren ·
   password → Passwort · settings → Einstellungen · plaintext (developer) mode →
-  unverschlüsselt (Entwickler) · demo mode → Demo-Modus (one spelling, #829).
+  unverschlüsselt (Entwickler) · demo mode → Demo-Modus (one spelling, #829) ·
+  data folder → Datenordner · user account → Benutzerkonto (#1146).
+- **The same two terms in the other languages (#1146):** data folder / user account →
+  es carpeta de datos / cuenta de usuario · fr dossier de données / compte d’utilisateur ·
+  it cartella dei dati / account utente · nl gegevensmap / gebruikersaccount ·
+  pl folder danych / konto użytkownika · ru папка данных / учетная запись пользователя ·
+  tr veri klasörü / kullanıcı hesabı · uk папка даних / обліковий запис користувача.
 - **EP-1 review glossary** (native pass, P5 2026-07-18 — the legal-adjacent register for the
   evidence-review surface; the CANONICAL record — the `de.ts` header comment mirrors it):
   evidence → **Nachweis(e)** — the NOUN „Beleg“ is banned; the verb „belegen“ is the
@@ -1800,7 +1821,23 @@ something the pinned build doesn't back. The acknowledgement is required for the
 model's is: this is the one place kiwix-tools' GPL-3.0-or-later terms are surfaced at all. The
 network gate reuses the Models screen's own copy verbatim (`lib/downloadGate.ts`, extracted from
 `ModelsScreen.tsx` so the two surfaces read one computation) — "disabled by policy" and "turn it
-on in Settings" must never diverge by entry point. The Models-screen row is a `<p className=
+on in Settings" must never diverge by entry point. While the gate is closed the buttons themselves
+(the panel's Install, the row's "Install…", and "Try again" on both) are disabled, with the reason
+as their tooltip and in a hint line under them (#1105; on the Models screen in the engine notices'
+`.engine-install` group): a user must not open a dialog that cannot be confirmed. After a failed install
+"Try again" stands under the lines that say what happened, so the reason stays directly under it at every
+width (#1137). No reason is
+stated until the policy is read, and none when that read fails; the OCR row keeps the same rule.
+They are also disabled while the tools' details are missing; after a failed read they stay enabled, and a
+press reads the details again and then opens the dialog, or names the reason if downloads turn out to be
+blocked (#1137). After such a press the reason stands in the status region below: the pressed button is
+disabled, and nothing else would tell a screen reader why. At mount it stays outside, or it would be read
+out at every opening. The hook's error (the details could not be read, or a start was refused) shows in the same
+place, as `.hint.error` in an always-mounted
+`role="status"` region (§6, "Error announcements"). A Cancel that fails with an error shows there too, under
+the progress of the install that runs on (#1137); the end of that install drops it. A Cancel that comes while
+the new files are being put in place raises no error and still says nothing. The dialog keeps its own disabled
+state as a second guard. The Models-screen row is a `<p className=
 "hint">`-styled block, not a `Banner`, deliberately lighter than the chat/voice engine banners
 above it — the tools are optional in a way the chat engine is not, and the row must read as
 secondary. `lib/useKnowledgePackToolsInstall.ts` is the shared poll/cancel/remembered-job hook
@@ -2074,9 +2111,19 @@ Engineering record: `architecture.md` "Engine load failures" §8.
    replaces the `cpu/` net too when the OS refused it (alone, when the main build ran fine), so the
    same sentence follows a fresh `cpu/` copy that is refused again. Check again checks the `cpu/` net
    when it is the only program refused, instead of saying the engine runs again.
+   **One exception (#1026, owner 2026-12-27): a fresh copy that lost a file.** When the check before the
+   start found one of its files gone or changed, the files ARE the cause, and a security program on the
+   computer most often is behind it. Then the reinstall is offered again, however often that happens, and
+   the sentence gives the order that can end it: "It was just installed, and one of its files is already
+   missing or damaged. A security program on this computer (an antivirus program, for example) may have
+   removed or changed it. If so, first allow the engine's files in that program. Then install the engine
+   again." "If so" leaves the way open for everyone without such a program. It names no button (one sentence
+   serves both engines) and does not point to the guide, which holds the rest: a file restored from
+   quarantine needs only Check again, and what to do when the program takes the file again. Where the
+   drive's policy forbids the download, the sentence is point 2's, with the guide.
 5. **Copy:** `models.engineProblem.{filesDamagedReinstall, filesDamagedAfterInstall,
-   filesDamagedAfterInstallWin, reinstall, voiceReinstall, reinstalled, voiceReinstalled}`,
-   `diag.engine.reason.filesDamagedAfterInstall`, `main.engine.nothingToRepair` (en + de).
+   filesDamagedAfterInstallWin, filesMissingAfterInstall, reinstall, voiceReinstall, reinstalled,
+   voiceReinstalled}`, `diag.engine.reason.filesDamagedAfterInstall`, `main.engine.nothingToRepair`.
    **Tests:** `EngineProblem.test.tsx` "Install the engine again (#532)".
 
 ### 11.18 A file attached in a chat that can't be read yet — design record (IMPLEMENTED 2026-10-05, #570–#573)
@@ -2471,6 +2518,11 @@ macOS notice's values", §3.7, §5.7, §5.8, §8.4. Cite this section as **§11.
   link in the card's footer, "Updates and help…" (the create form has the same link); and in the banner
   of the card "HilbertRaum could not start", for the cause `other` only. The calm unlock card gains one
   line, not three (`app-updates.md` §3.4).
+- **The start file on Linux** (owner 2026-12-29). Texts name the start file "Start HilbertRaum" in every
+  language and on every system. On Linux a help that tells the user to double-click it (all but
+  `UPD-NOT-A-DRIVE`'s) is followed by one paragraph of its own (`updates.notice.linuxStartFile`), which
+  names the file `start-hilbertraum.sh`; the help itself stays one text for all systems. The menu entry it names is GNOME's own label in that
+  language, never our translation. Values: `app-updates.md` §5.7 "The start file on Linux".
 - **One primary per view** (§6). The import button is primary in Settings → Updates and in the sheet,
   and secondary inside a failure banner, where the card's own action (Unlock, Create) stays the primary,
   and while the old-file question stands, whose "Use this file anyway" is then the primary (secondary
@@ -2921,7 +2973,7 @@ screen now keeps the active chat model pinned above a compact library of alterna
   on it, and the model's own row may be filtered away or collapsed. Presentation is derived from
   the polled job (no second copy of it), independently of the row's state/withdrawal guards, so a
   refresh that returns the model as `installed` or stops listing it cannot erase the result; the
-  last known display name, falling back to the model id, keeps it named. ONE alert element is
+  last known display name, falling back to the model id, keeps it named. ONE live region is
   mounted for the panel's whole lifetime — empty during progress, filled on the terminal
   transition — so the outcome is announced on an element that was already in the tree. While the
   panel owns a job the row does not repeat its progress or result. **Naming the model (#315):**

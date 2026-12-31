@@ -19,11 +19,23 @@ export interface SkillLoadOptions {
   userSkillsDir: string
 }
 
+/**
+ * The folder a row's stored `path` names in its skills folder, or null when that is no bare folder name (empty, `.`, a
+ * separator, a `..`), so it would lead to another folder. The one test of a stored folder name, for the delete (app-update
+ * T2.7 fix round, R2 M-2) and for the reads: the load and the export (#1048). Every `path` this app writes passes: the
+ * reconcile stores a folder's own name, a valid skill id.
+ */
+export function skillFolderIn(baseDir: string, name: string): string | null {
+  if (name === '' || name === '.' || name.includes('..') || /[\\/]/.test(name)) return null
+  return join(baseDir, name)
+}
+
 /** Absolute folder of a registry record (its source dir + the stored basename); null for an app record when the
- *  build has no app skills (app-update F-28: never the drive's `app-skills/`). */
+ *  build has no app skills (app-update F-28: never the drive's `app-skills/`), and for a stored name that is no bare
+ *  folder name ({@link skillFolderIn}). */
 export function skillRecordDir(record: SkillRecord, opts: SkillLoadOptions): string | null {
   const baseDir = record.source === 'app' ? opts.appSkillsDir : opts.userSkillsDir
-  return baseDir === null ? null : join(baseDir, record.path)
+  return baseDir === null ? null : skillFolderIn(baseDir, record.path)
 }
 
 // ---- Per-turn parse cache (perf) ------------------------------------------------------------
@@ -53,7 +65,8 @@ const parseCache = new Map<string, ParseCacheEntry>()
  */
 export function loadSkillPackage(record: SkillRecord, opts: SkillLoadOptions): SkillParseResult {
   const dir = skillRecordDir(record, opts)
-  // No app-skills folder in this build: the package is not there, the parser's own "not found" answer.
+  // No app-skills folder in this build, or a stored name that is no folder name (#1048): the package is not there, the
+  // parser's own "not found" answer.
   if (dir === null) return { ok: false, errors: ['SKILL.md was not found in the skill package'], notes: [] }
   let st: { mtimeMs: number; size: number }
   try {

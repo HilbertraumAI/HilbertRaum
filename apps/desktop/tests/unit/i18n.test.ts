@@ -1356,8 +1356,24 @@ describe('a quoted label is the real one — PR-7b’s update texts (app-update 
   // placeholder quotes nothing). A row's fourth entry lists labels the text may quote but need not: the stray-quote
   // check accepts them byte for byte and the naming check ignores them, as for the AI Model screen's rail word
   // (`nav.models`) that Russian and Ukrainian quote in a screen reference (design-guidelines §7; T8.7a B ruling 1).
+  // The Linux paragraph (owner 2026-12-29) names one more label, no text of ours: the entry of GNOME's file manager that
+  // runs a script, in GNOME's own words per language (nautilus' "_Run as a Program", its po files), since the user has
+  // to find it in that menu.
   const START_FILE = 'Start HilbertRaum'
-  type Label = MessageKey | typeof START_FILE
+  const GNOME_RUN = "GNOME's Run as a Program"
+  const GNOME_RUN_LABEL: Readonly<Record<UiLanguage, string>> = {
+    en: 'Run as a Program',
+    de: 'Als Anwendung ausführen',
+    fr: 'Exécuter comme un programme',
+    es: 'Ejecutar como un programa',
+    it: 'Esegui come programma',
+    nl: 'Als een programma draaien',
+    pl: 'Uruchom jako program',
+    tr: 'Program Olarak Çalıştır',
+    uk: 'Запустити як програму',
+    ru: 'Запустить как приложение'
+  }
+  type Label = MessageKey | typeof START_FILE | typeof GNOME_RUN
   const NAMES_ITS_LABELS: readonly UiLanguage[] = ['en', 'de', 'es', 'it', 'fr', 'nl', 'pl', 'tr', 'ru', 'uk']
   const PR_8A_NAMES: readonly UiLanguage[] = ['en', 'de', 'es', 'it', 'fr', 'nl', 'pl', 'tr', 'ru', 'uk']
   const TO_THE_IMPORT: readonly Label[] = ['gate.updates.title', 'updates.import.button']
@@ -1398,7 +1414,8 @@ describe('a quoted label is the real one — PR-7b’s update texts (app-update 
     ['updates.goBack.continue.textNoVersion', ['updates.goBack.continue.buttonNoVersion'], PR_8A_NAMES],
     ['updates.goBack.continue.help', [START_FILE], PR_8A_NAMES],
     ['updates.goBack.inProgress.help', ['updates.goBack.continue.button', START_FILE], PR_8A_NAMES],
-    ['updates.goBack.inProgress.helpNoVersion', ['updates.goBack.continue.buttonNoVersion', START_FILE], PR_8A_NAMES]
+    ['updates.goBack.inProgress.helpNoVersion', ['updates.goBack.continue.buttonNoVersion', START_FILE], PR_8A_NAMES],
+    ['updates.notice.linuxStartFile', [START_FILE, GNOME_RUN]]
   ]
   /** The text inside each pair of quotation marks, any house style ("…", “…”, „…“, «…», French «\u{A0}…\u{A0}»). */
   const quoted = (value: string): string[] =>
@@ -1406,7 +1423,8 @@ describe('a quoted label is the real one — PR-7b’s update texts (app-update 
 
   it.each(UI_LANGUAGE_CODES)('%s: each text quotes only the labels it names, as the catalog holds them', (code) => {
     const catalog = catalogOf(code)
-    const labelOf = (label: Label): string => (label === START_FILE ? START_FILE : catalog[label])
+    const labelOf = (label: Label): string =>
+      label === START_FILE ? START_FILE : label === GNOME_RUN ? GNOME_RUN_LABEL[code] : catalog[label]
     for (const [text, labels, names = NAMES_ITS_LABELS, mayQuote = []] of TEXTS) {
       const own = labels.map(labelOf)
       const accepted = [...own, ...mayQuote.map(labelOf)]
@@ -1430,6 +1448,23 @@ describe('a quoted label is the real one — PR-7b’s update texts (app-update 
     expect(sentences(twin.slice(firstTwo.length + 1))).toHaveLength(1)
     expect(twin).not.toContain('{')
     expect(twin).not.toContain(catalog['main.dialog.importUpdate'])
+  })
+
+  // The final review's F1 (owner 2026-12-27): while a line stands in the import button's place, X01 and C01 show without
+  // their sentences on that button and on the download address. What they say about the workspace, and C01's advice for a
+  // drive no newer version ever used, stay word for word; one sentence stands between: the newer version is needed.
+  it.each(UI_LANGUAGE_CODES)('%s: X01 and C01 without the import button keep their other sentences and name no button and no address (F1)', (code) => {
+    const catalog = catalogOf(code)
+    const sentences = (value: string): string[] => value.split(/(?<=\.) /)
+    const x01 = sentences(catalog['main.workspace.newer'])
+    const c01 = sentences(catalog['main.workspace.schemaUnreadable'])
+    const newer = sentences(catalog['main.workspace.newerNoImport'])
+    const schema = sentences(catalog['main.workspace.schemaUnreadableNoImport'])
+    const need = newer[2]
+    expect(newer).toEqual([...x01.slice(0, 2), need])
+    expect(schema).toEqual([...c01.slice(0, 3), need, c01.at(-1)])
+    expect(need).not.toMatch(/[{…"“”„«»:]/)
+    expect(need).not.toContain(catalog['main.dialog.importUpdate'])
   })
 })
 
@@ -1840,6 +1875,42 @@ describe('catalog hygiene (parity is otherwise enforced by typecheck)', () => {
         'placeholder mismatch in packs.added.none: [{count}], English []'
       ])
     })
+  })
+
+  // #1146: `<key>@computer` is what a text says with the data on the computer. The lookups pick it, so a text whose
+  // drive form was removed, or a form that asks for a value no caller passes, would never show.
+  it('every computer form belongs to a text of the catalog and asks for no value that text does not', () => {
+    const forms = Object.keys(en).filter((key) => key.includes('@'))
+    const problems = forms.flatMap((key) => {
+      const text = catalogOf('en')[key.replace(/@computer(?=\.(?:one|other)$|$)/, '')]
+      if (text === undefined) return [`${key}: no text of that name`]
+      const extra = placeholders(catalogOf('en')[key]).filter((name) => !placeholders(text).includes(name))
+      return extra.map((name) => `${key}: ${name} is not in the text`)
+    })
+    expect(forms.length).toBeGreaterThan(0)
+    expect(problems).toEqual([])
+  })
+
+  // The promise of #1146 to everyone who runs the app from a drive: nothing they read changes. Every text is looked up
+  // both ways in every language: on a drive it is the catalog's text under the key itself, and with the data on the
+  // computer it is the computer form where there is one, else the same text. (`t` names no plural form; `tCount` over the
+  // computer forms of a plural is in i18n-registry.test.ts.)
+  it.each(UI_LANGUAGE_CODES)('%s: on a drive every text reads as its key says; only the texts with a computer form change on the computer', (code) => {
+    const catalog = catalogOf(code)
+    const value = (name: string): string => `‹${name}›`
+    const filled = (text: string): string => text.replace(/\{(\w+)\}/g, (_raw, name: string) => value(name))
+    const wrong: string[] = []
+    let changed = 0
+    for (const key of Object.keys(catalog).filter((k) => !k.includes('@computer'))) {
+      const params = Object.fromEntries([...catalog[key].matchAll(/\{(\w+)\}/g)].map(([, name]) => [name, value(name)]))
+      const lookup = (place?: 'drive' | 'computer'): string => t(code, key as MessageKey, params, place)
+      const form = catalog[`${key}@computer`]
+      if (lookup() !== filled(catalog[key]) || lookup('drive') !== filled(catalog[key])) wrong.push(`${key} on a drive`)
+      if (lookup('computer') !== filled(form ?? catalog[key])) wrong.push(`${key} on the computer`)
+      if (form !== undefined && lookup('computer') !== lookup('drive')) changed++
+    }
+    expect(wrong).toEqual([])
+    expect(changed).toBe(Object.keys(en).filter((key) => key.endsWith('@computer')).length)
   })
 
   it('every .one plural key has its .other partner and vice versa (tCount contract)', () => {
@@ -2444,7 +2515,8 @@ const NON_GRAMMATICAL: Readonly<Record<string, { reason: string; keys: readonly 
       'review.progress',
       'review.summary.gateHint',
       'main.download.notEnoughSpace',
-      'main.engine.notEnoughSpace'
+      'main.engine.notEnoughSpace',
+      'gate.place.drive.tooSmall'
     ]
   }
 }
@@ -2587,9 +2659,10 @@ describe('CODE-8 net: a key that shows a number is a plural pair or on the revie
 
   it('every key that shows a number is a .one/.other pair or on NON_GRAMMATICAL', () => {
     const listed = new Set<string>(Object.values(NON_GRAMMATICAL).flatMap((group) => group.keys))
-    // A plural form is exempt: the row above proves src names none, so `tCount` picks each one.
+    // A plural form is exempt: the row above proves src names none, so `tCount` picks each one. A computer form
+    // (`<key>@computer`, #1146) is handed its text's own values, so the reason its text is listed for holds for it.
     const offenders = [...keysShowingANumber()]
-      .filter(([key]) => !isPluralForm(key) && !listed.has(key))
+      .filter(([key]) => !isPluralForm(key) && !listed.has(key.replace(/@computer$/, '')))
       .map(([key, why]) => `${key} (${why.join(', ')})`)
       .sort()
     expect(

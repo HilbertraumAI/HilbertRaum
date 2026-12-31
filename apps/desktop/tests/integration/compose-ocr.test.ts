@@ -120,6 +120,21 @@ describe('refreshOcrSlot — an existing engine (#410, D2 rules 2 and 3)', () =>
     expect(dead.probe).not.toHaveBeenCalled()
   })
 
+  // #1137: `ocrDrive` writes placeholders, so none of these files holds language data. `fra` is no file of the app's: the
+  // engine starts without it, and it must not read as a language that came or went once the app's own are installed again.
+  it('a file added by hand that holds no data is no language: the composed engine drops it, and an install activates OCR without it', async () => {
+    const root = ocrDrive(['deu', 'eng', 'fra'])
+    const composed = composeOcrEngine({ rootPath: root })!
+    expect(await probeOcrEngine(composed)).toBe(false) // the app's own two are damaged as well here
+    expect(composed.languages).toEqual(['deu', 'eng'])
+
+    const existing = fakeEngine(composed.languages, { state: 'unavailable' })
+    const ctx = slot(root, existing)
+    expect(await refreshOcrSlot(ctx)).toBe('activated')
+    expect(ctx.ocrEngine).toBe(existing)
+    expect(existing.probe).toHaveBeenCalledTimes(1)
+  })
+
   it("'available' with the same set: unchanged, no probe", async () => {
     const root = ocrDrive(['eng', 'deu'])
     const live = fakeEngine(['deu', 'eng'], { state: 'available' })

@@ -76,6 +76,9 @@ export const fr: UiCatalog<'fr'> = {
   'errorBoundary.app.body':
     'Un événement inattendu s’est produit. Vos données sur le disque sont en sécurité. Rechargez ' +
     'pour continuer.',
+  'errorBoundary.app.body@computer':
+    'Un événement inattendu s’est produit. Vos données sur cet ordinateur sont en sécurité. ' +
+    'Rechargez pour continuer.',
   'errorBoundary.app.reload': 'Recharger',
   // ---- Home (HomeScreen.tsx) ----
   'home.headline.ready': 'Tout est prêt pour discuter.',
@@ -87,6 +90,9 @@ export const fr: UiCatalog<'fr'> = {
   'home.preflight.continue':
     'Vous pouvez tout de même continuer. Si l’application ne s’ouvre pas, consultez le guide de ' +
     'dépannage dans le dossier {folder} du disque.',
+  'home.preflight.continue@computer':
+    'Vous pouvez tout de même continuer. Si l’application ne s’ouvre pas, consultez le guide de ' +
+    'dépannage dans la documentation de HilbertRaum.',
   'home.moved.restored':
     'Ce disque a été utilisé en dernier sur un autre ordinateur. Les valeurs pour cet ordinateur ' +
     'proviennent d’un test antérieur, effectué le {when}\u00A0: rien n’a été mesuré à l’instant.',
@@ -172,6 +178,9 @@ export const fr: UiCatalog<'fr'> = {
   'chat.empty.lineChat':
     'Les réponses s’affichent en direct depuis le modèle de ce disque\u00A0: rien ne quitte cet ' +
     'appareil.',
+  'chat.empty.lineChat@computer':
+    'Les réponses s’affichent en direct depuis le modèle de cet ordinateur\u00A0: rien ne quitte ' +
+    'cet appareil.',
   'chat.empty.fillTitle': 'Insérer dans la zone de message',
   'chat.empty.addDocs': 'Ajouter des documents pour les interroger',
   'chat.exampleChat.explain': 'Expliquez un concept en termes simples',
@@ -240,6 +249,9 @@ export const fr: UiCatalog<'fr'> = {
   'chat.delete.body':
     'La conversation «\u00A0{title}\u00A0» et ses messages seront définitivement supprimés de ce ' +
     'disque.',
+  'chat.delete.body@computer':
+    'La conversation «\u00A0{title}\u00A0» et ses messages seront définitivement supprimés de ' +
+    'cet ordinateur.',
   // ---- Chat: answer depth (DepthMenu.tsx; ids stay fast|balanced|deep) ----
   'chat.depth.trigger': 'Détail\u00A0: {label}',
   'chat.depth.fast': 'Rapide',
@@ -567,6 +579,10 @@ export const fr: UiCatalog<'fr'> = {
     'Importez des documents pour poser des questions à leur sujet. Chaque fichier est copié dans ' +
     'votre espace de travail et préparé pour la recherche\u00A0: tout reste sur ce disque. Posez ' +
     'vos questions depuis le mode «\u00A0Interroger mes documents\u00A0» de l’écran Chat.',
+  'docs.lead@computer':
+    'Importez des documents pour poser des questions à leur sujet. Chaque fichier est copié dans ' +
+    'votre espace de travail et préparé pour la recherche\u00A0: tout reste sur cet ordinateur. ' +
+    'Posez vos questions depuis le mode «\u00A0Interroger mes documents\u00A0» de l’écran Chat.',
   'docs.status.queued': 'En attente',
   'docs.status.extracting': 'Lecture',
   'docs.status.preparing': 'Préparation',
@@ -622,6 +638,9 @@ export const fr: UiCatalog<'fr'> = {
   'docs.compareBtnTitle':
     'Rédiger une comparaison des deux documents sélectionnés avec le modèle local\u00A0: rien ne ' +
     'quitte ce disque',
+  'docs.compareBtnTitle@computer':
+    'Rédiger une comparaison des deux documents sélectionnés avec le modèle local\u00A0: rien ne ' +
+    'quitte cet ordinateur',
   'docs.reindexAll': 'Tout réindexer ({count})',
   'docs.reindexAllTitle': 'Réindexer chaque document indexé avec un autre modèle de recherche',
   'docs.reindexAllConfirm.title.one': 'Réindexer {count} document\u00A0?',
@@ -661,6 +680,9 @@ export const fr: UiCatalog<'fr'> = {
   'docs.empty.title': 'Aucun document pour l’instant',
   'docs.empty.line':
     'Importez des fichiers pour poser des questions à leur sujet\u00A0: tout reste sur ce disque.',
+  'docs.empty.line@computer':
+    'Importez des fichiers pour poser des questions à leur sujet\u00A0: tout reste sur cet ' +
+    'ordinateur.',
   'docs.selectAria': 'Sélectionner «\u00A0{title}\u00A0» pour l’interroger',
   'docs.selectTitle': 'Sélectionner pour n’interroger que les documents choisis',
   'docs.selectAllAria': 'Sélectionner tous les documents',
@@ -717,6 +739,9 @@ export const fr: UiCatalog<'fr'> = {
   'docs.makeSearchableTitle':
     'Lire les pages numérisées avec la reconnaissance de texte locale\u00A0: rien ne quitte ce ' +
     'disque',
+  'docs.makeSearchableTitle@computer':
+    'Lire les pages numérisées avec la reconnaissance de texte locale\u00A0: rien ne quitte cet ' +
+    'ordinateur',
   'docs.makeSearchableAgain': 'Relire (OCR)',
   'docs.makeSearchableAgainPhotoTitle': 'Relire la photo avec la reconnaissance de texte locale',
   'docs.makeSearchableAgainTitle':
@@ -775,6 +800,10 @@ export const fr: UiCatalog<'fr'> = {
     'Le modèle local rédige une copie traduite sous forme de nouveau document, accessible à la ' +
     'recherche et aux questions comme tout document importé, et rien ne quitte ce disque. Les ' +
     'traductions automatiques peuvent contenir des erreurs.',
+  'docs.translateModal.hint@computer':
+    'Le modèle local rédige une copie traduite sous forme de nouveau document, accessible à la ' +
+    'recherche et aux questions comme tout document importé, et rien ne quitte cet ordinateur. ' +
+    'Les traductions automatiques peuvent contenir des erreurs.',
   'docs.translateModal.from': 'De',
   'docs.translateModal.to': 'Vers',
   'docs.translateModal.start': 'Traduire',
@@ -1348,6 +1377,11 @@ export const fr: UiCatalog<'fr'> = {
     'sont donc probablement pas en cause. Un Microsoft Visual C++ Redistributable (x64) obsolète ' +
     'peut aussi provoquer ce problème\u00A0: installez la version actuelle, puis choisissez ' +
     '«\u00A0Vérifier à nouveau\u00A0».',
+  'models.engineProblem.filesMissingAfterInstall':
+    'Le moteur vient d’être installé et l’un de ses fichiers est déjà manquant ou endommagé. Un ' +
+    'programme de sécurité sur cet ordinateur (un antivirus, par exemple) l’a peut-être supprimé ' +
+    'ou modifié. Si c’est le cas, autorisez d’abord les fichiers du moteur dans ce programme. ' +
+    'Réinstallez ensuite le moteur.',
   'models.engineProblem.reinstall': 'Réinstaller le moteur d’IA',
   'models.engineProblem.voiceReinstall': 'Réinstaller le moteur vocal',
   'models.engineProblem.reinstalled': 'Le moteur d’IA a été réinstallé.',
@@ -1605,6 +1639,11 @@ export const fr: UiCatalog<'fr'> = {
     'du modèle, les anciens messages sont résumés une seule fois en une note compacte, conservée ' +
     'sur ce disque, au lieu d’être écartés sans avertissement. Désactivez cette option pour ne ' +
     'garder que les messages les plus récents qui tiennent dans le contexte.',
+  'settings.chatCompaction.help@computer':
+    'Option activée par défaut. Quand une longue conversation approche de la limite de contexte ' +
+    'du modèle, les anciens messages sont résumés une seule fois en une note compacte, conservée ' +
+    'sur cet ordinateur, au lieu d’être écartés sans avertissement. Désactivez cette option pour ' +
+    'ne garder que les messages les plus récents qui tiennent dans le contexte.',
   'settings.developer.title': 'Développeur',
   'settings.developer.toggle':
     'Mode développeur (autorise un espace de travail non chiffré et des modèles non vérifiés)',
@@ -1983,6 +2022,7 @@ export const fr: UiCatalog<'fr'> = {
     'fonction distincte, à activer vous-même, qui n’utilise jamais Internet.',
   'privacy.data.title': 'Où se trouvent vos données',
   'privacy.data.driveRoot': 'Racine du disque',
+  'privacy.data.driveRoot@computer': 'Dossier de données',
   'privacy.data.workspace': 'Espace de travail',
   'privacy.data.models': 'Modèles',
   'privacy.data.logs': 'Journaux',
@@ -1991,6 +2031,17 @@ export const fr: UiCatalog<'fr'> = {
     'Tout est stocké en local dans votre espace de travail\u00A0: documents importés, texte ' +
     'extrait, représentations vectorielles, historique des conversations, résultats générés, ' +
     'paramètres. Pour tout effacer, supprimez le dossier de l’espace de travail.',
+  'privacy.data.place.drive':
+    'Vos données se trouvent sur le disque depuis lequel HilbertRaum s’exécute.',
+  'privacy.data.place.computer':
+    'Vos données se trouvent sur cet ordinateur, dans le dossier de votre compte d’utilisateur.',
+  'privacy.data.place.computerOtherDrive':
+    'Vos données se trouvent sur cet ordinateur, dans le dossier de votre compte d’utilisateur. ' +
+    'Elles ne se trouvent pas sur le disque depuis lequel vous avez démarré HilbertRaum.',
+  'privacy.data.settingsFolder':
+    'Chaque ordinateur sur lequel vous utilisez HilbertRaum conserve aussi un dossier avec les ' +
+    'paramètres d’affichage de l’application, dans votre compte d’utilisateur sur cet ' +
+    'ordinateur. Ce dossier ne contient ni conversations ni documents.',
   'privacy.logs.title': 'Journaux locaux uniquement',
   'privacy.logs.hintBefore':
     'Les journaux de débogage et de diagnostic sont écrits dans un fichier à rotation, dans le ' +
@@ -2527,7 +2578,11 @@ export const fr: UiCatalog<'fr'> = {
   'diag.paths.title': 'Chemins',
   'diag.paths.prepared': 'Disque configuré pour HilbertRaum',
   'diag.paths.yes': 'Oui',
-  'diag.paths.noFallback': 'Non (repli sur le dossier de données de l’application)',
+  'diag.paths.noFallback':
+    'Non. Vos données se trouvent dans le dossier des données d’applications de cet ordinateur.',
+  'diag.paths.noStartFolder':
+    'Non. Vos données se trouvent dans le dossier qui contient le fichier de démarrage.',
+  'diag.paths.startedFrom': 'Application démarrée depuis',
   'diag.paths.writable': 'Accessible en écriture',
   'diag.paths.no': 'Non',
   'diag.paths.loadFailed':
@@ -2579,6 +2634,8 @@ export const fr: UiCatalog<'fr'> = {
   'indicator.online': 'Local · Téléchargements autorisés',
   'indicator.offlineDetail':
     'Tout reste sur ce disque. Aucune connexion à Internet n’est utilisée.',
+  'indicator.offlineDetail@computer':
+    'Tout reste sur cet ordinateur. Aucune connexion à Internet n’est utilisée.',
   'indicator.onlineDetail':
     'Téléchargements autorisés\u00A0: les conversations et les documents restent en local.',
   'indicator.short.offline': 'Hors ligne',
@@ -2606,40 +2663,74 @@ export const fr: UiCatalog<'fr'> = {
   'gate.unlock.hint':
     'Saisissez votre mot de passe pour ouvrir l’espace de travail de ce disque. Tout reste sur ' +
     'ce disque.',
+  'gate.unlock.hint@computer':
+    'Saisissez votre mot de passe pour ouvrir l’espace de travail de cet ordinateur. Tout reste ' +
+    'sur cet ordinateur.',
   'gate.unlock.submit': 'Déverrouiller',
   'gate.unlock.submitBusy': 'Déverrouillage…',
   'gate.unlock.workingCopyLost':
     'Le fichier de travail de l’espace de travail sur le disque a été supprimé ou endommagé. Votre ' +
     'espace de travail est conservé tel qu’il était la dernière fois qu’il a été verrouillé ou que ' +
     'l’application a été fermée\u00A0; les modifications faites depuis sont perdues.',
+  'gate.unlock.workingCopyLost@computer':
+    'Le fichier de travail de l’espace de travail sur cet ordinateur a été supprimé ou ' +
+    'endommagé. Votre espace de travail est conservé tel qu’il était la dernière fois qu’il a ' +
+    'été verrouillé ou que l’application a été fermée\u00A0; les modifications faites depuis ' +
+    'sont perdues.',
   'gate.unlock.sessionNotClosed':
     'HilbertRaum n’a pas verrouillé votre espace de travail lors de sa dernière fermeture, par ' +
     'exemple parce que le disque a été retiré, que l’ordinateur a subi une coupure de courant ou que ' +
     'l’application a été arrêtée de force. Votre espace de travail s’ouvre tel qu’il était lors de ' +
     'son dernier verrouillage\u00A0; toute modification faite depuis est perdue. La prochaine fois, ' +
     'quittez HilbertRaum avant de retirer le disque.',
+  'gate.unlock.sessionNotClosed@computer':
+    'HilbertRaum n’a pas verrouillé votre espace de travail lors de sa dernière fermeture, par ' +
+    'exemple parce que l’ordinateur a subi une coupure de courant ou que l’application a été ' +
+    'arrêtée de force. Votre espace de travail s’ouvre tel qu’il était lors de son dernier ' +
+    'verrouillage\u00A0; toute modification faite depuis est perdue. La prochaine fois, quittez ' +
+    'HilbertRaum avant d’éteindre l’ordinateur ou de retirer le disque depuis lequel vous avez ' +
+    'démarré l’application.',
   'gate.unlock.sessionNotClosedFull':
     'HilbertRaum n’a pas pu verrouiller votre espace de travail lors de sa dernière fermeture, car ' +
     'le disque était plein. Votre espace de travail s’ouvre tel qu’il était lors de son dernier ' +
     'verrouillage\u00A0; toute modification faite depuis est perdue. Assurez-vous que le disque ' +
     'dispose d’espace libre avant de continuer\u00A0: sinon, le prochain verrouillage ne pourra pas ' +
     'non plus enregistrer vos modifications.',
+  'gate.unlock.sessionNotClosedFull@computer':
+    'HilbertRaum n’a pas pu verrouiller votre espace de travail lors de sa dernière fermeture, ' +
+    'car il ne restait plus d’espace de stockage libre sur cet ordinateur. Votre espace de ' +
+    'travail s’ouvre tel qu’il était lors de son dernier verrouillage\u00A0; toute modification ' +
+    'faite depuis est perdue. Assurez-vous que cet ordinateur dispose d’espace libre avant de ' +
+    'continuer\u00A0: sinon, le prochain verrouillage ne pourra pas non plus enregistrer vos ' +
+    'modifications.',
   'gate.unlock.encryptedFileMissing':
     'Le fichier chiffré de l’espace de travail était absent du disque, HilbertRaum a donc conservé ' +
     'la copie non chiffrée laissée par votre dernière session. Déverrouillez maintenant pour la ' +
     'chiffrer à nouveau, puis cherchez ce qui a supprimé le fichier, par exemple un outil de ' +
     'synchronisation ou de nettoyage.',
+  'gate.unlock.encryptedFileMissing@computer':
+    'Le fichier chiffré de l’espace de travail était absent de cet ordinateur, HilbertRaum a ' +
+    'donc conservé la copie non chiffrée laissée par votre dernière session. Déverrouillez ' +
+    'maintenant pour la chiffrer à nouveau, puis cherchez ce qui a supprimé le fichier, par ' +
+    'exemple un outil de synchronisation ou de nettoyage.',
   'gate.welcome.title': 'Bienvenue',
   'gate.welcome.intro':
     'Voici votre espace de travail d’IA privé. Discutez avec un modèle d’IA et posez des ' +
     'questions sur vos documents\u00A0: tout fonctionne depuis ce disque.',
+  'gate.welcome.intro@computer':
+    'Voici votre espace de travail d’IA privé. Discutez avec un modèle d’IA et posez des ' +
+    'questions sur vos documents\u00A0: tout fonctionne sur cet ordinateur.',
   'gate.welcome.stays': 'Tout reste sur ce disque.',
+  'gate.welcome.stays@computer': 'Tout reste sur cet ordinateur.',
   'gate.welcome.staysRest': 'Sans Internet, sans compte, sans suivi.',
   'gate.welcome.start': 'Commencer',
   'gate.finishing.title': 'Mise en place…',
   'gate.finishing.hint':
     'Vérification de ce qui se trouve déjà sur ce disque. La première analyse d’un gros fichier ' +
     'de modèle d’IA peut prendre quelques minutes.',
+  'gate.finishing.hint@computer':
+    'Vérification de ce qui se trouve déjà sur cet ordinateur. La première analyse d’un gros ' +
+    'fichier de modèle d’IA peut prendre quelques minutes.',
   'gate.finishing.progress': 'Vérification du modèle d’IA {n} sur {m}\u00A0: {name} – {pct}\u00A0%',
   'gate.finishing.skip': 'Passer et ouvrir l’application',
   'gate.starter.title': 'Une dernière chose',
@@ -2647,6 +2738,10 @@ export const fr: UiCatalog<'fr'> = {
     'Aucun modèle d’IA n’est encore installé sur ce disque\u00A0: il en faut un pour obtenir des ' +
     'réponses dans le Chat. Vous pouvez en ajouter un maintenant, ou plus tard à tout moment ' +
     'depuis l’écran Modèle d’IA.',
+  'gate.starter.noModel@computer':
+    'Aucun modèle d’IA n’est encore installé sur cet ordinateur\u00A0: il en faut un pour ' +
+    'obtenir des réponses dans le Chat. Vous pouvez en ajouter un maintenant, ou plus tard à ' +
+    'tout moment depuis l’écran Modèle d’IA.',
   'gate.starter.optional':
     'Le téléchargement d’un modèle est facultatif et demande toujours d’abord votre ' +
     'confirmation. Vos documents et vos conversations n’utilisent jamais Internet, dans tous les ' +
@@ -2659,10 +2754,17 @@ export const fr: UiCatalog<'fr'> = {
     'Ce mot de passe verrouille tout le contenu de votre espace de travail sur ce disque\u00A0: ' +
     'documents, conversations et notes. Il ne peut être ni récupéré ni réinitialisé\u00A0: ' +
     'choisissez donc un mot de passe dont vous vous souviendrez.',
+  'gate.create.hint@computer':
+    'Ce mot de passe verrouille tout le contenu de votre espace de travail sur cet ' +
+    'ordinateur\u00A0: documents, conversations et notes. Il ne peut être ni récupéré ni ' +
+    'réinitialisé\u00A0: choisissez donc un mot de passe dont vous vous souviendrez.',
   'gate.create.plaintextToggle': 'Utiliser un espace de travail non chiffré (développeur)',
   'gate.create.plaintextWarning':
     'Le mode non chiffré stocke vos données sans chiffrement sur ce disque. Ne l’utilisez que ' +
     'pour le développement.',
+  'gate.create.plaintextWarning@computer':
+    'Le mode non chiffré stocke vos données sans chiffrement sur cet ordinateur. Ne l’utilisez ' +
+    'que pour le développement.',
   'gate.create.confirmPlaceholder': 'Confirmer le mot de passe',
   'gate.create.back': 'Retour',
   'gate.create.submit': 'Créer l’espace de travail',
@@ -2672,15 +2774,78 @@ export const fr: UiCatalog<'fr'> = {
     'HilbertRaum ne peut pas écrire sur ce disque, il n’a donc pas pu démarrer. Vérifiez que le disque n’est pas ' +
     'protégé en écriture (certaines clés USB et cartes SD ont un petit bouton de verrouillage) et que vous pouvez y ' +
     'créer des dossiers, puis redémarrez l’application.',
+  'gate.startFailed.notWritable@computer':
+    'HilbertRaum ne peut pas écrire dans son dossier de données sur cet ordinateur, il n’a donc ' +
+    'pas pu démarrer. Vérifiez que vous pouvez créer des dossiers dans le dossier des données ' +
+    'd’applications de votre compte d’utilisateur, puis redémarrez l’application.',
   'gate.startFailed.full':
     'Le disque est plein, HilbertRaum n’a donc pas pu démarrer. Libérez de l’espace sur le disque, puis redémarrez ' +
     'l’application.',
+  'gate.startFailed.full@computer':
+    'Il ne reste plus d’espace de stockage libre sur cet ordinateur, HilbertRaum n’a donc pas pu ' +
+    'démarrer. Libérez de l’espace, puis redémarrez l’application.',
   'gate.startFailed.other':
     'Un problème a interrompu le démarrage de HilbertRaum. Vérifiez que le disque est toujours connecté et qu’il est ' +
     'possible d’y écrire, puis redémarrez l’application.',
+  'gate.startFailed.other@computer':
+    'Un problème a interrompu le démarrage de HilbertRaum. Vérifiez qu’il reste de l’espace de ' +
+    'stockage libre sur cet ordinateur et que HilbertRaum peut écrire dans son dossier de ' +
+    'données, puis redémarrez l’application.',
   'gate.startFailed.help': 'Si le problème persiste, consultez le guide de dépannage dans le dossier docs du disque.',
+  'gate.startFailed.help@computer':
+    'Si le problème persiste, consultez le guide de dépannage dans la documentation de ' +
+    'HilbertRaum.',
   'gate.startFailed.code': 'Code d’erreur\u00A0: {code}',
   'gate.startFailed.copyDetails': 'Copier les détails pour l’assistance',
+  'gate.place.onComputer':
+    'Votre espace de travail se trouve dans votre compte d’utilisateur sur cet ordinateur, et ' +
+    'non sur le disque depuis lequel vous avez démarré HilbertRaum.',
+  'gate.place.onComputerNew':
+    'Votre espace de travail sera conservé dans votre compte d’utilisateur sur cet ordinateur, ' +
+    'et non sur le disque depuis lequel vous avez démarré HilbertRaum.',
+  'gate.place.computerAlso':
+    'Cet ordinateur contient aussi son propre espace de travail HilbertRaum. Si vous démarrez ' +
+    'HilbertRaum depuis ce disque, c’est l’espace de travail du disque qui s’ouvre à la place. ' +
+    'Pour ouvrir celui de l’ordinateur, quittez d’abord HilbertRaum, copiez ensuite le fichier ' +
+    'de l’application dans un dossier de cet ordinateur, par exemple sur le bureau, puis ' +
+    'démarrez l’application depuis cet emplacement.',
+  'gate.place.title': 'Où HilbertRaum doit-il conserver vos données\u00A0?',
+  'gate.place.intro':
+    'HilbertRaum conserve vos conversations, vos documents et les modèles d’IA au même endroit.',
+  'gate.place.drive.detail':
+    'Dans {folder}. HilbertRaum y crée ses dossiers et ses fichiers. Sur une clé USB ou un ' +
+    'disque externe, vos données suivent alors l’application sur d’autres ordinateurs sous ' +
+    '{system}.',
+  'gate.place.drive.detailHoldsWorkspace':
+    'Dans {folder}. Ce dossier contient déjà un espace de travail HilbertRaum. Si vous le ' +
+    'choisissez, HilbertRaum ouvre cet espace de travail.',
+  'gate.place.drive.label': 'À côté de l’application, sur ce disque',
+  'gate.place.drive.off':
+    'Pour conserver vos données sur ce disque, placez le fichier de l’application, sous le nom ' +
+    '{name}, dans un nouveau dossier vide du disque, puis démarrez l’application depuis ce ' +
+    'dossier.',
+  'gate.place.drive.tooSmall':
+    'Il n’y a pas assez d’espace libre sur ce disque (disponible\u00A0: {free}\u00A0; ' +
+    'HilbertRaum a besoin d’au moins {needed}).',
+  'gate.place.computer.detail':
+    'Dans ce cas, le disque ne contient que l’application. Vos données restent sur cet ' +
+    'ordinateur et ne suivent pas le disque.',
+  'gate.place.computer.label': 'Dans mon compte d’utilisateur sur cet ordinateur',
+  'gate.place.later':
+    'Vous ne pourrez plus modifier ce choix par la suite dans l’application\u00A0: HilbertRaum ' +
+    'ne déplace pas les données d’un emplacement à l’autre.',
+  'gate.place.working': 'Configuration du disque…',
+  'gate.place.error.notWritable':
+    'HilbertRaum ne peut pas écrire dans {folder}, il ne peut donc pas y conserver vos données. ' +
+    'Vérifiez que le disque n’est pas protégé en écriture (certaines clés USB et cartes SD ont ' +
+    'un petit bouton de verrouillage) et que vous pouvez créer des dossiers à cet endroit, puis ' +
+    'réessayez ou choisissez cet ordinateur.',
+  'gate.place.error.other':
+    'Le disque n’a pas pu être configuré. Réessayez ou choisissez cet ordinateur.',
+  'gate.place.done.text':
+    'Le disque est configuré. Quittez HilbertRaum, puis démarrez-le de nouveau de la même façon. ' +
+    'Il conservera alors vos données sur ce disque.',
+  'gate.place.done.quit': 'Quitter HilbertRaum',
   'gate.updates.link': 'Mises à jour et aide…',
   'gate.updates.title': 'Mises à jour et aide',
   'gate.updates.intro':
@@ -3548,6 +3713,11 @@ export const fr: UiCatalog<'fr'> = {
   'updates.notice.reference': 'Référence\u00A0: {code}',
   'updates.notice.moreHelp':
     'Plus d’aide\u00A0: {address}. Si cette page n’est pas accessible, utilisez {releasesAddress}.',
+  'updates.notice.linuxStartFile':
+    'Sous Linux, «\u00A0Start HilbertRaum\u00A0» est le fichier start-hilbertraum.sh sur le disque. ' +
+    'Si un double-clic l’ouvre seulement dans un éditeur de texte, cliquez dessus avec le bouton droit ' +
+    'et choisissez «\u00A0Exécuter comme un programme\u00A0». Une fenêtre de Terminal s’ouvre alors ' +
+    'aussi\u00A0: laissez-la ouverte tant que HilbertRaum fonctionne.',
   'updates.support.copy': 'Copier les détails de la mise à jour pour l’assistance',
   'updates.support.what':
     'Les détails sont du texte simple en anglais\u00A0: la référence du message depuis lequel vous ' +
@@ -3702,6 +3872,9 @@ export const fr: UiCatalog<'fr'> = {
   'main.dialog.unsavedReview.detail':
     'Si vous fermez maintenant, elles seront perdues. Vérifiez que le disque est toujours branché et ' +
     'qu’il reste de l’espace libre, puis réessayez.',
+  'main.dialog.unsavedReview.detail@computer':
+    'Si vous fermez maintenant, elles seront perdues. Vérifiez qu’il reste de l’espace de ' +
+    'stockage libre sur cet ordinateur, puis réessayez.',
   'main.dialog.unsavedReview.tryAgain': 'Réessayer',
   'main.dialog.unsavedReview.keepOpen': 'Ne pas fermer',
   'main.dialog.unsavedReview.closeAnyway': 'Fermer quand même',
@@ -3725,6 +3898,11 @@ export const fr: UiCatalog<'fr'> = {
     'endommagées et n’ont pas pu être ouvertes. Ressaisir le mot de passe n’y changera rien. Ne ' +
     'créez pas de nouvel espace de travail\u00A0: laissez les fichiers tels quels et restaurez ' +
     'le dossier «\u00A0workspace\u00A0» à partir d’une sauvegarde.',
+  'main.workspace.vaultDamaged@computer':
+    'Votre mot de passe est correct, mais les données de l’espace de travail sur cet ordinateur ' +
+    'sont endommagées et n’ont pas pu être ouvertes. Ressaisir le mot de passe n’y changera ' +
+    'rien. Ne créez pas de nouvel espace de travail\u00A0: laissez les fichiers tels quels et ' +
+    'restaurez le dossier «\u00A0workspace\u00A0» à partir d’une sauvegarde.',
   'main.workspace.schemaUnreadable':
     'Votre mot de passe est correct, mais cette version de HilbertRaum ne peut pas lire l’espace de ' +
     'travail. Cet espace de travail a probablement été utilisé pour la dernière fois avec une ' +
@@ -3734,34 +3912,76 @@ export const fr: UiCatalog<'fr'> = {
     'vous pouvez en télécharger un à l’adresse {address}/from/{version}. Si aucune version plus ' +
     'récente n’a jamais été utilisée sur ce disque, laissez les fichiers tels quels et consultez le ' +
     'guide de dépannage dans le dossier docs du disque.',
+  'main.workspace.schemaUnreadableNoImport':
+    'Votre mot de passe est correct, mais cette version de HilbertRaum ne peut pas lire l’espace ' +
+    'de travail. Cet espace de travail a probablement été utilisé pour la dernière fois avec une ' +
+    'version plus récente. Votre espace de travail n’a pas été modifié. Pour l’ouvrir, il vous ' +
+    'faut la version plus récente. Si aucune version plus récente n’a jamais été utilisée sur ce ' +
+    'disque, laissez les fichiers tels quels et consultez le guide de dépannage dans le dossier ' +
+    'docs du disque.',
+  'main.workspace.schemaUnreadableNoImport@computer':
+    'Votre mot de passe est correct, mais cette version de HilbertRaum ne peut pas lire l’espace ' +
+    'de travail. Cet espace de travail a probablement été utilisé pour la dernière fois avec une ' +
+    'version plus récente. Votre espace de travail n’a pas été modifié. Pour l’ouvrir, il vous ' +
+    'faut la version plus récente. Si aucune version plus récente n’a jamais été utilisée sur ' +
+    'cet ordinateur, laissez les fichiers tels quels et consultez le guide de dépannage dans la ' +
+    'documentation de HilbertRaum.',
   'main.workspace.vaultMissing':
     'Votre mot de passe est correct, mais le fichier chiffré de l’espace de travail est absent du ' +
     'disque, et aucune copie ne permet de le récupérer. Ne créez pas de nouvel espace de travail. ' +
     'Remettez le fichier à sa place ou restaurez le dossier «\u00A0workspace\u00A0» à partir d’une ' +
     'sauvegarde.',
+  'main.workspace.vaultMissing@computer':
+    'Votre mot de passe est correct, mais le fichier chiffré de l’espace de travail est absent ' +
+    'de cet ordinateur, et aucune copie ne permet de le récupérer. Ne créez pas de nouvel espace ' +
+    'de travail. Remettez le fichier à sa place ou restaurez le dossier «\u00A0workspace\u00A0» ' +
+    'à partir d’une sauvegarde.',
   'main.workspace.descriptorMissing':
     'Le fichier qui contient la clé de votre espace de travail (config/workspace.json) est absent du ' +
     'disque ou illisible, et aucun mot de passe ne peut donc ouvrir l’espace de travail. Ne créez ' +
     'pas de nouvel espace de travail. Remettez le fichier à sa place ou restaurez-le à partir d’une ' +
     'sauvegarde.',
+  'main.workspace.descriptorMissing@computer':
+    'Le fichier qui contient la clé de votre espace de travail (config/workspace.json) est ' +
+    'absent de cet ordinateur ou illisible, et aucun mot de passe ne peut donc ouvrir l’espace ' +
+    'de travail. Ne créez pas de nouvel espace de travail. Remettez le fichier à sa place ou ' +
+    'restaurez-le à partir d’une sauvegarde.',
   'main.workspace.descriptorUnreadable':
     'Le fichier qui contient la clé de votre espace de travail (config/workspace.json) est illisible ' +
     'et le fichier chiffré de l’espace de travail est absent du disque. Aucun mot de passe ne peut ' +
     'donc ouvrir l’espace de travail. Ne supprimez pas le fichier de clé. Restaurez les deux ' +
     'fichiers à partir d’une sauvegarde, ou consultez le guide de dépannage avant de repartir de ' +
     'zéro.',
+  'main.workspace.descriptorUnreadable@computer':
+    'Le fichier qui contient la clé de votre espace de travail (config/workspace.json) est ' +
+    'illisible et le fichier chiffré de l’espace de travail est absent de cet ordinateur. Aucun ' +
+    'mot de passe ne peut donc ouvrir l’espace de travail. Ne supprimez pas le fichier de clé. ' +
+    'Restaurez les deux fichiers à partir d’une sauvegarde, ou consultez le guide de dépannage ' +
+    'avant de repartir de zéro.',
   'main.workspace.vaultOpenFailed':
     'Votre mot de passe est correct, mais HilbertRaum n’a pas pu terminer l’ouverture de ' +
     'l’espace de travail. L’espace de travail chiffré sur le disque est resté tel quel. ' +
     'Vérifiez qu’il reste de l’espace libre sur le disque, puis réessayez. Si le problème ' +
     'est apparu après une mise à jour, la version précédente de HilbertRaum peut toujours ' +
     'l’ouvrir.',
+  'main.workspace.vaultOpenFailed@computer':
+    'Votre mot de passe est correct, mais HilbertRaum n’a pas pu terminer l’ouverture de ' +
+    'l’espace de travail. L’espace de travail chiffré sur cet ordinateur est resté tel quel. ' +
+    'Vérifiez qu’il reste de l’espace de stockage libre sur cet ordinateur, puis réessayez. Si ' +
+    'le problème est apparu après une mise à jour, la version précédente de HilbertRaum peut ' +
+    'toujours l’ouvrir.',
   'main.workspace.recoveryBlocked':
     'L’espace de travail ne peut pas encore être ouvert\u00A0: un autre programme garde ouvert ' +
     'un fichier de récupération qui contient vos données les plus récentes. Fermez tout ce qui ' +
     'pourrait analyser le disque (antivirus, indexation de recherche, fenêtre de fichiers ' +
     'ouverte sur le dossier «\u00A0workspace\u00A0»), patientez un instant, puis réessayez. Rien ' +
     'n’est perdu.',
+  'main.workspace.recoveryBlocked@computer':
+    'L’espace de travail ne peut pas encore être ouvert\u00A0: un autre programme garde ouvert ' +
+    'un fichier de récupération qui contient vos données les plus récentes. Fermez tout ce qui ' +
+    'pourrait analyser le dossier de données de HilbertRaum (antivirus, indexation de recherche, ' +
+    'fenêtre de fichiers ouverte sur le dossier «\u00A0workspace\u00A0»), patientez un instant, ' +
+    'puis réessayez. Rien n’est perdu.',
   'main.workspace.newer':
     'Cet espace de travail a été utilisé pour la dernière fois avec une version plus récente de ' +
     'HilbertRaum, c’est pourquoi cette version ne peut pas l’ouvrir. Votre espace de travail n’a pas ' +
@@ -3774,10 +3994,17 @@ export const fr: UiCatalog<'fr'> = {
     'HilbertRaum, c’est pourquoi cette version ne peut pas l’ouvrir. Votre espace de travail n’a pas ' +
     'été modifié. Pour l’ouvrir, terminez d’abord la mise à jour lancée sur ce disque\u00A0: ' +
     'choisissez «\u00A0Poursuivre la mise à jour\u00A0».',
+  'main.workspace.newerNoImport':
+    'Cet espace de travail a été utilisé pour la dernière fois avec une version plus récente de ' +
+    'HilbertRaum, c’est pourquoi cette version ne peut pas l’ouvrir. Votre espace de travail n’a ' +
+    'pas été modifié. Pour l’ouvrir, il vous faut la version plus récente.',
   'main.workspace.createFailed': 'L’espace de travail n’a pas pu être créé.',
   'main.workspace.passwordTooShort': 'Le mot de passe doit comporter au moins {min} caractères.',
   'main.workspace.exists':
     'Un espace de travail existe déjà sur ce disque, aucun nouvel espace n’a donc été créé. ' +
+    'Déverrouillez-le avec son mot de passe.',
+  'main.workspace.exists@computer':
+    'Un espace de travail existe déjà sur cet ordinateur, aucun nouvel espace n’a donc été créé. ' +
     'Déverrouillez-le avec son mot de passe.',
   'main.workspace.plaintextNotAllowed':
     'Un espace de travail sans mot de passe n’est pas autorisé ici. Créez l’espace de travail avec ' +
@@ -3799,6 +4026,9 @@ export const fr: UiCatalog<'fr'> = {
   'main.workspace.lockFailed':
     'L’espace de travail n’a pas pu être verrouillé\u00A0: il reste ouvert et vos données sont ' +
     'en sécurité. Libérez de l’espace sur le disque, puis réessayez.',
+  'main.workspace.lockFailed@computer':
+    'L’espace de travail n’a pas pu être verrouillé\u00A0: il reste ouvert et vos données sont ' +
+    'en sécurité. Libérez de l’espace de stockage sur cet ordinateur, puis réessayez.',
   'main.runtime.compatibilityMode':
     'Passage en mode de compatibilité pour plus de stabilité. Tout continue de ' +
     'fonctionner\u00A0: les réponses peuvent être un peu plus lentes.',
@@ -3972,6 +4202,10 @@ export const fr: UiCatalog<'fr'> = {
     'Il n’y a pas assez d’espace libre sur ce disque (nécessaire pour le téléchargement\u00A0: ' +
     '{needed}\u00A0; disponible\u00A0: {free}). Libérez de l’espace sur le disque ou choisissez ' +
     'un modèle plus petit.',
+  'main.download.notEnoughSpace@computer':
+    'Il n’y a pas assez d’espace libre sur cet ordinateur (nécessaire pour le ' +
+    'téléchargement\u00A0: {needed}\u00A0; disponible\u00A0: {free}). Libérez de l’espace ou ' +
+    'choisissez un modèle plus petit.',
   'main.download.unknownJob': 'Téléchargement inconnu.',
   'main.download.checksumMismatch':
     'Le fichier téléchargé ne correspondait pas à la somme de contrôle attendue\u00A0: il a donc ' +
@@ -3985,6 +4219,9 @@ export const fr: UiCatalog<'fr'> = {
   'main.download.writeFailed':
     'Le fichier du modèle n’a pas pu être enregistré sur ce disque. Vérifiez que le disque n’est ' +
     'ni plein ni protégé en écriture, puis réessayez.',
+  'main.download.writeFailed@computer':
+    'Le fichier du modèle n’a pas pu être enregistré sur cet ordinateur. Vérifiez qu’il reste de ' +
+    'l’espace de stockage libre, puis réessayez.',
   'main.download.resumeDiscarded':
     'Le serveur a envoyé la mauvaise partie du fichier\u00A0: le téléchargement partiel a donc ' +
     'été supprimé. Si vous le relancez, il recommencera depuis le début.',
@@ -4035,6 +4272,10 @@ export const fr: UiCatalog<'fr'> = {
   'main.engine.notEnoughSpace':
     'Il n’y a pas assez d’espace libre sur ce disque (nécessaire pour décompresser le moteur\u00A0: ' +
     '{needed}\u00A0; disponible\u00A0: {free}). Libérez de l’espace sur le disque, puis réessayez.',
+  'main.engine.notEnoughSpace@computer':
+    'Il n’y a pas assez d’espace libre sur cet ordinateur (nécessaire pour décompresser le ' +
+    'moteur\u00A0: {needed}\u00A0; disponible\u00A0: {free}). Libérez de l’espace, puis ' +
+    'réessayez.',
   'main.engine.filesInUse':
     'Le moteur n’a pas pu être remplacé, car un autre programme utilise l’un de ses fichiers (une ' +
     'analyse antivirus, par exemple). Réessayez dans une minute.',
@@ -4059,6 +4300,9 @@ export const fr: UiCatalog<'fr'> = {
   'main.ocr.writeFailed':
     'Les fichiers OCR n’ont pas pu être enregistrés sur ce disque. Vérifiez qu’il n’est ni plein ' +
     'ni protégé en écriture, puis réessayez.',
+  'main.ocr.writeFailed@computer':
+    'Les fichiers OCR n’ont pas pu être enregistrés sur cet ordinateur. Vérifiez qu’il reste de ' +
+    'l’espace de stockage libre, puis réessayez.',
   'main.ocr.downloadFailed':
     'Les fichiers OCR n’ont pas pu être téléchargés. Vérifiez la connexion à Internet, puis ' +
     'réessayez.',
@@ -4172,10 +4416,18 @@ export const fr: UiCatalog<'fr'> = {
   'main.preflight.readOnly':
     'Ce disque semble être en lecture seule\u00A0: l’application ne peut donc pas y créer son ' +
     'espace de travail. Essayez un autre port USB ou consultez le guide de dépannage.',
+  'main.preflight.readOnly@computer':
+    'HilbertRaum ne peut pas écrire dans son dossier de données sur cet ordinateur\u00A0: ' +
+    'l’application ne peut donc pas y créer son espace de travail. Consultez le guide de ' +
+    'dépannage.',
   'main.preflight.lowSpace':
     'Il reste peu d’espace libre sur ce disque. Vous pouvez tout de même continuer, mais ' +
     'l’importation de gros documents risque d’échouer tant que vous n’aurez pas libéré de la ' +
     'place.',
+  'main.preflight.lowSpace@computer':
+    'Il reste peu d’espace de stockage libre sur cet ordinateur. Vous pouvez tout de même ' +
+    'continuer, mais l’importation de gros documents risque d’échouer tant que vous n’aurez pas ' +
+    'libéré de la place.',
   'main.dialog.importDocuments': 'Importer des documents',
   'main.dialog.importFolder': 'Importer un dossier de documents',
   'main.dialog.exportDocument': 'Exporter le document',
@@ -4688,6 +4940,9 @@ export const fr: UiCatalog<'fr'> = {
   'images.history.delete.confirm': 'Supprimer',
   'images.history.delete.body':
     'L’image «\u00A0{title}\u00A0» et ses réponses seront définitivement supprimées de ce disque.',
+  'images.history.delete.body@computer':
+    'L’image «\u00A0{title}\u00A0» et ses réponses seront définitivement supprimées de cet ' +
+    'ordinateur.',
   'images.history.total': 'Total\u00A0: {size}',
   'images.history.clear': 'Effacer l’historique',
   'images.history.clear.title': 'Effacer l’historique des images\u00A0?',
@@ -4695,12 +4950,18 @@ export const fr: UiCatalog<'fr'> = {
   'images.history.clear.body':
     'Toutes les analyses enregistrées ({size}) et leurs images seront définitivement supprimées ' +
     'de ce disque.',
+  'images.history.clear.body@computer':
+    'Toutes les analyses enregistrées ({size}) et leurs images seront définitivement supprimées ' +
+    'de cet ordinateur.',
   'images.history.cleared': 'Historique des images effacé',
   // ---- Translate screen (TranslateGemma wave, plan §2 D6, TG-4) ----
   'translate.title': 'Traduire un texte',
   'translate.lead':
     'Saisissez ou collez un texte, choisissez les langues et traduisez-le en local. Rien ne ' +
     'quitte ce disque.',
+  'translate.lead@computer':
+    'Saisissez ou collez un texte, choisissez les langues et traduisez-le en local. Rien ne ' +
+    'quitte cet ordinateur.',
   'translate.starting': 'Préparation du modèle de traduction…',
   'translate.avail.noModel': 'La traduction nécessite le modèle de traduction sur ce disque.',
   'translate.avail.hint':

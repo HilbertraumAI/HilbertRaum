@@ -1732,6 +1732,20 @@ describe('repo hygiene — scripts/*.sh are executable in git (#512)', () => {
   })
 })
 
+// #1108: `prepare-drive` copies model-manifests/ and app-skills/ to a Kit as they are, dotfiles included, and the sell gate
+// compares them with the copy built into it (`main/tools/kit-copies.ts`), whose globs skip every name that starts with a
+// dot. So one committed dotfile there (an editor's file, a `.gitkeep`) refuses every Kit made from that commit ("not a file
+// of this release"). git's index is asked, not the folder: OS litter on one box is not a commit.
+describe('repo hygiene — no committed dotfile in the folders a Kit carries whole (#1108)', () => {
+  it('git tracks no name starting with a dot under model-manifests/ and app-skills/', () => {
+    const files = execFileSync('git', ['ls-files', '-z', '--', 'model-manifests', 'app-skills'], { cwd: REPO_ROOT, encoding: 'utf8' })
+      .split('\0')
+      .filter((p) => p !== '')
+    expect([...new Set(files.map((p) => p.split('/')[0]))].sort()).toEqual(['app-skills', 'model-manifests']) // both were listed
+    expect(files.filter((p) => p.split('/').some((name) => name.startsWith('.')))).toEqual([])
+  })
+})
+
 // W-81 (app-update plan, T2.8): `.gitignore` had an unanchored `release/`, meant for electron-builder's output
 // (`electron-builder.yml` `directories.output: release`, i.e. apps/desktop/release/). It also ignored every file under
 // scripts/release/ (the update wave's snapshot, payload, signing and check tools) and any fixture folder named release/,
@@ -2116,8 +2130,9 @@ describe('repo hygiene — the committed keys.json holds no RFC 8032 test key an
 // ingestion/index.ts), `<id>` a UUID and `<ext>` the extension of the imported file, so a file type added to the readable
 // set (`supportedExtensions()`, the parsers' own list) is what could bring such a name in. This row fails then.
 // It reads the sweep's tests out of the function's own text (they are the frozen half) and takes the extensions from the
-// production list. Not covered: a file of a type the app refuses keeps its own extension in its stored copy, whatever it
-// is, and the image history's copies take theirs from a private table of two (`vision/history.ts`).
+// production list. Not covered here: the stored copy of a file the app refuses, which keeps its own extension unless that
+// would give such a name (#1053, encrypted-documents.test.ts), and the image history's copies, which take theirs from a
+// private table of two (`vision/history.ts`).
 describe('repo hygiene — no stored copy takes a name the start sweep shreds (app-update F-27, W-64)', () => {
   type NameTest = { readonly method: string; readonly text: string }
 

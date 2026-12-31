@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { EventEmitter } from 'node:events'
-import { existsSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import {
   createQueuedDocument,
@@ -216,6 +216,25 @@ describe('Make searchable (OCR) end to end', () => {
     expect(pdfs).toEqual([])
     expect(engine.calls).toBe(0)
     expect(readdirSync(w.storeDir)).toEqual([`${docId}.pdf${ENCRYPTED_DOC_SUFFIX}`])
+  })
+
+  // #1054: the transient is named after the document's id. An id that is no bare name (a row the app did not make) led it
+  // out of the store, where no crash sweep looks. The task now fails as it does when the stored copy cannot be read.
+  it('a row whose id leads out of the store: nothing is decrypted there, the task fails sourceUnreadable (#1054)', async () => {
+    const rec = recordingCipher()
+    const docId = await importScan(w, { deps: { cipher: rec.cipher } })
+    mkdirSync(join(dirname(w.storeDir), 'outside'))
+    const crafted = join('..', 'outside', 'victim')
+    w.db.prepare('UPDATE documents SET id = ? WHERE id = ?').run(crafted, docId)
+    const manager = ocrManager(fakeOcrEngine({ text: 'never read' }), fakeRasterizer(), {
+      getIngestionDeps: () => ({ embedder: createMockEmbedder(), cipher: rec.cipher })
+    })
+    const { state, error } = await waitTerminal(manager, manager.startDocTask({ kind: 'ocr', documentIds: [crafted] }).jobId)
+    expect({ state, error, decrypted: rec.asyncDecrypts }).toEqual({
+      state: 'failed',
+      error: TASK_SOURCE_UNREADABLE_MESSAGE,
+      decrypted: []
+    })
   })
 
   // #237 / #687: the decrypted transient is registered with the plaintext-op registry for as long as it exists, so a

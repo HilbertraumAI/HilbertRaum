@@ -464,6 +464,11 @@ and the fallback for a **missing / malformed / partial** `policy.json` — depen
   every standalone install); update checks + telemetry stay denied, and the
   `workspace`/`models` blocks stay at the **strict** value — M-4/M-6 enforcement is untouched. A prepared drive whose `policy.json` went
   missing still fails closed: its `drive.json` marker keeps it in the provisioned branch above.
+  When such a start asks where to keep the data and the answer is the drive (#1146), the app writes
+  `config/policy.json` and then `config/drive.json` there, the same two files `prepare-drive` writes. The
+  running start keeps `STANDALONE_POLICY` until it ends; the next one runs under the drive's policy:
+  encryption required, model downloads allowed, update checks and the local API off
+  ([`drive-layout.md`](drive-layout.md) "A drive the app sets up itself").
 
 `isDev` is threaded from `initBackend()` into every policy read (the model/download/core IPC handlers).
 The commercial **sell gate** (`assertCommercialDrive`) deliberately keeps the DEFAULT base: a drive
@@ -2035,6 +2040,11 @@ the vault and its start path (T2.7) led to these rules, as built in `workspace-v
   created exclusively (`openWriteTemp`; `logging.ts`). A folder at the name makes the write fail. The
   unlock's decrypt checks, just before its rename, that the name still holds the one regular file it
   wrote.
+- **No delete through a refused link.** The app's synchronous deletes, the vault's among them (`removeSync`, `fs-remove.ts`),
+  remove a link as a link. When the system refuses that (an access rule, a security program), the link stays, the
+  caller gets the refusal, and the folder behind the link keeps its content, for a link at the path and for one inside
+  a deleted folder. Before #1141 that folder was emptied
+  ([`architecture.md`](architecture.md) "File removal under Electron's Node" §4, with what is left).
 - **A new workspace adopts nothing it finds.** The create refuses to open a database name
   (`hilbertraum.sqlite`, `-wal`, `-shm`) that is a link or has a second name (`createMayOpenDatabase`).
   On a build that allows no plaintext workspace it opens no database it finds: a leftover working file
@@ -2056,7 +2066,9 @@ the vault and its start path (T2.7) led to these rules, as built in `workspace-v
   no stored copy (it imports the original again, or reports the source missing), and the shared import
   and re-index step refuses a document id that is not a bare name before it builds any store path (it
   fails as its source missing, and writes nothing) (`ingestion/index.ts` `prepareDocument`,
-  `deleteDocument`).
+  `deleteDocument`). An id with a colon counts as no bare name either: on NTFS it names a stream of
+  another file, which no folder listing shows. The preview, the two exports and the OCR task refuse such an id before they name a
+  decrypted temp after it, and end as they do when the file is gone (`isBareDocumentId`, #1054).
 - **No marker write behind a linked `config/`.** The start, the unlock and the create neither write nor
   remove the #875 marker when `config/` is a link to a folder elsewhere, and the start's log line names
   the folder kind (`configFolderLinked`, `linkedStartFolders`), as for a linked workspace or `logs/`
@@ -2118,8 +2130,7 @@ copy placed beside an existing workspace can replace it at the next unlock, sinc
 failed lock's unencrypted copy for that unlock and cannot authenticate one (the replacement is visible,
 the whole workspace at once, and the store guard bounds what its rows can delete); start-time reads can
 follow a link at a fixed name or a linked folder to a network path before any password (FU-P2-2); the
-preview, export and text-recognition temps are named after the document's id (FU-P2-8); the key
-derivation's worst case inside the bounds is about 55 s ("Key derivation" above).
+key derivation's worst case inside the bounds is about 55 s ("Key derivation" above).
 
 ### Encrypted document cache (spec §3.5: "database AND document cache")
 Imports copy each file into `workspace/documents/` so the drive is self-contained. In an encrypted
@@ -2161,7 +2172,8 @@ every imported document readable on a lost drive.
 - **Crash recovery:** `shredStalePlaintext` (startup, encrypted vaults) also sweeps stray
   `*.parse*`/`*.tmp` transients under `workspace/documents/` **and `workspace/images/`** plus the
   DB's `.tmp` write-temp (the stored copies — `<id><ext>.enc` — match neither pattern, so they
-  survive).
+  survive; the copy of a refused file such as `notes.parse`, whose extension would match, is kept
+  without it, as `<id>.enc`, #1053).
 - **Legacy migration:** a document imported before this existed (or in plaintext mode) keeps its
   plaintext stored copy until **re-indexed**, which upgrades it to `.enc` in place and shreds the
   plaintext. Since the app-update P2 security round only a plaintext copy inside the store folder is
@@ -3126,9 +3138,28 @@ worth naming so "everything stays on the drive" is not read as "nothing touches 
   real-Electron print smoke no file in its profile holds the pack's text (#563). Until #563 the
   print also put a temporary plaintext copy of the pack next to the exported file, wherever the
   user saved it. When no prepared drive is found, the workspace itself falls
-  back to this same folder (`PRIVACY.md` says so). Nothing here is cleared on lock: owner decision
+  back to this same folder (`PRIVACY.md` says so, and since #1146 the app does: its texts say "on this
+  computer", and Settings → Privacy & data shows the folder). Nothing here is cleared on lock: owner decision
   #231 keeps "document only" as the default and records clearing the profile on lock as the
   alternative.
+- **The look for a workspace in that folder (#1146).** Started from a prepared drive on Windows or
+  Linux, the app looks once per start whether that folder also holds a workspace, for the lock screen's
+  line "This computer also holds a HilbertRaum workspace of its own". It asks for the existence of three
+  files (`config/workspace.json`, the encrypted database, the unencrypted one), opens none, and neither
+  writes nor logs the answer. So whoever starts the drive on a computer sees, before any password, that a
+  workspace is there, which a look into the folder tells the same account too. On a Mac it does not look.
+- **The folders a start makes in that folder, and the question where to keep the data (#1146).** Every start
+  without a drive makes `workspace/`, `workspace/documents/`, `models/`, `logs/` and `config/` there before a
+  window shows. When the app then asked where to keep the data and no workspace was made on the computer, it
+  takes them away again as it ends: only the ones this start made, and only empty ones (`rmdir`, which refuses
+  a folder with content). An app that is killed leaves them, empty. To decide whether it may ask, the app reads
+  where the user's Desktop, Documents and Downloads folders lie, which folders OneDrive and Dropbox keep in
+  sync, whether the drive is Google Drive's (one name at its top), the names in the folder that holds the app
+  file, and HilbertRaum's two config files there. Its log lines hold a step, an error code and counts, never a
+  path. The drive answer writes only below the folder the card names: the window can't name another
+  (`workspace:setUpDrive` takes no argument), `config` must be a real folder, never a link, and no file that
+  isn't HilbertRaum's own is replaced. It creates no unencrypted workspace: the policy it writes requires
+  encryption.
 - **The spell-check dictionary — none since #567.** Builds up to v0.1.62 could download one into
   this profile's `Dictionaries/` folder (Linux: every language; Windows: a language it cannot
   spell-check), and Chromium's saved network state (`Network Persistent State`) then names the CDN
@@ -4134,7 +4165,12 @@ re-hashes all of them before the first spawn of a session (owner decision 2026-1
     - the translate view, a document translation task, an audio import and dictation stop at once with
       that same message (round 4): a `filesUnreadable` job code, the friendly task error, the persisted
       row text (display-mapped) and the dictation error. There is no per-window retry and no generic
-      failure copy.
+      failure copy;
+    - #1102: a file that another program takes hold of after the session's `ok` is the same case. Windows
+      ends the start itself (exit 0xC0000043, or the spawn error EBUSY), each engine spawn site answers it
+      as `unreadable`, and the kept `ok` is dropped, so the next attempt hashes the copy again
+      (`noteEngineFileHeld`; `architecture.md` "Engine load failures" §15). The knowledge-pack tools are
+      outside: a kiwix file held after its check is still their generic start failure.
 - **Cost:** the b12110 Windows copy is 52 files, 94.5 MB. Measured (app-update T3.12a, 2026-11-25: the
   real check, a fresh process per run, a same-size stand-in copy of 52 files and 92.5 MB, file pages
   purged first, Norton 360 active) for the first spawn of a session: about 2.5 s on a USB 2 stick when
@@ -4148,7 +4184,11 @@ re-hashes all of them before the first spawn of a session (owner decision 2026-1
     file cannot be read, every attempt checks the copy again, up to that file. While one is missing,
     every attempt checks it again too, with the `stat` pass alone for the engines (below). An attempt is
     each rung of a chat start, each helper start and each probe call; after the first pass the OS file
-    cache normally absorbs it.
+    cache normally absorbs it. #1102: a library that another program holds open for writing while it shares
+    reading hashes right but ends the start, so until the holder lets go every attempt pays one hash of the
+    whole copy and one spawn. Nothing retries by itself, but an import queue pays it per document.
+    #1026: a start that the loader refused over the engine's own files (`files-damaged`) drops the kept `ok` too, so
+    the next attempt pays one more hash of the copy, or the `stat` pass alone when a file is gone.
   - **A missing program or library** is found by the `stat` pass, so a quarantined DLL costs one `stat`
     per file before it on each attempt, and no file is hashed (round 6).
   - **`missing-other`** for the engines (round 7): the `stat` pass alone, on each attempt. A quarantined
@@ -4186,7 +4226,8 @@ Also not covered:
 - a library that stays unreadable, for example behind a security product's access refusal. It is
   `unreadable` at every start: no verdict and no "Install again" offer, and the chat runs on the demo
   runtime (`known-limitations.md`). A drive that fails to read it (`EIO`) is a different case since
-  T3.12: that counts as missing, with the "Install again" offer.
+  T3.12: that counts as missing, with the "Install again" offer. A library the check can read but Windows
+  denies at the start (exit 0xC0000022) is the `blocked` verdict since #1102.
 
 An attacker who can write the engine folder can usually also replace the app itself. A follow-up proposes
 refusing an unrecorded library in a copy whose marker records more than the program, and starting the
@@ -4372,7 +4413,8 @@ app-update P8 (T8.9, PR-8a; [`app-updates.md`](app-updates.md) §9.5) the gate a
 copies the gate tool carries from the checkout of the release tag, and refuses every entry of an engine
 family's folder whose name starts with `win@`, `mac@` or `linux@` (26 checks). A limit: a file whose name
 starts with a dot in the checkout's `model-manifests/` or `app-skills/` is copied to the drive by
-`prepare-drive` but not carried by the tool, so the gate refuses a Kit that holds one; none exists today.
+`prepare-drive` but not carried by the tool, so the gate refuses a Kit that holds one; none exists today,
+and since #1108 a `repo-hygiene.test.ts` row refuses a committed one.
 
 Logs are content-free (no paths/hashes/secrets). **Residual:** a drive provisioned by a `fetch-runtime`
 predating this change has no recorded hash and is tolerated (`skip-legacy`) until rebuilt — trust there

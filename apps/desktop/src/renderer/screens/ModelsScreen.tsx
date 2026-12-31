@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Badge, Banner, Button, ConfirmDialog, EmptyState, EngineProblemNotice, ErrorBanner, KnowledgePackToolsDialog, OcrInstallControl, OcrInstallDialog, Progress, SegmentedControl, Spinner, useToast, type BadgeTone, type EngineProblemReinstall } from '../components'
+import { Badge, Banner, Button, ConfirmDialog, EmptyState, EngineProblemNotice, ErrorBanner, ErrorRegion, KnowledgePackToolsDialog, OcrInstallControl, OcrInstallDialog, Progress, SegmentedControl, Spinner, useToast, type BadgeTone, type EngineProblemReinstall } from '../components'
 import {
   availableFamilies,
   groupModelVariants,
@@ -349,6 +349,9 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
   const packToolsInstall = useKnowledgePackToolsInstall(packToolsMissing, () => {
     void runAndSurface(refresh, (m) => mountedRef.current && setError(m))
   })
+  async function installPackTools(): Promise<void> {
+    if (await packToolsInstall.request()) setPackToolsDialogOpen(true)
+  }
   // #410: the quiet OCR row — the SAME dialog/hook the Documents rows use. Shown while this drive
   // has a usable download list and a pinned language file is missing (or does not match its pin),
   // plus, after a job this visit ran, until the screen is left (so its outcome — "ready" or
@@ -974,6 +977,9 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
     packToolsInstall.job && packToolsInstall.job.totalBytes && packToolsInstall.job.totalBytes > 0
       ? Math.min(100, Math.round((packToolsInstall.job.receivedBytes / packToolsInstall.job.totalBytes) * 100))
       : null
+  const packToolsReason = !packToolsInstall.live && packToolsInstall.blockedReason && (
+    <p className="hint mt-0 mb-0">{packToolsInstall.blockedReason}</p>
+  )
 
   // Retry (panel, terminal result only): resolve the EXACT model id from the current list and run
   // it through the same confirmation as every other download — the same gates, the same license
@@ -1763,11 +1769,16 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
           visually lighter than the two engine banners above (a hint line, not a Banner) — shown
           only while `missingOptionalFamilies` names `kiwix_tools` (never when installed or
           absent from the field, e.g. an older main). "Install…" opens the SAME consent dialog
-          the Knowledge-packs panel's own notice opens. */}
+          the Knowledge-packs panel's own notice opens, and is disabled like it, with the reason
+          under it, while downloads are blocked (#1105). After a failed read of the tools' details it
+          reads them again; a refused Cancel shows under the running install (#1137). The error's
+          live region is always mounted (a region inserted already holding its text is missed,
+          #151 D-5), and last, so that the empty region adds no gap between the button and its
+          reason. The reason moves into it only after a press that found downloads blocked. */}
       {engine && packToolsMissing && (
         <div className="packs-tools-hint">
           <p className="hint">{t('models.packTools.row')}</p>
-          {packToolsInstall.live && packToolsInstall.job ? (
+          {packToolsInstall.live && packToolsInstall.job && (
             <div className="download-progress">
               <Progress
                 label={
@@ -1786,19 +1797,38 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
                 {t('models.download.cancel')}
               </Button>
             </div>
-          ) : packToolsInstall.job?.status === 'failed' ? (
-            <div className="download-progress">
-              <p className="hint">{t('packs.tools.failed')}</p>
-              {packToolsInstall.job.error && <p className="hint">{packToolsInstall.job.error}</p>}
-              <Button size="sm" onClick={() => setPackToolsDialogOpen(true)}>
-                {t('models.engine.retry')}
-              </Button>
-            </div>
-          ) : (
-            <Button size="sm" onClick={() => setPackToolsDialogOpen(true)}>
-              {t('models.packTools.install')}
-            </Button>
           )}
+          <div className="engine-install">
+            {packToolsInstall.live ? null : packToolsInstall.job?.status === 'failed' ? (
+              // In the group's column, not beside the button, so that the reason under it stays with it (#1137).
+              <>
+                <p className="hint mt-0 mb-0">{t('packs.tools.failed')}</p>
+                {packToolsInstall.job.error && <p className="hint mt-0 mb-0">{packToolsInstall.job.error}</p>}
+                <Button
+                  size="sm"
+                  disabled={!packToolsInstall.canRequest}
+                  title={packToolsInstall.blockedReason ?? undefined}
+                  onClick={() => void installPackTools()}
+                >
+                  {t('models.engine.retry')}
+                </Button>
+              </>
+            ) : (
+              <Button
+                size="sm"
+                disabled={!packToolsInstall.canRequest}
+                title={packToolsInstall.blockedReason ?? undefined}
+                onClick={() => void installPackTools()}
+              >
+                {t('models.packTools.install')}
+              </Button>
+            )}
+            {!packToolsInstall.reasonAnnounced && packToolsReason}
+            <div role="status">
+              {packToolsInstall.error && <p className="hint error mt-0 mb-0">{packToolsInstall.error}</p>}
+              {packToolsInstall.reasonAnnounced && packToolsReason}
+            </div>
+          </div>
         </div>
       )}
 
@@ -1934,12 +1964,13 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
               rendered (visible, single/face, or an expanded group member) it already carries
               the identity, so naming it twice would be redundant. */}
           {!panelRowRendered && <strong>{panelName}</strong>}
-          {/* ONE always-mounted alert node for the whole panel lifetime: empty while the download
-              runs, filled on the terminal transition. Same wrapper shape as ErrorBanner (audit
-              M-U1) — a live region that only appears at failure is not reliably announced.
+          {/* ONE always-mounted live node for the whole panel lifetime: empty while the download
+              runs, filled on the terminal transition. ErrorBanner's own region (audit M-U1, #1093) —
+              a live region that only appears at failure is not reliably announced; a panel that
+              comes back with its result in it (the screen opened again) is an alert.
               The Banners inside pass role={null}: role="status" is itself a live region, and a
               nested one swallows the announcement (#436). Nothing in here may carry a role. */}
-          <div className="error-banner-region" role="alert" aria-live="assertive">
+          <ErrorRegion filled={panelJob.status === 'failed' || (panelJob.status === 'done' && panelJob.unverified)}>
             {panelJob.status === 'failed' && (
               <Banner tone="error" role={null}>
                 <p>{t('models.download.failed', { name: panelName })}</p>
@@ -1953,7 +1984,7 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
                 {t('models.download.unverifiedAfter')}
               </Banner>
             )}
-          </div>
+          </ErrorRegion>
           {panelLive ? (
             panelModel && downloadSection(panelModel)
           ) : (

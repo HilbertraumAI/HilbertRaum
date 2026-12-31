@@ -26,11 +26,19 @@ export interface KnowledgePackToolsInstall {
   /** The `kiwix_tools` entry of `optionalFamilies` — null while loading, absent, or installed. */
   family: EngineOptionalFamily | null
   downloadsEnabled: boolean
+  /** Why downloads are blocked, or null when they are allowed or the policy is not read (#1105). */
   blockedReason: string | null
+  /** `blockedReason` answers a press: it belongs in the live region, or a screen reader hears nothing (#1137). */
+  reasonAnnounced: boolean
   job: EngineDownloadJob | null
   /** `job` is in a live (queued/downloading/verifying/extracting) state. */
   live: boolean
+  /** The details could not be read, or a start or cancel was refused, as friendly copy. */
   error: string | null
+  /** Install (or "Try again") can be pressed: the dialog can open, or a failed read can be repeated (#1137). */
+  canRequest: boolean
+  /** Its press: reads the details again if that failed. True when the consent dialog can open. */
+  request: () => Promise<boolean>
   start: () => Promise<void>
   cancel: () => Promise<void>
 }
@@ -41,9 +49,9 @@ export interface KnowledgePackToolsInstall {
  * family isn't in `missingOptionalFamilies` — so the existing PacksPanel tests (which stub only
  * `getKnowledgePackStatus`/`listKnowledgePacks`) keep passing untouched, and `assertNoUnexpected
  * ApiCalls()` stays meaningful. The fetch runs once per `active` transition to true, not on
- * every render. `onDone` fires exactly once, on the `done` transition only (never `failed` /
- * `cancelled`) — the caller re-derives its own install state from its own refresh instead of
- * this hook guessing at it.
+ * every render, and again on each `request` after it failed (#1137). `onDone` fires exactly
+ * once, on the `done` transition only (never `failed` / `cancelled`) — the caller re-derives its
+ * own install state from its own refresh instead of this hook guessing at it.
  */
 export function useKnowledgePackToolsInstall(
   active: boolean,
@@ -53,6 +61,11 @@ export function useKnowledgePackToolsInstall(
   const [family, setFamily] = useState<EngineOptionalFamily | null>(null)
   const [policy, setPolicy] = useState<PolicyStatus | null>(null)
   const [job, setJob] = useState<EngineDownloadJob | null>(rememberedJob)
+  // Two errors: a job's end drops a refused start or cancel, never the read failure, which Install is there to repeat.
+  const [readError, setReadError] = useState<string | null>(null)
+  const [rereading, setRereading] = useState(false)
+  const rereadingRef = useRef(false)
+  const [reread, setReread] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const jobRef = useRef<EngineDownloadJob | null>(rememberedJob)
   const mountedRef = useRef(true)
@@ -72,21 +85,45 @@ export function useKnowledgePackToolsInstall(
   useEffect(() => {
     if (!active || fetchedRef.current) return
     fetchedRef.current = true
-    Promise.all([window.api.getEngineStatus(), window.api.getPolicy()])
-      .then(([engine, p]: [EngineStatus | undefined, PolicyStatus | undefined]) => {
-        if (!mountedRef.current) return
-        // `?.` tolerates an older/partial preload (or a test stub that never supplied these) —
-        // same defensive shape as ModelsScreen's own `getEngineStatus?.()` degrade.
-        setFamily(
-          engine?.optionalFamilies?.find((f) => f.family === 'kiwix_tools' && !f.installed) ?? null
-        )
-        setPolicy(p ?? null)
-      })
-      .catch((e) => {
-        if (!mountedRef.current) return
-        setError(friendlyIpcError(e))
-      })
+    void readDetails()
   }, [active])
+
+  /** Read the tools' details and the policy. True when the consent dialog can open with them. */
+  async function readDetails(): Promise<boolean> {
+    try {
+      const [engine, p]: [EngineStatus | undefined, PolicyStatus | undefined] = await Promise.all([
+        window.api.getEngineStatus(),
+        window.api.getPolicy()
+      ])
+      if (!mountedRef.current) return false
+      // `?.` tolerates an older/partial preload (or a test stub that never supplied these) —
+      // same defensive shape as ModelsScreen's own `getEngineStatus?.()` degrade.
+      const missing = engine?.optionalFamilies?.find((f) => f.family === 'kiwix_tools' && !f.installed) ?? null
+      setFamily(missing)
+      setPolicy(p ?? null)
+      setReadError(null)
+      return missing != null && computeDownloadGate(p ?? null, t).downloadsEnabled
+    } catch (e) {
+      if (mountedRef.current) setReadError(friendlyIpcError(e))
+      return false
+    }
+  }
+
+  /**
+   * Install / "Try again" was pressed. After a failed read the details are read again (#1137): its error goes
+   * meanwhile, so that the same one is announced again, but the button stays enabled and keeps the focus.
+   */
+  async function request(): Promise<boolean> {
+    if (rereadingRef.current) return false // pressed twice: the first read answers both
+    if (readError == null) return true
+    rereadingRef.current = true
+    setRereading(true)
+    setReread(true)
+    const ready = await readDetails()
+    rereadingRef.current = false
+    if (mountedRef.current) setRereading(false)
+    return ready
+  }
 
   // Poll the live install job (same async-with-polling shape as ModelsScreen's engine poll).
   useEffect(() => {
@@ -101,7 +138,7 @@ export function useKnowledgePackToolsInstall(
           // A response for a job that is no longer current (a new install accepted meanwhile)
           // must never overwrite the newer job (mirrors ModelsScreen's F2/B1 guard).
           if (jobRef.current?.jobId !== job.jobId || next.jobId !== job.jobId) return
-          setJob(next)
+          showJob(next)
           // Fire exactly once, on the live → 'done' transition (never 'failed' / 'cancelled',
           // and never again once polling has already stopped — 'done' drops out of JOB_LIVE so
           // the interval above is not rescheduled on the next effect run).
@@ -113,6 +150,12 @@ export function useKnowledgePackToolsInstall(
     }, 1000)
     return () => clearInterval(timer)
   }, [job?.jobId, job?.status])
+
+  /** The job's next state. Its end also drops the refusal of a Cancel pressed while it ran (#1105). */
+  function showJob(next: EngineDownloadJob): void {
+    setJob(next)
+    if (!JOB_LIVE.has(next.status)) setError(null)
+  }
 
   async function start(): Promise<void> {
     setError(null)
@@ -127,23 +170,31 @@ export function useKnowledgePackToolsInstall(
 
   async function cancel(): Promise<void> {
     if (!job) return
+    setError(null) // a second refusal is announced again (#1137)
     try {
       const next = await window.api.cancelEngineDownload(job.jobId)
       rememberedJob = next
-      if (mountedRef.current) setJob(next)
+      if (mountedRef.current) showJob(next)
     } catch (e) {
       if (mountedRef.current) setError(friendlyIpcError(e))
     }
   }
 
   const gate = computeDownloadGate(policy, t)
+  const live = job != null && JOB_LIVE.has(job.status)
   return {
     family,
     downloadsEnabled: gate.downloadsEnabled,
-    blockedReason: gate.blockedReason,
+    // Shown beside the button from the first render on: a policy not read yet, or whose read failed
+    // (`error` says so), must not be stated as "disabled by this drive's policy" (#1105).
+    blockedReason: policy ? gate.blockedReason : null,
+    reasonAnnounced: reread,
     job,
-    live: job != null && JOB_LIVE.has(job.status),
-    error,
+    live,
+    // The read failure is about the Install button: while an install runs, only a refused Cancel has something to say (#1137).
+    error: error ?? (live || rereading ? null : readError),
+    canRequest: readError != null || (gate.downloadsEnabled && family != null),
+    request,
     start,
     cancel
   }

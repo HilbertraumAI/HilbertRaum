@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll } from 'vitest'
+import { describe, it, expect, beforeAll, vi } from 'vitest'
 import {
   chmodSync,
   closeSync,
@@ -12,10 +12,11 @@ import {
   writeFileSync
 } from 'node:fs'
 import { createRequire } from 'node:module'
-import { dirname, join, relative } from 'node:path'
+import { basename, dirname, join, relative } from 'node:path'
 import { removeSync } from '../../src/main/services/fs-remove'
 import { tempRoot } from '../helpers/db-fixtures'
 import { runSmokeChild } from '../helpers/electron-smoke-child'
+import { denyRemoval, FOLDER_LINKS, UNSEEN_JUNCTIONS, unlinkFolder } from '../helpers/folder-links'
 import { testBudgetMs } from '../helpers/hang-budget'
 import { DESKTOP_ROOT, filesUnder } from '../helpers/repo-files'
 
@@ -28,6 +29,24 @@ import { DESKTOP_ROOT, filesUnder } from '../helpers/repo-files'
 //     (CI installs none), like tests/integration/close-guard-electron-smoke.test.ts;
 //   - a scan of `src/` for `rmSync`: the only check CI can run against the call coming back.
 
+const isWindows = process.platform === 'win32'
+
+/** A link whose removal is refused where no access rule can say so: `unlink` and `rmdir` of it answer EPERM (#1141). */
+const refused = vi.hoisted(() => ({ link: null as string | null }))
+vi.mock('node:fs', async (importOriginal) => {
+  const orig = await importOriginal<typeof import('node:fs')>()
+  const refusable =
+    (call: (path: string) => void) =>
+    (path: string | Buffer): void => {
+      if (refused.link !== null && String(path) === refused.link) {
+        throw Object.assign(new Error('EPERM: played'), { code: 'EPERM' })
+      }
+      call(path as string)
+    }
+  const mocked = { ...orig, unlinkSync: refusable(orig.unlinkSync), rmdirSync: refusable(orig.rmdirSync) }
+  return { ...mocked, default: mocked }
+})
+
 const codeOf = (fn: () => void): string | undefined => {
   try {
     fn()
@@ -36,6 +55,17 @@ const codeOf = (fn: () => void): string | undefined => {
     return (err as NodeJS.ErrnoException).code
   }
 }
+
+/** A folder with content for a link to reach, and what `filesOf` lists in it. */
+function folderOutside(root: string): string {
+  const outside = join(root, 'outside')
+  mkdirSync(join(outside, 'sub'), { recursive: true })
+  writeFileSync(join(outside, 'keep.bin'), 'x')
+  writeFileSync(join(outside, 'sub', 'deep.bin'), 'x')
+  return outside
+}
+const OUTSIDE_FILES = ['keep.bin', 'sub', join('sub', 'deep.bin')]
+const filesOf = (folder: string): string[] => readdirSync(folder, { recursive: true }).map(String).sort()
 
 describe('removeSync: rmSync’s contract, with unlink and rmdir (#1112)', () => {
   it('an absent path: nothing with force, ENOENT without it', () => {
@@ -92,6 +122,60 @@ describe('removeSync: rmSync’s contract, with unlink and rmdir (#1112)', () =>
     expect(readFileSync(join(outside, 'keep.bin'), 'utf8')).toBe('x')
   })
 
+  // #1141: the link stays, the caller gets the refusal, and the folder behind it keeps its content. On Windows a real
+  // access rule refuses it; elsewhere the test plays what Linux answers for another user's link in a folder with the
+  // sticky bit (EPERM to both calls), which no test can set up without a second user.
+  describe.each(FOLDER_LINKS)('%s whose removal is refused stays, and nothing behind it goes (#1141)', (_kind, make, can) => {
+    it.skipIf(!can).each([
+      { name: 'the path itself', inFolder: false },
+      { name: 'deep inside a removed folder', inFolder: true }
+    ])('$name', ({ inFolder }) => {
+      const root = tempRoot('fsremove')
+      const outside = folderOutside(root)
+      const path = join(root, 'holder', 'entry')
+      const link = inFolder ? join(path, 'a', 'link') : path
+      mkdirSync(dirname(link), { recursive: true })
+      make(outside, link)
+      let undo: () => void
+      if (isWindows) undo = denyRemoval(link)
+      else {
+        refused.link = link
+        undo = () => {
+          refused.link = null
+        }
+      }
+      try {
+        expect(codeOf(() => removeSync(path, { recursive: true, force: true }))).toBe('EPERM')
+        expect(filesOf(outside)).toEqual(OUTSIDE_FILES)
+        expect(readdirSync(dirname(link))).toEqual([basename(link)])
+      } finally {
+        try {
+          undo()
+        } finally {
+          unlinkFolder(link)
+        }
+      }
+    })
+  })
+
+  // #1141: `lstat` answers ENOENT for these two junctions once their target is gone, though the folder's listing names
+  // them; a folder that held one stayed for good, with ENOTEMPTY.
+  describe.each(UNSEEN_JUNCTIONS)('%s whose target is gone goes with the folder that holds it (#1141)', (_kind, make, can) => {
+    it.skipIf(!can)('deep inside a removed folder', () => {
+      const root = tempRoot('fsremove')
+      const link = join(root, 'tree', 'a', 'link')
+      mkdirSync(dirname(link), { recursive: true })
+      make(join(root, 'gone'), link)
+      expect(readdirSync(dirname(link))).toEqual(['link'])
+      try {
+        removeSync(join(root, 'tree'), { recursive: true, force: true })
+        expect(readdirSync(root)).toEqual([])
+      } finally {
+        unlinkFolder(link)
+      }
+    })
+  })
+
   // The case of #1112 on the suite's runtime. Host Node frees the name with `rmSync` too, so this row alone cannot see
   // the defect; the real-Electron rows below can.
   it('a file this process holds open: the name is free at once (a rename onto it works)', () => {
@@ -139,6 +223,7 @@ describe.skipIf(ELECTRON_BIN === null || !displayReachable)(
   'removeSync in a real Electron main process (#1112; skips where the Electron binary is absent, e.g. CI)',
   () => {
     let result: RemoveSmokeResult
+    let behindRefusedLink: string[] | undefined
 
     beforeAll(async () => {
       const root = tempRoot('fsremove-electron')
@@ -157,15 +242,34 @@ describe.skipIf(ELECTRON_BIN === null || !displayReachable)(
       const scratch = join(root, 'scratch')
       mkdirSync(scratch)
       const resultPath = join(root, 'result.json')
-      const run = await runSmokeChild<RemoveSmokeResult>({
-        what: 'fs-remove',
-        args: [resultPath, scratch],
-        bin: ELECTRON_BIN!,
-        runnerPath,
-        resultPath,
-        profileDir: join(root, 'profile'),
-        rowBudgetMs: ROW_BUDGET_MS
-      })
+      // #1141: a folder with a junction inside whose removal an access rule refuses; the runner removes the folder.
+      const link = join(scratch, 'refused', 'tree', 'link')
+      const outside = folderOutside(root)
+      mkdirSync(dirname(link), { recursive: true })
+      let undo = (): void => undefined
+      if (isWindows) {
+        symlinkSync(outside, link, 'junction')
+        undo = denyRemoval(link)
+      }
+      let run: Awaited<ReturnType<typeof runSmokeChild<RemoveSmokeResult>>>
+      try {
+        run = await runSmokeChild<RemoveSmokeResult>({
+          what: 'fs-remove',
+          args: [resultPath, scratch],
+          bin: ELECTRON_BIN!,
+          runnerPath,
+          resultPath,
+          profileDir: join(root, 'profile'),
+          rowBudgetMs: ROW_BUDGET_MS
+        })
+        behindRefusedLink = filesOf(outside)
+      } finally {
+        try {
+          undo()
+        } finally {
+          unlinkFolder(link)
+        }
+      }
       result = run.result
       expect(result.error, run.stderr).toBeUndefined()
       expect(result.electron, 'the runner ran under Electron').toMatch(/^\d+\.\d+\.\d+/)
@@ -189,6 +293,11 @@ describe.skipIf(ELECTRON_BIN === null || !displayReachable)(
 
     it('a read-only file: removed', () => {
       expect(result.rows['read-only file']).toEqual({ remove: 'ok', listed: 'false' })
+    })
+
+    it.runIf(isWindows)('a refused junction inside a folder: it stays, and nothing behind it goes (#1141)', () => {
+      expect(result.rows['folder holding a refused link']).toEqual({ remove: 'ERR EPERM', listed: 'true' })
+      expect(behindRefusedLink).toEqual(OUTSIDE_FILES)
     })
   }
 )

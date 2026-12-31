@@ -32,6 +32,16 @@
 # win and mac ones, and the SBOM. Every job runs on a pinned runner label, never a `-latest` one (W-60: a Kit tag stays
 # rebuildable on the OS release it was built on; the tools inside an image still move), and uses only the actions
 # below at their pinned commits (packaging.test.ts reads the jobs, the labels and the action list on every PR).
+# Every workflow uses the same ones (#1065): of each action, the newest release of the lowest major version that runs on
+# Node 24. Two exceptions: setup-node is v6, because v5 had one release and no fixes and v6 changes nothing used here;
+# action-gh-release's step says why it is held. download-artifact v7 only warns when a download's digest does not match
+# (v8 would fail).
+#
+# Node is one exact version in every job (#1077): with a major alone, two legs of one release could build with two
+# versions, while the toolchain archive keeps one. update-walk.yml names the same one (packaging.test.ts holds them
+# together). Raise it in both files at once when Node 24 has a security release, or when the runner images no longer hold
+# this version (setup-node then downloads it in every job). Then run this workflow and the walk by hand; never change it
+# between a release's last dry run and its tag. 24.24.0 is the security release of 2026-12-09.
 name: release
 
 on:
@@ -72,9 +82,9 @@ jobs:
           - { label: '3 of 4', shard: '--shard=3/4' }
           - { label: '4 of 4', shard: '--shard=4/4' }
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with: { node-version: 24, cache: npm }
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with: { node-version: '24.24.0', cache: npm }
       - run: npm ci
       - run: npm run typecheck
       # Build BEFORE the tests, mirroring ci.yml: the AUD-18 positive control in
@@ -90,9 +100,9 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with: { node-version: 24, cache: npm }
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with: { node-version: '24.24.0', cache: npm }
       - run: npm ci
       - run: npm run typecheck
       # App-update T5.7 M-4 (docs/app-updates.md §9.9): electron-builder's cache folder, outside the checkout (no tracked
@@ -120,7 +130,7 @@ jobs:
       # appimage-12.0.1 and 7zip@1.0.0 are gone (the legacy .7z was the leg's only use of 7-Zip).
       - run: npm run package:win
         env: { ELECTRON_BUILDER_CACHE: '${{ runner.temp }}/electron-builder-cache' }
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: win-portable
           path: apps/desktop/release/HilbertRaum-*-portable.exe
@@ -131,22 +141,23 @@ jobs:
       # the shipped THIRD-PARTY-NOTICES.md and LICENSE, the worker closure in app.asar.unpacked, and the
       # exe's fuse wire. HILBERTRAUM_PACKED_REQUIRED fails the run if either path is missing instead of
       # letting those rows skip. Blocking: the release job needs build-win.
+      # `npm test -- <files>`, as ci.yml runs vitest, here and in the key checks (#1067, #1068): a vitest missing from the
+      # tree fails the step with no request to the registry, where npx would ask for it or install it.
       - name: Check the packaged app against the asar, notices and fuse models (#548, #562, #769)
         working-directory: apps/desktop
         env:
           HILBERTRAUM_PACKED_ASAR: release/win-unpacked/resources/app.asar
           HILBERTRAUM_PACKED_EXE: release/win-unpacked/HilbertRaum.exe
           HILBERTRAUM_PACKED_REQUIRED: '1'
-        run: npx vitest run tests/integration/packaging.test.ts tests/integration/third-party-notices.test.ts tests/integration/asar-unpack-closure.test.ts
+        run: npm test -- tests/integration/packaging.test.ts tests/integration/third-party-notices.test.ts tests/integration/asar-unpack-closure.test.ts
       # App-update W-3 (F-3; docs/app-updates.md 2.7, "The release guard's reading"): the public keys embedded in the
       # packed app.asar's main bundle equal this checkout's keys.json, byte for byte (an empty set included). Its own
       # step on each build leg; packaging.test.ts reads all three on every PR. Blocking: the release job needs this job.
-      # `--no-install`: a vitest missing from the tree fails the step; npx never installs one from the registry here.
       - name: Check the packaged app's embedded update keys (app-update W-3)
         working-directory: apps/desktop
         env:
           HILBERTRAUM_PACKED_ASAR: release/win-unpacked/resources/app.asar
-        run: npx --no-install vitest run tests/unit/updates-bundle-check.test.ts
+        run: npm test -- tests/unit/updates-bundle-check.test.ts
       # App-update T5.7 M-4 (docs/app-updates.md §9.9): this leg's electron-builder cache, after its last build, as the run
       # artifact the toolchain archive takes for it (archive-toolchain.mjs --electron-builder-cache-win). A run artifact
       # keeps neither file modes nor links, so the folder goes into one tar in pax form, which keeps both. The tar runs in
@@ -162,7 +173,7 @@ jobs:
           tar --format=pax -cf electron-builder-cache-win.tar -C electron-builder-cache .
           tar -tf electron-builder-cache-win.tar > /dev/null
           echo "electron-builder-cache-win.tar: $(wc -c < electron-builder-cache-win.tar | tr -d ' ') bytes"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with: { name: electron-builder-cache-win, path: '${{ runner.temp }}/electron-builder-cache-win.tar', if-no-files-found: error, retention-days: 90 }
       # App-update W-15 (spike 8; docs/app-updates.md 8.7): every version and every Kit on one computer shares the
       # profile %APPDATA%\@hilbertraum\desktop, and the single-instance lock is keyed on it. packaging.test.ts pins
@@ -242,7 +253,7 @@ jobs:
         run: |
           set -euo pipefail
           for zip in llama-runtime-*.zip; do echo "$zip: $(wc -c < "$zip" | tr -d ' ') bytes"; done
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with: { name: win-runtime, path: llama-runtime-win-x64.zip, if-no-files-found: error }
 
   build-mac:
@@ -251,9 +262,9 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with: { node-version: 24, cache: npm }
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with: { node-version: '24.24.0', cache: npm }
       - run: npm ci
       - run: npm run typecheck
       # App-update T5.7 M-4: build-win's cache folder step.
@@ -278,6 +289,32 @@ jobs:
           codesign --verify --verbose=2 "$APP"
           VERSION=$(node -p "require('./apps/desktop/package.json').version")
           ditto -c -k --keepParent "$APP" "HilbertRaum-${VERSION}-mac-arm64.app.zip"
+      # The two checks release 1's Mac start file makes before it keeps an unpacked app (docs/app-updates.md §5.6, "Later
+      # writers' duty"), and its look for the app's own program: it refuses a zip that fails one of them at every start.
+      # Blocking: the release job needs this job. packaging.test.ts runs this script on every PR.
+      - name: Check the app zip as the Mac start file does (app-update F-7)
+        run: |
+          set -euo pipefail
+          set -- HilbertRaum-*-mac-arm64.app.zip
+          if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then echo "expected one Mac app zip, found: $*" >&2; exit 1; fi
+          CODE=0
+          UNZIP='' UNZIPOPT='' unzip -tqq -P x "$1" < /dev/null || CODE=$?
+          echo "unzip -tqq $1 ended with $CODE"
+          # 1 is unzip's warning on a zip it read whole.
+          case "$CODE" in 0|1) ;; *) echo "the Mac start file calls this zip damaged" >&2; exit 1 ;; esac
+          OUT="$RUNNER_TEMP/mac-zip-check"
+          mkdir "$OUT"
+          ditto -x -k "$1" "$OUT"
+          # A pattern that matches nothing stays as it is written, and then fails its test too.
+          for LINK in "$OUT"/HilbertRaum.app/Contents/Frameworks/*.framework/Versions/Current; do
+            if [ ! -L "$LINK" ]; then echo "no link: $LINK" >&2; exit 1; fi
+          done
+          # The app's own program, then each helper app's.
+          for APP in "$OUT/HilbertRaum.app" "$OUT"/HilbertRaum.app/Contents/Frameworks/*.app; do
+            PROGRAM="$APP/Contents/MacOS/$(basename "$APP" .app)"
+            if [ ! -f "$PROGRAM" ] || [ ! -x "$PROGRAM" ]; then echo "no program that may run: $PROGRAM" >&2; exit 1; fi
+          done
+          rm -rf "$OUT"
       # App-update W-3: the same key check as build-win's, on the signed app the zip holds. Blocking: the release job
       # needs this job.
       - name: Check the packaged app's embedded update keys (app-update W-3)
@@ -287,7 +324,7 @@ jobs:
           # The dir target lands in release/mac-<arch>/ (mac-arm64 on this runner): exactly one app.asar.
           set -- release/mac*/HilbertRaum.app/Contents/Resources/app.asar
           if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then echo "expected one packaged mac app.asar, found: $*" >&2; exit 1; fi
-          HILBERTRAUM_PACKED_ASAR="$1" npx --no-install vitest run tests/unit/updates-bundle-check.test.ts
+          HILBERTRAUM_PACKED_ASAR="$1" npm test -- tests/unit/updates-bundle-check.test.ts
       # App-update T5.7 M-4: build-win's pack and upload of its electron-builder cache, for this leg
       # (--electron-builder-cache-mac).
       - name: Pack the electron-builder cache (app-update T5.7 M-4)
@@ -298,7 +335,7 @@ jobs:
           tar --format=pax -cf electron-builder-cache-mac.tar -C electron-builder-cache .
           tar -tf electron-builder-cache-mac.tar > /dev/null
           echo "electron-builder-cache-mac.tar: $(wc -c < electron-builder-cache-mac.tar | tr -d ' ') bytes"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with: { name: electron-builder-cache-mac, path: '${{ runner.temp }}/electron-builder-cache-mac.tar', if-no-files-found: error, retention-days: 90 }
       - name: Fetch mac llama.cpp runtime (Metal), zip symlink-dereferenced
         # Convenience re-host of the pinned Metal build (MIT). Zip WITHOUT -y so
@@ -315,18 +352,18 @@ jobs:
         run: |
           set -euo pipefail
           for zip in llama-runtime-*.zip; do echo "$zip: $(wc -c < "$zip" | tr -d ' ') bytes"; done
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with: { name: mac-app, path: 'HilbertRaum-*-mac-arm64.app.zip', if-no-files-found: error }
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with: { name: mac-runtime, path: llama-runtime-mac-arm64.zip, if-no-files-found: error }
 
   build-linux:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with: { node-version: 24, cache: npm }
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with: { node-version: '24.24.0', cache: npm }
       - run: npm ci
       - run: npm run typecheck
       # App-update T5.7 M-4: build-win's cache folder step.
@@ -340,7 +377,7 @@ jobs:
       # build-win's (app-update T5.7 M-4).
       - run: npm run package
         env: { ELECTRON_BUILDER_CACHE: '${{ runner.temp }}/electron-builder-cache' }
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: linux-appimage
           path: apps/desktop/release/*.AppImage
@@ -351,7 +388,7 @@ jobs:
         working-directory: apps/desktop
         env:
           HILBERTRAUM_PACKED_ASAR: release/linux-unpacked/resources/app.asar
-        run: npx --no-install vitest run tests/unit/updates-bundle-check.test.ts
+        run: npm test -- tests/unit/updates-bundle-check.test.ts
       # App-update T5.7 M-4: build-win's pack and upload of its electron-builder cache, for this leg
       # (--electron-builder-cache-linux).
       - name: Pack the electron-builder cache (app-update T5.7 M-4)
@@ -362,7 +399,7 @@ jobs:
           tar --format=pax -cf electron-builder-cache-linux.tar -C electron-builder-cache .
           tar -tf electron-builder-cache-linux.tar > /dev/null
           echo "electron-builder-cache-linux.tar: $(wc -c < electron-builder-cache-linux.tar | tr -d ' ') bytes"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with: { name: electron-builder-cache-linux, path: '${{ runner.temp }}/electron-builder-cache-linux.tar', if-no-files-found: error, retention-days: 90 }
       # App-update T5.5: every step below runs after the leg's last build and its key check, and changes no tracked
       # file (W-17, docs/app-updates.md §5.10: a tracked change before the build leaves it without a release date).
@@ -384,7 +421,7 @@ jobs:
         run: |
           set -euo pipefail
           for zip in llama-runtime-*.zip; do echo "$zip: $(wc -c < "$zip" | tr -d ' ') bytes"; done
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with: { name: linux-runtime, path: llama-runtime-linux-x64.zip, if-no-files-found: error }
       # App-update T5.5 (docs/app-updates.md §9.3 step 1; plan PA-54): the release's SBOM, a CycloneDX JSON file and an
       # asset of its own, never part of the signed payload (npm writes a timestamp and a serial number into it, so no
@@ -457,7 +494,7 @@ jobs:
             writeFileSync(`${dir}/hilbertraum-release-sbom.cdx.json`, `${JSON.stringify(bom, null, 2)}\n`, { flag: "wx" });
             console.log(`sbom: ${npmCount} components from npm sbom, ${added.length} added (Electron ${electron} for 3 systems, the engine pins); wrote ${dir}/hilbertraum-release-sbom.cdx.json`);
           '
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with: { name: release-sbom, path: '${{ runner.temp }}/sbom/hilbertraum-release-sbom.cdx.json', if-no-files-found: error }
 
   # App-update T5.5 (W-23; docs/app-updates.md §2.4, §9.3 step 1): the release payload, which the owner's offline
@@ -482,10 +519,10 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with: { fetch-depth: 0, persist-credentials: false }
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with: { node-version: '24.24.0', cache: npm }
       # App-update T8.2 (F-29; docs/app-updates.md §6.3 "Its build"): the committed owned-hash table must hold every
       # (path, sha256) pair of a fresh generation and of the newest release tag's table (on a tag run, the newest tag below
       # the one released), and its `shipped` marks must be a fresh generation's; labels are never compared. It reads the
@@ -495,11 +532,11 @@ jobs:
       - name: Check the owned-hash table (owned-hashes --check)
         run: node --no-warnings scripts/release/owned-hashes.mjs --check
       - run: npm ci
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with: { name: win-portable, path: '${{ runner.temp }}/apps' }
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with: { name: mac-app, path: '${{ runner.temp }}/apps' }
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with: { name: linux-appimage, path: '${{ runner.temp }}/apps' }
       - name: Show tracked changes before the payload (app-update W-17)
         run: git status --porcelain --untracked-files=no
@@ -508,7 +545,7 @@ jobs:
           set -euo pipefail
           mkdir "$RUNNER_TEMP/payload"
           node scripts/release/make-payload.mjs --checkout . --artifacts "$RUNNER_TEMP/apps" --apply launchers/apply --inputs scripts/release/payload-inputs.json --out "$RUNNER_TEMP/payload/hilbertraum-release-payload.json"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with: { name: hilbertraum-release-payload, path: '${{ runner.temp }}/payload/hilbertraum-release-payload.json', if-no-files-found: error }
 
   # App-update T5.7 M-3: a tag push alone reaches this job. A workflow_dispatch never does, whatever its ref: one whose
@@ -546,7 +583,7 @@ jobs:
             200) echo "::error::$GITHUB_REF_NAME has a published release: a second run never changes it (app-update T5.7 M-3)"; exit 1 ;;
             *) echo "::error::GitHub answered HTTP $status for the published release of $GITHUB_REF_NAME, not 404 (none): no draft is written"; exit 1 ;;
           esac
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: Assert tag matches package version
         run: |
           TAG="${GITHUB_REF_NAME#v}"
@@ -556,21 +593,21 @@ jobs:
       # T5.5) the payload job's hilbertraum-release-payload.json, which the owner's signer takes as `--payload`. Never the
       # build legs' electron-builder caches (T5.7 M-4): those are the toolchain archive's inputs, and their folders would
       # reach dist and its checksums (_Was:_ one download of every artifact of the run, merged into dist).
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with: { name: win-portable, path: dist }
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with: { name: win-runtime, path: dist }
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with: { name: mac-app, path: dist }
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with: { name: mac-runtime, path: dist }
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with: { name: linux-appimage, path: dist }
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with: { name: linux-runtime, path: dist }
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with: { name: release-sbom, path: dist }
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with: { name: hilbertraum-release-payload, path: dist }
       - name: Check the release payload is in dist (app-update T5.5)
         run: |
@@ -644,7 +681,10 @@ jobs:
           else
             echo "::warning::Issues-resolved section skipped (release-issues-section.sh failed)"
           fi
-      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
+      # Runs on a tag push alone, so no branch run shows it (#1065). v3.0.6 is the last release before v3.1.0's new upload
+      # code; not below v3.0.2, which fixed small files (the checksums) failing to upload on Node 24. A second run of a tag
+      # that still has its draft writes the notes and the pre-release flag again, over an edit made by hand.
+      - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           draft: true
           prerelease: true # every draft starts flagged pre-release (G-11 (a)); the owner unticks it only for a Kit or fix release

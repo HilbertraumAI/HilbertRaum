@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { statSync } from 'node:fs'
 import { join } from 'node:path'
 import { createRequire } from 'node:module'
 import type { Worker } from 'node:worker_threads'
@@ -10,6 +10,7 @@ import type {
   OcrRecognizeOptions,
   OcrResult
 } from './index'
+import { languagesWithoutData } from './language-data'
 import { OCR_ORIENTATION_LANG, orientImage, type OcrTurn } from './orientation'
 
 // tesseract.js OCR backend. Node mode only: the worker script
@@ -36,8 +37,9 @@ import { OCR_ORIENTATION_LANG, orientImage, type OcrTurn } from './orientation'
 // Orientation (#538): a page turns upright through an orientation marker on its bytes
 // (`orientation.ts`), and `detectOrientation` runs Tesseract OSD in a SECOND, lazily started
 // worker — the legacy-capable core (`legacyCore`) over the drive's `osd.traineddata.gz`. That
-// worker is optional in every sense: no file → no detection; a failed start or a death → detection
-// is off for this engine's life and is logged, but the recognizer's availability never changes.
+// worker is optional in every sense: no file → no detection; a failed start, a timeout or a death →
+// detection is off until that file is replaced (#1137), and a failed start or a death is logged; the
+// recognizer's availability never changes.
 // It is serialized on the same chain and torn down with the recognizer (lock, quit).
 
 /** OEM 1 = LSTM_ONLY. The vendored traineddata is LSTM-only (the WASM core
@@ -61,8 +63,8 @@ export const DEFAULT_OCR_PAGE_TIMEOUT_MS = 2 * 60 * 1000
 /**
  * Bound on one worker start (module load + WASM core + language init). tesseract.js never
  * settles `createWorker()` when its worker dies while loading, so without a bound a hung start
- * would block every later recognition. 30 s covers a cold USB read; a real load failure rejects
- * in well under a second via the worker hook below. (#232)
+ * would block every later recognition. 30 s covers a cold USB read; a real load failure or a
+ * damaged language file rejects at once via the worker hook and `errorHandler` below. (#232, #1049)
  */
 export const DEFAULT_OCR_WORKER_START_TIMEOUT_MS = 30_000
 
@@ -95,6 +97,11 @@ export interface TesseractOcrEngineOptions {
   langDir: string
   /** Languages to recognize with (files proven present by the factory). */
   languages: string[]
+  /**
+   * The app's own files among them, which it can install again: one without data fails the start. Any other was added by
+   * hand and is left out of the start instead (#1137). Default: all of them are its own.
+   */
+  ownLanguages?: readonly string[]
   /**
    * Injection seam for tests: returns the tesseract.js module (its `createWorker`).
    * Default lazily `require`s the real pinned package on first recognition.
@@ -184,7 +191,8 @@ async function loadRealTesseract(): Promise<TesseractModule> {
 
 export class TesseractOcrEngine implements OcrEngine {
   readonly id: string
-  readonly languages: readonly string[]
+  /** What pages are read with: `opts.languages` without those a start left out (#1137). */
+  languages: readonly string[]
 
   private readonly opts: TesseractOcrEngineOptions
   private readonly recognizeTimeoutMs: number
@@ -211,8 +219,10 @@ export class TesseractOcrEngine implements OcrEngine {
   private osdStarting: Promise<TesseractWorker> | null = null
   private readonly osdRaw = new Set<Worker>()
   private readonly osdInflight = new Set<(err: Error) => void>()
-  /** The OSD worker could not start, timed out or died: detection stays off for this engine. */
+  /** The OSD worker could not start, timed out or died on `osdFile`: detection stays off for that file. */
   private osdBroken = false
+  /** The orientation file the last OSD worker was started on (see `osdOff`). */
+  private osdFile: string | null = null
   /**
    * Worker starts run one at a time: the `process.on('worker')` capture window would otherwise see
    * both workers' threads, and a failed start reaps everything it captured.
@@ -248,10 +258,12 @@ export class TesseractOcrEngine implements OcrEngine {
   private async startWorker(): Promise<TesseractWorker> {
     let spawned: { worker: TesseractWorker; raws: Worker[] }
     try {
-      spawned = await this.spawn([...this.opts.languages], OEM_LSTM_ONLY, {})
+      await this.checkLanguages()
+      spawned = await this.spawn([...this.languages], OEM_LSTM_ONLY, {})
     } catch (err) {
       // The rejection reaches the caller as a per-document error.
       this.state = 'unavailable'
+      log.warn('OCR could not start', { error: err instanceof Error ? err.message.slice(0, 300) : String(err).slice(0, 300) })
       throw err
     }
     // A later death then rejects the in-flight page and re-arms (`onLiveWorkerFailure`) instead of
@@ -266,6 +278,24 @@ export class TesseractOcrEngine implements OcrEngine {
     this.worker = spawned.worker
     this.state = 'available'
     return spawned.worker
+  }
+
+  /**
+   * Settle what the recognizer starts with (#1137). tesseract.js starts as long as one language loads, so a damaged file of
+   * the app's own beside a whole one would have its pages read with the other alone: that fails the start. A file added by
+   * hand that holds no data is left out, and fails it only when nothing else is there.
+   */
+  private async checkLanguages(): Promise<void> {
+    const { langDir, languages, ownLanguages = languages } = this.opts
+    const { damaged, leftOut } = await languagesWithoutData(langDir, languages, ownLanguages)
+    const usable = languages.filter((lang) => !leftOut.includes(lang))
+    // Once, not at every start: the list shrinks at the first.
+    if (usable.length < this.languages.length) {
+      log.warn('OCR language files left out: they hold no language data', { langs: leftOut })
+    }
+    this.languages = usable
+    if (damaged.length > 0) throw new Error(`no language data in the file for ${damaged.join(', ')}`)
+    if (usable.length === 0) throw new Error('no language data in any language file')
   }
 
   /** Serialize worker starts (see `spawnTail`). */
@@ -287,10 +317,12 @@ export class TesseractOcrEngine implements OcrEngine {
    *       `'exit'` reject the start;
    *   (b) a start timeout, so a hung load rejects instead of blocking every later page;
    *   (c) tesseract's `errorHandler` option, so a `status: 'reject'` never throws from its
-   *       message handler;
-   *   (d) its message handler runs guarded (`guardMessageListeners`): a throw while starting fails
-   *       the start, so a language file that is not language data leaves the recognizer
-   *       `'unavailable'` instead of ending the app (P2 exit).
+   *       message handler; while starting it fails the start, because createWorker() passes on a
+   *       `load` reject alone and stays pending after a `loadLanguage` or `initialize` one: a
+   *       language file that does not unpack used to wait out (b) (#1049);
+   *   (d) its message handler runs guarded (`guardMessageListeners`): the throw that follows a
+   *       failed `initialize` (a language file that is not language data) never ends the app, and any
+   *       throw while starting fails the start (P2 exit).
    * Resolves with the worker and its OWN raw thread(s), start listeners detached — the caller
    * attaches the live-death handling. A failure reaps whatever was spawned and rejects.
    */
@@ -315,16 +347,20 @@ export class TesseractOcrEngine implements OcrEngine {
     const startFailed = new Promise<never>((_resolve, reject) => {
       rejectStart = reject
     })
+    startFailed.catch(() => undefined) // like `created` below: it may reject before the race observes it
     const onRawError = (err: unknown): void =>
       rejectStart(toError(err, 'OCR worker failed while starting'))
     const onRawExit = (code: number): void =>
       rejectStart(new Error(`OCR worker exited while starting (code ${code})`))
     // (a) Attach inside the hook: Node emits 'worker' on the tick after construction, before the
     // thread can post anything back, so the listeners are in place ahead of any 'error'.
+    // (d) tesseract attaches its own 'message' listener in the call that constructs the thread, so it
+    // is there to be guarded by now, and before the first message is read.
     const onWorker = (raw: Worker): void => {
       raws.push(raw)
       raw.on('error', onRawError)
       raw.on('exit', onRawExit)
+      guardMessageListeners(raw, (err) => rejectStart(err))
     }
     process.on('worker', onWorker)
     // A synchronous throw from the module becomes a rejection; a rejection settled before the
@@ -335,11 +371,9 @@ export class TesseractOcrEngine implements OcrEngine {
         langPath: this.opts.langDir,
         gzip: true,
         cacheMethod: 'none',
-        // (c) A no-op is enough: a load reject already rejects createWorker(), a job reject
-        // rejects that job, a loadLanguage reject is settled by the start timeout, and a failed
-        // initialize by guard (d), through the stray resolve that follows it.
-        // The handler only replaces the `throw` tesseract would otherwise do.
-        errorHandler: (): void => undefined,
+        // (c) Called for every `status: 'reject'`, in place of the `throw` tesseract would otherwise do.
+        // Once the start has settled this changes nothing: a page's reject rejects that page's own job.
+        errorHandler: (err: unknown): void => rejectStart(toError(err, 'OCR worker failed while starting')),
         ...extra,
         ...(workerPath ? { workerPath } : {})
       }))()
@@ -348,8 +382,6 @@ export class TesseractOcrEngine implements OcrEngine {
     // later — wait one macrotask so the capture window closes with the set complete.
     await new Promise<void>((resolve) => setImmediate(resolve))
     process.off('worker', onWorker)
-    // (d) By now tesseract's own 'message' listener is on each thread, and nothing has arrived yet.
-    for (const raw of raws) guardMessageListeners(raw, (err) => rejectStart(err))
 
     let timer: ReturnType<typeof setTimeout> | undefined
     try {
@@ -446,12 +478,10 @@ export class TesseractOcrEngine implements OcrEngine {
     image: Buffer,
     opts: { signal?: AbortSignal } = {}
   ): Promise<OcrOrientation | null> {
-    if (this.stopped || this.osdBroken) return null
+    if (this.stopped) return null
     // The file is looked for at each call until the worker has started, so a file installed in-app
     // mid-session (#410 installer) is used without a restart.
-    if (!this.osdWorker && !existsSync(join(this.opts.langDir, `${OCR_ORIENTATION_LANG}.traineddata.gz`))) {
-      return null
-    }
+    if (!this.osdWorker && this.osdOff()) return null
     this.queued += 1
     const run = this.chain.then(async (): Promise<OcrOrientation | null> => {
       if (opts.signal?.aborted) throw new DOMException('OCR recognition aborted', 'AbortError')
@@ -469,12 +499,28 @@ export class TesseractOcrEngine implements OcrEngine {
     return run
   }
 
+  /** The orientation file on the drive now, told apart by its size and time; null when there is none. */
+  private readOsdFile(): string | null {
+    try {
+      const stat = statSync(join(this.opts.langDir, `${OCR_ORIENTATION_LANG}.traineddata.gz`))
+      return `${stat.size}:${stat.mtimeMs}`
+    } catch {
+      return null
+    }
+  }
+
+  /** There is no orientation file, or it is the one detection was switched off on. A new one gets its own try (#1137). */
+  private osdOff(): boolean {
+    const file = this.readOsdFile()
+    return file === null || (this.osdBroken && file === this.osdFile)
+  }
+
   private ensureOsdWorker(): Promise<TesseractWorker> {
     if (this.stopped) return Promise.reject(new Error('OCR engine is stopped'))
-    // A detection queued before a failed start or a death must not start (or reach) a worker again.
-    if (this.osdBroken) return Promise.reject(new Error('OCR orientation detection is off'))
     if (this.osdWorker) return Promise.resolve(this.osdWorker)
     if (!this.osdStarting) {
+      // A detection queued before a failed start or a death must not start a worker again.
+      if (this.osdOff()) return Promise.reject(new Error('OCR orientation detection is off'))
       this.osdStarting = this.startOsdWorker()
       this.osdStarting.catch(() => {
         this.osdStarting = null
@@ -484,6 +530,9 @@ export class TesseractOcrEngine implements OcrEngine {
   }
 
   private async startOsdWorker(): Promise<TesseractWorker> {
+    // Read before the start: a file replaced while the worker starts on the old one is a new file.
+    this.osdFile = this.readOsdFile()
+    this.osdBroken = false
     let spawned: { worker: TesseractWorker; raws: Worker[] }
     try {
       spawned = await this.spawn([OCR_ORIENTATION_LANG], OEM_TESSERACT_ONLY, {

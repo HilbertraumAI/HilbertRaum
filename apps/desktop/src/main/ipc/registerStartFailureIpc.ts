@@ -5,6 +5,7 @@ import { IPC } from '../../shared/ipc'
 import type { BackendStartFailure, WorkspaceStateInfo } from '../../shared/types'
 import type { UpdateServiceGetter } from '../backend-start'
 import { safeFailureForLog } from '../services/failure-for-log'
+import { mainDataPlace } from '../services/i18n'
 import { log } from '../services/logging'
 import type { ResolvedPaths } from '../services/workspace'
 import { startFailedState } from '../services/start-failure'
@@ -35,7 +36,8 @@ export interface StartFailureContext {
  * #1024: the IPC of a run whose back-end start threw. `initBackend` registers every channel at its end, so a throw before
  * that left the window with no handler at all and the renderer's first `getWorkspaceState` refused. This registers what
  * the gate needs to say why, and nothing that needs the back end:
- * - `getWorkspaceState`: the `start_failed` state, with the cause and the code (`services/start-failure.ts`);
+ * - `getWorkspaceState`: the `start_failed` state, with the cause and the code (`services/start-failure.ts`), and where
+ *   the data lies (#1146), as the start told main's own texts before it threw, so the card names the right place;
  * - `getLogTail` and `writeClipboard`: "Copy details for support" (owner call OQ-1 (b)), the session's log lines as
  *   Diagnostics' Copy hands them out (redacted, #975). Before an unlock they are the start's own lines, held in memory;
  * - app-update W-82 (F-14): the update channels (`registerUpdatesIpc`), so a release that cannot start can still be
@@ -56,7 +58,10 @@ export interface StartFailureContext {
  * read (`getAppStatus`), already takes a refusal. P7's hand-off channel joins `registerUpdatesIpc`.
  */
 export function registerStartFailureIpc(fctx: StartFailureContext): void {
-  registerLockedSurface(fctx, (): WorkspaceStateInfo => startFailedState(fctx.failure))
+  registerLockedSurface(fctx, (): WorkspaceStateInfo => ({
+    ...startFailedState(fctx.failure),
+    dataPlace: { place: mainDataPlace() }
+  }))
 }
 
 /** App-update T7.9 part B: what the third start mode is handed: the failure state's context, with the drive's newer

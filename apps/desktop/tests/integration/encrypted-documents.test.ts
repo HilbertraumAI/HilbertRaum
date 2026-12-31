@@ -248,6 +248,35 @@ describe('encrypted document cache (H1)', () => {
     const row = db.prepare('SELECT error_message FROM documents WHERE id = ?').get(crafted) as { error_message: string | null }
     expect(row.error_message).toBe(t('en', 'main.ingest.sourceMissing'))
   })
+
+  // #1054: the preview and the two exports name their decrypted temp after the row's id too, so such an id put the
+  // plaintext elsewhere on the drive, where no crash sweep looks. Each now ends as it does when the file is gone. An id
+  // with a colon stays in the folder by name, but on NTFS the temp is a stream of the file `a`, which the sweep never sees.
+  const elsewhere = join('..', 'outside', 'victim')
+  it.each([
+    ['the preview', 'contract.txt', extractDocumentPreview, 'main.docs.previewGone', elsewhere],
+    ['the preview that falls back to an original whose name ends in a space', 'people.tsv ', extractDocumentPreview, 'main.docs.previewGone', elsewhere],
+    ['the text export', 'contract.txt', readStoredDocumentText, 'main.docs.exportGone', elsewhere],
+    ['the original export', 'contract.txt', readStoredDocumentBytes, 'main.docs.exportGone', elsewhere],
+    ['the original export, with a colon in the id,', 'contract.txt', readStoredDocumentBytes, 'main.docs.exportGone', 'a:b']
+  ] as const)('a row whose id leads out of the store: %s decrypts nothing and ends as its file gone (#1054)', async (_reader, name, read, gone, crafted) => {
+    const db = freshDb()
+    const store = freshStore()
+    const rec = recordingCipher()
+    const doc = createQueuedDocument(db, writeSource(name, SECRET_TEXT))
+    await processDocument(db, store, doc.id, { cipher: rec.cipher })
+    if (name.endsWith(' ')) for (const copy of readdirSync(store)) rmSync(join(store, copy))
+    mkdirSync(join(dirname(store), 'outside'))
+    db.exec('PRAGMA foreign_keys = OFF') // the chunks keep the old id; none of these readers looks at them
+    db.prepare('UPDATE documents SET id = ? WHERE id = ?').run(crafted, doc.id)
+
+    const before = rec.asyncDecrypts.length
+    const outcome = await read(db, store, crafted, { cipher: rec.cipher }).then(
+      () => 'read',
+      (err: Error) => err.message
+    )
+    expect({ outcome, decrypted: rec.asyncDecrypts.slice(before) }).toEqual({ outcome: t('en', gone), decrypted: [] })
+  })
 })
 
 // DB-2 / DB-7: concurrent reads of ONE encrypted copy each decrypt into their own `.parse`
@@ -553,6 +582,36 @@ describe('an encrypted import of a name that ends in a space or a dot (#918)', (
     expect((await within(run, 'the held import settling')).status).toBe('failed')
     expect(ops.size()).toBe(0)
     expect(readdirSync(store)).toEqual([`${doc.id}.tsv${ENCRYPTED_DOC_SUFFIX}`])
+  })
+})
+
+// #1053: a file of a type the app cannot read keeps a stored copy too, on a failed row. Named after the file's own
+// extension, the copy of `notes.parse` was `<id>.parse.enc`, a name the startup crash sweep takes for a leftover, so the
+// next start shredded it. The plaintext rows are a dev workspace taken into an encrypted one: its copies meet the sweep.
+describe('the stored copy of a refused file whose extension reads as a transient name (#1053)', () => {
+  it.each([
+    ['notes.parse', 'an encrypted', true],
+    ['notes.parsed', 'an encrypted', true],
+    ['notes.parse', 'a plaintext', false],
+    ['notes.tmp', 'a plaintext', false]
+  ])('%s in %s workspace: the next start keeps the copy, which exports under the file name and goes with the row', async (name, _mode, encrypted) => {
+    const db = freshDb()
+    const root = tempRoot('encdoc-ws')
+    const store = documentsDir(root)
+    const cipher = encrypted ? testCipher() : null
+    const file = writeSource(name, SECRET_TEXT)
+    const doc = createQueuedDocument(db, file)
+    expect((await processDocument(db, store, doc.id, { cipher })).status).toBe('failed')
+    rmSync(file) // only the stored copy is left to read
+
+    shredStalePlaintext(vaultPathsFrom({ configPath: join(root, 'config'), dbPath: join(root, 'hilbertraum.sqlite') }))
+
+    expect(readdirSync(store)).toHaveLength(1)
+    expect(plaintextLeaks(store)).toHaveLength(encrypted ? 0 : 1)
+    const original = await readStoredDocumentBytes(db, store, doc.id, { cipher })
+    expect([original.title, original.bytes.toString('utf8')]).toEqual([name, SECRET_TEXT])
+    deleteDocument(db, store, doc.id)
+    expect(readdirSync(store)).toEqual([])
   })
 })
 

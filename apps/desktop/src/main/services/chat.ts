@@ -36,6 +36,7 @@ import type { ChatMessage, ModelRuntime, RuntimeTimings } from './runtime'
 import { requestParamsForMode } from './runtime/llama'
 import { endedEarlyCause, parseEndedEarly } from './chat/ended-early'
 import { ensureCompacted } from './chat/compaction'
+import { openCodeBlockCloser } from './open-code-block'
 import { log } from './logging'
 
 /**
@@ -1425,6 +1426,53 @@ export function maybeSetTitleFromFirstMessage(db: Db, conversationId: string, co
   db.prepare('UPDATE conversations SET title = ? WHERE id = ?').run(title, conversationId)
 }
 
+/** Why a reply was cut off, in the export's English (#1019). */
+const CUT_OFF_REASONS: Record<TruncationCause, string> = {
+  context: 'the model ran out of room',
+  cap: 'it reached the fixed length for one reply',
+  repeat: 'the model repeated itself'
+}
+
+/** Why a turn ended early, in the export's English (#1019). */
+const ENDED_EARLY_REASONS: Record<EndedEarly, string> = {
+  model: 'the AI model was stopped or switched',
+  user: 'the user stopped it',
+  lock: 'the workspace was locked or the app was closed'
+}
+
+/**
+ * How far an answer reaches, in the export's English (#1019): the same cases in the same order as
+ * the chat's coverage badge (`breadthOf`, CoverageMeter.tsx), so the file never says more or less
+ * than the screen. An index state a newer version wrote falls through to the last lines, as it does
+ * there. One case differs: a mode a newer version wrote gets no line (null), for the badge reads it as a
+ * deep index, and the file, which is passed on, states only what is known. The badge's depth (`tier`)
+ * has no line: only a document summary stores one, never an answer. Counts and modes only, never content.
+ */
+function coverageNote(coverage: CoverageInfo): string | null {
+  const { mode, treeStatus, chunksCovered, chunksTotal, truncated } = coverage
+  const sections = `${chunksCovered} of ${chunksTotal} section(s)`
+  if (mode === 'relevance') {
+    return chunksTotal > 0 ? `based on ${sections}` : 'based on the most relevant passages, not the whole document'
+  }
+  if (mode === 'capped') {
+    return truncated ? 'covers only the beginning of the document' : 'covers the whole document'
+  }
+  if (mode === 'extract') {
+    const unparsed = coverage.unparsedChunks ?? 0
+    const whole = coverage.fullyChunked === true ? 'read across the whole document, ' : ''
+    const unread = unparsed > 0 ? `, ${unparsed} could not be read` : ''
+    return `${whole}${chunksCovered} section(s) scanned${unread}`
+  }
+  if (mode !== 'tree') return null
+  if (treeStatus === 'ready' && truncated) {
+    return 'covers only the beginning of the document (it was too large to read in full)'
+  }
+  if (treeStatus === 'ready' && chunksTotal > 0 && chunksCovered >= chunksTotal) {
+    return 'covers the whole document (deeply indexed)'
+  }
+  return chunksCovered === 0 ? 'no deep index yet' : `deep index in progress, ${sections}`
+}
+
 /**
  * Render a conversation as a Markdown transcript for export (spec §7.6 "export chat
  * transcript"). Pure string assembly; the IPC layer handles the save dialog.
@@ -1439,10 +1487,20 @@ export function exportTranscript(db: Db, conversationId: string): { title: strin
   lines.push('')
   lines.push(`_Exported from HilbertRaum on ${nowIso()} — local transcript, never uploaded._`)
   lines.push('')
-  for (const m of messages) {
+  // #1019: what the chat shows under a message beside its text, one `Note:` paragraph per flag. A
+  // message with no stored flag gets none, so its export stays as it was.
+  const note = (text: string): void => {
+    lines.push('', `Note: ${text}.`)
+  }
+  for (const [i, m] of messages.entries()) {
     lines.push(`## ${m.role === 'user' ? 'You' : 'Assistant'} (${m.createdAt})`)
     lines.push('')
     lines.push(m.content)
+    // #1138: a reply cut or stopped inside a code block would take everything after it into the code.
+    if (m.role === 'assistant' && (m.truncated || m.endedEarly)) {
+      const closer = openCodeBlockCloser(lines.join('\n'))
+      if (closer !== null) lines.push(closer)
+    }
     if (m.citations && m.citations.length > 0) {
       lines.push('')
       lines.push('Sources:')
@@ -1471,6 +1529,9 @@ export function exportTranscript(db: Db, conversationId: string): { title: strin
           lines.push(`- [${c.label}] ${c.sourceTitle}${where}`)
         }
       }
+      // Inside the citations block, like the badge: an answer that cites nothing shows none.
+      const reach = m.coverage ? coverageNote(m.coverage) : null
+      if (reach !== null) note(reach)
     }
     // Knowledge packs (#301 P4, findings M6/M7): what happened to every pack this ask selected —
     // AFTER the "Sources:" block, or on its own when the answer cited nothing (a zero-citation or
@@ -1486,6 +1547,13 @@ export function exportTranscript(db: Db, conversationId: string): { title: strin
         const reason = o.reason ? ` (${o.reason})` : ''
         lines.push(`- ${name}: ${o.status}${reason} — ${o.admitted} passage(s)`)
       }
+    }
+    if (m.role === 'assistant') {
+      if (m.truncated) note(`reply cut off (${CUT_OFF_REASONS[m.truncatedCause ?? 'context']})`)
+      if (m.endedEarly) note(`reply stopped before it was finished (${ENDED_EARLY_REASONS[m.endedEarly]})`)
+    } else if (m.role === 'user' && m.endedEarly && messages[i + 1]?.role !== 'assistant') {
+      // The transcript's rule for "Not answered": an answer that follows replaces the mark.
+      note(`not answered (${ENDED_EARLY_REASONS[m.endedEarly]})`)
     }
     lines.push('')
   }

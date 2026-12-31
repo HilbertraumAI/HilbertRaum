@@ -30,12 +30,15 @@ import { getSettings } from '../services/settings'
 import { purgeResidentVectors } from '../services/embeddings'
 import { log, attachVaultKey, detachVaultKey, usesPlaintextLog, rekeyVaultLog } from '../services/logging'
 import { failureForLog } from '../services/failure-for-log'
+import type { PlaceQuestionService } from '../services/place-question'
 import type { UpdateService } from '../services/updates/service'
 import { writeUnlockLine, type UpdateLogPaths } from '../services/updates/update-log'
 import { workspaceFailureParams } from '../../shared/workspace-failure-keys'
 import { perfMark, perfMs } from '../services/perf'
 import {
   MIN_PASSWORD_LENGTH,
+  type DataPlaceInfo,
+  type SetUpDriveResult,
   type WorkspaceActionResult,
   type WorkspaceMode,
   type WorkspaceStateInfo
@@ -305,6 +308,14 @@ export interface WorkspaceIpcHooks {
    *  kept "yes" rides on the states the gate is shown (`WorkspaceStateInfo.olderThanDrive`). Left out (the test
    *  contexts), nothing is checked and no state carries it. */
   olderThanDrive?: Pick<UpdateService, 'checkOlderThanDrive' | 'keptOlderThanDrive'>
+  /** #1146: where this start's data lies (`index.ts` passes what `initBackend` read; backend-start-wiring.test.ts holds
+   *  the call site). It rides on every state the gate is shown, the unlocked one included: Settings words its paths by it.
+   *  Left out (the test contexts), no state carries it. */
+  dataPlace?: DataPlaceInfo
+  /** #1146: the question where to keep the data (`index.ts` passes what `initBackend` made; backend-start-wiring.test.ts
+   *  holds the call site). It is asked when the gate asks for its state and no workspace is there, and it rides on that
+   *  state (`WorkspaceStateInfo.placeQuestion`). Null or left out: a start where it can't come up. */
+  placeQuestion?: Pick<PlaceQuestionService, 'ask' | 'setUpDrive'> | null
 }
 
 export function registerWorkspaceIpc(ctx: AppContext, hooks: WorkspaceIpcHooks = {}): void {
@@ -331,15 +342,40 @@ export function registerWorkspaceIpc(ctx: AppContext, hooks: WorkspaceIpcHooks =
     }
   }
   /** A state the gate is shown, with this version on it (T2.6), the macOS notice's fact until the first unlock (T6.12),
-   *  and the update service's kept older-than-drive "yes" while the workspace is not unlocked (T7.9 part B). */
+   *  the update service's kept older-than-drive "yes" while the workspace is not unlocked (T7.9 part B), and where the
+   *  data lies (#1146). */
   const forGate = (state: WorkspaceStateInfo): WorkspaceStateInfo => {
     if (state.state === 'unlocked') macCacheCopyNotice = false
     const versioned = hooks.appVersion === undefined ? state : { ...state, appVersion: hooks.appVersion }
+    const placed = hooks.dataPlace === undefined ? versioned : { ...versioned, dataPlace: hooks.dataPlace }
     const older = state.state === 'unlocked' ? null : keptOlderThanDrive()
-    const shown = older === null ? versioned : { ...versioned, olderThanDrive: older }
+    const shown = older === null ? placed : { ...placed, olderThanDrive: older }
     return macCacheCopyNotice ? { ...shown, macCacheCopy: true } : shown
   }
-  ipcHandle(IPC.getWorkspaceState, (): WorkspaceStateInfo => forGate(ctx.workspace.getState()))
+  /** The state the gate asks for. With no workspace yet and a question that can come up, it waits for the question's
+   *  facts (they have a time limit of their own); in every other case it answers at once, as before #1146. */
+  const stateForGate = (): WorkspaceStateInfo | Promise<WorkspaceStateInfo> => {
+    const question = hooks.placeQuestion
+    if (!question || ctx.workspace.getState().state !== 'uninitialized') return forGate(ctx.workspace.getState())
+    return question.ask().then((asked) => {
+      const state = forGate(ctx.workspace.getState())
+      return asked === null || state.state !== 'uninitialized' ? state : { ...state, placeQuestion: asked }
+    })
+  }
+  ipcHandle(IPC.getWorkspaceState, () => stateForGate())
+
+  // #1146: the drive answer. It takes nothing from the window: the folder is the one main read at its start. Refused once
+  // a workspace is there: the state then says what the gate shows instead.
+  ipcHandle(IPC.setUpDrive, async (): Promise<SetUpDriveResult> => {
+    const question = hooks.placeQuestion
+    if (!question || ctx.workspace.getState().state !== 'uninitialized') {
+      return { ok: false, reason: 'changed', state: await stateForGate() }
+    }
+    const answer = await question.setUpDrive()
+    if (answer.kind === 'failed') return { ok: false, reason: answer.reason, details: answer.details }
+    const state = await stateForGate()
+    return answer.kind === 'done' ? { ok: true, state } : { ok: false, reason: 'changed', state }
+  })
 
   // App-update T3.10 (the T3.10 sheet's (c)): a start that opened a plaintext workspace (dev builds only: it needs
   // `isDev`) writes that open's unlock line too, with the same fields: here, the one place that writes the line, once

@@ -232,12 +232,15 @@ button { min-width: 24px; min-height: 24px; }
 
 /* Workspace unlock / onboarding gate */
 .gate-shell {
-  height: 100vh;
+  /* At least the window, not exactly: in a fixed height the centering pushed the top of a card taller than
+     the window above the page, where no scrolling reaches. The padding above and below is small, so that a
+     card that just fits (the create step's, at 880×600) brings no scroll bar. */
+  min-height: 100vh;
   display: flex;
   align-items: center;
   justify-content: center;
   background: var(--bg);
-  padding: 24px;
+  padding: 8px 24px;
 }
 .gate-card { width: 100%; max-width: 420px; margin-top: 0; }
 /* Calmer hierarchy (guidelines §7): the title is a step down from the old hero size and
@@ -292,6 +295,11 @@ button { min-width: 24px; min-height: 24px; }
 .gate-actions-main { display: flex; gap: 10px; align-items: center; }
 /* #1024: the start-failure card's one secondary action, centred under the text, with its status line below it. */
 .gate-start-failed-actions { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-top: 12px; }
+/* #1146: the question where to keep the data: each answer is a description with its button right below it, set apart
+   from what stands above by a hairline, so no description reads as the other button's. */
+.gate-place-answer { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
+.gate-place-answer .hint { margin: 0; text-align: center; overflow-wrap: anywhere; }
+.gate-card > .gate-place-later { margin: 16px 0 0; }
 /* App-update T6.5: the password card's one quiet "Updates and help…" link, centred in its footer. */
 .gate-footer { display: flex; justify-content: center; margin-top: 12px; }
 /* The reveal toggle lives INSIDE the field (the expected pattern): the input reserves
@@ -2529,7 +2537,7 @@ code, pre, kbd { font-family: var(--font-mono); }
   border: 0;
 }
 
-/* ErrorBanner (audit M-U1): always-mounted role="alert" wrapper. Empty when there is no
+/* ErrorBanner (audit M-U1): always-mounted live-region wrapper. Empty when there is no
    message — no padding/margin of its own, so it collapses to zero height; the inner
    Banner carries the visible spacing. */
 .error-banner-region { display: contents; }

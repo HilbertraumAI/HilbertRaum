@@ -24,7 +24,7 @@ import { I18nProvider, UI_LANGUAGE_STORAGE_KEY } from '../../src/renderer/i18n'
 import { ENGINE_MISSING, engineJob, enginePreview, modelInfo, stubModelsApi } from '../helpers/model-fixtures'
 import { catalogOf } from '../helpers/i18n-catalogs'
 import { renderInLanguage } from '../helpers/render-language'
-import { assertNoUnexpectedApiCalls } from '../helpers/renderer'
+import { assertNoUnexpectedApiCalls, errorRegion } from '../helpers/renderer'
 import { STOPPED_RUNTIME, appStatus, makePolicyStatus } from '../helpers/status'
 import { groupModelVariants, variantGroupFace } from '../../src/renderer/lib/modelLibrary'
 import { orderPickerModels } from '../../src/renderer/lib/modelAvailability'
@@ -1902,7 +1902,7 @@ describe('ModelsScreen — terminal download results stay visible (PR #302 F2, B
     await user.click(within(cardFor(second.displayName)).getByRole('button', { name: 'Download' }))
     await user.click(screen.getByRole('button', { name: 'Start download' }))
     const region = await screen.findByRole('region', { name: REGION })
-    const alert = within(region).getByRole('alert')
+    const alert = errorRegion(region)
 
     current = { ...current, status: 'failed', error: 'row swap failure' }
     await panel().findByText('row swap failure')
@@ -1929,7 +1929,7 @@ describe('ModelsScreen — terminal download results stay visible (PR #302 F2, B
 
     // The region label, the alert node identity and the Retry/Dismiss names never changed.
     expect(screen.getByRole('region', { name: REGION })).toBe(region)
-    expect(within(region).getByRole('alert')).toBe(alert)
+    expect(errorRegion(region)).toBe(alert)
     expect(panel().getByRole('button', { name: RETRY })).toBeEnabled()
     expect(panel().getByRole('button', { name: DISMISS })).toBeEnabled()
   })
@@ -2055,7 +2055,7 @@ describe('ModelsScreen — terminal download results stay visible (PR #302 F2, B
     await user.click(await screen.findByRole('button', { name: 'Download' }))
     await user.click(screen.getByRole('button', { name: 'Start download' }))
     const region = await screen.findByRole('region', { name: REGION })
-    const alert = within(region).getByRole('alert')
+    const alert = errorRegion(region)
     // Mounted and EMPTY during progress: a live region that only appears at failure is not
     // reliably announced (the SH-2 / M-U1 discipline applied to the download panel).
     expect(alert).toBeInTheDocument()
@@ -2066,11 +2066,11 @@ describe('ModelsScreen — terminal download results stay visible (PR #302 F2, B
     // Identity is unaffected by the pending refresh (the node was mounted before it); only the
     // alert's own text depends on the refresh landing, so that is the one assertion worth a wait.
     expect(screen.getByRole('region', { name: REGION })).toBe(region)
-    expect(within(region).getByRole('alert')).toBe(alert)
+    expect(errorRegion(region)).toBe(alert)
     await waitFor(() => expect(alert).toHaveTextContent('the connection dropped'))
-    // #436: the panel keeps its own hand-rolled copy of the ErrorBanner wrapper, and it had the
-    // same defect — a nested Banner role="status" is a live region itself, so it swallowed the
-    // announcement. Nothing inside this alert may carry a live-region role.
+    // #436: the panel fills ErrorBanner's region itself, and it had the same defect — a nested
+    // Banner role="status" is a live region itself, so it swallowed the announcement. Nothing
+    // inside this region may carry a live-region role.
     expect(alert.querySelectorAll('[role], [aria-live]')).toHaveLength(0)
   })
 
@@ -2598,6 +2598,8 @@ describe('ModelsScreen — terminal download results stay visible (PR #302 F2, B
       expect(panel().queryByText(entry.displayName)).toBeNull()
       expect(cardFor(entry.displayName)).toBeVisible()
       expect(panel().getByText('connection reset')).toBeVisible()
+      // The panel came into the page with the result in it: an alert, or a screen reader is told nothing (#1093).
+      expect(panel().getByRole('alert')).toHaveTextContent('connection reset')
       expect(
         panel().getByText(t('en', 'models.download.failed', { name: entry.displayName }))
       ).toBeVisible()
@@ -3091,8 +3093,80 @@ describe('ModelsScreen — knowledge-pack tools row (#339 P8-2)', () => {
     })
     render(<ModelsScreen />)
     expect(await screen.findByText('Knowledge-pack tools: not installed')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Install…' }))
+    const install = screen.getByRole('button', { name: 'Install…' })
+    await waitFor(() => expect(install).toBeEnabled())
+    await user.click(install)
     expect(await screen.findByText('Install the knowledge-pack tools?')).toBeInTheDocument()
+  })
+
+  it('#1105: a drive policy that blocks downloads disables Install…, with the reason in the row', async () => {
+    stubModelsApi({
+      getEngineStatus: vi.fn(async () => engineWithMissingTools()),
+      getPolicy: vi.fn(async () => policyStatus({ downloadsAllowed: false, settingOn: true }))
+    })
+    render(<ModelsScreen />)
+    // Scoped to the row: other downloads on the screen state the same reason.
+    const row = (await screen.findByText('Knowledge-pack tools: not installed')).parentElement!
+    const reason = t('en', 'models.downloads.blockedByPolicy')
+    const install = within(row).getByRole('button', { name: 'Install…' })
+    expect(install).toBeDisabled() // before the row's own read of the policy too
+    expect(await within(row).findByText(reason)).toBeInTheDocument()
+    expect(within(row).getByRole('status')).toBeEmptyDOMElement() // nothing was pressed: not read out at every opening (#1137)
+    expect(install).toBeDisabled()
+    expect(install).toHaveAccessibleDescription(reason)
+  })
+
+  // The screen's own read names the tools as missing; the row's own read of their details then fails (#1105).
+  it('#1137: when the tools’ details cannot be read, the row says why, and Install… reads them again: a policy that blocks downloads is then named, with no dialog', async () => {
+    const user = userEvent.setup()
+    const getEngineStatus = vi.fn(async () => engineWithMissingTools())
+    getEngineStatus
+      .mockImplementationOnce(async () => engineWithMissingTools())
+      .mockImplementationOnce(async () => {
+        throw new Error("Error invoking remote method 'engine:status': Error: The drive did not answer.")
+      })
+    stubModelsApi({
+      getEngineStatus,
+      getPolicy: vi.fn(async () => policyStatus({ downloadsAllowed: false, settingOn: true }))
+    })
+    render(<ModelsScreen />)
+    const row = (await screen.findByText('Knowledge-pack tools: not installed')).parentElement!
+    const region = within(row).getByRole('status')
+    const install = within(row).getByRole('button', { name: 'Install…' })
+    const reason = t('en', 'models.downloads.blockedByPolicy')
+    expect(await within(region).findByText('The drive did not answer.')).toBeInTheDocument()
+    expect(within(row).queryByText(reason)).not.toBeInTheDocument()
+
+    expect(install).toBeEnabled()
+    await user.click(install)
+    // In the live region, once: the pressed button is disabled now, and nothing else would say why.
+    expect(await within(region).findByText(reason)).toBeInTheDocument()
+    expect(within(row).getAllByText(reason)).toHaveLength(1)
+    expect(install).toBeDisabled()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('#1105: a refused start is announced in the row, and Install… can be pressed again', async () => {
+    const user = userEvent.setup()
+    stubModelsApi({
+      getEngineStatus: vi.fn(async () => engineWithMissingTools()),
+      downloadEngine: vi.fn(async () => {
+        throw new Error("Error invoking remote method 'engine:download': Error: Another engine download is running.")
+      })
+    })
+    render(<ModelsScreen />)
+    const row = (await screen.findByText('Knowledge-pack tools: not installed')).parentElement!
+    // The live region stands, empty, before the error: a region inserted with its text is missed (#151 D-5).
+    const region = within(row).getByRole('status')
+    expect(region).toBeEmptyDOMElement()
+    const install = within(row).getByRole('button', { name: 'Install…' })
+    await waitFor(() => expect(install).toBeEnabled())
+    await user.click(install)
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('checkbox'))
+    await user.click(within(dialog).getByRole('button', { name: 'Start download' }))
+    expect(await within(region).findByText('Another engine download is running.')).toBeInTheDocument()
+    expect(within(row).getByRole('button', { name: 'Install…' })).toBeEnabled()
   })
 
   it('an installed family (missingOptionalFamilies empty) shows no row', async () => {
@@ -3361,7 +3435,7 @@ describe('cancelling "Check all model files" (#420)', () => {
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
     // The live region always exists; what matters is that it stays EMPTY — cancelling is
     // not a failure, so no error copy lands in it.
-    expect(screen.getByRole('alert')).toBeEmptyDOMElement()
+    expect(errorRegion()).toBeEmptyDOMElement()
     expect(screen.getByRole('button', { name: 'Check all model files' })).toBeEnabled()
     expect(screen.getByText('Big weight')).toBeVisible()
   })

@@ -138,6 +138,14 @@ password recovery — are documented in
   system's containment of a compromised renderer process; context isolation, the CSP, the
   navigation guards and the deny-by-default permissions are unaffected. Windows and macOS are not
   affected. Build detail: [`packaging.md`](packaging.md) "Portable build".
+- **On Linux, a double-click may open the start file in a text editor.** `start-hilbertraum.sh` is a
+  script, and GNOME's file manager (Ubuntu's own) shows a script instead of running it; its right-click
+  menu has **Run as a Program**, which also opens a Terminal window that has to stay open while
+  HilbertRaum runs. Seen on Ubuntu 24.04.5 with an exFAT drive (2026-12). From the first version after
+  0.1.67 the app's update messages say so on Linux, in GNOME's own words for that menu entry in each
+  language; a GNOME version that names the entry otherwise, or another desktop, is not covered by
+  them. Other file managers have not been checked; the way through a terminal doesn't depend on them
+  ([`troubleshooting.md`](troubleshooting.md) "Linux: the AppImage does not start").
 - **On Linux, a start without FUSE trusts whatever folder of its name it finds in the temporary
   folder (accepted).** From the first version after 0.1.66, an AppImage started with
   `APPIMAGE_EXTRACT_AND_RUN=1` unpacks itself into a folder in `TMPDIR` named after the image, keeps it
@@ -347,9 +355,10 @@ password recovery — are documented in
     opened for reading or writing, and the start mostly reads (a `config/policy.json` behind a deny-read rule), so a
     refused write through `open` gets the general text, which also says to check that the drive can be written to.
   - There is no "Try again" on the card: starting the app again is the retry.
-  - The help line and the fatal screen point at the troubleshooting guide in the drive's `docs` folder. A drive
-    prepared for HilbertRaum has one; the app-data folder a standalone install falls back to does not, and the guide
-    is in English only.
+  - The help line points at the troubleshooting guide in the drive's `docs` folder, or, with the data on the
+    computer (no `docs` folder there), at "the HilbertRaum documentation" without a link (#1146). The guide is in
+    English only. The fatal screen, which shows when the window could not even read the workspace's state, does not
+    know where the data is and always speaks of the drive.
   - A throw after the back end's start (the app's own renderer files, the menu, the window) has no window to show the
     card in: the app shows a native error box with the card's title and its general text in main's language (the
     computer's language before an unlock), logs the error's code, and ends (review M-2). A throw before the app is
@@ -365,6 +374,54 @@ password recovery — are documented in
     two animation frames). Still owed: a by-ear Narrator listen of the card, and Electron's own removal and
     re-registration of handlers after a throw that comes after some registrations (the dev app's start failed before
     any; the rows use the IPC harness, which models Electron's refusal of a second handler).
+- **What the app says about the place of your data, and what it does not (#1146).** With no prepared drive, the
+  workspace and the models are on the computer, in the app-data folder of the user's account, and the texts about it
+  say so. What is left:
+  - 88 texts still say "drive" there, most of them on the Documents, AI Model, Performance and Chat screens, and
+    the note on what the details copied for support hold. They are listed as "still owed" in `tests/unit/i18n-place-census.test.ts`.
+  - The app cannot move a workspace from the computer to a drive. `troubleshooting.md` ("My data is on the
+    computer, not on my stick") describes the move by hand.
+  - "Not on the drive you started HilbertRaum from" shows only when that is certain. It is left out on a Mac (macOS
+    may run a downloaded app from a place of its own), from a network folder, when the app file is on the drive of the
+    system or of the user's account or in the temp folder, and on Linux when the app file is not below `/media` or
+    `/run/media`.
+  - "This computer also holds a HilbertRaum workspace of its own" is not said on a Mac.
+  - The app-data folder is part of a Windows roaming profile. Where a company uses such profiles, Windows copies the
+    folder, and with it an encrypted workspace, to the company's server. The app neither notices nor prevents it.
+- **The question where to keep the data, at the first start (#1146).** On Windows, a downloaded app started from another
+  drive asks whether the data goes on that drive or on the computer (`drive-layout.md` "A drive the app sets up
+  itself"). Its limits:
+  - On Linux and on a Mac nothing is asked, and the data goes to the computer. On Linux the question is built and
+    switched off until it has been tried on real desktops. On a Mac the app can't know where it was started from.
+  - The app does not restart itself after setting the drive up; it asks the user to quit and start again.
+  - The app can't tell a USB stick from a second disk built into the computer, so it asks there too. The words fit both.
+  - It doesn't warn about a drive formatted as FAT32, which can't hold a file of 4 GB or more, as most models are.
+    Such a download fails.
+  - It isn't asked where a fact is not certain: a network folder, a folder on the drive of the system or of the user's
+    account, a synced folder the app knows (OneDrive, Dropbox, Google Drive's drive letter), or when the system doesn't
+    answer within 5 seconds.
+  - Google Drive's letter is recognized by a folder Google keeps at its top. Other cloud drives with a letter of their
+    own are not, and neither is a folder that another program keeps in sync. There the question does show, and after
+    the drive answer that program uploads what HilbertRaum keeps in the folder: the workspace, the models and, while the
+    workspace is open, its unencrypted working database.
+  - Where a company keeps the Desktop, Documents or Downloads folder on a server, HilbertRaum doesn't ask that server
+    when the folder has a network path (`\\server\…`). Under a drive letter it does, within the 5 seconds. Windows itself
+    is asked once in a run where these folders are; that call has no time limit, so it could hold up the first screen.
+  - When the stick is pulled right after `config/drive.json` was written and before it was read back, the card says that
+    the drive could not be set up, although it is. If you then choose the computer, the next start from that stick uses
+    the drive, and its lock screen or first screen says that the computer holds a workspace too.
+  - Where the folder holds a workspace and the drive answer is off, because the app file has another name or a second one
+    lies beside it, the card doesn't mention the workspace. It asks for a new, empty folder, but it is enough to leave one
+    app file there, under its own name. "The drive then holds only the app" isn't true in a folder with a workspace.
+  - A folder below the top of a stick works too. The start then looks in the app file's folder and up to five folders
+    above it, so it doesn't see a drive set up in another folder beside it.
+  - After the choice nothing can be switched or moved in the app. Models downloaded to the computer before are not used
+    on the drive and not deleted.
+  - When `config/drive.json` is deleted from the drive, the next start no longer sees a prepared drive. With no
+    workspace on the computer the question then comes up again, says that the folder holds a workspace, and the drive
+    answer opens it.
+  - An app that was killed at the question, or ended by Windows shutting down, leaves up to five empty folders in
+    the app-data folder on the computer.
 - **Shredding never follows a link, so it cannot reach a file another name shares (#1014).** A
   symbolic link, a junction or a file with more than one hard link at a name the app shreds is
   only unlinked: a plaintext file someone hard-linked keeps its bytes under the other name. Mounts
@@ -1279,6 +1336,17 @@ password recovery — are documented in
   objects — `shared/benchmark-schema.ts`, H1/L8, owner decision G7), and the checksum-cache reader
   degrades a pre-existing corrupted row to a cache miss (BE-1, full-audit 2026-07-10).
 - The import walk (`expandPathsBoundedAsync`) follows directory symlinks during import expansion.
+- **Deleting past a link: what is left (#1141).** The app removes a link as a link. When the system refuses that, the
+  link stays, with everything it leads to ([`architecture.md`](architecture.md) "File removal under Electron's Node"
+  §4). These rare gaps remain:
+  - on Linux, a delete through Node's asynchronous `rm` (a download's partial file, an engine folder) could still empty
+    the folder behind another user's link in a folder with the sticky bit;
+  - on every system, another program can swap a folder for a link between two steps of a delete;
+  - a link that a network server follows by itself arrives as a plain folder, and its content is deleted as such;
+  - a Windows junction whose target is named by its volume and is gone looks like "nothing there" to the app: an engine
+    folder that holds one is not removed by the asynchronous `rm`, and at exactly one of the engine installer's
+    temporary names it makes every engine install fail (by reading, not seen in a run) until it is removed by hand with
+    `rmdir`.
 - Sidecar port selection has a small TOCTOU window between `findFreePort()` and the spawn.
   `LlamaServer.start` retries a bind-class immediate exit ONCE on a fresh port (REL-1), and a
   transient bind race no longer arms the embedder/reranker start-latch (F4/F7) — so a single port
@@ -3150,6 +3218,13 @@ _The **`audit §N.M`** citations in the skills/extraction residuals below refer 
   languages will recognize poorly or not at all. Coverage is availability-driven (the
   engine uses whatever `ocr/*.traineddata.gz` the drive carries), so a future language
   is one vendored file away — but only deu+eng are pinned, reviewed, and tested.
+- **A damaged German or English file switches text recognition off for both (#1137).** The app does not read
+  with the other one alone, because German pages read with English give poor text without a word about it.
+  Documents then says that text recognition could not start and offers the files again, as the **AI Model**
+  screen does. A language file you added yourself is treated differently: without usable data it is left out,
+  only the log names it, and text recognition goes on with the rest. Not noticed: a file that unpacks but
+  holds wrong data further in. An added file the recognizer cannot run (from `tessdata_best`, for example)
+  still switches text recognition off; remove or replace it, then restart the app.
 - **Recognition quality is the scan's quality.** Clean 150-DPI office scans came back
   near-perfect in the R-O3 probes (103/104 words, umlauts/ß exact); a degraded ~80-DPI
   JPEG still lost 3 of 104 words. The per-page text is searchable content, not a
@@ -3662,7 +3737,14 @@ All of these are decided scope, not oversights; the design record's §7 carries 
 - **A second refusal of a fresh copy is not a damaged copy.** If the copy the app just installed
   is refused as damaged too, the banner says its files are probably not the cause (on Windows,
   usually an outdated Visual C++ Redistributable) and offers no second reinstall. That marker
-  lasts until the app restarts.
+  lasts until the app restarts. When the app's own check found a file of the new copy gone or changed, it
+  says that instead and offers the reinstall again (#1026). It checks each engine once per session, and once
+  more after a start that Windows refused over the engine's own files. So when a file goes later in the session,
+  the voice engine, or the AI engine with the graphics card switched off, can name the Visual C++
+  Redistributable once; "Check again" or the next try then says that a file is gone.
+- **The AI engine's graphics library (`ggml-vulkan.dll`) can go without a word.** If an antivirus program takes it
+  after the session's check, the engine still starts and the model runs on the processor, without a notice.
+  The next start of HilbertRaum finds the file gone and offers to install the engine again (#1026, open).
 
 ## GPU acceleration ([`architecture.md`](architecture.md) GPU record)
 
@@ -4046,7 +4128,8 @@ are decided scope, not oversights; the record's §7 carries the reasoning.
   moved is a file we can no longer fetch. A deleted source is recorded per-manifest
   (`download.withdrawn`) so the app refuses by name before any request instead of ending a multi-GB
   download in a 404; a live URL that now serves DIFFERENT bytes is the quieter failure and is found
-  by the periodic drift check (model-policy.md "Re-verifying the catalog against upstream").
+  by the drift check run before every release tag (`scripts/check-catalog-drift.mjs`; model-policy.md
+  "Re-verifying the catalog against upstream").
 - **v0.1.66 and older cannot download Qwen3.8 27B UD-Q4_K_M, UD-Q5_K_M and UD-Q6_K (#1087).** The
   publisher replaced the three files on 2026-11-10, so in those versions the download ends in a failed
   check after 16 to 22 GB. Later versions name the publisher's older revision, which still holds the
@@ -4111,6 +4194,18 @@ inside the other silences the outer one.**
   live-region role nested inside another, so the shape cannot return unnoticed. **The by-ear
   re-verification (Narrator, on a real failure and on a wrong-password unlock) is still
   outstanding** — the DOM half is pinned, the audible half needs the hardware box.
+
+  Since #1093 `ErrorBanner`'s container, which the AI Model screen's download panel shares, is `aria-live="assertive"
+  aria-atomic="true"` and has `role="alert"` only where it comes into the page already holding a message: Chromium raises
+  an alert event for every `role="alert"` element that comes into the page, an empty one too, so opening a screen raised an
+  empty alert (one per card on the AI Model screen). Measured on Windows (UI Automation and MSAA events, no screen reader):
+  a message that comes into the mounted region, or changes in it, raises the same two events as before; a region that comes
+  into the page with its message in it, as the chat's does when its layout comes back, raises both with the role and none
+  without it, so it keeps the role there. The price of the shape without the role: UI Automation calls the region a group
+  instead of an alert, and someone who reads through the page no longer meets the word "alert" at the message. Two regions
+  always have the role and still raise one empty alert each when they come into the page: the lock screen's failure banner
+  (`WorkspaceGate.tsx`, one of the frozen files of BUILD_STATE §5 item 3) and the save line of an evidence review
+  (`ReviewScreen.tsx`; read from the code, not measured). The by-ear check above is owed for the new shape too.
 
 Accepted as-is, with reasons:
 
@@ -4740,10 +4835,10 @@ short form, and the duties later versions keep are its §6.11 and §7.7.
   lands in a folder of that name (R2-3a); an import that fails between its two refreshes shows a newly
   marked row as "Files missing" until the next refresh (R2-3b).
 
-**F-27's list (T2.11)**
-- A file the app refuses whose name holds `.parse` is stored as `<id>.parse.enc`, which the next start's
-  sweep removes; the failed row then has no copy. Your original file is untouched (S-1; follow-up
-  candidate FU-P2-4).
+**The kept copy of a file the app can't read (#1053)**
+- If the file's extension starts with `.parse` (for example `notes.parse`), 0.1.67 and older versions kept
+  its copy as `<id>.parse.enc`. The next start still removes a copy with such a name, and the failed row
+  then has no copy; your original file is untouched. Copies made since then have another name and stay.
 
 **Manifests and skills of a later version (T2.7's F-23/F-25 reviews)**
 - An app skill only a later version bundles stays a "Files missing" row that cannot be deleted, after a
@@ -4754,8 +4849,6 @@ short form, and the duties later versions keep are its §6.11 and §7.7.
 - Deleting a skill row whose folder the app may not remove (a row another version wrote) says "Skill
   deleted" with no log line, and after a check that proves nothing a readable folder comes back as a new
   row, switched off (re-check R1-n2).
-- The skill export and the loader follow a stored row's folder name unchecked, for reads only: exporting a
-  row another program wrote reads the folder it names (re-check R1-n3; follow-up candidate FU-P2-7).
 - An active model this version cannot list (a newer version chose it before a "Go back") is never
   started: since P3 (W-70) the unlock's notice says so once and Home shows "Choose a model" instead of
   "Getting ready…" / "Starting"; pick another on the AI Model screen (R2 m-1; P3's limits of it are in
@@ -4777,8 +4870,6 @@ short form, and the duties later versions keep are its §6.11 and §7.7.
   its encrypted copy stays in the workspace folder, with no message. Up to 0.1.66 it was removed there too.
   The same can happen once on any drive when another program blocks the check at that moment. USB sticks,
   internal disks and network drives with a letter resolve normally (the final review, 2026-12-26).
-- The preview, the export and text recognition name their short-lived decrypted temp files after the
-  document's id, with a random suffix, and shred them afterwards (follow-up candidate FU-P2-8).
 - With a hand-set relative `HILBERTRAUM_DRIVE_ROOT` (the launchers always set a full path), an interrupted
   password change waits for the unlock (S-d).
 
@@ -4898,14 +4989,18 @@ reviews accepted as built is below, grouped by part.
 - **The notice may not show**: on a plaintext workspace's start it may be sent before a window listens;
   the notice bar has one slot, so a later notice replaces it; and an engine that heals in the same session
   removes it with every other AI Model notice. Home's "Choose a model" still shows in each case.
-- **No notice while any model definition on the drive is broken**: an active model that no definition
-  names gets the notice only when the definitions folder was read without errors, or the model is listed
-  as needing a newer version; otherwise it takes the ordinary start path (a definition that cannot be
-  read just now must not stop a listed model for the session).
+- **No notice while the app cannot tell whether the model has a definition**: an active model that no
+  definition names gets the notice only when it is listed as needing a newer version, or when every file
+  the app could not use was read, states an ID, and nowhere names the active model. A file, or the drive's
+  `model-manifests/` folder, that cannot be read at the unlock holds it back for the session; so does a
+  broken definition that names the model (its own, or another whose text holds its ID) or that states no ID
+  (an empty file, or a file that is no definition). The model then takes the ordinary start path: the
+  notice would say that this version does not have it, while the user has a broken file to repair. Nothing
+  in the app names the broken file; only its log does (#1062).
 - **With the auto-start switched off**, Home shows "Choose a model" for such a model and no notice says
   why. The notice names the model by its id, not its display name.
-- **An unreadable definitions folder is read again at every status poll** (one failed folder read each,
-  not kept).
+- **An unreadable folder of the app's own definitions is read again at every status poll** (one failed
+  folder read each, not kept).
 
 **The sell gate (W-33's M1 half; T3.8)**
 - **An empty `updates/` folder passes**, like an empty `logs/`.
@@ -4985,12 +5080,6 @@ P4's reviews accepted as built:
   outside that folder. The row over the committed `keys.json` finds RFC 8032's test keys and every key a
   committed vector names, not a test key that no committed file names (one a test makes at run time, or
   the update walk's one-time key).
-- **The key-check steps still ask the registry once when vitest is missing.** `release.yml`'s three
-  key-check steps run `npx --no-install vitest`, which never installs vitest; with no local vitest it
-  still sends one registry request for vitest's metadata before it fails, and it would run a vitest
-  already in npm's own npx cache. CI always has its local vitest after `npm ci`. The older #769
-  packaged-app step still runs plain `npx vitest`, which would install a missing vitest (a follow-up;
-  [`packaging.md`](packaging.md) "The release workflow").
 
 ## App updates: the import and staging ([`app-updates.md`](app-updates.md) §3, §4)
 
@@ -5004,10 +5093,6 @@ import"). The import prepares an update on the drive; **Restart and update**, bu
 phase's second half, installs it ("App updates: the hand-off" below). What its reviews and measurements
 accepted as built, each limit also stated in the record:
 
-- **The message about a workspace from a newer version can name a button that is not there.** It says
-  "choose Install update from a file…". Where this copy cannot install update files (0.1.67 has no update
-  key; a copy started without its drive; an update setting that forbids it), a line stands in the button's
-  place and says what to do instead. The workspace is unchanged (the final review, 2026-12-26).
 - **A sweep can outlast the channels' 10 s wait on a cap-sized or hostile drive.** A start whose sweep
   must remove an `.incoming-<v>/` of thousands of members (an import of a file near the 4,096-member cap,
   cut by a kill) took 33.6 s for 4,096 members on an exFAT USB 3 stick; a drive someone filled with 2,000
@@ -5291,10 +5376,10 @@ prepare"). The limits its reviews accepted, beside those the record lists (its �
   quietly runs its own definition.
 - **A drive model folder the app cannot read leaves only the built-in models.** HilbertRaum then lists
   the models it ships, writes one warning to its own log (not to `update.log`) and shows nothing else.
-  When the model in use is defined only in that folder, the AI Model screen's notice that the model in
-  use is not listed stays until the next start, even when the folder can be read again
-  ([`app-updates.md`](app-updates.md) §6.2, W-70). A link at the folder's own path is followed; inside
-  it, the usual rules hold.
+  When the model in use is defined only in that folder, it is not started and no notice says why until
+  the next unlock, even when the folder can be read again ([`app-updates.md`](app-updates.md) §6.2, W-70;
+  #1062). A folder that is not there at all names no model, so the notice shows. A link at the folder's own
+  path is followed; inside it, the usual rules hold.
 - **A file put back by hand to an older version that HilbertRaum once shipped is replaced** at the next
   update: the app recognises it as its own, unchanged file. A file you changed in any other way is kept
   as it is ([`app-updates.md`](app-updates.md) §6.3).
@@ -5336,7 +5421,8 @@ prepare"). The limits its reviews accepted, beside those the record lists (its �
   ([`troubleshooting.md`](troubleshooting.md); [`drive-layout.md`](drive-layout.md)).
 - **The sell gate refuses a Kit with a file whose name starts with a dot** in the release's `model-manifests/` or
   `app-skills/`: `prepare-drive` copies it, but the sell gate's copy of the release does not carry it,
-  so the gate names it as "not a file of this release". None exists today
+  so the gate names it as "not a file of this release". None exists today, and since #1108 a test
+  (`repo-hygiene.test.ts`) refuses a committed one
   ([`packaging.md`](packaging.md); [`app-updates.md`](app-updates.md) §9.5).
 - **After an update whose step for the chat models was skipped, the same chat models are listed as new
   again at each later update.** The step is skipped when you changed one of the chat model definitions on
@@ -5413,15 +5499,14 @@ accepted, beside those the record lists (its §6.6 "Recorded limits of PR-8b's e
   first.** One HilbertRaum runs at a time per account, not per drive. The second start removes the
   first install's unfinished files as if they were left over; that install then fails and is offered
   again ([`app-updates.md`](app-updates.md) §6.6).
-- **The clean-up of a temporary engine folder can act through a link on the drive.** If someone has replaced
-  one of the installer's temporary folders by a link to another folder, the app can change that other folder.
-  With any link at the replaced engine's place, the next start can move a folder named `cpu` out of it and into
-  the drive's engine folder. With a kind of Windows link that reads as a plain folder, the clean-up can also
-  remove one small file there, the one that marks an engine copy as installed (that copy then reads as not
-  installed until it is installed again), and an engine behind the link can be taken as the drive's own. Nothing
-  is sent. Windows and Linux keep no links on exFAT, the Kit's file system; macOS keeps them there in its own
-  way. Placing such a link needs write access to the drive, and whoever has that can already replace the app
-  (#1120; the fix is planned for the first update, owner 2026-12-21).
+- **An engine folder that you replaced by a link is not brought back after a cut-off install.** From `0.2.0` on, a
+  start removes a link at one of the installer's temporary folders as a link and changes nothing behind it
+  (#1120). So if the engine folder itself was a link, and an engine install was cut off half-way, the drive can be left
+  without the old engine or its `cpu/` copy: install the engine again. What the link points to stays as it was, except
+  its `cpu/` folder, which an install that finishes takes along. One kind of Windows link reads as a plain folder. Where
+  Windows cannot say where such a link leads, it is still not recognised, and the clean-up can act through it as before:
+  on a drive where Windows cannot resolve paths, and probably (not tried) when the link leads to a volume without a
+  drive letter.
 - **Two copies of each engine.** The engine the drive had stays for the version before the update, so
   the drive holds both until a later update removes the older new-engine folders; the engine the Kit
   shipped with stays for the drive's life.
@@ -5554,10 +5639,16 @@ The security program:
 
 The AI engine:
 
-- **A library of the AI engine that another program locks after the app's first check in a session**
-  makes the model start fail; the app then blames the model and does not try that model again in the
-  session (until the app restarts, the engine is installed again, or the model is checked with "Verify
-  checksum" or downloaded again). #1102, open; owner 2026-12-16: fix after this phase.
+- **Three cases of an engine file held by another program stay as they were** (#1102; the model start itself
+  is fixed). While `ggml-vulkan.dll` is held, the engine program still starts without it: a model may then
+  run on the processor for that session without a notice, and if the graphics check at the unlock falls into
+  that moment, the app records "no graphics card" and picks models by memory until "Try GPU again" or the next
+  session (both read from the code, not run with a model). A knowledge-pack tool file that another program
+  takes hold of only after its check keeps the packs off until the pack set changes or the app restarts. And
+  when an earlier version switched the graphics card off because the engine's program file itself was held, "Try
+  GPU again" is still needed once; after a held library of the engine the card is switched on again by itself.
+- **A model file that another program holds still blames the model** (#1102, open): that fix covers the engine's
+  own files only.
 - **On a PC whose engine has no separate CPU copy, four cases were not walked**: an interruption while
   that copy is carried over, a reinstall refused by the running model, the server a killed app leaves
   behind, and a held marker of that copy alone. The engine's own tests cover the states (the review of

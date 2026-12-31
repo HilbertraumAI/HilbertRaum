@@ -24,6 +24,7 @@ import {
   type SkillInstallerDeps
 } from '../../src/main/services/skills/installer'
 import { getSkill, getSkillsByDeclaredId, reconcileSkills, skillInstallId } from '../../src/main/services/skills/registry'
+import { loadSkillPackage } from '../../src/main/services/skills/loader'
 import { DEFAULT_SKILL_LIMITS, type SkillLimits } from '../../src/main/services/skills/limits'
 
 // Phase 8 / S-1: spy on `zlib.inflateRawSync` to prove the importer rejects an over-cap member
@@ -926,6 +927,34 @@ describe('delete — a row another version wrote never removes more than its own
     expect(deleteSkill(w.db, 'bundled:mine', w.deps)).toEqual({ deleted: true })
     expect(getSkill(w.db, 'bundled:mine')).toBeNull()
     expectAllKept(w)
+  })
+
+  // #1048: the two reads of a row's folder, the export and the load behind every turn, took the stored name unchecked and
+  // read the package of whatever folder it led to. An app row's name is judged too: it could lead into the user's folder.
+  it.each([
+    ['user', 'an empty path', '', 'user-skills'],
+    ['user', 'a path that is one dot', '.', 'user-skills'],
+    ['user', 'a path that is two dots', '..', '.'],
+    ['user', 'a path that climbs out', '../outside', 'outside'],
+    ['user', 'a path with a separator', 'mine/sub', 'user-skills/mine/sub'],
+    ['app', 'a path that climbs into the user folder', '../user-skills/mine', 'user-skills/mine']
+  ])('%s row, %s: the export and the load answer "not found", not the package it leads to (#1048)', async (source, _name, path, leadsTo) => {
+    const w = await world()
+    const reached = join(w.root, leadsTo)
+    mkdirSync(reached, { recursive: true })
+    writeFileSync(join(reached, 'SKILL.md'), skillMd({ id: 'reached' }))
+    const installId = `${source}:later`
+    insertRow(w.db, { installId, source, path })
+    const dest = join(w.outside, 'export.skill.zip')
+    let exported = 'exported'
+    try {
+      exportSkill(w.db, installId, dest, w.deps)
+    } catch (err) {
+      exported = (err as Error).message
+    }
+    const loaded = loadSkillPackage(getSkill(w.db, installId)!, w.deps).ok
+    expect({ exported, loaded }).toEqual({ exported: SKILL_IMPORT_ERRORS.notFound, loaded: false })
+    expect(existsSync(dest)).toBe(false)
   })
 })
 

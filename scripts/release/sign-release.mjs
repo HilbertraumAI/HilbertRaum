@@ -258,7 +258,7 @@ function releaseTagNames(out) {
  * `git for-each-ref --format=%(refname) refs/tags/`, plumbing, so no column or other display setting of the clone
  * reshapes the list (T5.2 review m-1, ruling F2; make-payload reads them the same way).
  */
-function releaseTags(checkout) {
+export function releaseTags(checkout) {
   let out
   try {
     out = git(checkout, ['for-each-ref', '--format=%(refname)', 'refs/tags/'], 16_777_216)
@@ -332,8 +332,9 @@ function ownTagKeySet(core, checkout, tagName, tags, headId = null) {
  * The key set of an older release tag of the clone (--keys-of; the orchestrator's T5.2 ruling Q1): `tagName` a `v*` tag
  * of the clone (`tags`, without their `v`) and not the release's own `v<version>`, resolved once to its commit id
  * (`refs/tags/` only); its keys.json keySetAt's at that id (T5.2 re-check N-5). `{ keys, name }`, `name` for the lines.
+ * build-hrupdate.mjs's --keys-of reads the set through it too (issue #1074).
  */
-function namedTagKeySet(core, checkout, tagName, tags, version) {
+export function namedTagKeySet(core, checkout, tagName, tags, version) {
   if (!tagName.startsWith('v')) refuse(`--keys-of ${tagName} is no release tag (a v* tag of the checkout)`)
   if (tagName === `v${version}`) refuse(`--keys-of ${tagName} is the release's own tag: its keys.json is the one used without --keys-of`)
   if (!tags.includes(tagName.slice(1))) refuse(`--keys-of ${tagName} is no release tag of the checkout`)

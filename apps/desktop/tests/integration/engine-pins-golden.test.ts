@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
-import { dirname, join, relative, sep } from 'node:path'
+import { basename, dirname, join, relative, sep } from 'node:path'
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
 
 // App-update T8.5a (F-31, record docs/app-updates.md §6.6 "P8's engine-folder values", §6.5 "P8's engine values after an
@@ -659,6 +659,8 @@ interface JobOptions {
   readonly gates?: { readonly policyAllows: boolean; readonly settingAllows: boolean }
   /** The bytes served for an archive; default the world's. */
   readonly served?: (bytes: Buffer) => Buffer
+  /** After each archive was unpacked into `dest`, before the stage checks it (#1017: a scanner that takes a file). */
+  readonly afterExtract?: (dest: string) => void
   /** At each archive request, with the manager (#782's switch-off during the download). */
   readonly atFetch?: (mgr: EngineDownloadManager) => void
   /** The switch's answers in place of the case's (T8.8: `busy` per family, `stillRunning`, a `pause` that records). */
@@ -720,6 +722,7 @@ async function job(r: Run, c: Case, spec: NonNullable<Case['event']['job']>, opt
     extractImpl: async (archive, dest, signal, log) => {
       await real(archive, dest, signal, log)
       for (const f of faults.filter((x) => x.op === 'write')) if (dirname(at(r.d.root, f.path)) === dest) throw errnoOf(f)
+      opts.afterExtract?.(dest)
     }
   })
   opts.withManager?.(mgr)
@@ -1291,6 +1294,28 @@ describe.skipIf(!ARCH_OK)('F-31: the download way in pin-folder mode (record §6
       nothingLeft('a tampered archive', r, before)
       expect(runsFrom(r.d, 'llama_cpp')).toBe(fill(`runtime/llama.cpp/{rt}/llama-server{exe}`))
       expect(spies.events.filter((e) => e.startsWith('invalidate ')), 'no copy moved: no verdict dropped').toEqual([])
+    })
+  }, testBudgetMs(40_000))
+
+  // #1017: the main build is staged and marked first, then the net into its `cpu/`. A scanner that takes the program
+  // meanwhile fails the job before the switch, and the words never blame the archive's layout. macOS has no net.
+  it.skipIf(OS === 'darwin')('a file taken from the staged engine while its net is unpacked: `incomplete`, the work folders removed (#1017)', async () => {
+    await withRun(IN01, async (r, before) => {
+      const taken: string[] = []
+      await job(r, IN01, IN01.event.job!, {
+        afterExtract: (dest) => {
+          if (basename(dest) !== 'cpu') return
+          const program = join(dirname(dest), llamaServerBinaryName(OS))
+          rmSync(program)
+          taken.push(program)
+        }
+      })
+      expect(taken).toHaveLength(1)
+      expect(r.jobEnd?.job.status).toBe('failed')
+      expect(r.jobEnd?.end.reason).toBe('incomplete')
+      expect(r.jobEnd?.job.error).toBe(tMain('main.engine.extractFailed'))
+      nothingLeft('a file taken from the stage', r, before)
+      expect(runsFrom(r.d, 'llama_cpp')).toBe(fill(`runtime/llama.cpp/{rt}/llama-server{exe}`))
     })
   }, testBudgetMs(40_000))
 

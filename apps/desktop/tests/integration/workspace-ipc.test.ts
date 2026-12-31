@@ -52,6 +52,7 @@ import { IPC } from '../../src/shared/ipc'
 import { DEFAULT_POLICY } from '../../src/main/services/policy'
 import {
   MIN_PASSWORD_LENGTH,
+  type PlaceQuestion,
   type PrivacyPolicy,
   type WorkspaceActionResult,
   type WorkspaceStateInfo
@@ -84,6 +85,7 @@ import {
   type WorkspaceFailureReason
 } from '../../src/shared/workspace-failure-keys'
 import type { AppContext } from '../../src/main/services/context'
+import type { SetUpAnswer } from '../../src/main/services/place-question'
 import { invoke, type IpcHandlers } from '../helpers/ipc'
 import {
   ENCRYPTION_REQUIRED,
@@ -462,6 +464,100 @@ describe('registerWorkspaceIpc', () => {
     } finally {
       ctrl.shutdown()
     }
+  })
+
+  // #1146: where the data lies is on every state the window reads, the unlocked one included: a window that is opened (or
+  // reloaded) over an open workspace words Settings by it. Left out, no state has it (the rows above: exact equality).
+  it('answers where the data lies on the locked state, the unlocked one and a lock’s answer (#1146)', async () => {
+    const ctrl = startedOn(lockedVault('wsipc', PW))
+    const dataPlace = { place: 'computer', startedFrom: 'E:\\', startedFromOtherDrive: true } as const
+    const read = async (): Promise<WorkspaceStateInfo> => (await invoke(handlers, IPC.getWorkspaceState)).result as WorkspaceStateInfo
+    try {
+      registerWorkspaceIpc(workspaceIpcCtx(ctrl), { dataPlace })
+      expect(await read()).toEqual({ ...ctrl.getState(), dataPlace })
+      await invoke(handlers, IPC.unlockWorkspace, PW)
+      expect(await read()).toEqual({ ...ctrl.getState(), state: 'unlocked', dataPlace })
+      expect((await invoke(handlers, IPC.lockWorkspace)).result).toEqual({ ...ctrl.getState(), state: 'locked', dataPlace })
+    } finally {
+      ctrl.shutdown()
+    }
+  })
+
+  // #1146: the question where to keep the data, at the boundary: it reaches the window on the first-run state alone, and
+  // the drive answer comes back as a state the gate can show. What the service itself answers: place-question.test.ts.
+  describe('the question where to keep the data (#1146)', () => {
+    const ASK: PlaceQuestion = { kind: 'ask', folder: 'E:\\', system: 'Windows', holdsWorkspace: false, drive: { offered: true } }
+    const DONE: PlaceQuestion = { kind: 'done' }
+    const service = (question: PlaceQuestion | null, answer: SetUpAnswer = { kind: 'done' }) => ({
+      ask: vi.fn(async () => question),
+      setUpDrive: vi.fn(async (..._none: unknown[]) => answer)
+    })
+    const read = async (): Promise<unknown> => (await invoke(handlers, IPC.getWorkspaceState)).result
+    const press = async (...args: unknown[]): Promise<unknown> => (await invoke(handlers, IPC.setUpDrive, ...args)).result
+    const firstRun = (): WorkspaceController => startedOn(freshVaultPaths('wsipc'))
+
+    it('rides on the first-run state, and leaves it as it was when nothing is asked', async () => {
+      const ctrl = firstRun()
+      registerWorkspaceIpc(workspaceIpcCtx(ctrl), { appVersion: APP_VERSION, placeQuestion: service(ASK) })
+      expect(await read()).toStrictEqual({ ...ctrl.getState(), appVersion: APP_VERSION, placeQuestion: ASK })
+      handlers.clear()
+      registerWorkspaceIpc(workspaceIpcCtx(ctrl), { appVersion: APP_VERSION, placeQuestion: service(null) })
+      expect(await read()).toStrictEqual({ ...ctrl.getState(), appVersion: APP_VERSION })
+    })
+
+    it('is not asked, and sets nothing up, where a workspace is', async () => {
+      const ctrl = startedOn(lockedVault('wsipc', PW))
+      const question = service(ASK)
+      registerWorkspaceIpc(workspaceIpcCtx(ctrl), { placeQuestion: question })
+      try {
+        expect(await read()).toStrictEqual(ctrl.getState())
+        expect(await press()).toStrictEqual({ ok: false, reason: 'changed', state: ctrl.getState() })
+        expect(question.ask).not.toHaveBeenCalled()
+        expect(question.setUpDrive).not.toHaveBeenCalled()
+      } finally {
+        ctrl.shutdown()
+      }
+    })
+
+    it('a workspace made while the facts were read: the state is the new one, without the question', async () => {
+      const ctrl = firstRun()
+      const question = service(ASK)
+      question.ask.mockImplementation(async () => {
+        ctrl.create(PW, 'encrypted')
+        return ASK
+      })
+      registerWorkspaceIpc(workspaceIpcCtx(ctrl), { placeQuestion: question })
+      try {
+        expect(await read()).toStrictEqual(ctrl.getState())
+        expect(ctrl.getState().state).toBe('unlocked')
+      } finally {
+        ctrl.shutdown()
+      }
+    })
+
+    it('the drive answer: done, changed and failed each come back with what the gate shows next', async () => {
+      const ctrl = firstRun()
+      const state = ctrl.getState()
+      const answers: Array<[SetUpAnswer, PlaceQuestion, unknown]> = [
+        [{ kind: 'done' }, DONE, { ok: true, state: { ...state, placeQuestion: DONE } }],
+        [{ kind: 'changed' }, ASK, { ok: false, reason: 'changed', state: { ...state, placeQuestion: ASK } }],
+        [{ kind: 'failed', reason: 'not_writable', details: 'step: probe' }, ASK, { ok: false, reason: 'not_writable', details: 'step: probe' }]
+      ]
+      for (const [answer, next, expected] of answers) {
+        handlers.clear()
+        const question = service(next, answer)
+        registerWorkspaceIpc(workspaceIpcCtx(ctrl), { placeQuestion: question })
+        // A folder named by the window goes nowhere: main sets up the one it was started from.
+        expect(await press('C:\\Users')).toStrictEqual(expected)
+        expect(question.setUpDrive.mock.calls).toEqual([[]])
+      }
+    })
+
+    it('a start where it can’t come up answers the call with the state', async () => {
+      const ctrl = firstRun()
+      registerWorkspaceIpc(workspaceIpcCtx(ctrl), { placeQuestion: null })
+      expect(await press()).toStrictEqual({ ok: false, reason: 'changed', state: ctrl.getState() })
+    })
   })
 
   // App-update T6.12 (F-21, W-58; docs/app-updates.md §3.6 "How it reaches the screen", "What the gate shows"): on a Mac

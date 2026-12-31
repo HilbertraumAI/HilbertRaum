@@ -384,21 +384,42 @@ describe('ModelsScreen — engine problem banner (#530)', () => {
       expect(await screen.findByText(en('models.engineProblem.reinstalled'))).toBeInTheDocument()
     })
 
+    // #1026: the check before the start found a file of the copy this session installed gone or changed (an antivirus
+    // that took it again). The files are the cause, so it is offered again, and never the Visual C++ sentence.
+    const LOST_A_FILE: EngineProblem = { ...DAMAGED, exit: 'not started', afterInstall: true }
+
+    it('a fresh copy that lost a file since its install: offers it again, and the reason names the security program (#1026)', async () => {
+      stubModels({ problems: () => [LOST_A_FILE], engine: REPAIRABLE })
+      renderModels()
+      expect(await screen.findByRole('button', { name: en('models.engineProblem.reinstall') })).toBeEnabled()
+      expect(screen.getByRole('button', { name: en('models.engineProblem.check') })).toBeEnabled()
+      expect(await within(banner()).findByText(en('models.engineProblem.filesMissingAfterInstall'))).toBeInTheDocument()
+    })
+
     it.each([
       [
         'the drive policy forbids downloads: disabled with the policy reason, the reason keeps the guide',
+        DAMAGED,
+        { allowModelDownloads: false, allowNetworkSetting: true },
+        'models.engineProblem.filesDamaged',
+        'models.downloads.blockedByPolicy'
+      ],
+      [
+        'the same policy and a fresh copy that lost a file: the guide too, never "install the engine again" (#1026)',
+        LOST_A_FILE,
         { allowModelDownloads: false, allowNetworkSetting: true },
         'models.engineProblem.filesDamaged',
         'models.downloads.blockedByPolicy'
       ],
       [
         'internet access is off in Settings: disabled with that reason, the reason names the reinstall',
+        DAMAGED,
         { allowModelDownloads: true, allowNetworkSetting: false },
         'models.engineProblem.filesDamagedReinstall',
         'models.downloads.enableInSettings'
       ]
-    ] as const)('%s', async (_label, policy, reasonKey, gateKey) => {
-      stubModels({ problems: () => [DAMAGED], engine: REPAIRABLE, policy })
+    ] as const)('%s', async (_label, problem, policy, reasonKey, gateKey) => {
+      stubModels({ problems: () => [problem], engine: REPAIRABLE, policy })
       renderModels()
       expect(await screen.findByRole('button', { name: en('models.engineProblem.reinstall') })).toBeDisabled()
       await waitFor(() => expect(within(banner()).getByText(en(reasonKey))).toBeInTheDocument())
@@ -408,7 +429,7 @@ describe('ModelsScreen — engine problem banner (#530)', () => {
     })
 
     it.each<[string, EngineProblem, EngineStatus]>([
-      ['a fresh copy that failed too (afterInstall)', { ...DAMAGED, afterInstall: true }, REPAIRABLE],
+      ['a whole fresh copy the loader refused too (afterInstall)', { ...DAMAGED, afterInstall: true }, REPAIRABLE],
       ['a refusal a reinstall cannot fix (Windows security)', { ...DAMAGED, reason: 'blocked', exit: 'exit code 0xC0E90002' }, REPAIRABLE],
       ['an engine the installer cannot fetch here (or an older main)', DAMAGED, ENGINE_INSTALLED]
     ])('offers no reinstall for %s — only Check again', async (_label, problem, engine) => {

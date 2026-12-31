@@ -29,6 +29,15 @@ from its first public `1.0.0` release onward.
 Updating a drive from a file: the code is in 0.1.67, but that version carries no update key, so it can't be used there. What
 does work in 0.1.67 is told in its own section below. The ten entries about it stay as they were written before 0.1.67:
 
+### Added
+
+- **HilbertRaum asks where to keep your data when you start it from a USB stick.** On Windows, the first start of the
+  downloaded app from a stick or another drive now asks: next to the app on that drive, or in your user account on this
+  computer. If you choose the drive, HilbertRaum sets it up (its start files, guides and settings), asks you to quit and
+  start it again, and from then on your chats, documents and models are on the drive and travel with it. It overwrites
+  none of your own files there. If you already have a workspace on the computer, nothing changes and nothing is asked.
+  The choice can't be changed in the app later. On Linux and on a Mac nothing is asked yet (#1146).
+
 ### Changed
 
 - **The check every update file must pass.** This version contains the check an update file has to pass: it
@@ -147,6 +156,95 @@ does work in 0.1.67 is told in its own section below. The ten entries about it s
 - **For Kit builders:** `build-commercial-drive` now also needs the release's signed file,
   `-ReleaseEnvelope` (`--release-envelope`): a Kit is built only from a published, signed release's own apps and
   start files, and no drive passes the final check before the project's release keys exist.
+
+### Fixed
+
+- **A saved conversation now says when an answer is incomplete.** The file that **Save** in a chat writes now carries, in
+  English, what the chat shows beside each message: how much of the document an answer covers (where the app recorded it),
+  that a reply was cut off or stopped and why, and that a question got no answer. Before, such an answer read as complete
+  in the file (#1019).
+- **The message about a workspace from a newer version no longer names a button that is not there.** When you unlock such a
+  workspace in a copy that can't install update files, the lock screen used to say "choose Install update from a file…",
+  although a line stood in that button's place. It now says that you need the newer version, and the line below says what
+  to do in this copy. The same goes for the message that this version can't read the workspace.
+- **The top of the lock screen can always be reached.** When a long message made the card taller than the window, its top,
+  often with the heading, was cut off, and scrolling did not bring it back.
+- **An antivirus scan or a backup that is reading the AI engine no longer makes the app blame your AI model.** On
+  Windows, if another program was using one of the engine's files at the moment a model started, the app could say the
+  model "could not be loaded on this computer" and not try it again until the next restart, or switch the graphics
+  card off. Now it says that the AI engine could not read one of its files just now and asks you to try again in a
+  minute; the model and the graphics card stay as they were. A graphics card that an earlier version switched off for
+  this reason is switched on again, unless it was the engine's program file itself that was in use: then **Try GPU
+  again** is needed once. Dictation, audio import, translation, image questions and document search handle it the same
+  way. If Windows refuses one of the engine's files for good (a security program or
+  a file permission), the AI Model screen says that Windows security blocked the engine instead of blaming the model
+  (#1102).
+- **A freshly installed AI engine that loses a file can be installed again.** If a security program takes or changes a
+  file of the engine right after its install, the AI Model screen now says so, asks you to allow the engine's files in
+  that program first, and offers **Install the AI engine again**. Before, it named the Visual C++ Redistributable as the
+  likely cause on Windows and offered no new install. The same goes for the voice engine. After a start that fails over
+  the engine's own files, HilbertRaum now also checks those files again, instead of going by its first check until it is
+  restarted (#1026).
+- **When a virus scanner removes a file of the AI engine during its installation**, the message no longer blames the
+  download's layout. It says to try again (#1017).
+- **Cleaning up after an engine install no longer reaches through a link** placed at one of the installer's temporary
+  folders on the drive (#1120).
+- **HilbertRaum now also says why the model in use was not started when another model's definition is broken.** One
+  broken file in the drive's `model-manifests/` folder used to silence the notice that the model in use isn't
+  available in this version, although the file was another model's. Now only a file or folder that cannot be read just
+  now, or a broken definition that may be that model's own, holds the notice back. The notice also no longer appears
+  when the drive's `model-manifests/` folder cannot be read for a moment (#1062).
+- **The knowledge-pack tools can no longer be "installed" while downloads are blocked.** When the drive's policy or
+  **Allow internet access for downloads and updates** in Settings blocks downloads, **Install…** on the AI Model screen
+  and **Install the knowledge-pack tools…** under Documents → Knowledge packs were still enabled and opened a window
+  whose **Start download** could not be pressed. Both buttons, and their **Try again**, are now disabled with the reason
+  beside them, like the other downloads. If the app cannot read the details of the tools, or refuses to start the
+  download, it now says why there instead of doing nothing. **Download OCR files** no longer says that the drive's
+  policy disables downloads when the app could not read that policy (#1105).
+- **After an unlock, the Tab key goes on in the screen that opens.** The first Tab after the password used to start at the
+  top of the window, in the navigation bar. It now goes to the first control of the open screen; Shift+Tab goes back to
+  the bar. Most screens also no longer send screen readers an empty alert each time they open; the lock screen and an
+  evidence review still do (#1093).
+- **A damaged text-recognition (OCR) language file is reported at once.** When such a file was cut short, for example
+  by a broken copy, the app took 30 seconds to show text recognition as unavailable. It now does so right away (#1049).
+- **On Linux, the messages about updates now name the right start file.** They said "double-click Start HilbertRaum on
+  the drive", but on Linux that file is called `start-hilbertraum.sh`, and Ubuntu's file manager opens it in a text
+  editor instead of starting it. Where a message says so, one more paragraph now appears on Linux: which file it is, and
+  that you right-click it, choose **Run as a Program** and leave the Terminal window open while HilbertRaum runs. The
+  user guide and the troubleshooting guide say the same.
+- **A reply that was cut off or stopped inside a code block no longer turns the rest of a saved conversation into code.**
+  The file that **Save** in a chat writes now closes the block after such a reply. Before, a Markdown viewer showed the
+  messages after it as code (#1138).
+- **An evidence pack now says when an answer covers only the beginning of a document.** Such an answer was described as
+  "whole-document analysis", and the pack could say that every section had been available to the AI. Now the part
+  "Coverage and limitations" begins with a warning, as an HTML file and as a PDF, and the pack states only the numbers
+  of sections that are true for the answer. If the answer compared several documents, the warning says that it does not
+  fully cover all of them. An older answer that was both cut off and stopped now shows both. A pack that you already
+  saved stays as it is; create the evidence pack again from the same review to get the correct one (#1140).
+- **The install of the knowledge-pack tools helps more when something goes wrong.** If cancelling the running install
+  fails with an error, the app now shows it under the progress. And if it could not read the details of the tools, the
+  install button no longer stays disabled until you open the screen again: pressing it reads them once more. After a
+  failed install, **Try again** and the reason why it is disabled no longer stand apart on a wide window (#1137).
+- **Sideways pages are turned upright again as soon as a damaged file is replaced.** When the file that text recognition
+  uses to tell which way up a page is was damaged, pages stayed as they were until a restart, although the app said after
+  a new download "Text recognition is ready — no restart needed." (#1137)
+- **A damaged language file for text recognition no longer goes unnoticed.** If the app's German file was empty or held
+  no language data, German pages were read with English alone, and nothing said so (the same the other way round). Text
+  recognition now stays off, for both languages, until the file is replaced: **Documents** says that it could not start
+  and offers to download the files again, as the **AI Model** screen does. A damaged file for another language that you
+  added yourself is left out, and text recognition goes on with the rest (#1137).
+- **When Windows refuses to remove a link, HilbertRaum no longer empties the folder the link leads to.** Windows can
+  refuse because of an access rule, for example. This concerned a link that was itself to be deleted and a link inside
+  a deleted folder. The link now stays, and so does everything it leads to. HilbertRaum makes no such links itself
+  (#1141).
+- **HilbertRaum says "on this computer" when your data is on the computer.** If you start the downloaded app without a
+  drive that was set up for it, your chats, documents and models are kept in your user account on the computer, but the
+  app said "Everything stays on this drive". The lock screen, the first steps, the messages when something goes wrong and
+  **Settings → Privacy & data** now name the right place. If you started the app from a stick, the lock screen also says
+  that your workspace is not on that stick. **Settings → Privacy & data** now says in words where your data is. On a
+  prepared drive, one line is new: if the computer also holds a HilbertRaum workspace of its own, the lock screen tells
+  you, and how to open that one (not on a Mac). Some other texts, for example about documents and models, still say
+  "drive". The troubleshooting guide says how to bring your data from the computer to a stick (#1146).
 
 ## [0.1.67] — 2026-12-30
 

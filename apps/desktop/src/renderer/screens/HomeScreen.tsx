@@ -402,11 +402,14 @@ export function HomeScreen({ onNavigate, onTryImport }: Props): JSX.Element {
           ))}
           {/* The "docs" folder name is a literal embedded in the localized sentence via a
               {folder} placeholder (audit L9) — splitting on it lets us bold the name without
-              hardcoding English word order around a raw <strong>docs</strong>. */}
+              hardcoding English word order around a raw <strong>docs</strong>. With the data on the
+              computer there is no such folder, so that form of the text has no placeholder (#1146). */}
           <p>
             {(() => {
-              const [before, after = ''] = t('home.preflight.continue').split('{folder}')
-              return (
+              const [before, after] = t('home.preflight.continue').split('{folder}')
+              return after === undefined ? (
+                before
+              ) : (
                 <>
                   {before}
                   <strong>docs</strong>

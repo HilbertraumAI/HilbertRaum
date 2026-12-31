@@ -213,7 +213,7 @@ function AppShell(): JSX.Element {
   // error banner; the session stores are deliberately NOT purged and the shell stays usable
   // (the workspace really is still unlocked), so the user can free space and retry.
   const [lockError, setLockError] = useState<string | null>(null)
-  const { t, applyLanguageSetting } = useT()
+  const { t, applyLanguageSetting, applyDataPlace } = useT()
 
   useEffect(() => {
     const unsubscribe = window.api?.onRuntimeNotice?.((message, target) => setNotice({ message, target }))
@@ -238,14 +238,37 @@ function AppShell(): JSX.Element {
     let active = true
     window.api
       ?.getWorkspaceState()
-      .then((s) => active && setWorkspace(s))
+      .then((s) => {
+        if (!active) return
+        // #1146: with the first state, so the first screen already names the right place. It holds for the whole run.
+        if (s.dataPlace !== undefined) applyDataPlace(s.dataPlace)
+        setWorkspace(s)
+      })
       .catch((e) => active && setFatalError(String(e instanceof Error ? e.message : e)))
     return () => {
       active = false
     }
-  }, [])
+  }, [applyDataPlace])
 
   const unlocked = workspace?.state === 'unlocked'
+
+  // #1093: the gate takes the focused field with it, so after an unlock (or a first-run create) the next Tab began at
+  // the top of the window, in the rail. A focus and a blur on <main> move the place Tab goes on from into the screen,
+  // and leave the focus on the page body: a refused update takes it only from there or from its own place
+  // (`UpdateNotice.tsx`), and a lasting focus would draw a ring around the whole screen and be reported as a group
+  // without a name. An app start with an open workspace had no gate and starts at the top as before.
+  const mainRef = useRef<HTMLElement>(null)
+  const leftGate = useRef(false)
+  useEffect(() => {
+    if (!unlocked || !leftGate.current) return
+    leftGate.current = false
+    const main = mainRef.current
+    if (main === null || document.activeElement !== document.body) return
+    main.tabIndex = -1
+    main.focus({ preventScroll: true })
+    main.blur()
+    main.removeAttribute('tabindex')
+  }, [unlocked])
 
   // Timing mark for opt-in measurement runs (main enforces the allowlist and no-ops
   // unless HILBERTRAUM_PERF_LOG=1): the workspace gate — the password prompt — became
@@ -481,6 +504,7 @@ function AppShell(): JSX.Element {
       <WorkspaceGate
         state={workspace}
         onUnlocked={(next, landOn) => {
+          leftGate.current = true
           setWorkspace(next)
           // First-run create ends on the teaching Chat empty state (or the screen the
           // optional starter step picked); a plain unlock keeps the current screen.
@@ -571,7 +595,7 @@ function AppShell(): JSX.Element {
         />
       </nav>
 
-      <main className="content">
+      <main className="content" ref={mainRef}>
         {/* CODE-26: the failed-lock notice — main's friendly persist-canonical copy
             (already localized main-side), next to the content the user keeps working in.
             SH-2 (#145): via the always-mounted ErrorBanner so AT announces the FIRST failure

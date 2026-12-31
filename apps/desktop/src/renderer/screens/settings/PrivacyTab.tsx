@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { Banner } from '../../components'
 import { LocalApiCard } from './LocalApiCard'
 import { useT } from '../../i18n'
-import type { AppSettings, DriveStatus, PolicyStatus } from '@shared/types'
+import type { MessageKey } from '@shared/i18n'
+import type { AppSettings, DataPlaceInfo, DriveStatus, PolicyStatus } from '@shared/types'
 
 // "Privacy & data" tab of the Settings screen (spec §7.10 + §18.1).
 // Renders the offline statement verbatim, shows where data lives,
@@ -10,8 +11,14 @@ import type { AppSettings, DriveStatus, PolicyStatus } from '@shared/types'
 // caveat, and the logs-are-local guarantee. Privacy is a posture expressed everywhere;
 // this tab is the place that spells it out (guidelines §2).
 
+/** #1146: the sentence that says where the data is. */
+function dataPlaceKey(info: DataPlaceInfo): MessageKey {
+  if (info.place === 'drive') return 'privacy.data.place.drive'
+  return info.startedFromOtherDrive === true ? 'privacy.data.place.computerOtherDrive' : 'privacy.data.place.computer'
+}
+
 export function PrivacyTab(): JSX.Element {
-  const { t } = useT()
+  const { t, dataPlace } = useT()
   const [policy, setPolicy] = useState<PolicyStatus | null>(null)
   const [drive, setDrive] = useState<DriveStatus | null>(null)
   const [settings, setSettings] = useState<AppSettings | null>(null)
@@ -86,6 +93,7 @@ export function PrivacyTab(): JSX.Element {
 
       <div className="card">
         <h2>{t('privacy.data.title')}</h2>
+        {dataPlace !== null && <p>{t(dataPlaceKey(dataPlace))}</p>}
         {drive ? (
           <dl className="kv">
             <dt>{t('privacy.data.driveRoot')}</dt>
@@ -101,6 +109,11 @@ export function PrivacyTab(): JSX.Element {
           <p className="hint">{t('privacy.data.loading')}</p>
         )}
         <p className="hint">{t('privacy.data.hint')}</p>
+        {/* #1146: only with the data on a drive (on the computer that folder is the data folder itself), and only where
+            this computer's folder is known to hold no workspace: beside one, "no chats" would be untrue. */}
+        {dataPlace?.place === 'drive' && dataPlace.computerHoldsWorkspace === false && (
+          <p className="hint">{t('privacy.data.settingsFolder')}</p>
+        )}
       </div>
 
       <div className="card">

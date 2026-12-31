@@ -5,7 +5,7 @@ import type { en } from './en'
 // (i18n record §3.1, D-L1). The other catalogs (`es.ts`, `fr.ts`, `it.ts`, `nl.ts`, `pl.ts`,
 // `tr.ts`, `ru.ts`, `uk.ts`) are typed `UiCatalog<'<code>'>` instead (D-L10), which adds their
 // language's extra plural forms and leaves out `packExport.*`; for German that type is this
-// same `Record<MessageKey, string>`.
+// same `Record<CatalogKey, string>`.
 //
 // Style (i18n record §3.5, D-L7): informal „du", lowercase „du/dein" mid-sentence,
 // consistently — including errors and the gate. The copy ADAPTS the friendly spec-§11.4
@@ -26,6 +26,8 @@ import type { en } from './en'
 //   settings                   → Einstellungen
 //   demo mode                  → Demo-Modus (hyphenated everywhere, #829)
 //   plaintext (developer) mode → unverschlüsselt (Entwickler)
+//   data folder                → Datenordner (#1146)
+//   user account               → Benutzerkonto (#1146)
 //
 // EP-1 review glossary (P5 native pass — MIRROR of the canonical record in
 // design-guidelines §7; change BOTH together):
@@ -83,6 +85,9 @@ export const de: Record<keyof typeof en, string> = {
   'errorBoundary.app.body':
     'Etwas Unerwartetes ist passiert. Deine Daten auf dem Laufwerk sind sicher. Lade neu, um ' +
     'fortzufahren.',
+  'errorBoundary.app.body@computer':
+    'Etwas Unerwartetes ist passiert. Deine Daten auf diesem Computer sind sicher. Lade neu, um ' +
+    'fortzufahren.',
   'errorBoundary.app.reload': 'Neu laden',
 
   // ---- Home ----
@@ -96,6 +101,9 @@ export const de: Record<keyof typeof en, string> = {
   'home.preflight.continue':
     'Du kannst trotzdem fortfahren. Wenn sich die App nicht öffnet, findest du die ' +
     'Anleitung zur Fehlerbehebung im Ordner {folder} auf dem Laufwerk.',
+  'home.preflight.continue@computer':
+    'Du kannst trotzdem fortfahren. Wenn sich die App nicht öffnet, sieh in der Anleitung zur ' +
+    'Fehlerbehebung in der HilbertRaum-Dokumentation nach.',
   // §5 item 22 (a): DREI Meldungen, weil es drei verschiedene Sachverhalte sind. Die mittlere
   // trägt bewusst keine Aktion — eine Prüfung läuft bereits.
   'home.moved.restored':
@@ -174,6 +182,8 @@ export const de: Record<keyof typeof en, string> = {
   'chat.empty.lineDocuments': 'Antworten kommen aus deinen Dokumenten und nennen ihre Quellen.',
   'chat.empty.lineChat':
     'Antworten kommen vom Modell auf diesem Laufwerk — nichts verlässt dieses Gerät.',
+  'chat.empty.lineChat@computer':
+    'Antworten kommen vom Modell auf diesem Computer — nichts verlässt dieses Gerät.',
   'chat.empty.fillTitle': 'Text ins Eingabefeld übernehmen',
   'chat.empty.addDocs': 'Dokumente hinzufügen, um Fragen dazu zu stellen',
   // Zwei Beispielsätze: der reine Chat hat keine Dokumente, daher allgemeine Fragen;
@@ -248,6 +258,8 @@ export const de: Record<keyof typeof en, string> = {
   'chat.delete.confirm': 'Löschen',
   'chat.delete.body':
     '„{title}“ und die zugehörigen Nachrichten werden dauerhaft von diesem Laufwerk entfernt.',
+  'chat.delete.body@computer':
+    '„{title}“ und die zugehörigen Nachrichten werden dauerhaft von diesem Computer entfernt.',
 
   // ---- Chat: answer depth ----
   'chat.depth.trigger': 'Antwortdetail: {label}',
@@ -549,6 +561,10 @@ export const de: Record<keyof typeof en, string> = {
     'Importiere Dokumente, um Fragen dazu zu stellen. Jede Datei wird in deinen ' +
     'Arbeitsbereich kopiert und für die Suche vorbereitet — alles bleibt auf diesem ' +
     'Laufwerk. Frag über den Modus „Meine Dokumente fragen“ im Chat.',
+  'docs.lead@computer':
+    'Importiere Dokumente, um Fragen dazu zu stellen. Jede Datei wird in deinen Arbeitsbereich ' +
+    'kopiert und für die Suche vorbereitet — alles bleibt auf diesem Computer. Frag über den ' +
+    'Modus „Meine Dokumente fragen“ im Chat.',
   'docs.status.queued': 'Wartet',
   'docs.status.extracting': 'Liest',
   'docs.status.preparing': 'Bereitet vor',
@@ -605,6 +621,9 @@ export const de: Record<keyof typeof en, string> = {
   'docs.compareBtnTitle':
     'Einen Vergleich der beiden ausgewählten Dokumente mit dem lokalen Modell schreiben — ' +
     'nichts verlässt dieses Laufwerk',
+  'docs.compareBtnTitle@computer':
+    'Einen Vergleich der beiden ausgewählten Dokumente mit dem lokalen Modell schreiben — nichts ' +
+    'verlässt diesen Computer',
   'docs.reindexAll': 'Alle neu indexieren ({count})',
   'docs.reindexAllTitle':
     'Jedes Dokument neu indexieren, das mit einem anderen Suchmodell indexiert wurde',
@@ -645,6 +664,8 @@ export const de: Record<keyof typeof en, string> = {
   'docs.empty.title': 'Noch keine Dokumente',
   'docs.empty.line':
     'Importiere Dateien, um Fragen dazu zu stellen — alles bleibt auf diesem Laufwerk.',
+  'docs.empty.line@computer':
+    'Importiere Dateien, um Fragen dazu zu stellen — alles bleibt auf diesem Computer.',
   'docs.selectAria': '{title} zum Fragen auswählen',
   'docs.selectTitle': 'Auswählen, um nur ausgewählte Dokumente zu fragen',
   'docs.selectAllAria': 'Alle Dokumente auswählen',
@@ -703,6 +724,8 @@ export const de: Record<keyof typeof en, string> = {
   'docs.makeSearchable': 'Durchsuchbar machen (OCR)',
   'docs.makeSearchableTitle':
     'Die gescannten Seiten mit lokaler Texterkennung lesen — nichts verlässt dieses Laufwerk',
+  'docs.makeSearchableTitle@computer':
+    'Die gescannten Seiten mit lokaler Texterkennung lesen — nichts verlässt diesen Computer',
   // Das explizite D33-Redo (OCR-R P1 FE-2): ein bereits erkanntes PDF kann erneut gelesen
   // werden (bessere Dateien / ein schlechter erster Durchlauf) — anders als „Neu indexieren“,
   // das die gespeicherte Erkennung WEITERVERWENDET.
@@ -764,6 +787,10 @@ export const de: Record<keyof typeof en, string> = {
     'Das lokale Modell schreibt eine übersetzte Kopie als neues Dokument — durchsuchbar ' +
     'und befragbar wie jeder Import, und nichts verlässt dieses Laufwerk. Maschinelle ' +
     'Übersetzungen können Fehler enthalten.',
+  'docs.translateModal.hint@computer':
+    'Das lokale Modell schreibt eine übersetzte Kopie als neues Dokument — durchsuchbar und ' +
+    'befragbar wie jeder Import, und nichts verlässt diesen Computer. Maschinelle Übersetzungen ' +
+    'können Fehler enthalten.',
   'docs.translateModal.from': 'Von',
   'docs.translateModal.to': 'Nach',
   'docs.translateModal.start': 'Übersetzen',
@@ -1371,6 +1398,8 @@ export const de: Record<keyof typeof en, string> = {
   // #532: eine frische, per SHA-256 geprüfte Kopie lädt trotzdem nicht — daher keine zweite Neuinstallation.
   'models.engineProblem.filesDamagedAfterInstall': 'Sie wurde gerade installiert und kann trotzdem nicht starten, ihre Dateien sind also wahrscheinlich nicht die Ursache. In der Anleitung zur Fehlerbehebung steht, was du sonst prüfen kannst.',
   'models.engineProblem.filesDamagedAfterInstallWin': 'Sie wurde gerade installiert und kann trotzdem nicht starten, ihre Dateien sind also wahrscheinlich nicht die Ursache. Auch ein veraltetes Microsoft Visual C++ Redistributable (x64) kann das auslösen: Installiere das aktuelle und wähle dann „Erneut prüfen“.',
+  // #1026: eine frische Kopie, der seither eine Datei fehlt; die Neuinstallation wird wieder angeboten.
+  'models.engineProblem.filesMissingAfterInstall': 'Sie wurde gerade installiert, und schon fehlt eine ihrer Dateien oder ist beschädigt. Vielleicht hat ein Sicherheitsprogramm auf diesem Computer (zum Beispiel ein Virenscanner) die Datei entfernt oder verändert. Wenn ja, lass zuerst die Dateien der Engine in diesem Programm zu. Installiere die Engine dann neu.',
   'models.engineProblem.reinstall': 'KI-Engine neu installieren',
   'models.engineProblem.voiceReinstall': 'Sprach-Engine neu installieren',
   'models.engineProblem.reinstalled': 'Die KI-Engine wurde neu installiert.',
@@ -1623,6 +1652,11 @@ export const de: Record<keyof typeof en, string> = {
     'Standardmäßig an. Wenn eine lange Unterhaltung an die Kontextgrenze des Modells stößt, ' +
     'werden die älteren Nachrichten einmalig zu einer kompakten Notiz zusammengefasst — auf ' +
     'diesem Laufwerk gespeichert — statt unbemerkt verworfen zu werden. Schalte es aus, um nur ' +
+    'die neuesten Nachrichten zu behalten, die hineinpassen.',
+  'settings.chatCompaction.help@computer':
+    'Standardmäßig an. Wenn eine lange Unterhaltung an die Kontextgrenze des Modells stößt, ' +
+    'werden die älteren Nachrichten einmalig zu einer kompakten Notiz zusammengefasst — auf ' +
+    'diesem Computer gespeichert — statt unbemerkt verworfen zu werden. Schalte es aus, um nur ' +
     'die neuesten Nachrichten zu behalten, die hineinpassen.',
   'settings.developer.title': 'Entwickler',
   'settings.developer.toggle':
@@ -1914,6 +1948,7 @@ export const de: Record<keyof typeof en, string> = {
     'lokale API weiter unten ist eine getrennte, freiwillige Funktion, die nie ins Internet geht.',
   'privacy.data.title': 'Wo deine Daten liegen',
   'privacy.data.driveRoot': 'Laufwerksstamm',
+  'privacy.data.driveRoot@computer': 'Datenordner',
   'privacy.data.workspace': 'Arbeitsbereich',
   'privacy.data.models': 'Modelle',
   'privacy.data.logs': 'Logs',
@@ -1922,6 +1957,15 @@ export const de: Record<keyof typeof en, string> = {
     'Alles — importierte Dokumente, extrahierter Text, Embeddings, Chat-Verläufe, ' +
     'erzeugte Ausgaben, Einstellungen — liegt lokal in deinem Arbeitsbereich. Zum ' +
     'Löschen entfernst du den Arbeitsbereich-Ordner.',
+  'privacy.data.place.drive': 'Deine Daten liegen auf dem Laufwerk, von dem HilbertRaum läuft.',
+  'privacy.data.place.computer': 'Deine Daten liegen auf diesem Computer, in deinem Benutzerkonto.',
+  'privacy.data.place.computerOtherDrive':
+    'Deine Daten liegen auf diesem Computer, in deinem Benutzerkonto. Sie liegen nicht auf dem ' +
+    'Laufwerk, von dem du HilbertRaum gestartet hast.',
+  'privacy.data.settingsFolder':
+    'Auf jedem Computer, an dem du HilbertRaum nutzt, bleibt außerdem ein Ordner mit den ' +
+    'Anzeige-Einstellungen der App in deinem Benutzerkonto. Er enthält keine Chats und keine ' +
+    'Dokumente.',
   'privacy.logs.title': 'Nur lokale Logs',
   'privacy.logs.hintBefore':
     'Debug- und Diagnose-Logs werden in eine rotierende Datei im Logs-Ordner oben ' +
@@ -2406,7 +2450,10 @@ export const de: Record<keyof typeof en, string> = {
   'diag.paths.title': 'Pfade',
   'diag.paths.prepared': 'Laufwerk für HilbertRaum eingerichtet',
   'diag.paths.yes': 'Ja',
-  'diag.paths.noFallback': 'Nein (App-Daten-Fallback)',
+  'diag.paths.noFallback': 'Nein. Deine Daten liegen im App-Daten-Ordner dieses Computers.',
+  'diag.paths.noStartFolder':
+    'Nein. Deine Daten liegen in dem Ordner, in dem die Startdatei liegt.',
+  'diag.paths.startedFrom': 'Gestartet aus',
   'diag.paths.writable': 'Beschreibbar',
   'diag.paths.no': 'Nein',
   'diag.paths.loadFailed':
@@ -2459,6 +2506,8 @@ export const de: Record<keyof typeof en, string> = {
   'indicator.online': 'Lokal · Downloads erlaubt',
   'indicator.offlineDetail':
     'Alles bleibt auf diesem Laufwerk. Es wird keine Internetverbindung verwendet.',
+  'indicator.offlineDetail@computer':
+    'Alles bleibt auf diesem Computer. Es wird keine Internetverbindung verwendet.',
   'indicator.onlineDetail': 'Downloads erlaubt — Chats und Dokumente bleiben lokal.',
   // Kurzlabels für die Anzeige am Fuß der App-Leiste (§12.1 #2) — die volle „Lokal · …"-Form
   // ist zu breit für die 100px-Leiste; die Leiste zeigt nur den effektiven Zustand
@@ -2489,45 +2538,80 @@ export const de: Record<keyof typeof en, string> = {
   'gate.unlock.hint':
     'Gib dein Passwort ein, um den Arbeitsbereich dieses Laufwerks zu öffnen. Alles bleibt ' +
     'auf diesem Laufwerk.',
+  'gate.unlock.hint@computer':
+    'Gib dein Passwort ein, um den Arbeitsbereich auf diesem Computer zu öffnen. Alles bleibt ' +
+    'auf diesem Computer.',
   'gate.unlock.submit': 'Entsperren',
   'gate.unlock.submitBusy': 'Wird entsperrt…',
   'gate.unlock.workingCopyLost':
     'Die Arbeitsdatei des Arbeitsbereichs auf dem Laufwerk wurde entfernt oder beschädigt. Dein ' +
     'Arbeitsbereich bleibt so erhalten, wie er beim letzten Sperren oder Schließen der App war; ' +
     'Änderungen seitdem sind verloren.',
+  'gate.unlock.workingCopyLost@computer':
+    'Die Arbeitsdatei des Arbeitsbereichs auf diesem Computer wurde entfernt oder beschädigt. ' +
+    'Dein Arbeitsbereich bleibt so erhalten, wie er beim letzten Sperren oder Schließen der App ' +
+    'war; Änderungen seitdem sind verloren.',
   'gate.unlock.sessionNotClosed':
     'HilbertRaum hat deinen Arbeitsbereich beim letzten Schließen nicht gesperrt, zum Beispiel weil ' +
     'das Laufwerk entfernt wurde, der Computer keinen Strom mehr hatte oder die App zwangsweise ' +
     'beendet wurde. Dein Arbeitsbereich öffnet sich so, wie er beim letzten Sperren war; falls du ' +
     'seitdem etwas geändert hast, ist es verloren. Beende HilbertRaum beim nächsten Mal, bevor du ' +
     'das Laufwerk entfernst.',
+  'gate.unlock.sessionNotClosed@computer':
+    'HilbertRaum hat deinen Arbeitsbereich beim letzten Schließen nicht gesperrt, zum Beispiel ' +
+    'weil der Computer keinen Strom mehr hatte oder die App zwangsweise beendet wurde. Dein ' +
+    'Arbeitsbereich öffnet sich so, wie er beim letzten Sperren war; falls du seitdem etwas ' +
+    'geändert hast, ist es verloren. Beende HilbertRaum beim nächsten Mal, bevor du den Computer ' +
+    'herunterfährst oder das Laufwerk entfernst, von dem du es gestartet hast.',
   'gate.unlock.sessionNotClosedFull':
     'HilbertRaum konnte deinen Arbeitsbereich beim letzten Schließen nicht sperren, weil das ' +
     'Laufwerk voll war. Dein Arbeitsbereich öffnet sich so, wie er beim letzten Sperren war; falls ' +
     'du seitdem etwas geändert hast, ist es verloren. Stell sicher, dass auf dem Laufwerk Platz frei ' +
     'ist, bevor du weitermachst: Sonst kann auch das nächste Sperren deine Änderungen nicht ' +
     'speichern.',
+  'gate.unlock.sessionNotClosedFull@computer':
+    'HilbertRaum konnte deinen Arbeitsbereich beim letzten Schließen nicht sperren, weil auf ' +
+    'diesem Computer kein Speicherplatz mehr frei war. Dein Arbeitsbereich öffnet sich so, wie ' +
+    'er beim letzten Sperren war; falls du seitdem etwas geändert hast, ist es verloren. Stell ' +
+    'sicher, dass auf diesem Computer Platz frei ist, bevor du weitermachst: Sonst kann auch das ' +
+    'nächste Sperren deine Änderungen nicht speichern.',
   'gate.unlock.encryptedFileMissing':
     'Die verschlüsselte Datei des Arbeitsbereichs fehlte auf dem Laufwerk, deshalb hat HilbertRaum ' +
     'die unverschlüsselte Kopie behalten, die deine letzte Sitzung hinterlassen hat. Entsperre ' +
     'jetzt, um sie wieder zu verschlüsseln, und finde dann heraus, was die Datei entfernt hat, zum ' +
     'Beispiel ein Synchronisations- oder Aufräumprogramm.',
+  'gate.unlock.encryptedFileMissing@computer':
+    'Die verschlüsselte Datei des Arbeitsbereichs fehlte auf diesem Computer, deshalb hat ' +
+    'HilbertRaum die unverschlüsselte Kopie behalten, die deine letzte Sitzung hinterlassen hat. ' +
+    'Entsperre jetzt, um sie wieder zu verschlüsseln, und finde dann heraus, was die Datei ' +
+    'entfernt hat, zum Beispiel ein Synchronisations- oder Aufräumprogramm.',
   'gate.welcome.title': 'Willkommen',
   'gate.welcome.intro':
     'Das ist dein privater KI-Arbeitsbereich. Chatte mit einem KI-Modell und stelle Fragen ' +
     'zu deinen Dokumenten — alles läuft von diesem Laufwerk.',
+  'gate.welcome.intro@computer':
+    'Das ist dein privater KI-Arbeitsbereich. Chatte mit einem KI-Modell und stelle Fragen zu ' +
+    'deinen Dokumenten — alles läuft auf diesem Computer.',
   'gate.welcome.stays': 'Alles bleibt auf diesem Laufwerk.',
+  'gate.welcome.stays@computer': 'Alles bleibt auf diesem Computer.',
   'gate.welcome.staysRest': 'Kein Internet, kein Konto, kein Tracking.',
   'gate.welcome.start': 'Los geht’s',
   'gate.finishing.title': 'Alles wird eingerichtet…',
   'gate.finishing.hint':
     'Wir schauen kurz nach, was schon auf diesem Laufwerk ist. Der erste Blick auf eine ' +
     'große KI-Modell-Datei kann ein paar Minuten dauern.',
+  'gate.finishing.hint@computer':
+    'Wir schauen kurz nach, was schon auf diesem Computer ist. Der erste Blick auf eine große ' +
+    'KI-Modell-Datei kann ein paar Minuten dauern.',
   'gate.finishing.progress': 'KI-Modell {n} von {m} wird geprüft: {name} — {pct}\u00A0%',
   'gate.finishing.skip': 'Überspringen — direkt zur App',
   'gate.starter.title': 'Eine letzte Sache',
   'gate.starter.noModel':
     'Auf diesem Laufwerk ist noch kein KI-Modell installiert — der Chat braucht eines zum ' +
+    'Antworten. Du kannst jetzt eines hinzufügen oder jederzeit später über den ' +
+    'KI-Modell-Bereich.',
+  'gate.starter.noModel@computer':
+    'Auf diesem Computer ist noch kein KI-Modell installiert — der Chat braucht eines zum ' +
     'Antworten. Du kannst jetzt eines hinzufügen oder jederzeit später über den ' +
     'KI-Modell-Bereich.',
   'gate.starter.optional':
@@ -2541,11 +2625,18 @@ export const de: Record<keyof typeof en, string> = {
     'Dieses Passwort schützt alles in deinem Arbeitsbereich — Dokumente, Chats und ' +
     'Notizen — auf diesem Laufwerk. Es kann nicht wiederhergestellt oder zurückgesetzt ' +
     'werden — wähle also etwas, das du dir merkst.',
+  'gate.create.hint@computer':
+    'Dieses Passwort schützt alles in deinem Arbeitsbereich — Dokumente, Chats und Notizen — auf ' +
+    'diesem Computer. Es kann nicht wiederhergestellt oder zurückgesetzt werden — wähle also ' +
+    'etwas, das du dir merkst.',
   'gate.create.plaintextToggle':
     'Unverschlüsselten Entwickler-Arbeitsbereich verwenden (keine Verschlüsselung)',
   'gate.create.plaintextWarning':
     'Der unverschlüsselte Modus speichert deine Daten ohne Verschlüsselung auf diesem ' +
     'Laufwerk. Verwende ihn nur für die Entwicklung.',
+  'gate.create.plaintextWarning@computer':
+    'Der unverschlüsselte Modus speichert deine Daten ohne Verschlüsselung auf diesem Computer. ' +
+    'Verwende ihn nur für die Entwicklung.',
   'gate.create.confirmPlaceholder': 'Passwort bestätigen',
   'gate.create.back': 'Zurück',
   'gate.create.submit': 'Arbeitsbereich erstellen',
@@ -2556,16 +2647,78 @@ export const de: Record<keyof typeof en, string> = {
     'HilbertRaum kann nicht auf dieses Laufwerk schreiben und konnte deshalb nicht starten. Prüf, ob das Laufwerk ' +
     'schreibgeschützt ist (manche USB-Sticks und SD-Karten haben einen kleinen Schreibschutzschalter) und ob du darauf ' +
     'Ordner anlegen darfst. Starte die App dann neu.',
+  'gate.startFailed.notWritable@computer':
+    'HilbertRaum kann nicht in seinen Datenordner auf diesem Computer schreiben und konnte ' +
+    'deshalb nicht starten. Prüf, ob du im App-Daten-Ordner deines Benutzerkontos Ordner anlegen ' +
+    'darfst. Starte die App dann neu.',
   'gate.startFailed.full':
     'Das Laufwerk ist voll, deshalb konnte HilbertRaum nicht starten. Gib auf dem Laufwerk Speicherplatz frei und ' +
     'starte die App dann neu.',
+  'gate.startFailed.full@computer':
+    'Auf diesem Computer ist kein Speicherplatz mehr frei, deshalb konnte HilbertRaum nicht ' +
+    'starten. Gib Speicherplatz frei und starte die App dann neu.',
   'gate.startFailed.other':
     'Beim Start von HilbertRaum ist etwas schiefgelaufen. Prüf, ob das Laufwerk noch angeschlossen ist und ob darauf ' +
     'geschrieben werden kann, und starte die App dann neu.',
+  'gate.startFailed.other@computer':
+    'Beim Start von HilbertRaum ist etwas schiefgelaufen. Prüf, ob auf diesem Computer ' +
+    'Speicherplatz frei ist und ob HilbertRaum in seinen Datenordner schreiben darf, und starte ' +
+    'die App dann neu.',
   'gate.startFailed.help':
     'Wenn das immer wieder passiert, sieh in der Anleitung zur Fehlerbehebung im Ordner docs auf dem Laufwerk nach.',
+  'gate.startFailed.help@computer':
+    'Wenn das immer wieder passiert, sieh in der Anleitung zur Fehlerbehebung in der ' +
+    'HilbertRaum-Dokumentation nach.',
   'gate.startFailed.code': 'Fehlercode: {code}',
   'gate.startFailed.copyDetails': 'Details für den Support kopieren',
+  'gate.place.onComputer':
+    'Dein Arbeitsbereich liegt in deinem Benutzerkonto auf diesem Computer, nicht auf dem ' +
+    'Laufwerk, von dem du HilbertRaum gestartet hast.',
+  'gate.place.onComputerNew':
+    'Dein Arbeitsbereich wird in deinem Benutzerkonto auf diesem Computer gespeichert, nicht auf ' +
+    'dem Laufwerk, von dem du HilbertRaum gestartet hast.',
+  'gate.place.computerAlso':
+    'Auf diesem Computer liegt außerdem ein eigener HilbertRaum-Arbeitsbereich. Wenn du ' +
+    'HilbertRaum von diesem Laufwerk startest, öffnet es stattdessen den Arbeitsbereich des ' +
+    'Laufwerks. Um den anderen zu öffnen, beende HilbertRaum zuerst, kopiere dann die App-Datei ' +
+    'in einen Ordner auf diesem Computer, zum Beispiel auf den Desktop, und starte sie dort.',
+  'gate.place.title': 'Wo soll HilbertRaum deine Daten speichern?',
+  'gate.place.intro':
+    'HilbertRaum speichert deine Chats, deine Dokumente und die KI-Modelle an einem Ort.',
+  'gate.place.drive.detail':
+    'In {folder}. HilbertRaum legt dort seine Ordner und Dateien an. Auf einem USB-Stick oder ' +
+    'einer externen Festplatte kommen deine Daten dann mit der App an andere {system}-Computer ' +
+    'mit.',
+  'gate.place.drive.detailHoldsWorkspace':
+    'In {folder}. In diesem Ordner liegt bereits ein HilbertRaum-Arbeitsbereich. Wenn du ihn ' +
+    'wählst, öffnet HilbertRaum diesen Arbeitsbereich.',
+  'gate.place.drive.label': 'Neben der App, auf diesem Laufwerk',
+  'gate.place.drive.off':
+    'Um deine Daten auf diesem Laufwerk zu speichern, leg die App-Datei unter dem Namen {name} ' +
+    'in einen neuen, leeren Ordner auf dem Laufwerk und starte sie dort.',
+  'gate.place.drive.tooSmall':
+    'Auf diesem Laufwerk ist zu wenig Speicherplatz frei: {free} sind frei, HilbertRaum braucht ' +
+    'mindestens {needed}.',
+  'gate.place.computer.detail':
+    'Auf dem Laufwerk liegt dann nur die App. Deine Daten bleiben auf diesem Computer und ' +
+    'wandern nicht mit dem Laufwerk mit.',
+  'gate.place.computer.label': 'In meinem Benutzerkonto auf diesem Computer',
+  'gate.place.later':
+    'Später lässt sich das in der App nicht mehr umstellen: HilbertRaum verschiebt keine Daten ' +
+    'von einem Ort an den anderen.',
+  'gate.place.working': 'Laufwerk wird eingerichtet…',
+  'gate.place.error.notWritable':
+    'HilbertRaum kann nicht in {folder} schreiben und kann deine Daten deshalb dort nicht ' +
+    'speichern. Prüf, ob das Laufwerk schreibgeschützt ist (manche USB-Sticks und SD-Karten ' +
+    'haben einen kleinen Schreibschutzschalter) und ob du dort Ordner anlegen darfst. Versuch es ' +
+    'dann noch einmal oder wähle diesen Computer.',
+  'gate.place.error.other':
+    'Das Laufwerk konnte nicht eingerichtet werden. Versuch es noch einmal oder wähle diesen ' +
+    'Computer.',
+  'gate.place.done.text':
+    'Das Laufwerk ist eingerichtet. Beende HilbertRaum und starte es noch einmal auf demselben ' +
+    'Weg. Dann speichert es deine Daten auf diesem Laufwerk.',
+  'gate.place.done.quit': 'HilbertRaum beenden',
   'gate.updates.link': 'Updates und Hilfe…',
   'gate.updates.title': 'Updates und Hilfe',
   'gate.updates.intro':
@@ -3394,6 +3547,11 @@ export const de: Record<keyof typeof en, string> = {
   'updates.notice.reference': 'Referenz: {code}',
   'updates.notice.moreHelp':
     'Weitere Hilfe: {address}. Falls diese Seite nicht erreichbar ist: {releasesAddress}.',
+  'updates.notice.linuxStartFile':
+    'Unter Linux ist „Start HilbertRaum“ die Datei start-hilbertraum.sh auf dem Laufwerk. Wenn ein ' +
+    'Doppelklick sie nur in einem Texteditor öffnet, klicke mit der rechten Maustaste darauf und wähle ' +
+    '„Als Anwendung ausführen“. Dabei öffnet sich auch ein Terminal-Fenster: Lass es geöffnet, solange ' +
+    'HilbertRaum läuft.',
   'updates.support.copy': 'Update-Details für den Support kopieren',
   'updates.support.what':
     'Die Details sind einfacher Text auf Englisch: die Referenz der Meldung, aus der du sie ' +
@@ -3552,6 +3710,9 @@ export const de: Record<keyof typeof en, string> = {
   'main.dialog.unsavedReview.detail':
     'Wenn du jetzt schließt, gehen sie verloren. Prüfe, ob das Laufwerk noch angeschlossen ist und ' +
     'freien Speicherplatz hat, und versuch es dann erneut.',
+  'main.dialog.unsavedReview.detail@computer':
+    'Wenn du jetzt schließt, gehen sie verloren. Prüfe, ob auf diesem Computer Speicherplatz ' +
+    'frei ist, und versuch es dann erneut.',
   'main.dialog.unsavedReview.tryAgain': 'Erneut versuchen',
   'main.dialog.unsavedReview.keepOpen': 'Offen lassen',
   'main.dialog.unsavedReview.closeAnyway': 'Trotzdem schließen',
@@ -3577,6 +3738,11 @@ export const de: Record<keyof typeof en, string> = {
     'beschädigt und konnten nicht geöffnet werden. Das Passwort erneut einzugeben hilft ' +
     'nicht. Lege keinen neuen Arbeitsbereich an — lass die Dateien unverändert und stelle ' +
     'den Ordner „workspace“ aus einem Backup wieder her.',
+  'main.workspace.vaultDamaged@computer':
+    'Dein Passwort ist richtig, aber die Daten des Arbeitsbereichs auf diesem Computer sind ' +
+    'beschädigt und konnten nicht geöffnet werden. Das Passwort erneut einzugeben hilft nicht. ' +
+    'Lege keinen neuen Arbeitsbereich an — lass die Dateien unverändert und stelle den Ordner ' +
+    '„workspace“ aus einem Backup wieder her.',
   'main.workspace.schemaUnreadable':
     'Dein Passwort ist richtig, aber diese Version von HilbertRaum kann den Arbeitsbereich nicht ' +
     'lesen. Wahrscheinlich wurde er zuletzt mit einer neueren Version benutzt. Dein Arbeitsbereich ' +
@@ -3585,34 +3751,72 @@ export const de: Record<keyof typeof en, string> = {
     '{address}/from/{version} herunterladen. Wenn auf diesem Laufwerk nie eine neuere Version ' +
     'benutzt wurde, lass die Dateien unverändert und sieh in der Anleitung zur Fehlerbehebung im ' +
     'Ordner docs auf dem Laufwerk nach.',
+  'main.workspace.schemaUnreadableNoImport':
+    'Dein Passwort ist richtig, aber diese Version von HilbertRaum kann den Arbeitsbereich nicht ' +
+    'lesen. Wahrscheinlich wurde er zuletzt mit einer neueren Version benutzt. Dein ' +
+    'Arbeitsbereich ist unverändert. Um ihn zu öffnen, brauchst du die neuere Version. Wenn auf ' +
+    'diesem Laufwerk nie eine neuere Version benutzt wurde, lass die Dateien unverändert und sieh ' +
+    'in der Anleitung zur Fehlerbehebung im Ordner docs auf dem Laufwerk nach.',
+  'main.workspace.schemaUnreadableNoImport@computer':
+    'Dein Passwort ist richtig, aber diese Version von HilbertRaum kann den Arbeitsbereich nicht ' +
+    'lesen. Wahrscheinlich wurde er zuletzt mit einer neueren Version benutzt. Dein ' +
+    'Arbeitsbereich ist unverändert. Um ihn zu öffnen, brauchst du die neuere Version. Wenn auf ' +
+    'diesem Computer nie eine neuere Version benutzt wurde, lass die Dateien unverändert und ' +
+    'sieh in der Anleitung zur Fehlerbehebung in der HilbertRaum-Dokumentation nach.',
   'main.workspace.vaultMissing':
     'Dein Passwort ist richtig, aber die verschlüsselte Datei des Arbeitsbereichs fehlt auf dem ' +
     'Laufwerk, und es ist keine Kopie übrig, aus der sie sich wiederherstellen ließe. Lege keinen ' +
     'neuen Arbeitsbereich an. Lege die Datei an ihren Platz zurück oder stelle den Ordner ' +
     '„workspace“ aus einem Backup wieder her.',
+  'main.workspace.vaultMissing@computer':
+    'Dein Passwort ist richtig, aber die verschlüsselte Datei des Arbeitsbereichs fehlt auf ' +
+    'diesem Computer, und es ist keine Kopie übrig, aus der sie sich wiederherstellen ließe. ' +
+    'Lege keinen neuen Arbeitsbereich an. Lege die Datei an ihren Platz zurück oder stelle den ' +
+    'Ordner „workspace“ aus einem Backup wieder her.',
   'main.workspace.descriptorMissing':
     'Die Datei mit dem Schlüssel deines Arbeitsbereichs (config/workspace.json) fehlt auf dem ' +
     'Laufwerk oder lässt sich nicht lesen, deshalb kann kein Passwort den Arbeitsbereich öffnen. ' +
     'Lege keinen neuen Arbeitsbereich an. Lege die Datei an ihren Platz zurück oder stelle sie aus ' +
     'einem Backup wieder her.',
+  'main.workspace.descriptorMissing@computer':
+    'Die Datei mit dem Schlüssel deines Arbeitsbereichs (config/workspace.json) fehlt auf diesem ' +
+    'Computer oder lässt sich nicht lesen, deshalb kann kein Passwort den Arbeitsbereich öffnen. ' +
+    'Lege keinen neuen Arbeitsbereich an. Lege die Datei an ihren Platz zurück oder stelle sie ' +
+    'aus einem Backup wieder her.',
   'main.workspace.descriptorUnreadable':
     'Die Datei mit dem Schlüssel deines Arbeitsbereichs (config/workspace.json) lässt sich nicht ' +
     'lesen, und die verschlüsselte Datei des Arbeitsbereichs fehlt auf dem Laufwerk, deshalb kann ' +
     'kein Passwort den Arbeitsbereich öffnen. Lösche die Schlüsseldatei nicht. Stelle beide Dateien ' +
     'aus einem Backup wieder her oder lies in der Anleitung zur Fehlerbehebung nach, bevor du neu ' +
     'anfängst.',
+  'main.workspace.descriptorUnreadable@computer':
+    'Die Datei mit dem Schlüssel deines Arbeitsbereichs (config/workspace.json) lässt sich nicht ' +
+    'lesen, und die verschlüsselte Datei des Arbeitsbereichs fehlt auf diesem Computer, deshalb ' +
+    'kann kein Passwort den Arbeitsbereich öffnen. Lösche die Schlüsseldatei nicht. Stelle beide ' +
+    'Dateien aus einem Backup wieder her oder lies in der Anleitung zur Fehlerbehebung nach, ' +
+    'bevor du neu anfängst.',
   'main.workspace.vaultOpenFailed':
     'Dein Passwort ist richtig, aber HilbertRaum konnte das Öffnen des Arbeitsbereichs ' +
     'nicht abschließen. Der verschlüsselte Arbeitsbereich auf dem Laufwerk ist unverändert. ' +
     'Sorge für freien Speicherplatz auf dem Laufwerk und versuch es dann noch einmal. Wenn ' +
     'das nach einem Update begonnen hat, kann die vorherige HilbertRaum-Version ihn ' +
     'weiterhin öffnen.',
+  'main.workspace.vaultOpenFailed@computer':
+    'Dein Passwort ist richtig, aber HilbertRaum konnte das Öffnen des Arbeitsbereichs nicht ' +
+    'abschließen. Der verschlüsselte Arbeitsbereich auf diesem Computer ist unverändert. Sorge ' +
+    'für freien Speicherplatz auf diesem Computer und versuch es dann noch einmal. Wenn das nach ' +
+    'einem Update begonnen hat, kann die vorherige HilbertRaum-Version ihn weiterhin öffnen.',
   // #242: see en.ts — the recovery file is held by another program; nothing is lost.
   'main.workspace.recoveryBlocked':
     'Der Arbeitsbereich konnte noch nicht geöffnet werden: Ein anderes Programm hält eine ' +
     'Wiederherstellungsdatei mit deinen neuesten Daten fest. Schließe alles, was das Laufwerk ' +
     'gerade prüft (Virenscanner, Suchindex, ein Dateifenster mit dem Ordner „workspace“), ' +
     'warte kurz und versuch es dann noch einmal. Es ist nichts verloren.',
+  'main.workspace.recoveryBlocked@computer':
+    'Der Arbeitsbereich konnte noch nicht geöffnet werden: Ein anderes Programm hält eine ' +
+    'Wiederherstellungsdatei mit deinen neuesten Daten fest. Schließe alles, was den Datenordner ' +
+    'von HilbertRaum gerade prüft (Virenscanner, Suchindex, ein Dateifenster mit dem Ordner ' +
+    '„workspace“), warte kurz und versuch es dann noch einmal. Es ist nichts verloren.',
   'main.workspace.newer':
     'Dieser Arbeitsbereich wurde zuletzt mit einer neueren Version von HilbertRaum benutzt, deshalb ' +
     'kann diese Version ihn nicht öffnen. Dein Arbeitsbereich ist unverändert. Um ihn zu öffnen, ' +
@@ -3623,11 +3827,18 @@ export const de: Record<keyof typeof en, string> = {
     'kann diese Version ihn nicht öffnen. Dein Arbeitsbereich ist unverändert. Um ihn zu öffnen, ' +
     'schließe zuerst das Update ab, das auf diesem Laufwerk begonnen wurde: Wähle „Update ' +
     'fortsetzen“.',
+  'main.workspace.newerNoImport':
+    'Dieser Arbeitsbereich wurde zuletzt mit einer neueren Version von HilbertRaum benutzt, ' +
+    'deshalb kann diese Version ihn nicht öffnen. Dein Arbeitsbereich ist unverändert. Um ihn zu ' +
+    'öffnen, brauchst du die neuere Version.',
   'main.workspace.createFailed': 'Der Arbeitsbereich konnte nicht erstellt werden.',
   'main.workspace.passwordTooShort': 'Das Passwort muss mindestens {min} Zeichen lang sein.',
   'main.workspace.exists':
     'Auf diesem Laufwerk gibt es bereits einen Arbeitsbereich, deshalb wurde kein neuer angelegt. ' +
     'Entsperre ihn mit seinem Passwort.',
+  'main.workspace.exists@computer':
+    'Auf diesem Computer gibt es bereits einen Arbeitsbereich, deshalb wurde kein neuer ' +
+    'angelegt. Entsperre ihn mit seinem Passwort.',
   'main.workspace.plaintextNotAllowed':
     'Ein Arbeitsbereich ohne Passwort ist hier nicht erlaubt. Lege den Arbeitsbereich stattdessen ' +
     'mit einem Passwort an.',
@@ -3648,6 +3859,9 @@ export const de: Record<keyof typeof en, string> = {
   'main.workspace.lockFailed':
     'Der Arbeitsbereich konnte nicht gesperrt werden — er bleibt geöffnet und deine Daten ' +
     'sind sicher. Gib etwas Speicherplatz auf dem Laufwerk frei und versuch es noch einmal.',
+  'main.workspace.lockFailed@computer':
+    'Der Arbeitsbereich konnte nicht gesperrt werden — er bleibt geöffnet und deine Daten sind ' +
+    'sicher. Gib etwas Speicherplatz auf diesem Computer frei und versuch es noch einmal.',
   'main.runtime.compatibilityMode':
     'Aus Stabilitätsgründen in den Kompatibilitätsmodus gewechselt. Alles funktioniert ' +
     'weiter — Antworten können etwas langsamer sein.',
@@ -3831,6 +4045,9 @@ export const de: Record<keyof typeof en, string> = {
   'main.download.notEnoughSpace':
     'Auf diesem Laufwerk ist nicht genug Speicherplatz frei: Der Download braucht {needed}, ' +
     'frei sind {free}. Gib auf dem Laufwerk Speicherplatz frei oder wähle ein kleineres Modell.',
+  'main.download.notEnoughSpace@computer':
+    'Auf diesem Computer ist nicht genug Speicherplatz frei: Der Download braucht {needed}, frei ' +
+    'sind {free}. Gib Speicherplatz frei oder wähle ein kleineres Modell.',
   'main.download.unknownJob': 'Unbekannter Download.',
   'main.download.checksumMismatch':
     'Die heruntergeladene Datei entsprach nicht der erwarteten Prüfsumme und wurde deshalb ' +
@@ -3846,6 +4063,9 @@ export const de: Record<keyof typeof en, string> = {
   'main.download.writeFailed':
     'Die Modelldatei konnte nicht auf diesem Laufwerk gespeichert werden. Prüfe, ob es voll ' +
     'oder schreibgeschützt ist, und versuch es dann erneut.',
+  'main.download.writeFailed@computer':
+    'Die Modelldatei konnte nicht auf diesem Computer gespeichert werden. Prüfe, ob ' +
+    'Speicherplatz frei ist, und versuch es dann erneut.',
   'main.download.resumeDiscarded':
     'Der Server hat den falschen Teil der Datei geschickt, deshalb wurde der bisherige ' +
     'Download verworfen. Beim nächsten Start beginnt er von vorn.',
@@ -3896,6 +4116,9 @@ export const de: Record<keyof typeof en, string> = {
   'main.engine.notEnoughSpace':
     'Auf diesem Laufwerk ist nicht genug Speicherplatz frei: Die Engine braucht entpackt {needed}, ' +
     'frei sind {free}. Gib auf dem Laufwerk Speicherplatz frei und versuche es dann erneut.',
+  'main.engine.notEnoughSpace@computer':
+    'Auf diesem Computer ist nicht genug Speicherplatz frei: Die Engine braucht entpackt ' +
+    '{needed}, frei sind {free}. Gib Speicherplatz frei und versuche es dann erneut.',
   // #986: siehe en.ts — der Tausch per Umbenennen wurde verweigert; die installierte Kopie blieb, oder beide
   // Kopien blieben, und der nächste Versuch (oder Start) setzt die neue ein.
   'main.engine.filesInUse':
@@ -3924,6 +4147,9 @@ export const de: Record<keyof typeof en, string> = {
   'main.ocr.writeFailed':
     'Die OCR-Dateien konnten nicht auf diesem Laufwerk gespeichert werden. Prüfe, ob es voll ' +
     'oder schreibgeschützt ist, und versuch es dann erneut.',
+  'main.ocr.writeFailed@computer':
+    'Die OCR-Dateien konnten nicht auf diesem Computer gespeichert werden. Prüfe, ob ' +
+    'Speicherplatz frei ist, und versuch es dann erneut.',
   'main.ocr.downloadFailed':
     'Die OCR-Dateien konnten nicht heruntergeladen werden. Prüfe die Internetverbindung und ' +
     'versuch es dann erneut.',
@@ -4025,9 +4251,15 @@ export const de: Record<keyof typeof en, string> = {
     'Dieses Laufwerk scheint schreibgeschützt zu sein, daher kann die App ihren ' +
     'Arbeitsbereich nicht anlegen. Versuch einen anderen USB-Anschluss oder sieh in der ' +
     'Anleitung zur Fehlerbehebung nach.',
+  'main.preflight.readOnly@computer':
+    'HilbertRaum kann nicht in seinen Datenordner auf diesem Computer schreiben, daher kann die ' +
+    'App ihren Arbeitsbereich nicht anlegen. Sieh in der Anleitung zur Fehlerbehebung nach.',
   'main.preflight.lowSpace':
     'Auf diesem Laufwerk ist wenig freier Speicherplatz. Du kannst trotzdem fortfahren, ' +
     'aber der Import großer Dokumente kann fehlschlagen, bis du Platz schaffst.',
+  'main.preflight.lowSpace@computer':
+    'Auf diesem Computer ist wenig Speicherplatz frei. Du kannst trotzdem fortfahren, aber der ' +
+    'Import großer Dokumente kann fehlschlagen, bis du Platz schaffst.',
   'main.dialog.importDocuments': 'Dokumente importieren',
   'main.dialog.importFolder': 'Einen Ordner mit Dokumenten importieren',
   'main.dialog.exportDocument': 'Dokument exportieren',
@@ -4517,6 +4749,8 @@ export const de: Record<keyof typeof en, string> = {
   'images.history.delete.confirm': 'Löschen',
   'images.history.delete.body':
     '„{title}“ und die zugehörigen Antworten werden dauerhaft von diesem Laufwerk entfernt.',
+  'images.history.delete.body@computer':
+    '„{title}“ und die zugehörigen Antworten werden dauerhaft von diesem Computer entfernt.',
   // #122: Größe pro Eintrag + gesamt, und das Leeren des Verlaufs (Speicherplatz ist auf einem
   // mobilen Laufwerk DIE knappe Ressource — die Liste sagt, was sie kostet).
   'images.history.total': 'Gesamt: {size}',
@@ -4525,12 +4759,18 @@ export const de: Record<keyof typeof en, string> = {
   'images.history.clear.confirm': 'Verlauf leeren',
   'images.history.clear.body':
     'Alle gespeicherten Analysen ({size}) und die zugehörigen Bilder werden dauerhaft von diesem Laufwerk entfernt.',
+  'images.history.clear.body@computer':
+    'Alle gespeicherten Analysen ({size}) und die zugehörigen Bilder werden dauerhaft von diesem ' +
+    'Computer entfernt.',
   'images.history.cleared': 'Bildverlauf geleert',
 
   // ---- Übersetzen-Bildschirm (TranslateGemma-Welle, Plan §2 D6, TG-4) ----
   'translate.title': 'Text übersetzen',
   'translate.lead':
     'Tippe oder füge Text ein, wähle die Sprachen und übersetze lokal. Nichts verlässt dieses Laufwerk.',
+  'translate.lead@computer':
+    'Tippe oder füge Text ein, wähle die Sprachen und übersetze lokal. Nichts verlässt diesen ' +
+    'Computer.',
   'translate.starting': 'Übersetzungsmodell wird vorbereitet…',
   'translate.avail.noModel': 'Zum Übersetzen wird das Übersetzungsmodell auf diesem Laufwerk benötigt.',
   'translate.avail.hint': 'Lade es einmalig im KI-Modell-Bildschirm — dann funktioniert das Übersetzen vollständig offline.',
@@ -4933,6 +5173,8 @@ export const de: Record<keyof typeof en, string> = {
     'Direkter Auszug — dem lokalen Modell für diese Antwort vorgelegt',
   'packExport.evidence.kindProvenance':
     'Herkunft aus einer Gesamtdokument-Analyse — kein satzgenauer Quellenverweis',
+  // #1140 — siehe en.ts.
+  'packExport.evidence.kindSection': 'Abschnitt des Dokuments — kein satzgenauer Quellenverweis',
   'packExport.evidence.kindStructured': 'Strukturierter Extraktionsdatensatz',
   'packExport.evidence.page': 'Seite {n}',
   'packExport.evidence.sectionLabel': 'Abschnitt',
@@ -4960,6 +5202,11 @@ export const de: Record<keyof typeof en, string> = {
     'Die gezeigten Quellen sind die Auszüge, die dem lokalen KI-Modell für diese Antwort vorgelegt wurden.',
   'packExport.coverage.modeWholeDoc':
     'Diese Antwort wurde durch eine Gesamtdokument-Analyse erstellt. Die gezeigten Abschnitte sind Herkunftsangaben, keine satzgenauen Quellenverweise.',
+  // #1140 — siehe en.ts.
+  'packExport.coverage.beginningOnly': 'Diese Antwort deckt nur den Anfang des Dokuments ab.',
+  'packExport.coverage.beginningOnlySeveral': 'Diese Antwort deckt nicht alle Dokumente vollständig ab.',
+  'packExport.coverage.modeBeginning':
+    'Die gezeigten Abschnitte sind Herkunftsangaben, keine satzgenauen Quellenverweise. Darunter können auch Abschnitte sein, die diese Antwort nicht abdeckt.',
   'packExport.coverage.modeStructured':
     'Diese Antwort ist eine strukturierte Extraktion, die deterministisch aus den Quelldokumenten erzeugt wurde.',
   'packExport.coverage.inputStatement':

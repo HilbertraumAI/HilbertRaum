@@ -44,6 +44,15 @@ import { join } from 'node:path'
 // the update service that a confirmation comes, inside a `try` (what a status call then waits for is
 // tests/integration/updates-service.test.ts's R-4 rows).
 
+// #1146: where the data lies is read once in `initBackend`, from `locateDriveRoot`'s root and right after
+// `resolvePaths`: before the first folder is made on the fallback root (a new app-data folder would hide a first start),
+// and before the first statement that can throw, so the failure state words the right place. Main's texts take the place
+// there, and the workspace IPC is handed the same facts for the window. What the facts are: data-place.test.ts; what the
+// states carry: workspace-ipc.test.ts, backend-start-failure.test.ts.
+// The question where to keep the data stands on the same moment: its service notes which folders are missing on the
+// computer, so it is made before they are; the workspace IPC asks it, and the app's one ordinary exit lets it take the
+// empty ones away again. What it asks and does: place-question.test.ts, prepare-drive-here.test.ts.
+
 function stripComments(src: string): string {
   return src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
 }
@@ -299,6 +308,85 @@ function auditSinkSetLast(src: string): boolean {
   const hook = new RegExp(`^updateAuditHook\\(\\s*${recorder[1]}\\s*,\\s*\\(\\)\\s*=>\\s*workspaceAdmitsWork\\(\\s*workspace\\s*\\)\\s*\\)$`)
   return hook.test(set.args.trim()) && /^\s*\}\s*$/.test(body.slice(closing + 1))
 }
+
+/** #1146: in `initBackend`, the facts and main's place are the two statements read after `resolvePaths(` and before
+ *  `olderThanDriveAtStart(` and `ensureWorkspaceDirs(`, from this start's root and layout, once in the file; and the one
+ *  workspace registration is handed them. */
+function readsTheDataPlaceFirst(src: string): boolean {
+  const body = initBackendBody(src)
+  const root = body.match(/\n\s*const (\w+) = locateDriveRoot\(/)
+  const read = body.match(/\n\s*const dataPlace = dataPlaceAtStart\(\{ app, process \}, (\w+)\.root, paths\)\n\s*setMainDataPlace\(dataPlace\.place\)\n/)
+  const register = callArgs(body, 'registerWorkspaceIpc')
+  return (
+    root !== null &&
+    read?.index !== undefined &&
+    read[1] === root[1] &&
+    body.indexOf('const paths = resolvePaths(') < read.index &&
+    ['olderThanDriveAtStart(', 'ensureWorkspaceDirs('].every((step) => body.indexOf(step) > read.index!) &&
+    src.split('dataPlaceAtStart(').length - 1 === 1 &&
+    src.split('setMainDataPlace(').length - 1 === 1 &&
+    register !== null &&
+    /\n\s*dataPlace,\n/.test(register.args)
+  )
+}
+
+describe('wiring pin: index.ts reads where the data lies before it makes a folder, and hands it on (#1146)', () => {
+  it('once, right after the layout, for main’s texts and for the states the window reads', () => {
+    expect(readsTheDataPlaceFirst(indexSrc)).toBe(true)
+    const statements = /\n\s*const dataPlace = dataPlaceAtStart\([^\n]*\n\s*setMainDataPlace\([^\n]*\n/
+    const taken = indexSrc.match(statements)![0].trimEnd()
+    // Controls: read after the folders are made ...
+    const late = indexSrc.replace(statements, '\n').replace(/\n\s*ensureWorkspaceDirs\(paths\)/, (made) => `${made}${taken}`)
+    expect(late).not.toBe(indexSrc)
+    expect(readsTheDataPlaceFirst(late)).toBe(false)
+    // ... main's texts not told ...
+    const untold = indexSrc.replace(/\n\s*setMainDataPlace\([^\n]*/, '')
+    expect(untold).not.toBe(indexSrc)
+    expect(readsTheDataPlaceFirst(untold)).toBe(false)
+    // ... and the window not told.
+    const kept = indexSrc.replace(/\n\s*dataPlace,\n/, '\n')
+    expect(kept).not.toBe(indexSrc)
+    expect(readsTheDataPlaceFirst(kept)).toBe(false)
+  })
+})
+
+/** #1146: the question's service is made once, right after main's place is set and before any folder is made, from the
+ *  same facts; the workspace registration is handed it; and the lifecycle's exit tells it before the app ends. */
+function asksForThePlace(src: string): boolean {
+  const body = initBackendBody(src)
+  const made = body.match(/\n\s*setMainDataPlace\([^\n]*\n\s*placeQuestion = placeQuestionAtStart\(\{ app, process \}, dataPlace, paths\)\n/)
+  const register = callArgs(body, 'registerWorkspaceIpc')
+  const lifecycle = callArgs(src, 'createAppLifecycleHandlers')
+  return (
+    made?.index !== undefined &&
+    body.indexOf('ensureWorkspaceDirs(') > made.index &&
+    src.split('placeQuestionAtStart(').length - 1 === 1 &&
+    register !== null &&
+    /\n\s*placeQuestion,\n/.test(register.args) &&
+    lifecycle !== null &&
+    /\n\s*exit: \(code\) => \{\s*placeQuestion\?\.tidyUp\(\)\s*app\.exit\(code\)\s*\},\n/.test(lifecycle.args)
+  )
+}
+
+describe('wiring pin: index.ts makes the question where to keep the data, hands it on and tells it of the end (#1146)', () => {
+  it('before the start makes a folder, for the workspace IPC and the one exit', () => {
+    expect(asksForThePlace(indexSrc)).toBe(true)
+    const statement = /\n\s*placeQuestion = placeQuestionAtStart\([^\n]*/
+    const taken = indexSrc.match(statement)![0]
+    // Controls: made after the folders (every one then reads as there before this start, and none is taken away again) ...
+    const late = indexSrc.replace(statement, '').replace(/\n\s*ensureWorkspaceDirs\(paths\)/, (made) => `${made}${taken}`)
+    expect(late).not.toBe(indexSrc)
+    expect(asksForThePlace(late)).toBe(false)
+    // ... not handed to the window ...
+    const kept = indexSrc.replace(/\n\s*placeQuestion,\n/, '\n')
+    expect(kept).not.toBe(indexSrc)
+    expect(asksForThePlace(kept)).toBe(false)
+    // ... and an exit that leaves the folders.
+    const untold = indexSrc.replace(/\n\s*placeQuestion\?\.tidyUp\(\)[^\n]*/, '')
+    expect(untold).not.toBe(indexSrc)
+    expect(asksForThePlace(untold)).toBe(false)
+  })
+})
 
 describe('wiring pin: index.ts builds the update service once and registers its channels on the narrow context (T6.3)', () => {
   it('one factory, called once in initBackend after the Update keys line and before the policy and the workspace start', () => {
