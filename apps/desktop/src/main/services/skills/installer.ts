@@ -51,6 +51,7 @@ import { t } from '../../../shared/i18n'
 import type { SkillInfo, SkillPreview } from '../../../shared/types'
 import { folderContainment } from '../workspace-vault'
 import { parseSkillManifestFromDir, parseSkillManifestSource } from './manifest'
+import { skillFolderIn, skillRecordDir } from './loader'
 import { resolveSkillLimits, type SkillLimits } from './limits'
 import {
   getSkill,
@@ -1019,9 +1020,8 @@ export function exportSkill(db: Db, installId: string, destPath: string, deps: S
   const record = getSkill(db, installId)
   if (!record) throw new SkillImportError(SKILL_IMPORT_ERRORS.notFound)
   const limits = deps.limits ?? resolveSkillLimits()
-  const baseDir = record.source === 'app' ? deps.appSkillsDir : deps.userSkillsDir
-  if (baseDir === null) throw new SkillImportError(SKILL_IMPORT_ERRORS.notFound)
-  const skillDir = join(baseDir, record.path)
+  const skillDir = skillRecordDir(record, deps)
+  if (skillDir === null) throw new SkillImportError(SKILL_IMPORT_ERRORS.notFound)
   if (!existsSync(join(skillDir, 'SKILL.md'))) throw new SkillImportError(SKILL_IMPORT_ERRORS.notFound)
   const files = collectExportFiles(skillDir, limits)
   const zip = buildStoreZip(files)
@@ -1087,15 +1087,13 @@ export function deleteSkill(db: Db, installId: string, deps: SkillInstallerDeps)
  * This build writes a row's `path` as a folder name and its `source` as `app` or `user`; a row another version wrote is
  * read as stored, and the delete used to remove `join(user-skills, path)` whatever that named: an empty path or `.` all of
  * `user-skills/`, a `..` or a separator a folder outside it or someone else's, a new `source` the user's own same-named
- * skill. Files go only for a user row whose `path` is a bare folder name (non-empty, no separator, not `.` or `..`) that
+ * skill. Files go only for a user row whose `path` is a bare folder name (`skillFolderIn`, the reads' test too) that
  * is, on the disk, a folder inside `user-skills/` (`folderContainment`: no link on the way, resolving where its path says;
  * a missing folder answers `inside`, and there is nothing to remove). Anything else, a stat that proves nothing included,
  * leaves the files.
  */
 function ownFolderToDelete(record: SkillRecord, userSkillsDir: string): string | null {
   if (record.source !== 'user') return null
-  const name = record.path
-  if (name === '' || name === '.' || name.includes('..') || /[\\/]/.test(name)) return null
-  const folder = join(userSkillsDir, name)
-  return folderContainment(userSkillsDir, folder) === 'inside' ? folder : null
+  const folder = skillFolderIn(userSkillsDir, record.path)
+  return folder !== null && folderContainment(userSkillsDir, folder) === 'inside' ? folder : null
 }

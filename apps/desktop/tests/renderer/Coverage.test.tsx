@@ -2,13 +2,16 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, cleanup, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { appendMessage, createConversation, exportTranscript } from '../../src/main/services/chat'
 import { CoverageMeter } from '../../src/renderer/components'
 import { DocumentsScreen } from '../../src/renderer/screens/DocumentsScreen'
 import { I18nProvider } from '../../src/renderer/i18n'
 import { clearDocTaskSession } from '../../src/renderer/lib/doctasks'
 import { t } from '../../src/shared/i18n'
-import type { CoverageInfo, DocTaskStatus, DocumentCoverage, DocumentInfo } from '../../src/shared/types'
+import type { CoverageInfo, CoverageMode, DocTaskStatus, DocumentCoverage, DocumentInfo } from '../../src/shared/types'
 import { makeCitations, makeMessage } from '../helpers/chat-fixtures'
+import { openFreshDb } from '../helpers/db-fixtures'
 import { renderInLanguage } from '../helpers/render-language'
 import { stubApi, assertNoUnexpectedApiCalls } from '../helpers/renderer'
 import { documentsScreenStubs } from '../helpers/documents-screen'
@@ -34,6 +37,39 @@ function meter(coverage: CoverageInfo): JSX.Element {
     </I18nProvider>
   )
 }
+
+// The saved conversation says in its own English what this badge says (`coverageNote`, main/services/chat.ts). The badge
+// and the file must tell the same answers apart: one badge text always gives one line, and one line one badge text. A new
+// mode fails the type check here, and then this row until the file has a line for it.
+describe('CoverageMeter — the saved conversation follows it (#1019)', () => {
+  const MODES: Record<CoverageMode, true> = { relevance: true, capped: true, extract: true, tree: true }
+
+  it('each badge text has its one line in the file, over every mode, index state and count', () => {
+    const answers: CoverageInfo[] = []
+    for (const mode of Object.keys(MODES) as CoverageMode[])
+      for (const treeStatus of ['ready', 'building'] as const)
+        for (const [chunksCovered, chunksTotal] of [[0, 0], [0, 9], [8, 9], [9, 9]])
+          for (const truncated of [false, true])
+            for (const unparsedChunks of [0, 3])
+              for (const fullyChunked of [false, true])
+                answers.push({ mode, treeStatus, chunksCovered, chunksTotal, truncated, unparsedChunks, fullyChunked })
+    const db = openFreshDb('coverage')
+    const conv = createConversation(db, {})
+    for (const coverage of answers) {
+      appendMessage(db, { conversationId: conv.id, role: 'assistant', content: 'a', citations: makeCitations(1), coverage })
+    }
+    const notes = exportTranscript(db, conv.id).markdown.split('\n').filter((l) => l.startsWith('Note: '))
+    expect(notes).toHaveLength(answers.length)
+
+    const pairs = new Map<string, readonly [badge: string, note: string]>()
+    answers.forEach((coverage, i) => {
+      const badge = renderToStaticMarkup(meter(coverage)).replace(/<[^>]+>/g, '')
+      pairs.set(`${badge} | ${notes[i]}`, [badge, notes[i]])
+    })
+    const all = [...pairs.values()]
+    expect(all.filter(([badge, note]) => all.filter(([b, n]) => b === badge || n === note).length > 1)).toEqual([])
+  })
+})
 
 describe('CoverageMeter — breadth ≠ fidelity honesty (C1/L2)', () => {
   // D72 (#24): a relevance answer that stamped real section counts shows the fraction line,

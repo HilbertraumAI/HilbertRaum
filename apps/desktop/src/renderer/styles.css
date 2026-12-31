@@ -232,12 +232,15 @@ button { min-width: 24px; min-height: 24px; }
 
 /* Workspace unlock / onboarding gate */
 .gate-shell {
-  height: 100vh;
+  /* At least the window, not exactly: in a fixed height the centering pushed the top of a card taller than
+     the window above the page, where no scrolling reaches. The padding above and below is small, so that a
+     card that just fits (the create step's, at 880×600) brings no scroll bar. */
+  min-height: 100vh;
   display: flex;
   align-items: center;
   justify-content: center;
   background: var(--bg);
-  padding: 24px;
+  padding: 8px 24px;
 }
 .gate-card { width: 100%; max-width: 420px; margin-top: 0; }
 /* Calmer hierarchy (guidelines §7): the title is a step down from the old hero size and
