@@ -172,7 +172,9 @@ start, see [Linux: the AppImage does not start](docs/troubleshooting.md#linux-th
   (OCR) files — each one only after you confirm it, each one verified before use. Repo users can
   instead provision everything up front with step 2 below.
 - **Windows:** the build is unsigned for now, so SmartScreen shows "Windows protected your PC".
-  Click **More info → Run anyway**.
+  Click **More info → Run anyway**. Started for the first time from a USB stick or another drive, the app asks
+  where to keep your data: next to the app on that drive, or in your user account on this computer. (On macOS and
+  Linux it doesn't ask: without a drive prepared in step 2, your data is on the computer.)
 - **macOS:** the `.app` is unsigned too. If Gatekeeper blocks the first launch, allow it under
   **System Settings → Privacy & Security → "Open Anyway"**. Keep the `.app` zipped when copying
   it onto an exFAT drive (the launcher extracts it).
@@ -283,7 +285,8 @@ Run tests / type-check: `npm test`, `npm run typecheck`.
   use it in place of the old one. Your drive, your models and your workspace stay as they are. If
   you keep the app at the root of a drive, replace the old file: the start file refuses to start
   while two versions sit there.
-- **A drive (a HilbertRaum AI Kit, or a drive you prepared).** A drive will be updated from inside
+- **A drive (a HilbertRaum AI Kit, a drive you prepared, or one HilbertRaum set up at its first start).**
+  A drive will be updated from inside
   the app: under **Settings → Updates** you choose one update file
   (`HilbertRaum_Update_<version>.hrupdate`), the app checks its signature offline against keys built
   into the app, and installs it on the drive. **This is not available yet.** The app in this

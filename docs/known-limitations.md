@@ -388,6 +388,29 @@ password recovery — are documented in
   - "This computer also holds a HilbertRaum workspace of its own" is not said on a Mac.
   - The app-data folder is part of a Windows roaming profile. Where a company uses such profiles, Windows copies the
     folder, and with it an encrypted workspace, to the company's server. The app neither notices nor prevents it.
+- **The question where to keep the data, at the first start (#1146).** On Windows, a downloaded app started from another
+  drive asks whether the data goes on that drive or on the computer (`drive-layout.md` "A drive the app sets up
+  itself"). Its limits:
+  - On Linux and on a Mac nothing is asked, and the data goes to the computer. On Linux the question is built and
+    switched off until it has been tried on real desktops. On a Mac the app can't know where it was started from.
+  - The app does not restart itself after setting the drive up; it asks the user to quit and start again.
+  - The app can't tell a USB stick from a second disk built into the computer, so it asks there too. The words fit both.
+  - It doesn't warn about a drive formatted as FAT32, which can't hold a file of 4 GB or more, as most models are.
+    Such a download fails.
+  - It isn't asked where a fact is not certain: a network folder, a folder on the drive of the system or of the user's
+    account, a synced folder the app knows (OneDrive, Dropbox), or when the system doesn't answer within 5
+    seconds. Google Drive's own drive letter is not recognized as synced, so there the question does show.
+  - Where a company keeps the Desktop, Documents or Downloads folder on a server, HilbertRaum doesn't ask that
+    server. Windows itself is asked where these folders are; that call can't be given a time limit.
+  - A folder below the top of a stick works too. The start then looks in the app file's folder and up to five folders
+    above it, so it doesn't see a drive set up in another folder beside it.
+  - After the choice nothing can be switched or moved in the app. Models downloaded to the computer before are not used
+    on the drive and not deleted.
+  - When `config/drive.json` is deleted from the drive, the next start no longer sees a prepared drive. With no
+    workspace on the computer the question then comes up again, says that the folder holds a workspace, and the drive
+    answer opens it.
+  - An app that was killed at the question, or ended by Windows shutting down, leaves up to five empty folders in
+    the app-data folder on the computer.
 - **Shredding never follows a link, so it cannot reach a file another name shares (#1014).** A
   symbolic link, a junction or a file with more than one hard link at a name the app shreds is
   only unlinked: a plaintext file someone hard-linked keeps its bytes under the other name. Mounts
