@@ -415,8 +415,18 @@ Diagnostics free space agree to the digit. The download dialog used to divide by
 whole number, so a 14.4 GB card offered "13 GB": under, the direction that lets a too-full drive
 look fine. Memory and graphics-memory figures are a different quantity and stay binary.
 
+**"This drive" only where the data is on a drive (#1146).** Without a prepared drive HilbertRaum keeps
+the workspace, the models and everything else on the computer, in the user's account. So a new text that
+says "this drive" or "the drive" gets a second form, `<key>@computer`, in all ten catalogs
+(`architecture.md` i18n record §3.1), unless it is true only on a prepared drive (its policy, its
+updates). Better still, write the sentence so that it needs no place. The second form says "on this
+computer", "HilbertRaum's data folder" or "your user account", never "app data" on its own; where the
+drive's text gives advice ("check that the drive is connected"), the form gives the advice that helps on
+a computer. A sentence about the drive the app was started from shows only when that is known for certain.
+
 **Ambient privacy signal:** subtle lock/shield glyph + "Local · Offline", neutral color.
-Hover/click popover: "Everything stays on this drive. No internet connection is used."
+Hover/click popover: "Everything stays on this drive. No internet connection is used." (with the data
+on the computer: "Everything stays on this computer. …").
 **[adapted — placement superseded, #151 D-4]** The signal lives at the **foot of the nav
 rail** on every screen (§11.7/§12.1), NOT in the chat header as originally written here;
 when the user has enabled network for model downloads it says so honestly (e.g. "Downloads
@@ -441,7 +451,13 @@ Qualität bleibt top.").
   KI-Modell) · document → Dokument · re-index → neu indexieren · offline → offline ·
   "Ask my documents" → „Meine Dokumente fragen“ · lock/unlock → sperren/entsperren ·
   password → Passwort · settings → Einstellungen · plaintext (developer) mode →
-  unverschlüsselt (Entwickler) · demo mode → Demo-Modus (one spelling, #829).
+  unverschlüsselt (Entwickler) · demo mode → Demo-Modus (one spelling, #829) ·
+  data folder → Datenordner · user account → Benutzerkonto (#1146).
+- **The same two terms in the other languages (#1146):** data folder / user account →
+  es carpeta de datos / cuenta de usuario · fr dossier de données / compte d’utilisateur ·
+  it cartella dei dati / account utente · nl gegevensmap / gebruikersaccount ·
+  pl folder danych / konto użytkownika · ru папка данных / учетная запись пользователя ·
+  tr veri klasörü / kullanıcı hesabı · uk папка даних / обліковий запис користувача.
 - **EP-1 review glossary** (native pass, P5 2026-07-18 — the legal-adjacent register for the
   evidence-review surface; the CANONICAL record — the `de.ts` header comment mirrors it):
   evidence → **Nachweis(e)** — the NOUN „Beleg“ is banned; the verb „belegen“ is the
