@@ -342,7 +342,9 @@ export function renderEvidencePackHtml(model: EvidencePackModel): string {
     push(`<li class="pack-source" id="src-${src.index}">`)
     const marker = src.machineLabel ? `[${esc(localizeLabel(lang, src.machineLabel))}] ` : ''
     push(`<h3>${marker}${esc(src.documentTitle)}</h3>`)
-    push(`<p class="hint">${s(KIND_KEY[src.kind])}</p>`)
+    // #1140: the register of an answer that covers only the beginning can hold every section of the document.
+    const sectionOnly = model.honesty.beginningOnly && src.kind === 'whole_document_provenance'
+    push(`<p class="hint">${s(sectionOnly ? 'packExport.evidence.kindSection' : KIND_KEY[src.kind])}</p>`)
     // ZIM wave (#294 review M11): a knowledge-pack article's readable provenance (the pack
     // title) plus its stable machine locator (pack UUID + entry path) — the section itself
     // renders below in the where-line like a document's, since `sectionLabel` is populated
@@ -397,28 +399,40 @@ export function renderEvidencePackHtml(model: EvidencePackModel): string {
   // ---- 6. Coverage and limitations (§16.1.6) ---------------------------------------
   push('<section id="coverage">')
   push(`<h2>${s('packExport.section.coverage')}</h2>`)
+  const { beginningOnly, severalDocuments, answerModeRaw, chunksCovered, chunksTotal } = model.honesty
+  // #1140: first of all, and in place of the whole-document claim below: the later part did not reach the answer.
+  if (beginningOnly) {
+    warning(s(severalDocuments ? 'packExport.coverage.beginningOnlySeveral' : 'packExport.coverage.beginningOnly'))
+  }
   const modeKey: MessageKey =
     model.honesty.paneMode === 'relevance'
       ? 'packExport.coverage.modeRelevance'
       : model.honesty.paneMode === 'structured'
         ? 'packExport.coverage.modeStructured'
-        : 'packExport.coverage.modeWholeDoc'
+        : beginningOnly
+          ? 'packExport.coverage.modeBeginning'
+          : 'packExport.coverage.modeWholeDoc'
   push(`<p>${s(modeKey)}</p>`)
-  if (model.honesty.chunksCovered != null && model.honesty.chunksTotal != null) {
-    push(
-      `<p>${s('packExport.coverage.inputStatement', { covered: model.honesty.chunksCovered, total: model.honesty.chunksTotal })}</p>`
-    )
-  } else {
+  // Such an answer can carry the counts of the whole document: a deep index counts what it was built from, a read in
+  // parts every section. They would say that all of it was used, so neither this section nor the technical details
+  // state them. Fewer sections than the document has are what the answer used.
+  const wholeDocumentCounts = beginningOnly && (answerModeRaw === 'tree' || (chunksCovered ?? 0) >= (chunksTotal ?? 0))
+  if (chunksCovered == null || chunksTotal == null) {
     push(`<p class="hint">${s('packExport.coverage.inputUnknown')}</p>`)
+  } else if (!wholeDocumentCounts) {
+    push(`<p>${s('packExport.coverage.inputStatement', { covered: chunksCovered, total: chunksTotal })}</p>`)
   }
   if (model.honesty.answerTruncated === true) {
     // Reused review copy — the identical §15.2 statement the summary view shows.
     warning(s('review.summary.truncated'))
-  } else if (model.honesty.answerEndedEarly != null) {
+  }
+  if (model.honesty.answerEndedEarly != null) {
     // #600/#612: ended early by a model stop, the Stop button, lock or quit — not a truncation, and
     // never "no truncation". The identical statement the review summary shows, naming the cause.
+    // #1140: an older answer can be both; the summary shows both, and so does the pack.
     warning(s(`review.summary.stopped.${model.honesty.answerEndedEarly}`))
-  } else {
+  }
+  if (model.honesty.answerTruncated !== true && model.honesty.answerEndedEarly == null) {
     push(`<p class="hint">${s('packExport.coverage.noTruncationRecord')}</p>`)
   }
   if (model.honesty.unresolvedSources > 0) {
@@ -548,13 +562,13 @@ export function renderEvidencePackHtml(model: EvidencePackModel): string {
     push(
       `<dt>${s('packExport.generation.techMode')}</dt><dd>${model.honesty.answerModeRaw ? `<span class="mono">${esc(model.honesty.answerModeRaw)}</span>` : unavailable}</dd>`
     )
-    push(
-      `<dt>${s('packExport.generation.techCoverage')}</dt><dd>${
-        model.honesty.chunksCovered != null && model.honesty.chunksTotal != null
-          ? `${model.honesty.chunksCovered} / ${model.honesty.chunksTotal}`
-          : unavailable
-      }</dd>`
-    )
+    if (!wholeDocumentCounts) {
+      push(
+        `<dt>${s('packExport.generation.techCoverage')}</dt><dd>${
+          chunksCovered != null && chunksTotal != null ? `${chunksCovered} / ${chunksTotal}` : unavailable
+        }</dd>`
+      )
+    }
     const chunkIds = model.evidence
       .map((srcEntry) => srcEntry.key)
       .filter((k) => k.length > 0)

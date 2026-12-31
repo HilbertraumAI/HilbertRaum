@@ -1729,7 +1729,8 @@ FE-4/FE-5) are unchanged — see Wave P4/P5 above.
         its teardown awaits the turn's settle (R1), so the database is still open.
       - **The evidence snapshot** records the cause as `answerEndedEarly`, replacing #600's
         `answerStopped` boolean. The pack, the review footer and the review summary say
-        `review.summary.stopped.<cause>`.
+        `review.summary.stopped.<cause>`, beside the "cut off" sentence when an older answer holds both
+        (the pack since #1140; since #742 a new answer holds one of the two).
       - **The UI.** The transcript shows one "Reply stopped" label with a hint per cause
         (`chat.endedEarly.hint.*`) and the "Not answered" note per cause (`chat.unanswered.*`).
         Design record: design-guidelines §11.21 "#612 amendment".
@@ -7840,6 +7841,14 @@ dialog is unchanged; its job is audited like every engine job (below).
   badge in the chat and gets no line in the file, so the export of a message without a stored flag is
   unchanged; and a coverage **mode** this version does not know, which the badge reads as a deep index,
   gets no line either. `Coverage.test.tsx` holds that badge and file tell the same answers apart.
+- **A code block a cut left open is closed in the file (#1138).** A reply that is marked as cut off or stopped can end
+  inside a fenced code block; a Markdown viewer then showed the note and the turns after it as code. The export adds the
+  one closing line (same character, length and indentation) right after the text; the stored message and every unmarked
+  message stay as they are. `openCodeBlockCloser` (`services/open-code-block.ts`) finds the open block by reading the
+  file from the top, as a viewer does, with CommonMark's rules for fences, list items, quotes and raw HTML. A block
+  inside a list item or a quote gets no line: it ends with the item or the quote, before the note. A closing line where
+  nothing is open would open a block, so where a line can be read two ways (a fence right after an inline tag, or in a
+  list item that may have ended) the file stays as it was.
 - **Copy / save (support hand-off).** Each Diagnostics card — **App & runtime**, **Hardware
   benchmark**, **Logs** — has a **Copy** button that writes a plain-text rendering of exactly the
   rows shown to the clipboard (confirmed by a transient toast), so a user can paste the lot into a
@@ -15274,9 +15283,10 @@ P0–P6). Unit: `evidence-segment`, `evidence-review-gate`, `evidence-pane-mode`
 `evidence-pack-model`, `evidence-pack-html`, `evidence-pack-print-pdf`,
 `citation-snippet-boundary` (enrichment leg). Integration: `evidence-reviews`,
 `evidence-snapshot`, `evidence-reviews-ipc`, `evidence-review-batch-ops` (AUD-12/13/14),
-`regenerate-evidence-review-guard` (AUD-01), `evidence-pack-export` (8 golden packs: the
-five §29.5 classes, outdated-acknowledged and the two ZIM archive-mixed packs, under
-`tests/fixtures/evidence-packs/`, regenerated only under `UPDATE_EVIDENCE_PACK_GOLDENS=1`),
+`regenerate-evidence-review-guard` (AUD-01), `evidence-pack-export` (9 golden packs: the
+five §29.5 classes, outdated-acknowledged, the two ZIM archive-mixed packs and the shortened
+change list of #1140, under `tests/fixtures/evidence-packs/`, regenerated only under
+`UPDATE_EVIDENCE_PACK_GOLDENS=1`),
 `evidence-pack-export-async-fs` (AUD-15), `evidence-pack-export-concurrent` (AUD-17),
 `evidence-freshness`, `evidence-source-context-overlap` (AUD-08),
 `evidence-review-open-perf` (spec §26: 30 sources through real IPC, open < 1 s asserted,

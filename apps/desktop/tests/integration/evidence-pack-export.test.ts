@@ -87,8 +87,8 @@ function compareGolden(name: string, html: string): void {
   expect(normalized).toBe(readFileSync(goldenPath, 'utf8'))
 }
 
-// ---- The eight golden classes (the five spec §29.5 classes + P4 outdated-acknowledged +
-// ---- the two ZIM archive-mixed classes, PR #294 review M11) --------------------------
+// ---- The nine golden classes (the five spec §29.5 classes + P4 outdated-acknowledged +
+// ---- the two ZIM archive-mixed classes, PR #294 review M11 + #1140 shortened-changes-de) ----
 
 describe('golden packs (deterministic; spec §29.5)', () => {
   it('relevance pack — ready review, notes, links, ready-review export allowed', async () => {
@@ -160,7 +160,34 @@ describe('golden packs (deterministic; spec §29.5)', () => {
     await exportEvidencePackToFile(db, detail.id, { language: 'en' }, goldenExport(dest))
     const html = readFileSync(dest, 'utf8')
     expect(html).toContain('3 of 9')
+    expect(html).toContain(t('en', 'packExport.coverage.beginningOnly'))
+    expect(html).not.toMatch(/whole-document/i) // #1140: nowhere in the pack
     compareGolden('partial-coverage', html)
+  })
+
+  it('shortened-changes-de pack (DE) — two versions of a contract compared, the list of changes cut: not all of both documents (#1140)', async () => {
+    const { db, root } = freshWorkspaceDb('eppack')
+    // Two versions under one title: only their ids tell them apart.
+    const before = seedSourceDocument(db, { title: 'vertrag.pdf', sha256: 'ab'.repeat(32), mime: 'application/pdf' })
+    const after = seedSourceDocument(db, { title: 'vertrag.pdf', sha256: 'cd'.repeat(32), mime: 'application/pdf' })
+    const answer = seedPackAnswer(db, {
+      title: 'Vertragsvergleich',
+      question: 'Was hat sich geändert?',
+      content: 'Die Kündigungsfrist wurde von 30 auf 60 Tage verlängert.',
+      citations: [
+        { label: 'S1', sourceTitle: 'vertrag.pdf', documentId: before, pageNumber: 3, snippet: 'Kündigung mit einer Frist von 30 Tagen.' },
+        { label: 'S2', sourceTitle: 'vertrag.pdf', documentId: after, pageNumber: 3, snippet: 'Kündigung mit einer Frist von 60 Tagen.' }
+      ],
+      coverage: { mode: 'capped', chunksCovered: 9, chunksTotal: 9, truncated: true }
+    })
+    const detail = seedEvidenceReview(db, answer, GOLDEN_DEPS)
+    const dest = join(root, 'shortened-changes-de.html')
+    await exportEvidencePackToFile(db, detail.id, { language: 'de' }, goldenExport(dest))
+    const html = readFileSync(dest, 'utf8')
+    expect(html).toContain(t('de', 'packExport.coverage.beginningOnlySeveral'))
+    expect(html).not.toMatch(/Gesamtdokument/i)
+    expect(html).not.toContain('9 von 9')
+    compareGolden('shortened-changes-de', html)
   })
 
   it('missing-source pack — resolved-but-missing DISTINCT from unresolved identity', async () => {
