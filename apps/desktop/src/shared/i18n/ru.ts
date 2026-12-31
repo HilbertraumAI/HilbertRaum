@@ -526,6 +526,11 @@ export const ru: UiCatalog<'ru'> = {
   'chat.sources.wholeDoc.many': 'Взято из документа — {count} разделов',
   'chat.sources.wholeDoc.other': 'Взято из документа — {count} раздела',
   'chat.sources.wholeDocCaption': 'Охваченные разделы',
+  'chat.sources.sections.one': '{count} раздел документа',
+  'chat.sources.sections.few': '{count} раздела документов',
+  'chat.sources.sections.many': '{count} разделов документов',
+  'chat.sources.sections.other': '{count} раздела документов',
+  'chat.sources.sectionsCaption': 'Разделы документов',
   'chat.sources.more.one': 'и еще {count} раздел',
   'chat.sources.more.few': 'и еще {count} раздела',
   'chat.sources.more.many': 'и еще {count} разделов',
@@ -4860,6 +4865,14 @@ export const ru: UiCatalog<'ru'> = {
   'review.evidence.captionWholeDoc':
     'Этот ответ сформирован на основе анализа документа целиком. Показанные разделы указывают на ' +
     'происхождение ответа — без ссылок на отдельные предложения.',
+  'review.evidence.captionBeginning':
+    'Этот ответ охватывает только начало документа. Показанные разделы указывают на происхождение ' +
+    'ответа — без ссылок на отдельные предложения. Среди них могут быть разделы, которые этот ' +
+    'ответ не охватывает.',
+  'review.evidence.captionBeginningSeveral':
+    'Этот ответ охватывает не все документы целиком. Показанные разделы указывают на ' +
+    'происхождение ответа — без ссылок на отдельные предложения. Среди них могут быть разделы, ' +
+    'которые этот ответ не охватывает.',
   'review.evidence.captionStructured':
     'Этот ответ основан на данных, извлеченных локально. Ниже показаны фрагменты источников, из ' +
     'которых извлечены эти данные.',
@@ -4881,6 +4894,7 @@ export const ru: UiCatalog<'ru'> = {
   'review.evidence.linkingItem': 'Связывание подтверждений с пунктом проверки {n}',
   'review.source.kind.direct_excerpt': 'Прямая выдержка',
   'review.source.kind.whole_document_provenance': 'Происхождение из анализа документа целиком',
+  'review.source.kind.document_section': 'Раздел документа',
   'review.source.kind.structured_record': 'Извлеченная запись',
   'review.source.unresolved': 'Не удалось однозначно определить источник',
   'review.source.archive':
@@ -4927,6 +4941,7 @@ export const ru: UiCatalog<'ru'> = {
   'review.item.aria': 'Пункт проверки {n}',
   'review.item.noMarker': 'В этом тексте нет прямой ссылки на источник',
   'review.item.wholeDocDerived': 'Сформировано на основе анализа документа целиком',
+  'review.item.sectionsDerived': 'Сформировано на основе разделов документов',
   'review.item.noteLabel': 'Примечание',
   'review.item.notePlaceholder': 'Добавьте примечание (необязательно)',
   'review.item.viewEvidence': 'Показать подтверждения',

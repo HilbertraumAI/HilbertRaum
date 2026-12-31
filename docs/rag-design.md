@@ -1691,7 +1691,10 @@ and from the PreviewModal via `cov.coverage.mode`). Any **whole-document mode** 
   the audit's literal "Drawn from the whole document" example, deliberate:** dropping "whole" keeps the
   label honest across every non-relevance mode and non-duplicative with the meter.
 - each card drops the `[Sn]` `cite-label` (which reads as a 1:1 inline citation) and the list carries a
-  quiet "Sections covered" caption (`chat.sources.wholeDocCaption`).
+  quiet "Sections covered" caption (`chat.sources.wholeDocCaption`). Under an answer that covers only the
+  beginning (`coverage.truncated`) the toggle is "N document sections" (`chat.sources.sections`) and the
+  caption "Document sections" (`chat.sources.sectionsCaption`, #1154): the list can hold every section, also
+  those after the part the answer covers. The disclosure takes the whole `coverage` since then and asks `evidencePaneMode` (§16.3).
 - the rendered cards are **capped at 24** (`PROVENANCE_CARD_CAP`); the held-back tail is reached via an
   "and N more sections" reveal (`chat.sources.more`) so a ~1000-leaf answer neither misleads ("the model
   cited 1000 passages") nor janks.
@@ -3361,7 +3364,18 @@ source without one by its title: two versions often share a title). The whole-do
 sentence that the sections shown may include some the answer does not cover, and their cards say "Section of
 the document". The section counts are printed only where they are those of the answer: such an answer can carry
 the counts of the whole document (`tree`, or as many sections covered as there are), and then its count line
-and the technical "Coverage counters" row are left out. All other generation fields (model id/display name, skill, app version)
+and the technical "Coverage counters" row are left out. The review screen says the same since #1154: its caption
+opens with that warning (`review.evidence.captionBeginning`, `…BeginningSeveral` for more than one document) and
+adds what the sections are, each part of the answer is "Derived from document sections", each source card a
+"Section of the document". One rule in `shared/evidence-review.ts` decides for the pack, the review screen and the
+chat's source list: `evidencePaneMode` returns `beginning` for a whole-document answer with `truncated`, and
+`evidenceSourceClaim` and `namesSeveralDocuments` name the card and the documents. It reads the coverage stored
+with the review, so a review from before the change shows the new texts too. An answer written from labelled excerpts
+(two documents compared by reading both, or the first sections of one document when both map-reduce rescues decline)
+keeps the excerpt wording on both surfaces; only the pack adds the warning. A known gap on both: a shortened change
+list whose changes are all additions cites the second document alone, so it gets the sentence for one document.
+An answer stored before the app recorded `truncated` for its path still reads as whole-document analysis: nothing in
+its record tells it apart. All other generation fields (model id/display name, skill, app version)
 are synthesized from the conversation row + live catalog + injected app version at CREATION
 time; absent facts stay null and render "Unavailable" — never invented (spec §20.2/§25.5).
 

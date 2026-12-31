@@ -473,6 +473,9 @@ export const tr: UiCatalog<'tr'> = {
   'chat.sources.wholeDoc.one': 'Belgenin {count} bölümünden yararlanıldı',
   'chat.sources.wholeDoc.other': 'Belgenin {count} bölümünden yararlanıldı',
   'chat.sources.wholeDocCaption': 'Kapsanan bölümler',
+  'chat.sources.sections.one': '{count} belge bölümü',
+  'chat.sources.sections.other': '{count} belge bölümü',
+  'chat.sources.sectionsCaption': 'Belge bölümleri',
   'chat.sources.more.one': 've {count} bölüm daha',
   'chat.sources.more.other': 've {count} bölüm daha',
   // ---- Chat: dictation (DictationButton.tsx) ----
@@ -4578,6 +4581,12 @@ export const tr: UiCatalog<'tr'> = {
   'review.evidence.captionWholeDoc':
     'Bu yanıt, belgenin tamamının analiziyle elde edildi. Gösterilen bölümler köken bilgisidir; ' +
     'cümle düzeyinde kaynak atfı yok.',
+  'review.evidence.captionBeginning':
+    'Bu yanıt yalnızca belgenin başını kapsıyor. Gösterilen bölümler köken bilgisidir; cümle ' +
+    'düzeyinde kaynak atfı yok. Aralarında bu yanıtın kapsamadığı bölümler de olabilir.',
+  'review.evidence.captionBeginningSeveral':
+    'Bu yanıt belgelerin tümünü tam olarak kapsamıyor. Gösterilen bölümler köken bilgisidir; ' +
+    'cümle düzeyinde kaynak atfı yok. Aralarında bu yanıtın kapsamadığı bölümler de olabilir.',
   'review.evidence.captionStructured':
     'Bu yanıt, yerel olarak çıkarılan verileri kullandı. Verilerin çıkarıldığı kaynak metin ' +
     'bölümleri aşağıda gösteriliyor.',
@@ -4597,6 +4606,7 @@ export const tr: UiCatalog<'tr'> = {
   'review.evidence.linkingItem': 'İnceleme maddesi {n} için dayanaklar bağlanıyor',
   'review.source.kind.direct_excerpt': 'Doğrudan alıntı',
   'review.source.kind.whole_document_provenance': 'Belgenin tamamının analizine dayanan köken',
+  'review.source.kind.document_section': 'Belgenin bir bölümü',
   'review.source.kind.structured_record': 'Çıkarılan kayıt',
   'review.source.unresolved': 'Kaynağın kimliği belirlenemedi',
   'review.source.archive':
@@ -4641,6 +4651,7 @@ export const tr: UiCatalog<'tr'> = {
   'review.item.aria': 'İnceleme maddesi {n}',
   'review.item.noMarker': 'Bu metinde doğrudan kaynak atfı yok',
   'review.item.wholeDocDerived': 'Belgenin tamamının analiziyle elde edildi',
+  'review.item.sectionsDerived': 'Belge bölümlerinden elde edildi',
   'review.item.noteLabel': 'Not',
   'review.item.notePlaceholder': 'Not ekleyin (isteğe bağlı)',
   'review.item.viewEvidence': 'Dayanakları göster',

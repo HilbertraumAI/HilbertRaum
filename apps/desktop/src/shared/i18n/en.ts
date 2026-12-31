@@ -513,6 +513,9 @@ export const en = {
   'chat.sources.wholeDoc.one': 'Drawn from the document — {count} section',
   'chat.sources.wholeDoc.other': 'Drawn from the document — {count} sections',
   'chat.sources.wholeDocCaption': 'Sections covered',
+  'chat.sources.sections.one': '{count} document section',
+  'chat.sources.sections.other': '{count} document sections',
+  'chat.sources.sectionsCaption': 'Document sections',
   'chat.sources.more.one': 'and {count} more section',
   'chat.sources.more.other': 'and {count} more sections',
 
@@ -4903,6 +4906,14 @@ export const en = {
     'The sources shown are the excerpts supplied to the local AI model for this answer.',
   'review.evidence.captionWholeDoc':
     'This answer was derived through whole-document analysis. The sections shown are provenance, not individual sentence citations.',
+  'review.evidence.captionBeginning':
+    'This answer covers only the beginning of the document. The sections shown are provenance, ' +
+    'not individual sentence citations. They may include sections that this answer does not ' +
+    'cover.',
+  'review.evidence.captionBeginningSeveral':
+    'This answer does not fully cover all of the documents. The sections shown are provenance, ' +
+    'not individual sentence citations. They may include sections that this answer does not ' +
+    'cover.',
   'review.evidence.captionStructured':
     'This answer used locally extracted data. The source passages behind the extraction are shown below.',
   'review.evidence.none':
@@ -4926,6 +4937,7 @@ export const en = {
   // Evidence cards
   'review.source.kind.direct_excerpt': 'Direct excerpt',
   'review.source.kind.whole_document_provenance': 'Whole-document provenance',
+  'review.source.kind.document_section': 'Section of the document',
   'review.source.kind.structured_record': 'Extracted record',
   'review.source.unresolved': 'Source identity could not be determined',
   // ZIM wave (#294 review M11): DISTINCT from the legacy document claim above — an archive
@@ -4972,6 +4984,7 @@ export const en = {
   'review.item.aria': 'Review item {n}',
   'review.item.noMarker': 'No direct source marker in this text',
   'review.item.wholeDocDerived': 'Derived through whole-document analysis',
+  'review.item.sectionsDerived': 'Derived from document sections',
   'review.item.noteLabel': 'Note',
   'review.item.notePlaceholder': 'Add a note (optional)',
   'review.item.viewEvidence': 'View evidence',

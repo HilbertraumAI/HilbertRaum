@@ -544,6 +544,11 @@ export const uk: UiCatalog<'uk'> = {
   'chat.sources.wholeDoc.many': 'Узято з документа — {count} розділів',
   'chat.sources.wholeDoc.other': 'Узято з документа — {count} розділу',
   'chat.sources.wholeDocCaption': 'Охоплені розділи',
+  'chat.sources.sections.one': '{count} розділ документа',
+  'chat.sources.sections.few': '{count} розділи документів',
+  'chat.sources.sections.many': '{count} розділів документів',
+  'chat.sources.sections.other': '{count} розділу документів',
+  'chat.sources.sectionsCaption': 'Розділи документів',
   'chat.sources.more.one': 'і ще {count} розділ',
   'chat.sources.more.few': 'і ще {count} розділи',
   'chat.sources.more.many': 'і ще {count} розділів',
@@ -4851,6 +4856,14 @@ export const uk: UiCatalog<'uk'> = {
   'review.evidence.captionWholeDoc':
     'Цю відповідь отримано з аналізу всього документа. Показані розділи — це походження з ' +
     'аналізу всього документа, без посилань на джерела для окремих речень.',
+  'review.evidence.captionBeginning':
+    'Ця відповідь охоплює лише початок документа. Показані розділи вказують на походження ' +
+    'відповіді, без посилань на джерела для окремих речень. Серед них можуть бути розділи, яких ' +
+    'ця відповідь не охоплює.',
+  'review.evidence.captionBeginningSeveral':
+    'Ця відповідь охоплює не всі документи повністю. Показані розділи вказують на походження ' +
+    'відповіді, без посилань на джерела для окремих речень. Серед них можуть бути розділи, яких ' +
+    'ця відповідь не охоплює.',
   'review.evidence.captionStructured':
     'Для цієї відповіді використано локально витягнуті дані. Нижче показано фрагменти джерел, з ' +
     'яких їх витягнуто.',
@@ -4872,6 +4885,7 @@ export const uk: UiCatalog<'uk'> = {
   'review.evidence.linkingItem': 'Ви повʼязуєте обґрунтування з пунктом перевірки {n}',
   'review.source.kind.direct_excerpt': 'Прямий уривок',
   'review.source.kind.whole_document_provenance': 'Походження з аналізу всього документа',
+  'review.source.kind.document_section': 'Розділ документа',
   'review.source.kind.structured_record': 'Витягнутий запис',
   'review.source.unresolved': 'Не вдалося ідентифікувати джерело',
   'review.source.archive':
@@ -4915,6 +4929,7 @@ export const uk: UiCatalog<'uk'> = {
   'review.item.aria': 'Пункт перевірки {n}',
   'review.item.noMarker': 'У цьому тексті немає прямого посилання на джерело',
   'review.item.wholeDocDerived': 'Отримано з аналізу всього документа',
+  'review.item.sectionsDerived': 'Отримано з розділів документів',
   'review.item.noteLabel': 'Нотатка',
   'review.item.notePlaceholder': 'Додайте нотатку (необовʼязково)',
   'review.item.viewEvidence': 'Переглянути обґрунтування',

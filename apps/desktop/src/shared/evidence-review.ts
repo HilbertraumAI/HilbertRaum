@@ -4,6 +4,7 @@ import type {
   EvidencePackOptions,
   EvidenceReadyGate,
   EvidenceReviewItem,
+  EvidenceSourceSnapshot,
   Message
 } from './types'
 import type { MessageKey, UiLanguageInfo } from './i18n'
@@ -72,8 +73,42 @@ export function deriveReadyGate(
   return { eligible: decidedTotal === requiredTotal, requiredTotal, decidedTotal }
 }
 
-/** The three honesty-caption classes an answer's evidence presents as (spec §11.4/§24.3). */
-export type EvidencePaneMode = 'relevance' | 'whole_doc' | 'structured'
+/** The honesty-caption classes an answer's evidence presents as (spec §11.4/§24.3). */
+export type EvidencePaneMode = 'relevance' | 'whole_doc' | 'beginning' | 'structured'
+
+/**
+ * Whether the answer's stored coverage says that the end did not reach it: one document read only up to a point, one of
+ * two compared documents cut, or a shortened list of changes. An answer stored before the app recorded this has no flag
+ * and reads as covering everything; nothing in its record tells it apart.
+ */
+export function coversOnlyBeginning(coverage: Pick<CoverageInfo, 'truncated'> | null | undefined): boolean {
+  return coverage?.truncated === true
+}
+
+/**
+ * Whether the sources name more than one document (a comparison), so that "the document" would be wrong. By id: two
+ * versions of a document often share their title. An old source without an id counts by its title.
+ */
+export function namesSeveralDocuments(
+  sources: ReadonlyArray<Pick<EvidenceSourceSnapshot, 'documentId' | 'documentTitle'>>
+): boolean {
+  return new Set(sources.map((source) => source.documentId ?? source.documentTitle)).size > 1
+}
+
+/** What one source is called: its stored kind, or a plain section of the document (`evidenceSourceClaim`). */
+export type EvidenceSourceClaim = EvidenceSourceSnapshot['kind'] | 'document_section'
+
+/**
+ * What the review and the pack call one source (#1140/#1154). Its kind is stored when the review is made, and the list
+ * of an answer that covers only the beginning can hold every section of the document: none of them is "whole-document
+ * provenance" then.
+ */
+export function evidenceSourceClaim(
+  kind: EvidenceSourceSnapshot['kind'],
+  coverage: Pick<CoverageInfo, 'truncated'> | null | undefined
+): EvidenceSourceClaim {
+  return kind === 'whole_document_provenance' && coversOnlyBeginning(coverage) ? 'document_section' : kind
+}
 
 /**
  * Map a snapshotted coverage mode to its honesty class — THE one mapping shared by the
@@ -87,13 +122,17 @@ export type EvidencePaneMode = 'relevance' | 'whole_doc' | 'structured'
  * #643: a `capped` answer stamped `labelledExcerpts` (one grounded turn over the whole
  * document, its sections shown as `[Sn]` excerpts) reads as relevance too — its sources ARE
  * the excerpts supplied to the model, and the snapshot made them direct excerpts.
+ * #1140/#1154: a whole-document answer that covers only the beginning is `beginning`. The pack, the review screen and
+ * the chat's source list all choose their sentence by this one answer.
  */
-export function evidencePaneMode(coverage: CoverageInfo | null): EvidencePaneMode {
+export function evidencePaneMode(
+  coverage: Pick<CoverageInfo, 'mode' | 'truncated' | 'labelledExcerpts'> | null | undefined
+): EvidencePaneMode {
   const mode = coverage?.mode
   if (mode == null || mode === 'relevance') return 'relevance'
   if (hasLabelledExcerpts(coverage)) return 'relevance'
   if (mode === 'extract') return 'structured'
-  return 'whole_doc'
+  return coversOnlyBeginning(coverage) ? 'beginning' : 'whole_doc'
 }
 
 /**

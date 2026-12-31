@@ -521,6 +521,9 @@ export const de: Record<keyof typeof en, string> = {
   'chat.sources.wholeDoc.one': 'Aus dem Dokument entnommen — {count} Abschnitt',
   'chat.sources.wholeDoc.other': 'Aus dem Dokument entnommen — {count} Abschnitte',
   'chat.sources.wholeDocCaption': 'Abgedeckte Abschnitte',
+  'chat.sources.sections.one': '{count} Dokumentabschnitt',
+  'chat.sources.sections.other': '{count} Dokumentabschnitte',
+  'chat.sources.sectionsCaption': 'Dokumentabschnitte',
   'chat.sources.more.one': 'und {count} weiterer Abschnitt',
   'chat.sources.more.other': 'und {count} weitere Abschnitte',
 
@@ -4944,6 +4947,14 @@ export const de: Record<keyof typeof en, string> = {
     'Die angezeigten Quellen sind die Auszüge, die dem lokalen KI-Modell für diese Antwort vorlagen.',
   'review.evidence.captionWholeDoc':
     'Diese Antwort entstand durch eine Gesamtdokument-Analyse. Die angezeigten Abschnitte sind Herkunftsangaben, keine satzgenauen Quellenverweise.',
+  'review.evidence.captionBeginning':
+    'Diese Antwort deckt nur den Anfang des Dokuments ab. Die angezeigten Abschnitte sind ' +
+    'Herkunftsangaben, keine satzgenauen Quellenverweise. Darunter können auch Abschnitte sein, ' +
+    'die diese Antwort nicht abdeckt.',
+  'review.evidence.captionBeginningSeveral':
+    'Diese Antwort deckt nicht alle Dokumente vollständig ab. Die angezeigten Abschnitte sind ' +
+    'Herkunftsangaben, keine satzgenauen Quellenverweise. Darunter können auch Abschnitte sein, ' +
+    'die diese Antwort nicht abdeckt.',
   'review.evidence.captionStructured':
     'Diese Antwort beruht auf lokal extrahierten Daten. Die zugrunde liegenden Quellstellen findest du unten.',
   'review.evidence.none':
@@ -4965,6 +4976,7 @@ export const de: Record<keyof typeof en, string> = {
   'review.evidence.linkingItem': 'Nachweise für Prüfpunkt {n} verknüpfen',
   'review.source.kind.direct_excerpt': 'Direkter Auszug',
   'review.source.kind.whole_document_provenance': 'Herkunft: Gesamtdokument-Analyse',
+  'review.source.kind.document_section': 'Abschnitt des Dokuments',
   'review.source.kind.structured_record': 'Extrahierter Datensatz',
   'review.source.unresolved': 'Quelle konnte nicht eindeutig zugeordnet werden',
   // ZIM-Welle (#294 review M11): abweichend von der obigen Dokument-Aussage — ein
@@ -5010,6 +5022,7 @@ export const de: Record<keyof typeof en, string> = {
   'review.item.aria': 'Prüfpunkt {n}',
   'review.item.noMarker': 'Kein direkter Quellenverweis in diesem Text',
   'review.item.wholeDocDerived': 'Aus einer Gesamtdokument-Analyse abgeleitet',
+  'review.item.sectionsDerived': 'Aus Dokumentabschnitten abgeleitet',
   'review.item.noteLabel': 'Notiz',
   'review.item.notePlaceholder': 'Notiz hinzufügen (optional)',
   'review.item.viewEvidence': 'Nachweise anzeigen',

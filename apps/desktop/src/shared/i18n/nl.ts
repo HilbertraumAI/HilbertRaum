@@ -491,6 +491,9 @@ export const nl: UiCatalog<'nl'> = {
   'chat.sources.wholeDoc.one': 'Uit het document – {count} sectie',
   'chat.sources.wholeDoc.other': 'Uit het document – {count} secties',
   'chat.sources.wholeDocCaption': 'Gebruikte secties',
+  'chat.sources.sections.one': '{count} documentsectie',
+  'chat.sources.sections.other': '{count} documentsecties',
+  'chat.sources.sectionsCaption': 'Documentsecties',
   'chat.sources.more.one': 'en nog {count} sectie',
   'chat.sources.more.other': 'en nog {count} secties',
   // ---- Chat: dictation (DictationButton.tsx) ----
@@ -4809,6 +4812,14 @@ export const nl: UiCatalog<'nl'> = {
   'review.evidence.captionWholeDoc':
     'Dit antwoord is afgeleid uit een analyse van het hele document. De getoonde secties geven ' +
     'de herkomst aan; het zijn geen bronverwijzingen per zin.',
+  'review.evidence.captionBeginning':
+    'Dit antwoord omvat alleen het begin van het document. De getoonde secties geven de herkomst ' +
+    'aan; het zijn geen bronverwijzingen per zin. Er kunnen ook secties bij zitten die dit ' +
+    'antwoord niet omvat.',
+  'review.evidence.captionBeginningSeveral':
+    'Dit antwoord omvat niet alle documenten volledig. De getoonde secties geven de herkomst aan; ' +
+    'het zijn geen bronverwijzingen per zin. Er kunnen ook secties bij zitten die dit antwoord ' +
+    'niet omvat.',
   'review.evidence.captionStructured':
     'Dit antwoord gebruikt lokaal geëxtraheerde gegevens. Hieronder staan de tekstdelen uit de ' +
     'bronnen waarop de extractie is gebaseerd.',
@@ -4828,6 +4839,7 @@ export const nl: UiCatalog<'nl'> = {
   'review.evidence.linkingItem': 'Onderbouwing koppelen aan beoordelingspunt {n}',
   'review.source.kind.direct_excerpt': 'Direct fragment',
   'review.source.kind.whole_document_provenance': 'Herkomst uit een analyse van het hele document',
+  'review.source.kind.document_section': 'Sectie van het document',
   'review.source.kind.structured_record': 'Geëxtraheerde gegevens',
   'review.source.unresolved': 'De identiteit van de bron kon niet worden vastgesteld',
   'review.source.archive':
@@ -4877,6 +4889,7 @@ export const nl: UiCatalog<'nl'> = {
   'review.item.aria': 'Beoordelingspunt {n}',
   'review.item.noMarker': 'Geen directe bronverwijzing in deze tekst',
   'review.item.wholeDocDerived': 'Afgeleid uit een analyse van het hele document',
+  'review.item.sectionsDerived': 'Afgeleid uit documentsecties',
   'review.item.noteLabel': 'Notitie',
   'review.item.notePlaceholder': 'Notitie toevoegen (optioneel)',
   'review.item.viewEvidence': 'Onderbouwing bekijken',
