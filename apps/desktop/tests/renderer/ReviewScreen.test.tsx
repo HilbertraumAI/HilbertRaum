@@ -1315,12 +1315,13 @@ describe('ReviewScreen — live regions exist before their text arrives (#837)',
     expect(statusBefore).toContain(title.closest('[role="status"]'))
   })
 
-  it('the auto-save line’s status region is mounted before the first edit: Saving… lands inside it, and a failure lands in an alert', async () => {
+  it('the auto-save line’s regions are mounted before the first edit: Saving… lands inside the status, and a failure lands inside the assertive region', async () => {
     const updateEvidenceReviewItem = vi.fn(async () => {
       throw new Error("Error invoking remote method 'evidence:updateItem': Error: database or disk is full")
     })
     await renderReview({ api: { updateEvidenceReviewItem } })
     const statusBefore = screen.getAllByRole('status')
+    const errorRegionBefore = document.querySelector('.review-save-error') as HTMLElement
 
     fireEvent.click(
       within(screen.getAllByRole('listitem')[0]).getByRole('radio', {
@@ -1330,12 +1331,13 @@ describe('ReviewScreen — live regions exist before their text arrives (#837)',
     const saving = screen.getByText(t('en', 'review.autosave.saving'))
     expect(statusBefore).toContain(saving.closest('[role="status"]'))
     const failure = await screen.findByText(/database or disk is full/)
-    expect(failure.closest('[role="alert"]')).not.toBeNull()
+    expect(errorRegionBefore.contains(failure)).toBe(true)
+    expect(errorRegionBefore.getAttribute('aria-live')).toBe('assertive')
   })
 
-  // #1137: the save line's alert region is empty when a review opens, and Chromium raises an alert event for it. The
-  // role now comes with a failure only, so the line holds no alert until a save fails.
-  it('save line has no alert role before a save error', async () => {
+  // #1137: the save line's error region is mounted empty when a review opens. It carries no role (an empty role="alert"
+  // makes Chromium raise an alert event on open), and it keeps aria-live="assertive" so a failure is announced as it lands.
+  it('save line has no alert role before or after a save error, and the failure lands in its assertive region', async () => {
     const DISK = "Error invoking remote method 'evidence:updateItem': Error: database or disk is full"
     const updateEvidenceReviewItem = vi.fn(async () => {
       throw new Error(DISK)
@@ -1343,6 +1345,7 @@ describe('ReviewScreen — live regions exist before their text arrives (#837)',
     await renderReview({ api: { updateEvidenceReviewItem } })
     const lineBefore = document.querySelector('.review-save-state') as HTMLElement
     expect(lineBefore.querySelector('[role="alert"]')).toBeNull()
+    expect(lineBefore.querySelector('.review-save-error')?.getAttribute('aria-live')).toBe('assertive')
 
     fireEvent.click(
       within(screen.getAllByRole('listitem')[0]).getByRole('radio', {
@@ -1351,7 +1354,8 @@ describe('ReviewScreen — live regions exist before their text arrives (#837)',
     )
     const failure = await screen.findByText(/database or disk is full/)
     const lineAfter = document.querySelector('.review-save-state') as HTMLElement
-    expect(lineAfter.querySelector('[role="alert"]')).toBe(failure.closest('[role="alert"]'))
+    expect(lineAfter.querySelector('[role="alert"]')).toBeNull()
+    expect(lineAfter.querySelector('.review-save-error')?.contains(failure)).toBe(true)
   })
 })
 
@@ -1370,7 +1374,7 @@ describe('ReviewScreen: a failed call’s own words come after a translated lead
       })
     )
     const retry = await screen.findByRole('button', { name: t('de', 'review.autosave.retry') })
-    const line = retry.closest('[role="alert"]') as HTMLElement
+    const line = retry.closest('.review-save-error') as HTMLElement
     expect(line.textContent).toBe(
       `${t('de', 'review.autosave.error')} database is locked ${t('de', 'review.autosave.retry')}`
     )
