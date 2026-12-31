@@ -39,8 +39,11 @@ described under "Letting other apps on this computer use your model" below.
 
 ## What data is stored, and where
 
-All of the following are stored **locally**, inside your workspace (on the drive or in your app-data
-folder):
+All of the following are stored **locally**, inside your workspace. It is on the drive HilbertRaum
+runs from when that drive was set up for it, and otherwise on the computer, in the app's folder in your
+user account (the app-data folder). **Settings → Privacy & data** shows which, and the folder. On Windows,
+HilbertRaum asks you at its first start from a USB stick or another drive which of the two it should be, when
+this computer holds no workspace yet:
 
 - Imported documents (a full copy of each imported file is stored in your workspace —
   including audio recordings)
@@ -82,6 +85,20 @@ Two small things live outside the workspace: the app remembers display preferenc
 chosen language) in the app-data folder that the built-in browser engine keeps on this computer,
 and anything you copy with a **Copy** button is placed on this computer's clipboard, just like
 copying text anywhere else.
+
+Every computer you use HilbertRaum on keeps that app-data folder in your user account. When your data is
+on a drive, the folder holds no chats and no documents, unless you also used HilbertRaum on that computer
+without the drive. When your data is on the computer, it is the folder that holds your workspace. If your
+company uses roaming profiles, Windows copies the folder to your company's server; HilbertRaum itself sends
+nothing. When it starts from a drive on Windows or Linux, HilbertRaum looks whether that folder holds a
+workspace of its own, so that the lock screen can say so. It looks only for the names of three files, opens
+none of them, and stores nothing about it.
+
+To decide whether it can ask where to keep your data, HilbertRaum looks on this computer where your Desktop,
+Documents and Downloads folders are and which folders OneDrive and Dropbox keep in sync, whether the drive you
+started it from is Google Drive's, and at the names in the folder you started it from. It stores none of this and
+sends nothing. If you choose the drive, or close the window at that question, it removes the empty folders it had
+made in the app-data folder when you quit.
 
 ## Offline mode
 

@@ -144,7 +144,8 @@ export const SECURITY_TEXT: readonly string[] = [
   // workspace, model, skill, pack or stored text a newer version made. Exact keys, so no sibling comes along
   // (`skills.reconcile.needsNewerApp` is a plural base: its forms only; `skills.tool.note` also covers
   // `skills.tool.note.active`, the tool-run promise beside it). `main.workspace` above already holds C01 and X01, and
-  // X01's twin while an update is to be finished, `main.workspace.newerInProgress` (T7.8 A4).
+  // X01's twin while an update is to be finished, `main.workspace.newerInProgress` (T7.8 A4), and the two texts without
+  // the import button, `main.workspace.newerNoImport` and `.schemaUnreadableNoImport` (F1).
   'common.newerVersionText',
   'packs.state.newerFormatTitle',
   'packs.addFailed.newerFormat',

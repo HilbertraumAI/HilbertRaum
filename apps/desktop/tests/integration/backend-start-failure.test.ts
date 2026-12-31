@@ -53,6 +53,7 @@ import { guardedHandle, releaseGuardedHandlers, type TrustedSenders } from '../.
 import { registerUpdatesIpc } from '../../src/main/ipc/registerUpdatesIpc'
 import { registerWorkspaceIpc } from '../../src/main/ipc/registerWorkspaceIpc'
 import { initLogging, log, readLogTail } from '../../src/main/services/logging'
+import { setMainDataPlace } from '../../src/main/services/i18n'
 import { DEFAULT_POLICY, readUpdatePolicy } from '../../src/main/services/policy'
 import { readDriveRelease, rootApps } from '../../src/main/services/updates/drive-release'
 import { createStep1, NODE_APPLYING_IO, NODE_APPLYING_SYNC_IO } from '../../src/main/services/updates/handoff'
@@ -190,7 +191,8 @@ describe('a back-end start that throws answers the gate with the failure state (
         mode: null,
         plaintextAllowed: false,
         encryptionRequired: true,
-        startFailure: { cause: 'drive_not_writable', code }
+        startFailure: { cause: 'drive_not_writable', code },
+        dataPlace: { place: 'drive' }
       })
       // Exactly the failure state's channels: none of the back end's, which was never built.
       expect([...handlers.keys()].sort()).toEqual(FAILURE_CHANNELS)
@@ -209,6 +211,24 @@ describe('a back-end start that throws answers the gate with the failure state (
     const { line, fields } = failureLine(await copiedLines())
     expect(fields).toEqual({ error: 'Error', code: 'EEXIST', syscall: 'mkdir' })
     expectNoPath(line, root)
+  })
+
+  // #1146: `initBackend` tells main's texts where the data lies before it touches a folder, so the card a start that
+  // throws leaves behind says "this computer" and not "the drive" when the app's own folder there refused it.
+  it('a start that found the data on the computer and then threw: the gate hears the place with the cause', async () => {
+    try {
+      runBackendStart(() => {
+        setMainDataPlace('computer')
+        throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC', syscall: 'mkdir' })
+      }, deps)
+      expect(await gateState()).toMatchObject({
+        state: 'start_failed',
+        startFailure: { cause: 'drive_full', code: 'ENOSPC' },
+        dataPlace: { place: 'computer' }
+      })
+    } finally {
+      setMainDataPlace('drive')
+    }
   })
 
   it('a plaintext dev workspace whose database cannot be opened: the gate hears SQLite’s code, the log names no path', async () => {
@@ -236,7 +256,7 @@ describe('a back-end start that throws answers the gate with the failure state (
   it('a throw after some channels were registered: only the failure state answers, the workspace channels are gone', async () => {
     const ctx = { trustedSenders: ANY_SENDER, workspace: workspaceStandIn({ unlocked: false }) } as unknown as AppContext
     const start = (): void => {
-      registerWorkspaceIpc(ctx) // takes getWorkspaceState, unlock, create, lock, the password change
+      registerWorkspaceIpc(ctx) // takes getWorkspaceState, unlock, create, lock, the password change, setUpDrive
       throw new TypeError('a fault in a later step')
     }
     expect(runBackendStart(start, deps)).toEqual({ cause: 'other', code: null })
@@ -246,7 +266,7 @@ describe('a back-end start that throws answers the gate with the failure state (
     // A fault keeps its message (#956: only a file error's message names paths).
     expect(failureLine(lines).fields).toMatchObject({ error: 'TypeError', message: 'a fault in a later step' })
     // How many the start had registered: support reads a late throw (a back end half started behind the card) from it.
-    expect(lines.some((l) => l.endsWith('Backend start: removed the channels the partial start had registered {"released":5}'))).toBe(true)
+    expect(lines.some((l) => l.endsWith('Backend start: removed the channels the partial start had registered {"released":6}'))).toBe(true)
   })
 
   // #1024 final round: the release takes back only what the partial start registered. A channel registered before the

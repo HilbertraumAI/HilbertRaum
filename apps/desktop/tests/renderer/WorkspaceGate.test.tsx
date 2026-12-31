@@ -751,9 +751,14 @@ describe('WorkspaceGate — a back-end start that failed (#1024)', () => {
     const copy = screen.getByRole('button', { name: t('en', 'gate.startFailed.copyDetails') })
     await user.click(copy)
     await waitFor(() => expect(cardStatus()).toHaveTextContent(t('en', 'diag.copied')))
+    // Empty for two animation frames only, and a slow machine's press outlasts them: what the status holds is recorded.
+    const status = cardStatus()
+    const held: string[] = []
+    const observer = new MutationObserver(() => held.push(status.textContent ?? ''))
+    observer.observe(status, { childList: true, characterData: true, subtree: true })
     await user.click(copy)
-    expect(cardStatus()).toBeEmptyDOMElement()
-    await waitFor(() => expect(cardStatus()).toHaveTextContent(t('en', 'diag.copied')))
+    await waitFor(() => expect(held).toEqual(['', t('en', 'diag.copied')]))
+    observer.disconnect()
   })
 })
 
@@ -2533,6 +2538,58 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
       const user = userEvent.setup()
       await refuse(user, form, 'workspace_newer', status)
       expect(screen.getByRole('alert').textContent).toBe(t('en', key, { version: APP_VERSION, address: UPDATE_ADDRESS }))
+    })
+
+    // The final review's F1 (owner 2026-12-27; record §5.7 "The unlock card"): X01 and C01 tell the user to choose "Install
+    // update from a file…". While any line stands in that button's place, their twins without that sentence show; the line
+    // says what helps in this copy. Each row checks the text, the line and that no button of that name is on the card.
+    // Which line stands is `buttonPlace`'s, the same for every text: one row beside the first of its lines, one the last.
+    const NEWER = 'workspace_newer'
+    const SCHEMA = 'workspace_schema_unreadable'
+    const NOT_AVAILABLE = updatesStatus({ available: false, drive: preparedDrive() })
+    it.each<[code: string, form: 'unlock' | 'create', reason: Failure['reason'], key: MessageKey, status: UpdatesStatus]>([
+      ['UPD-NOT-AVAILABLE', 'unlock', NEWER, 'main.workspace.newerNoImport', NOT_AVAILABLE],
+      ['UPD-NOT-AVAILABLE', 'unlock', SCHEMA, 'main.workspace.schemaUnreadableNoImport', NOT_AVAILABLE],
+      ['UPD-NOT-AVAILABLE', 'create', NEWER, 'main.workspace.newerNoImport', NOT_AVAILABLE],
+      ['UPD-IN-PROGRESS', 'unlock', NEWER, 'main.workspace.newerNoImport', updatesStatus({ drive: preparedDrive({ inProgress: true }) })]
+    ])('%s in the import button’s place, %s refused with %s: %s, which names no button (F1)', async (code, form, reason, key, status) => {
+      const user = userEvent.setup()
+      await refuse(user, form, reason, status)
+      expect(await within(await findBannerBox()).findByText(`Reference: ${code}`)).toBeInTheDocument()
+      expect(screen.getByRole('alert').textContent).toBe(t('en', key))
+      expect(screen.getByRole('alert')).not.toHaveTextContent(IMPORT)
+      expect(screen.queryByRole('button', { name: IMPORT })).not.toBeInTheDocument()
+    })
+
+    // The button stands, or comes when the drive check is over: X01 and C01 name it. While main offers "Continue the
+    // update", C01 has no twin that names that button. And a "Go back" left unfinished is no way to the newer version, nor
+    // is its button "Continue the update": X01's twin that names neither shows.
+    const GOING_BACK = updatesStatus({
+      drive: preparedDrive({ inProgress: true, offer: { kind: 'continue', version: '0.2.0', mode: 'back', to: '0.1.67' } })
+    })
+    it.each<[what: string, reason: Failure['reason'], key: MessageKey, status: UpdatesStatus, under: string]>([
+      ['the button on the card', SCHEMA, 'main.workspace.schemaUnreadable', OFFERED, IMPORT],
+      ['the drive check still running', NEWER, 'main.workspace.newer', updatesStatus({ drive: preparedDrive({ sweeping: true }) }), SWEEPING],
+      ['“Continue the update” offered', SCHEMA, 'main.workspace.schemaUnreadableNoImport', standingStatus({ offer: 'UPD-CONTINUE' }), 'Reference: UPD-IN-PROGRESS'],
+      ['a “Go back” left unfinished', NEWER, 'main.workspace.newerNoImport', GOING_BACK, 'Reference: UPD-IN-PROGRESS']
+    ])('%s, unlock refused with %s: the text is %s (F1)', async (_what, reason, key, status, under) => {
+      const user = userEvent.setup()
+      await refuse(user, 'unlock', reason, status)
+      await within(await findBannerBox()).findByText(under)
+      expect(screen.getByRole('alert').textContent).toBe(t('en', key, { version: APP_VERSION, address: UPDATE_ADDRESS }))
+    })
+
+    // At a slow start the update status can answer after the refusal (record §4.5 "The start step"). The text follows it,
+    // in the same alert region, so it never stays above a line that contradicts it.
+    it('the update status answers after the refusal: the text no longer names the button that is not there (F1)', async () => {
+      const user = userEvent.setup()
+      const status = deferred<UpdatesStatus>()
+      await refuse(user, 'unlock', NEWER, OFFERED, { updatesStatus: vi.fn(() => status.promise) })
+      const alert = screen.getByRole('alert')
+      expect(alert).toHaveTextContent(IMPORT)
+      status.resolve(NOT_AVAILABLE)
+      await waitFor(() => expect(alert.textContent).toBe(t('en', 'main.workspace.newerNoImport')))
+      expect(screen.getByRole('alert')).toBe(alert)
     })
 
     // T7.8 A1, A2 (record §3.7 "Where the focus goes"; §5.7 "The unlock card"): a press in the card's place that is

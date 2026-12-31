@@ -4,6 +4,7 @@ import { createSelectedEmbedder } from './embeddings/factory'
 import { createSelectedReranker } from './reranker'
 import { createSelectedTranscriber, transcriberMissingReason } from './transcriber'
 import { createSelectedOcrEngine, listOcrLanguages, ocrAssetsDir, type OcrSelectionDeps } from './ocr'
+import { languagesWithoutData } from './ocr/language-data'
 import { OCR_ORIENTATION_LANG } from './ocr/orientation'
 import { createSelectedTranslator } from './translation'
 import { resolveModelByRole } from './resolve-model'
@@ -16,6 +17,7 @@ import {
   type ManifestSources,
   type ModelStartCheck
 } from './models'
+import { OCR_PINS } from './ocr-install'
 import { engineFamilyHasHostBuild } from './runtime-download'
 import { clearModelLoadLatch } from './runtime/factory'
 import { rearmStartRefusals, type RearmTargets } from './model-start-check'
@@ -360,6 +362,9 @@ export function afterModelInstalled(ctx: TranscriberSlot & RearmTargets, modelId
   rearmStartRefusals(ctx, [{ id: modelId, role }])
 }
 
+/** The languages the app installs itself (`osd` among the pins is no language, and never listed as one). */
+const OWN_OCR_LANGUAGES = OCR_PINS.map((pin) => pin.lang)
+
 export interface ComposeOcrEngineDeps {
   /** Drive root — the language files live at `<root>/ocr/`. */
   rootPath: string
@@ -380,6 +385,7 @@ export function composeOcrEngine(deps: ComposeOcrEngineDeps): OcrEngine | null {
   return createSelectedOcrEngine({
     rootPath: deps.rootPath,
     probeRequired: !(deps.isDev ?? false),
+    ownLanguages: OWN_OCR_LANGUAGES,
     ...(deps.makeEngine ? { makeEngine: deps.makeEngine } : {}),
     onSelect: (kind, reason) => log.info('OCR backend selected', { kind, reason })
   })
@@ -445,9 +451,11 @@ function unlistable(dir: string): boolean {
  *     mid-session: `stop()` latches permanently, tesseract.js leaves pending jobs hanging on
  *     terminate, and an un-stopped old worker would survive the lock teardown. A folder that lists
  *     no language at all is not a difference — it may just be unreadable right now (#687) — and
- *     falls through to the rules below;
+ *     falls through to the rules below. A file added by hand that holds no language data is not a
+ *     difference either: the engine starts without it (#1137);
  *   - an available engine with the orientation file on the drive → `'activated'`: the engine looks
- *     for that file at each detection, so a just-installed one is in use without a restart (#538);
+ *     for that file at each detection, so a just-installed one is in use without a restart (#538), also in place of a
+ *     damaged one that had switched detection off (#1137);
  *   - otherwise `'unchanged'`.
  * The probe is awaited, bounded by the engine's own start timeout. NEVER throws: a fault is
  * logged and reads as `'startFailed'`.
@@ -467,11 +475,13 @@ export async function refreshOcrSlot(
     }
     const dir = ocrAssetsDir(rootPath)
     const onDisk = listOcrLanguages(dir)
+    const { leftOut } = await languagesWithoutData(dir, onDisk, OWN_OCR_LANGUAGES)
+    const read = (langs: readonly string[]): string[] => langs.filter((lang) => !leftOut.includes(lang))
     // #687 (owner call): a folder that exists but cannot be LISTED right now (an antivirus lock, EACCES) says
     // nothing about the language set — `listOcrLanguages` reads it as no files — so a live engine is not told to
     // restart. A folder that lists is compared as before, so language files deleted by hand still read as a change
     // (and an `osd` file left alone never reads as "activated" for an engine with no languages on disk).
-    if (!(onDisk.length === 0 && unlistable(dir)) && !sameLanguageSet(current.languages, onDisk)) {
+    if (!(onDisk.length === 0 && unlistable(dir)) && !sameLanguageSet(read(current.languages), read(onDisk))) {
       return 'restartRequired'
     }
     const availability = current.availability()

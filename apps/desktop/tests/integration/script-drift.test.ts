@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   DRIVE_LAYOUT_DIRS,
@@ -8,6 +8,7 @@ import {
   buildPolicyJson
 } from '../../src/main/services/drive'
 import { SUPPORTED_RUNTIME_FORMATS } from '../../src/main/services/models'
+import { prepareDriveHere } from '../../src/main/services/prepare-drive-here'
 import { SIDECAR_FAMILY_SPECS, compareRuntimeVersions, sidecarBinaryName, sidecarFamilySpec } from '../../src/main/services/assets'
 import { declaresUnknownRole, isRealSha256, validateManifest } from '../../src/shared/manifest'
 import { KIT_PLATFORMS, type RuntimeFamily } from '../../src/shared/runtime-sources'
@@ -21,6 +22,7 @@ import { REPO_ROOT, filesUnder, modelManifestDocs, repoText } from '../helpers/r
 import { extractScriptArray } from '../helpers/script-legs'
 import { MARKER_ROWS } from '../helpers/fetch-runtime-markers'
 import { committedRuntimeSources } from '../helpers/catalog'
+import { tempRoot } from '../helpers/db-fixtures'
 
 // Drift guard (audit H5 / M-A1). The drive layout, the format version, and the runtime
 // build matrix have a single canonical source of truth in TypeScript / `runtime-sources.yaml`,
@@ -578,6 +580,17 @@ describe('TS ↔ shell-script drift (config payloads)', () => {
       expect(parsed).toEqual(buildPolicyJson({ dev, kit: true }))
     })
   }
+
+  // #1146: the app is the third writer of the two files (the drive answer of the first start). What it puts on the disk is
+  // what a user's own drive gets from the script: neither the dev edition nor the Kit's block.
+  it('the two files the app writes are the ones prepare-drive writes', async () => {
+    const root = tempRoot('drift-place')
+    await prepareDriveHere({ root, platform: process.platform, runningVersion: '0.2.0', resourcesPath: root, bundledManifestsDir: null })
+    const written = (name: string): Record<string, unknown> => JSON.parse(readFileSync(join(root, 'config', name), 'utf8'))
+    const script = repoText('scripts/prepare-drive.sh')
+    expect(written('policy.json')).toEqual(parseShJson(script, 'POLICY_JSON', false))
+    expect(stripCreatedAt(written('drive.json'))).toEqual(stripCreatedAt(parseShJson(script, 'DRIVE_JSON', false)))
+  })
 })
 
 // U1 (b), F-8: a DIY drive never gets the Kit block, so only the Kit builders may pass the switch. A script that runs
@@ -1153,8 +1166,8 @@ describe('shell scripts — no capture read after a call that rewrites it', () =
 })
 
 // GNU tar reads a `C:` in an archive name as a remote host, so under Git Bash `tar -xzf 'C:\…'` opens nothing (#767). No CI
-// leg runs a shell script with a tar archive on Windows, yet release.yml runs fetch-runtime.sh under Git Bash; so the shape
-// is checked as text: a script hands tar its archive on stdin (`-f -`).
+// leg runs a shell script with a tar archive on Windows, yet a person may run one under Git Bash; so the shape is checked as
+// text: a script hands tar its archive on stdin (`-f -`).
 describe('shell scripts — tar reads its archive from stdin', () => {
   const BY_NAME = /\btar\s+(-[A-Za-z]*f|--file)[\s=]+(?!-(\s|$))\S/
 

@@ -1,0 +1,45 @@
+# P11b T11.6 round 5 walk part 7, 2026-12-22T01:32:57.0225940+01:00, 64-bit True
+# env: HILBERTRAUM_UPDATE_WALK=1 HILBERTRAUM_UPDATE_WALK_AV_EXCEPTION=in HILBERTRAUM_UPDATE_WALK_LAST=8 HILBERTRAUM_UPDATE_WALK_MODEL=<test-drive>\models\chat\qwen3-4b-instruct-q4.gguf HILBERTRAUM_UPDATE_WALK_OLD_ENGINE=<test-drive>\runtime\llama.cpp\win HILBERTRAUM_UPDATE_WALK_PART=7 HILBERTRAUM_UPDATE_WALK_PULL=G:\HR-P11a\T11.8 HILBERTRAUM_UPDATE_WALK_RUN=09f8dd9f00a6 HILBERTRAUM_UPDATE_WALK_SPEECH=E:\HR-P11a\T11.8\sources HILBERTRAUM_UPDATE_WALK_TIMING_E=E:\HR-P11a\T11.8 HILBERTRAUM_UPDATE_WALK_USB_PORT=17 HILBERTRAUM_UPDATE_WALK_USB_SCRIPT=<papers>\usb-port-speed.ps1 HILBERTRAUM_UPDATE_WALK_VHD=V:\HR-P11a\T11.8 HILBERTRAUM_UPDATE_WALK_ZIM=E:\HR-P11a\T11.8\sources\wikipedia_en_physics_mini_2026-07.zim
+# cwd <repo>\apps\desktop; HEAD 8b1c6d93; status:
+# filter: -t "(G0|R7-W):"
+# before: 53588393984 bytes free on E: (49,91 GB)
+# vitest output: <papers>\box-s1-r7w.txt.vitest.txt
+# after: 53588393984 bytes free on E: (49,91 GB)
+# exit 0 after 199 s, 2026-12-22T01:36:16.8992935+01:00
+# part 7 G0: passed at 2026-12-22T00:33:15.570Z
+# part 7 R7-W: passed at 2026-12-22T00:36:16.311Z
+
+ RUN  v4.1.12 <repo>/apps/desktop
+2026-12-22 00:33:06.164Z F8: the builds' commit 8b1c6d93bec0d4c300fa92108c4f36de731be530, HEAD 8b1c6d93bec0d4c300fa92108c4f36de731be530; changed since in the shipped code, the start files and the build inputs: nothing
+2026-12-22 00:33:06.495Z row G0 begins
+2026-12-22 00:33:10.826Z G0: HILBERTRAUM_UPDATE_WALK_FAT_PROBE is unset: FL-U and VF stop at their probe
+2026-12-22 00:33:14.156Z HF: part 7: HKLM:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2026-12-22 00:33:14.164Z HF: part 7: HKLM:\Software\WOW6432Node\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2026-12-22 00:33:14.188Z HF: part 7: HKCU:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: absent (no key)
+2026-12-22 00:33:14.210Z HF: part 7: cmd.exe file version: 10.0.26100.9818 (product 10.0.26100.9818)
+2026-12-22 00:33:14.220Z HF: part 7: OS: Windows 10 Pro, 26H2, build 26300.10253, AMD64
+2026-12-22 00:33:14.355Z HF: part 7: the walk process 5948 in a job: yes
+2026-12-22 00:33:15.568Z row G0 CLEAN: clean
+2026-12-22 00:33:15.570Z time - row G0: 9076 ms
+2026-12-22 00:33:15.574Z row R7-W begins
+2026-12-22 00:33:25.586Z R7-W: the owner: answer admin prompt 1, after 5 s
+2026-12-22 00:34:01.778Z R7-W: the engine job 154771cd-6401-44f7-a757-a03771f85723: done
+2026-12-22 00:34:01.782Z R7-W: the network window closes (the engine install) after 8769 ms; the drive’s policy closed; the app’s switch off
+2026-12-22 00:34:01.805Z R7-W: runtime\llama.cpp after the setup: win\ (53 files, marker b12110)
+2026-12-22 00:34:19.754Z R7-W: runtime\llama.cpp RM-1c’s layout by hand: win.new\ (53 files, marker b12110); win.old\ (53 files, marker b12110)
+2026-12-22 00:34:30.811Z R7-W: the owner: answer admin prompt 2, after 6 s
+2026-12-22 00:34:44.769Z R7-W: R7-W protected: the unlock try: clicked Unlock (1); the gate’s state after it: locked; no app shell; the failed unlock’s text shown: "Could not open the workspace." (a text 2 reasons share, so no reason is named); the window reads: HILBERTRAUM LITE Unlock your workspace Enter your password to open  […]
+2026-12-22 00:34:59.725Z R7-W: the owner: answer admin prompt 3, after 8.7 s
+2026-12-22 00:35:13.744Z R7-W: runtime\llama.cpp after the start r7w-heal: win\ (53 files, marker b12110)
+2026-12-22 00:35:13.757Z R7-W: runtime\llama.cpp at the row’s end: win\ (53 files, marker b12110)
+2026-12-22 00:35:59.694Z R7-W: a model start (the row’s end): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":55801,"healthy":true,"message":"llama-server ready on 127.0.0.1:55801","startRequested":true,"backend":"; running, healthy on gpu after 45932 ms (llama-server ready on 127.0.0.1:55801)
+2026-12-22 00:36:14.737Z R7-W: the owner: answer admin prompt 4, after 7.1 s
+2026-12-22 00:36:16.309Z row R7-W CLEAN: clean
+2026-12-22 00:36:16.310Z time - row R7-W: 180737 ms
+ ✓ tests/manual/update-walk.test.ts (117 tests | 115 skipped) 191024ms
+     ✓ G0: the guards, the pull stick and the host facts  9079ms
+     ✓ R7-W: write protection after RM-1c’s layout on a virtual disk (four admin prompts)  180740ms
+ Test Files  1 passed (1)
+      Tests  2 passed | 115 skipped (117)
+   Start at  01:33:02
+   Duration  194.25s (transform 1.65s, setup 505ms, import 2.16s, tests 191.02s, environment 0ms)

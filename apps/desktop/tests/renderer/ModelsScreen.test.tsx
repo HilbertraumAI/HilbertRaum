@@ -19,15 +19,18 @@ import {
   type PolicyStatus,
   type RuntimeStatus
 } from '../../src/shared/types'
+import type { PreloadApi } from '../../src/preload'
 import { t, tCount } from '../../src/shared/i18n'
 import { I18nProvider, UI_LANGUAGE_STORAGE_KEY } from '../../src/renderer/i18n'
-import { ENGINE_MISSING, engineJob, enginePreview, modelInfo, stubModelsApi } from '../helpers/model-fixtures'
+import { ENGINE_MISSING, downloadJob, engineJob, enginePreview, modelInfo, stubModelsApi } from '../helpers/model-fixtures'
+import { deferred } from '../helpers/deferred'
 import { catalogOf } from '../helpers/i18n-catalogs'
 import { renderInLanguage } from '../helpers/render-language'
-import { assertNoUnexpectedApiCalls } from '../helpers/renderer'
+import { assertNoUnexpectedApiCalls, errorRegion } from '../helpers/renderer'
 import { STOPPED_RUNTIME, appStatus, makePolicyStatus } from '../helpers/status'
 import { groupModelVariants, variantGroupFace } from '../../src/renderer/lib/modelLibrary'
 import { orderPickerModels } from '../../src/renderer/lib/modelAvailability'
+import { RUNTIME_POLL_MS } from '../../src/renderer/lib/polling'
 
 // Phase 18 — the Models screen download surface: the gate states (why downloads are
 // unavailable: policy vs. Settings), the per-download confirmation (license
@@ -120,6 +123,23 @@ describe('ModelsScreen — download gates (plan §6.1: explain WHY, policy vs Se
       screen.getByText(t('en', 'models.downloads.enableInSettings'))
     ).toBeInTheDocument()
     expect(screen.queryByText(/drive’s policy/)).not.toBeInTheDocument()
+  })
+
+  // A read that failed used to be told as the policy's own ban, also where no policy file exists.
+  it('disables Download and says that it could not check when the policy cannot be read, and blames no policy', async () => {
+    stubModelsApi({
+      listModels: vi.fn(async () => [model()]),
+      getPolicy: vi.fn(async (): Promise<PolicyStatus> => {
+        throw new Error("Error invoking remote method 'policy:get': Error: The drive did not answer.")
+      })
+    })
+    render(<ModelsScreen />)
+    const reason = t('en', 'models.downloads.policyUnread')
+    expect(await screen.findByText(reason)).toBeInTheDocument()
+    const btn = screen.getByRole('button', { name: 'Download' })
+    expect(btn).toBeDisabled()
+    expect(btn).toHaveAttribute('title', reason)
+    expect(screen.queryByText(t('en', 'models.downloads.blockedByPolicy'))).not.toBeInTheDocument()
   })
 
   it('shows no Download affordance for an installed model', async () => {
@@ -1688,6 +1708,233 @@ describe('ModelsScreen — per-download confirmation (plan §6.1 gate 3)', () =>
   })
 })
 
+describe('ModelsScreen — what a card’s button could not do is said where the user pressed', () => {
+  const REFUSED = 'Not enough free space on this drive.'
+  const failure = (reason: string): Error => new Error(`Error invoking remote method 'x': Error: ${reason}`)
+  const refusal = (): Error => failure(REFUSED)
+  // jsdom has no layout, so scrollIntoView does not exist there: record the calls instead.
+  const scrolled = vi.fn()
+  beforeEach(() => {
+    scrolled.mockClear()
+    Element.prototype.scrollIntoView = scrolled
+  })
+  afterEach(() => {
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView
+  })
+  const cardOf = (name: string): HTMLElement => screen.getByText(name).closest<HTMLElement>('.model-card')!
+  const downloadIn = (name: string): HTMLElement => within(cardOf(name)).getByRole('button', { name: 'Download' })
+
+  /** Said in this region, after the pressed button, and nowhere else; no live role inside it; brought into view once. */
+  function expectSaidIn(region: HTMLElement, reason: string, pressed: HTMLElement): void {
+    expect(region).toHaveTextContent(reason)
+    expect(screen.getAllByText(reason, { exact: false })).toHaveLength(1)
+    expect(region.querySelectorAll('[role], [aria-live]')).toHaveLength(0)
+    expect(pressed.compareDocumentPosition(region)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(scrolled.mock.calls).toEqual([[{ block: 'nearest' }]])
+    expect(region).toContainElement(scrolled.mock.contexts[0] as HTMLElement)
+  }
+  /** Said above the list, named, and nowhere else. */
+  function expectSaidAtTheTop(title: string, reason: string): void {
+    const said = screen.getByText(reason, { exact: false }).closest<HTMLElement>('.banner')!
+    expect(within(said).getByText(title)).toBeInTheDocument()
+    expect(said.compareDocumentPosition(cardOf('Third model'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  }
+
+  /** Three cards, and a confirmed download of the middle one. `answers`: what each start waits for, in order. */
+  async function startSecond(
+    answers: (() => Promise<DownloadJob>)[],
+    opts: { activeModelId?: string } = {}
+  ): Promise<{ user: ReturnType<typeof userEvent.setup> }> {
+    const user = userEvent.setup()
+    stub({
+      models: ['First', 'Second', 'Third'].map((name) =>
+        model({ id: name.toLowerCase(), displayName: `${name} model`, family: name })
+      ),
+      downloadModel: vi.fn(() => answers.shift()!()),
+      ...opts
+    })
+    render(<ModelsScreen />)
+    await screen.findByText('Second model')
+    await startAgain(user)
+    return { user }
+  }
+  async function startAgain(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+    await user.click(downloadIn('Second model'))
+    await user.click(screen.getByRole('button', { name: 'Start download' }))
+  }
+
+  it.each([
+    ['a card of the list', {}],
+    ['the active model’s card above the list', { activeModelId: 'second' }]
+  ])('says why on the pressed card, in a region that stood empty before: %s', async (_name, opts) => {
+    const answer = deferred<DownloadJob>()
+    const { user } = await startSecond([() => answer.promise], opts)
+    const region = errorRegion(cardOf('Second model'))
+    expect(region).toBeEmptyDOMElement()
+
+    await act(async () => answer.reject(refusal()))
+    expectSaidIn(region, REFUSED, downloadIn('Second model'))
+    await waitFor(() => expect(downloadIn('Second model')).toHaveFocus())
+
+    await user.click(within(region).getByRole('button', { name: t('en', 'common.dismiss') }))
+    expect(region).toBeEmptyDOMElement()
+  })
+
+  it('the next start takes the reason away before its answer', async () => {
+    const { user } = await startSecond([() => Promise.reject(refusal()), () => deferred<DownloadJob>().promise])
+    expect(await within(cardOf('Second model')).findByText(REFUSED)).toBeInTheDocument()
+    await startAgain(user)
+    expect(screen.queryByText(REFUSED, { exact: false })).toBeNull()
+  })
+
+  // Main can take a while to answer: a vision model whose main file is already there has that file checked first.
+  it('a card filtered away before the answer: said at the top of the library, with the model’s name, until dismissed', async () => {
+    const answer = deferred<DownloadJob>()
+    const { user } = await startSecond([() => answer.promise])
+    await user.type(screen.getByRole('searchbox'), 'third')
+    await act(async () => answer.reject(refusal()))
+    expectSaidAtTheTop(t('en', 'models.download.failed', { name: 'Second model' }), REFUSED)
+
+    // The card comes back without it: said once.
+    await user.clear(screen.getByRole('searchbox'))
+    expect(errorRegion(cardOf('Second model'))).toBeEmptyDOMElement()
+    await user.click(screen.getByRole('button', { name: t('en', 'common.dismiss') }))
+    expect(screen.queryByText(REFUSED, { exact: false })).toBeNull()
+  })
+
+  it('a card filtered away after the answer keeps the reason: it does not move to the top of the library', async () => {
+    const { user } = await startSecond([() => Promise.reject(refusal())])
+    await within(cardOf('Second model')).findByText(REFUSED)
+    await user.type(screen.getByRole('searchbox'), 'third')
+    expect(screen.queryByText(REFUSED, { exact: false })).toBeNull()
+    await user.clear(screen.getByRole('searchbox'))
+    expect(within(cardOf('Second model')).getByText(REFUSED)).toBeInTheDocument()
+  })
+
+  // The buttons that start and stop a model. Main's own texts: which step failed decides what the user does next.
+  const LOCKED = t('en', 'main.models.locked')
+  const DAMAGED = t('en', 'main.models.startDamaged', { name: 'Second model' })
+  const running = (modelId: string, over: Partial<RuntimeStatus>): RuntimeStatus => ({
+    running: true, modelId, port: 1, healthy: true, message: '', ...over
+  })
+
+  /** The three models on the drive; a `running` second one has stopped answering, so it can be restarted too. */
+  async function onDrive(
+    api: Partial<PreloadApi>,
+    opts: { activeModelId?: string; second?: ModelInfo['state'] } = {}
+  ): Promise<ReturnType<typeof userEvent.setup>> {
+    stub({
+      models: ['First', 'Second', 'Third'].map((name) =>
+        model({
+          id: name.toLowerCase(),
+          displayName: `${name} model`,
+          family: name,
+          state: name === 'Second' && opts.second ? opts.second : 'installed'
+        })
+      ),
+      activeModelId: opts.activeModelId ?? 'first'
+    })
+    Object.assign(window.api, opts.second === 'running' ? { getRuntimeStatus: async () => running('second', { unresponsive: true }) } : {}, api)
+    const user = userEvent.setup()
+    render(<ModelsScreen />)
+    await screen.findByText('Second model')
+    return user
+  }
+  const buttonIn = (name: string, key: 'models.use' | 'models.restart' | 'models.stopRuntime'): HTMLElement =>
+    within(cardOf(name)).getByRole('button', { name: t('en', key) })
+
+  it.each([
+    ['Use this model, in the list', 'useModel', 'models.use', DAMAGED, {}],
+    ['Restart, on the active model’s card', 'restartRuntime', 'models.restart', LOCKED, { second: 'running', activeModelId: 'second' }],
+    ['Stop runtime, on a card in the list', 'stopRuntime', 'models.stopRuntime', LOCKED, { second: 'running' }]
+  ] as const)('says why on the pressed card, not before it is known: %s', async (_name, method, key, reason, opts) => {
+    const answer = deferred<RuntimeStatus>()
+    const user = await onDrive({ [method]: () => answer.promise }, opts)
+    const region = errorRegion(cardOf('Second model'))
+    await user.click(buttonIn('Second model', key))
+    expect(region).toBeEmptyDOMElement()
+
+    await act(async () => answer.reject(failure(reason)))
+    expectSaidIn(region, reason, buttonIn('Second model', key))
+    await user.click(within(region).getByRole('button', { name: t('en', 'common.dismiss') }))
+    expect(region).toBeEmptyDOMElement()
+  })
+
+  // The first start of a model reads its whole file, which takes minutes for a big one: time to filter the list.
+  it('a card filtered away while its model starts: said at the top of the library, with the model’s name', async () => {
+    const answer = deferred<RuntimeStatus>()
+    const user = await onDrive({ useModel: () => answer.promise })
+    await user.click(buttonIn('Second model', 'models.use'))
+    await user.type(screen.getByRole('searchbox'), 'third')
+    await act(async () => answer.reject(failure(LOCKED)))
+    expectSaidAtTheTop('Second model', LOCKED)
+  })
+
+  it('says it on the card also while the panel above holds a failed download of the same model', async () => {
+    const user = await onDrive({
+      listDownloadJobs: async () => [downloadJob({ modelId: 'second', status: 'failed', error: 'connection reset' })],
+      useModel: () => Promise.reject(failure(DAMAGED))
+    })
+    expect(await screen.findByText('connection reset')).toBeInTheDocument()
+    await user.click(buttonIn('Second model', 'models.use'))
+    expect(await within(cardOf('Second model')).findByText(DAMAGED)).toBeInTheDocument()
+    const panel = within(screen.getByRole('region', { name: t('en', 'models.library.download') }))
+    await user.click(panel.getByRole('button', { name: t('en', 'models.download.dismiss') }))
+    expect(screen.queryByText('connection reset')).toBeNull()
+    expect(within(cardOf('Second model')).getByText(DAMAGED)).toBeInTheDocument()
+  })
+
+  it('the next card’s button takes the reason away before its answer', async () => {
+    const useModel = vi.fn<PreloadApi['useModel']>().mockRejectedValueOnce(failure(DAMAGED)).mockReturnValue(new Promise(() => {}))
+    const user = await onDrive({ useModel })
+    await user.click(buttonIn('Second model', 'models.use'))
+    expect(await within(cardOf('Second model')).findByText(DAMAGED)).toBeInTheDocument()
+    await user.click(buttonIn('Third model', 'models.use'))
+    expect(screen.queryByText(DAMAGED)).toBeNull()
+  })
+
+  // Main makes the model the active one before it starts it. While the first model writes an answer, the screen reads the
+  // runtime status, sees the start, and reads the whole list again when it has ended: the card moves above the list.
+  it('a card that becomes the active model’s after the failure takes its reason along, and is brought into view again', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    try {
+      const answering = running('first', { answering: true })
+      const poll = (): Promise<void> => act(async () => void (await vi.advanceTimersByTimeAsync(RUNTIME_POLL_MS)))
+      const answer = deferred<RuntimeStatus>()
+      let status = answering
+      let activeModelId = 'first'
+      const user = await onDrive({
+        getRuntimeStatus: async () => status,
+        getSettings: async () => ({ ...DEFAULT_SETTINGS, activeModelId }),
+        useModel: () => answer.promise
+      })
+      await user.click(buttonIn('Second model', 'models.use'))
+      activeModelId = 'second'
+      status = { ...answering, startingModelId: 'second' }
+      await poll()
+      await act(async () => answer.reject(failure(DAMAGED)))
+      expect(within(cardOf('Second model')).getByText(DAMAGED)).toBeInTheDocument()
+      expect(cardOf('Second model').closest('.model-library')).not.toBeNull()
+
+      status = answering
+      await poll()
+      expect(cardOf('Second model').closest('.model-library')).toBeNull()
+      expect(within(cardOf('Second model')).getByText(DAMAGED)).toBeInTheDocument()
+      expect(screen.getAllByText(DAMAGED)).toHaveLength(1)
+      expect(scrolled).toHaveBeenCalledTimes(2)
+      expect(cardOf('Second model')).toContainElement(scrolled.mock.contexts[1] as HTMLElement)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a failed check of one model’s file is still said', async () => {
+    const user = await onDrive({ verifyModel: () => Promise.reject(failure(LOCKED)) })
+    await user.click(within(cardOf('Second model')).getByRole('button', { name: t('en', 'models.verify') }))
+    expect(await screen.findByText(LOCKED)).toBeInTheDocument()
+  })
+})
+
 describe('ModelsScreen — the licence link names its host and is https-only (#236)', () => {
   async function openConfirm(m: ModelInfo): Promise<ReturnType<typeof within>> {
     stub({ models: [m] })
@@ -1902,7 +2149,7 @@ describe('ModelsScreen — terminal download results stay visible (PR #302 F2, B
     await user.click(within(cardFor(second.displayName)).getByRole('button', { name: 'Download' }))
     await user.click(screen.getByRole('button', { name: 'Start download' }))
     const region = await screen.findByRole('region', { name: REGION })
-    const alert = within(region).getByRole('alert')
+    const alert = errorRegion(region)
 
     current = { ...current, status: 'failed', error: 'row swap failure' }
     await panel().findByText('row swap failure')
@@ -1929,7 +2176,7 @@ describe('ModelsScreen — terminal download results stay visible (PR #302 F2, B
 
     // The region label, the alert node identity and the Retry/Dismiss names never changed.
     expect(screen.getByRole('region', { name: REGION })).toBe(region)
-    expect(within(region).getByRole('alert')).toBe(alert)
+    expect(errorRegion(region)).toBe(alert)
     expect(panel().getByRole('button', { name: RETRY })).toBeEnabled()
     expect(panel().getByRole('button', { name: DISMISS })).toBeEnabled()
   })
@@ -2055,7 +2302,7 @@ describe('ModelsScreen — terminal download results stay visible (PR #302 F2, B
     await user.click(await screen.findByRole('button', { name: 'Download' }))
     await user.click(screen.getByRole('button', { name: 'Start download' }))
     const region = await screen.findByRole('region', { name: REGION })
-    const alert = within(region).getByRole('alert')
+    const alert = errorRegion(region)
     // Mounted and EMPTY during progress: a live region that only appears at failure is not
     // reliably announced (the SH-2 / M-U1 discipline applied to the download panel).
     expect(alert).toBeInTheDocument()
@@ -2066,11 +2313,11 @@ describe('ModelsScreen — terminal download results stay visible (PR #302 F2, B
     // Identity is unaffected by the pending refresh (the node was mounted before it); only the
     // alert's own text depends on the refresh landing, so that is the one assertion worth a wait.
     expect(screen.getByRole('region', { name: REGION })).toBe(region)
-    expect(within(region).getByRole('alert')).toBe(alert)
+    expect(errorRegion(region)).toBe(alert)
     await waitFor(() => expect(alert).toHaveTextContent('the connection dropped'))
-    // #436: the panel keeps its own hand-rolled copy of the ErrorBanner wrapper, and it had the
-    // same defect — a nested Banner role="status" is a live region itself, so it swallowed the
-    // announcement. Nothing inside this alert may carry a live-region role.
+    // #436: the panel fills ErrorBanner's region itself, and it had the same defect — a nested
+    // Banner role="status" is a live region itself, so it swallowed the announcement. Nothing
+    // inside this region may carry a live-region role.
     expect(alert.querySelectorAll('[role], [aria-live]')).toHaveLength(0)
   })
 
@@ -2226,7 +2473,7 @@ describe('ModelsScreen — terminal download results stay visible (PR #302 F2, B
     expect(panel().getByText('retry me')).toBeVisible()
   })
 
-  it('a rejected retry keeps the result and surfaces the friendly error', async () => {
+  it('a rejected retry keeps the result and says why right under it; Dismiss takes both away', async () => {
     const user = userEvent.setup()
     const entry = variant('retry-reject', 'Retry reject Q4')
     let current = jobOf('retry-reject-job', entry.id)
@@ -2251,8 +2498,43 @@ describe('ModelsScreen — terminal download results stay visible (PR #302 F2, B
     await user.click(await panel().findByRole('button', { name: RETRY }))
     await user.click(screen.getByRole('button', { name: 'Start download' }))
 
-    expect(await screen.findByText('start refused')).toBeInTheDocument()
+    const why = await screen.findByText('start refused')
     expect(panel().getByText('first attempt failed')).toBeVisible()
+    const region = screen.getByRole('region', { name: REGION })
+    expect(region.nextElementSibling).toContainElement(why)
+    expect(within(cardFor(entry.displayName)).queryByText('start refused', { exact: false })).toBeNull()
+
+    await user.click(panel().getByRole('button', { name: DISMISS }))
+    expect(screen.queryByText('start refused', { exact: false })).toBeNull()
+  })
+
+  it('Dismiss leaves the reason of a start refused on another card', async () => {
+    const user = userEvent.setup()
+    const failed = variant('kept-result', 'Kept result Q4', { family: 'kept' })
+    const other = variant('other-refused', 'Other refused Q4', { family: 'other' })
+    let current = jobOf('kept-result-job', failed.id)
+    stubLive({
+      models: () => [failed, other],
+      job: () => current,
+      downloadModel: async (id) => {
+        if (id === other.id) throw new Error('start refused')
+        return current
+      }
+    })
+    render(<ModelsScreen />)
+    await screen.findByText(failed.displayName)
+    await user.click(within(cardFor(failed.displayName)).getByRole('button', { name: 'Download' }))
+    await user.click(screen.getByRole('button', { name: 'Start download' }))
+    current = { ...current, status: 'failed', error: 'first attempt failed' }
+    await panel().findByText('first attempt failed')
+
+    await user.click(within(cardFor(other.displayName)).getByRole('button', { name: 'Download' }))
+    await user.click(screen.getByRole('button', { name: 'Start download' }))
+    expect(await within(cardFor(other.displayName)).findByText('start refused')).toBeInTheDocument()
+    expect(panel().getByText('first attempt failed')).toBeVisible()
+
+    await user.click(panel().getByRole('button', { name: DISMISS }))
+    expect(within(cardFor(other.displayName)).getByText('start refused')).toBeInTheDocument()
   })
 
   it('a successful retry re-asks for the licence, reuses the exact id and replaces the panel', async () => {
@@ -2335,6 +2617,10 @@ describe('ModelsScreen — terminal download results stay visible (PR #302 F2, B
     expect(await panel().findByRole('button', { name: RETRY })).toBeDisabled()
     expect(panel().getByText(/No longer available for download/)).toBeVisible()
     expect(panel().getByText('HTTP 404')).toBeVisible()
+
+    await user.click(panel().getByRole('button', { name: DISMISS }))
+    expect(within(cardFor(entry.displayName)).getByText(/No longer available for download/)).toBeVisible()
+    expect(screen.queryByText('HTTP 404')).toBeNull()
   })
 
   // ---- A retained result must never behave like a live job --------------------------------------
@@ -2598,6 +2884,8 @@ describe('ModelsScreen — terminal download results stay visible (PR #302 F2, B
       expect(panel().queryByText(entry.displayName)).toBeNull()
       expect(cardFor(entry.displayName)).toBeVisible()
       expect(panel().getByText('connection reset')).toBeVisible()
+      // The panel came into the page with the result in it: an alert, or a screen reader is told nothing (#1093).
+      expect(panel().getByRole('alert')).toHaveTextContent('connection reset')
       expect(
         panel().getByText(t('en', 'models.download.failed', { name: entry.displayName }))
       ).toBeVisible()
@@ -3091,8 +3379,80 @@ describe('ModelsScreen — knowledge-pack tools row (#339 P8-2)', () => {
     })
     render(<ModelsScreen />)
     expect(await screen.findByText('Knowledge-pack tools: not installed')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Install…' }))
+    const install = screen.getByRole('button', { name: 'Install…' })
+    await waitFor(() => expect(install).toBeEnabled())
+    await user.click(install)
     expect(await screen.findByText('Install the knowledge-pack tools?')).toBeInTheDocument()
+  })
+
+  it('#1105: a drive policy that blocks downloads disables Install…, with the reason in the row', async () => {
+    stubModelsApi({
+      getEngineStatus: vi.fn(async () => engineWithMissingTools()),
+      getPolicy: vi.fn(async () => policyStatus({ downloadsAllowed: false, settingOn: true }))
+    })
+    render(<ModelsScreen />)
+    // Scoped to the row: other downloads on the screen state the same reason.
+    const row = (await screen.findByText('Knowledge-pack tools: not installed')).parentElement!
+    const reason = t('en', 'models.downloads.blockedByPolicy')
+    const install = within(row).getByRole('button', { name: 'Install…' })
+    expect(install).toBeDisabled() // before the row's own read of the policy too
+    expect(await within(row).findByText(reason)).toBeInTheDocument()
+    expect(within(row).getByRole('status')).toBeEmptyDOMElement() // nothing was pressed: not read out at every opening (#1137)
+    expect(install).toBeDisabled()
+    expect(install).toHaveAccessibleDescription(reason)
+  })
+
+  // The screen's own read names the tools as missing; the row's own read of their details then fails (#1105).
+  it('#1137: when the tools’ details cannot be read, the row says why, and Install… reads them again: a policy that blocks downloads is then named, with no dialog', async () => {
+    const user = userEvent.setup()
+    const getEngineStatus = vi.fn(async () => engineWithMissingTools())
+    getEngineStatus
+      .mockImplementationOnce(async () => engineWithMissingTools())
+      .mockImplementationOnce(async () => {
+        throw new Error("Error invoking remote method 'engine:status': Error: The drive did not answer.")
+      })
+    stubModelsApi({
+      getEngineStatus,
+      getPolicy: vi.fn(async () => policyStatus({ downloadsAllowed: false, settingOn: true }))
+    })
+    render(<ModelsScreen />)
+    const row = (await screen.findByText('Knowledge-pack tools: not installed')).parentElement!
+    const region = within(row).getByRole('status')
+    const install = within(row).getByRole('button', { name: 'Install…' })
+    const reason = t('en', 'models.downloads.blockedByPolicy')
+    expect(await within(region).findByText('The drive did not answer.')).toBeInTheDocument()
+    expect(within(row).queryByText(reason)).not.toBeInTheDocument()
+
+    expect(install).toBeEnabled()
+    await user.click(install)
+    // In the live region, once: the pressed button is disabled now, and nothing else would say why.
+    expect(await within(region).findByText(reason)).toBeInTheDocument()
+    expect(within(row).getAllByText(reason)).toHaveLength(1)
+    expect(install).toBeDisabled()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('#1105: a refused start is announced in the row, and Install… can be pressed again', async () => {
+    const user = userEvent.setup()
+    stubModelsApi({
+      getEngineStatus: vi.fn(async () => engineWithMissingTools()),
+      downloadEngine: vi.fn(async () => {
+        throw new Error("Error invoking remote method 'engine:download': Error: Another engine download is running.")
+      })
+    })
+    render(<ModelsScreen />)
+    const row = (await screen.findByText('Knowledge-pack tools: not installed')).parentElement!
+    // The live region stands, empty, before the error: a region inserted with its text is missed (#151 D-5).
+    const region = within(row).getByRole('status')
+    expect(region).toBeEmptyDOMElement()
+    const install = within(row).getByRole('button', { name: 'Install…' })
+    await waitFor(() => expect(install).toBeEnabled())
+    await user.click(install)
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('checkbox'))
+    await user.click(within(dialog).getByRole('button', { name: 'Start download' }))
+    expect(await within(region).findByText('Another engine download is running.')).toBeInTheDocument()
+    expect(within(row).getByRole('button', { name: 'Install…' })).toBeEnabled()
   })
 
   it('an installed family (missingOptionalFamilies empty) shows no row', async () => {
@@ -3359,9 +3719,9 @@ describe('cancelling "Check all model files" (#420)', () => {
       ).not.toBeInTheDocument()
     )
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
-    // The live region always exists; what matters is that it stays EMPTY — cancelling is
-    // not a failure, so no error copy lands in it.
-    expect(screen.getByRole('alert')).toBeEmptyDOMElement()
+    // The live regions always exist; what matters is that they stay EMPTY — cancelling is
+    // not a failure, so no error copy lands in one.
+    expect(document.querySelectorAll('.banner-error')).toHaveLength(0)
     expect(screen.getByRole('button', { name: 'Check all model files' })).toBeEnabled()
     expect(screen.getByText('Big weight')).toBeVisible()
   })

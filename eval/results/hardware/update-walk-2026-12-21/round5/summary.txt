@@ -1,0 +1,21 @@
+# round 5 chain, 2026-12-21T17:59:47.2978195+01:00, HEAD 653e9ec9, status:
+# made E:\HR-P11b\T11.6 (empty, part 8's stick folder)
+# part 0 (MULTI): exit 0, new run '9c5cef60ba91', 2026-12-21T18:17:13.7404198+01:00
+# part 1 (G0|H2|GB2):: exit 0, 2026-12-21T18:21:56.9091181+01:00 (r5-part1.txt)
+# part 8 (G0|EF|ED|EI|EG|EP):: exit 0, 2026-12-21T18:37:52.6114559+01:00 (r5-part8a.txt)
+# part 8 (G0|TC-E|TB-E):: exit 1, 2026-12-21T18:44:31.1997095+01:00 (r5-part8b.txt)
+# part 6 (G0|PF-HOLD|PF-NEW|PF-NOTICE|PF-KILL|PF-AV|PF-CASE):: exit 1, 2026-12-21T19:21:40.9625226+01:00 (r5-part6.txt)
+# part 8 (G0|MS|MS-K):: exit 1, 2026-12-21T19:24:27.6877338+01:00 (r5-part8c.txt)
+# round 5 chain done 2026-12-21T19:24:27.6913581+01:00
+# round 5b chain (fix 6 re-runs), 2026-12-21T21:00:48.8684354+01:00, HEAD df105f14, status:
+# part 6 (G0|PF-HOLD|PF-AV|PF-CASE):: exit 2, 2026-12-21T21:15:56.5407163+01:00 (r5b-part6.txt)
+# part 8 (G0|TC-E|MS|MS-K):: exit 2, 2026-12-21T21:31:03.8332103+01:00 (r5b-part8.txt)
+# round 5b chain done 2026-12-21T21:31:03.8352679+01:00
+# round 5b chain (fix 6 re-runs), 2026-12-21T21:36:00.4028892+01:00, HEAD c36dc902, status:
+# part 6 (G0|PF-HOLD|PF-AV|PF-CASE):: exit 1, 2026-12-21T21:56:04.7886088+01:00 (r5b-part6.txt)
+# part 8 (G0|TC-E|MS|MS-K):: exit 1, 2026-12-21T22:03:01.1995607+01:00 (r5b-part8.txt)
+# round 5b chain done 2026-12-21T22:03:01.1995607+01:00
+# round 5c chain (fix 6c re-runs), 2026-12-21T22:09:07.6602876+01:00, HEAD 51a47b22, status:
+# part 6 (G0|PF-CASE):: exit 0, 2026-12-21T22:13:52.6331284+01:00 (r5c-part6.txt)
+# part 8 (G0|TC-E):: exit 0, 2026-12-21T22:25:00.9976569+01:00 (r5c-part8.txt)
+# round 5c chain done 2026-12-21T22:25:00.9976569+01:00

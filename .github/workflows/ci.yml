@@ -122,9 +122,10 @@ jobs:
         #
         # WHY ONE MAC LEG (#753, the TS-7 owner call). macOS is a supported platform, and until
         # this leg no test had ever run on one: release.yml's build-mac packages without running
-        # `npm test`. It runs the whole suite, unsharded, on the runner and the Node that job
-        # builds with, so the POSIX-only rows meet a real Mac and script-execution's .sh leg meets
-        # stock Bash 3.2 at PR time. v0.1.60's `mapfile` only failed once the tag was pushed.
+        # `npm test`. It runs the whole suite, unsharded, on that job's runner and Node line
+        # (24; release.yml pins one release of it, #1077), so the POSIX-only rows meet a real Mac
+        # and script-execution's .sh leg meets stock Bash 3.2 at PR time. v0.1.60's
+        # `mapfile` only failed once the tag was pushed.
         # The label is pinned and shared with build-mac on purpose: GitHub fails a retiring image
         # in scheduled brownouts first, and this leg shows those on PRs, months before a tag.
         #
@@ -143,10 +144,10 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
       - name: Set up Node.js ${{ matrix.node }}
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: ${{ matrix.node }}
           cache: npm

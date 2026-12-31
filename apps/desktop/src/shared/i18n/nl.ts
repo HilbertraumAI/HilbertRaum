@@ -81,6 +81,9 @@ export const nl: UiCatalog<'nl'> = {
   'errorBoundary.app.body':
     'Er is iets onverwachts gebeurd. Je gegevens op de schijf zijn veilig. Laad de app opnieuw ' +
     'om verder te gaan.',
+  'errorBoundary.app.body@computer':
+    'Er is iets onverwachts gebeurd. Je gegevens op deze computer zijn veilig. Laad de app ' +
+    'opnieuw om verder te gaan.',
   'errorBoundary.app.reload': 'Opnieuw laden',
   // ---- Home (HomeScreen.tsx) ----
   'home.headline.ready': 'Klaar om te chatten.',
@@ -92,6 +95,9 @@ export const nl: UiCatalog<'nl'> = {
   'home.preflight.continue':
     'Je kunt toch doorgaan. Gaat de app niet open, lees dan de handleiding voor ' +
     'probleemoplossing in de map {folder} op de schijf.',
+  'home.preflight.continue@computer':
+    'Je kunt toch doorgaan. Gaat de app niet open, lees dan de handleiding voor ' +
+    'probleemoplossing in de documentatie van HilbertRaum.',
   'home.moved.restored':
     'Deze schijf is het laatst op een andere computer gebruikt. De meetwaarden voor deze ' +
     'computer komen uit een eerdere controle op {when}: er is zojuist niets gemeten.',
@@ -168,6 +174,8 @@ export const nl: UiCatalog<'nl'> = {
   'chat.empty.lineDocuments': 'Antwoorden komen uit je documenten en hebben bronverwijzingen.',
   'chat.empty.lineChat':
     'Antwoorden komen direct van het model op deze schijf: niets verlaat dit apparaat.',
+  'chat.empty.lineChat@computer':
+    'Antwoorden komen direct van het model op deze computer: niets verlaat dit apparaat.',
   'chat.empty.fillTitle': 'In het berichtvak zetten',
   'chat.empty.addDocs': 'Documenten toevoegen om er vragen over te stellen',
   'chat.exampleChat.explain': 'Leg een begrip in eenvoudige woorden uit',
@@ -234,6 +242,8 @@ export const nl: UiCatalog<'nl'> = {
   'chat.delete.confirm': 'Verwijderen',
   'chat.delete.body':
     'Het gesprek “{title}” en de berichten erin worden definitief van deze schijf verwijderd.',
+  'chat.delete.body@computer':
+    'Het gesprek “{title}” en de berichten erin worden definitief van deze computer verwijderd.',
   // ---- Chat: answer depth (DepthMenu.tsx; ids stay fast|balanced|deep) ----
   'chat.depth.trigger': 'Antwoord: {label}',
   'chat.depth.fast': 'Snel',
@@ -522,6 +532,10 @@ export const nl: UiCatalog<'nl'> = {
     'Importeer documenten om er vragen over te stellen. Elk bestand wordt naar je werkruimte ' +
     'gekopieerd en voorbereid voor het zoeken: alles blijft op deze schijf. Stel je vragen op ' +
     'het scherm Chat, in de modus “Vragen aan mijn documenten”.',
+  'docs.lead@computer':
+    'Importeer documenten om er vragen over te stellen. Elk bestand wordt naar je werkruimte ' +
+    'gekopieerd en voorbereid voor het zoeken: alles blijft op deze computer. Stel je vragen op ' +
+    'het scherm Chat, in de modus “Vragen aan mijn documenten”.',
   'docs.status.queued': 'In wachtrij',
   'docs.status.extracting': 'Inlezen',
   'docs.status.preparing': 'Voorbereiden',
@@ -571,6 +585,9 @@ export const nl: UiCatalog<'nl'> = {
   'docs.compareBtnTitle':
     'Met het lokale model een vergelijking van de twee geselecteerde documenten schrijven: niets ' +
     'verlaat deze schijf',
+  'docs.compareBtnTitle@computer':
+    'Met het lokale model een vergelijking van de twee geselecteerde documenten schrijven: niets ' +
+    'verlaat deze computer',
   'docs.reindexAll': 'Alles opnieuw indexeren ({count})',
   'docs.reindexAllTitle':
     'Elk document opnieuw indexeren dat met een ander zoekmodel is geïndexeerd',
@@ -608,6 +625,8 @@ export const nl: UiCatalog<'nl'> = {
   'docs.empty.title': 'Nog geen documenten',
   'docs.empty.line':
     'Importeer bestanden om er vragen over te stellen: alles blijft op deze schijf.',
+  'docs.empty.line@computer':
+    'Importeer bestanden om er vragen over te stellen: alles blijft op deze computer.',
   'docs.selectAria': 'Het document “{title}” selecteren om er vragen over te stellen',
   'docs.selectTitle': 'Selecteren om alleen aan de gekozen documenten vragen te stellen',
   'docs.selectAllAria': 'Alle documenten selecteren',
@@ -658,6 +677,8 @@ export const nl: UiCatalog<'nl'> = {
   'docs.makeSearchable': 'Doorzoekbaar maken (OCR)',
   'docs.makeSearchableTitle':
     'De gescande pagina’s lezen met lokale tekstherkenning: niets verlaat deze schijf',
+  'docs.makeSearchableTitle@computer':
+    'De gescande pagina’s lezen met lokale tekstherkenning: niets verlaat deze computer',
   'docs.makeSearchableAgain': 'Opnieuw lezen (OCR)',
   'docs.makeSearchableAgainPhotoTitle': 'De foto opnieuw lezen met de lokale tekstherkenning',
   'docs.makeSearchableAgainTitle':
@@ -708,6 +729,10 @@ export const nl: UiCatalog<'nl'> = {
   'docs.translateModal.hint':
     'Het lokale model schrijft een vertaalde kopie als nieuw document. Je kunt dat document ' +
     'doorzoeken en er vragen over stellen zoals bij elke import, en niets verlaat deze schijf. ' +
+    'Machinevertalingen kunnen fouten bevatten.',
+  'docs.translateModal.hint@computer':
+    'Het lokale model schrijft een vertaalde kopie als nieuw document. Je kunt dat document ' +
+    'doorzoeken en er vragen over stellen zoals bij elke import, en niets verlaat deze computer. ' +
     'Machinevertalingen kunnen fouten bevatten.',
   'docs.translateModal.from': 'Van',
   'docs.translateModal.to': 'Naar',
@@ -1164,6 +1189,9 @@ export const nl: UiCatalog<'nl'> = {
   'models.usesSpace': 'Gebruikt {size} op de schijf',
   'models.downloads.blockedByPolicy':
     'Downloads zijn uitgeschakeld door het beleid van deze schijf.',
+  'models.downloads.policyUnread':
+    'HilbertRaum kon niet controleren of downloads zijn toegestaan, dus ze zijn voorlopig ' +
+    'uitgeschakeld. Probeer dit scherm opnieuw te openen.',
   'models.downloads.enableInSettings':
     'Zet “Internettoegang toestaan voor downloads en updates” aan in Instellingen om te downloaden.',
   'models.download.verifying': 'Het gedownloade bestand wordt gecontroleerd…',
@@ -1240,6 +1268,11 @@ export const nl: UiCatalog<'nl'> = {
     'De engine is net geïnstalleerd en kan nog steeds niet starten, dus de bestanden zijn ' +
     'waarschijnlijk niet de oorzaak. Een verouderde Microsoft Visual C++ Redistributable (x64) ' +
     'kan dit ook veroorzaken: installeer de actuele versie en kies daarna “Opnieuw controleren”.',
+  'models.engineProblem.filesMissingAfterInstall':
+    'De engine is net geïnstalleerd en een van de bestanden ontbreekt al of is beschadigd. ' +
+    'Misschien heeft een beveiligingsprogramma op deze computer (bijvoorbeeld een ' +
+    'antivirusprogramma) dat bestand verwijderd of gewijzigd. Sta in dat geval eerst de bestanden ' +
+    'van de engine toe in dat programma. Installeer de engine daarna opnieuw.',
   'models.engineProblem.reinstall': 'AI-engine opnieuw installeren',
   'models.engineProblem.voiceReinstall': 'Spraakengine opnieuw installeren',
   'models.engineProblem.reinstalled': 'De AI-engine is opnieuw geïnstalleerd.',
@@ -1480,6 +1513,11 @@ export const nl: UiCatalog<'nl'> = {
   'settings.chatCompaction.help':
     'Standaard aan. Als een lang gesprek de contextlimiet van het model nadert, worden de oudere ' +
     'berichten eenmalig samengevat in een compacte notitie – opgeslagen op deze schijf – in ' +
+    'plaats van ongemerkt te worden weggelaten. Zet dit uit om alleen de nieuwste berichten te ' +
+    'houden die passen.',
+  'settings.chatCompaction.help@computer':
+    'Standaard aan. Als een lang gesprek de contextlimiet van het model nadert, worden de oudere ' +
+    'berichten eenmalig samengevat in een compacte notitie – opgeslagen op deze computer – in ' +
     'plaats van ongemerkt te worden weggelaten. Zet dit uit om alleen de nieuwste berichten te ' +
     'houden die passen.',
   'settings.developer.title': 'Ontwikkelaar',
@@ -1837,6 +1875,7 @@ export const nl: UiCatalog<'nl'> = {
     'die nooit internet gebruikt.',
   'privacy.data.title': 'Waar je gegevens staan',
   'privacy.data.driveRoot': 'Hoofdmap van de schijf',
+  'privacy.data.driveRoot@computer': 'Gegevensmap',
   'privacy.data.workspace': 'Werkruimte',
   'privacy.data.models': 'Modellen',
   'privacy.data.logs': 'Logbestanden',
@@ -1845,6 +1884,16 @@ export const nl: UiCatalog<'nl'> = {
     'Alles – geïmporteerde documenten, geëxtraheerde tekst, embeddings, chatgeschiedenis, ' +
     'gegenereerde uitvoer, instellingen – wordt lokaal in je werkruimte opgeslagen. Wil je alles ' +
     'verwijderen, verwijder dan de map van de werkruimte.',
+  'privacy.data.place.drive': 'Je gegevens staan op de schijf waarop HilbertRaum draait.',
+  'privacy.data.place.computer':
+    'Je gegevens staan op deze computer, in de map van je gebruikersaccount.',
+  'privacy.data.place.computerOtherDrive':
+    'Je gegevens staan op deze computer, in de map van je gebruikersaccount. Ze staan niet op de ' +
+    'schijf vanwaar je HilbertRaum hebt gestart.',
+  'privacy.data.settingsFolder':
+    'Elke computer waarop je HilbertRaum gebruikt, bewaart daarnaast een map met de ' +
+    'weergave-instellingen van de app, in je gebruikersaccount op die computer. In die map staan ' +
+    'geen chats en geen documenten.',
   'privacy.logs.title': 'Alleen lokale logbestanden',
   'privacy.logs.hintBefore':
     'Debug- en diagnoselogbestanden worden naar een roterend bestand in de map voor logbestanden ' +
@@ -2336,7 +2385,9 @@ export const nl: UiCatalog<'nl'> = {
   'diag.paths.title': 'Paden',
   'diag.paths.prepared': 'Schijf ingesteld voor HilbertRaum',
   'diag.paths.yes': 'Ja',
-  'diag.paths.noFallback': 'Nee (de map met appgegevens wordt gebruikt)',
+  'diag.paths.noFallback': 'Nee. Je gegevens staan in de map met appgegevens van deze computer.',
+  'diag.paths.noStartFolder': 'Nee. Je gegevens staan in de map waarin het startbestand staat.',
+  'diag.paths.startedFrom': 'App gestart vanuit',
   'diag.paths.writable': 'Beschrijfbaar',
   'diag.paths.no': 'Nee',
   'diag.paths.loadFailed':
@@ -2387,6 +2438,8 @@ export const nl: UiCatalog<'nl'> = {
   'indicator.online': 'Lokaal · Downloads toegestaan',
   'indicator.offlineDetail':
     'Alles blijft op deze schijf. Er wordt geen internetverbinding gebruikt.',
+  'indicator.offlineDetail@computer':
+    'Alles blijft op deze computer. Er wordt geen internetverbinding gebruikt.',
   'indicator.onlineDetail': 'Downloads toegestaan: chats en documenten blijven lokaal.',
   'indicator.short.offline': 'Offline',
   'indicator.short.online': 'Netwerk aan',
@@ -2411,44 +2464,78 @@ export const nl: UiCatalog<'nl'> = {
   'gate.unlock.hint':
     'Voer je wachtwoord in om de werkruimte op deze schijf te openen. Alles blijft op deze ' +
     'schijf.',
+  'gate.unlock.hint@computer':
+    'Voer je wachtwoord in om de werkruimte op deze computer te openen. Alles blijft op deze ' +
+    'computer.',
   'gate.unlock.submit': 'Ontgrendelen',
   'gate.unlock.submitBusy': 'Ontgrendelen…',
   'gate.unlock.workingCopyLost':
     'Het werkbestand van de werkruimte op de schijf is verwijderd of beschadigd. Je werkruimte ' +
-    'blijft zoals hij was toen hij voor het laatst werd vergrendeld of de app werd gesloten; ' +
-    'wijzigingen sinds dat moment zijn verloren gegaan.',
+    'blijft bewaard in de staat van de laatste vergrendeling of van de laatste keer dat de app ' +
+    'werd gesloten; wijzigingen sinds dat moment zijn verloren gegaan.',
+  'gate.unlock.workingCopyLost@computer':
+    'Het werkbestand van de werkruimte op deze computer is verwijderd of beschadigd. Je ' +
+    'werkruimte blijft bewaard in de staat van de laatste vergrendeling of van de laatste keer ' +
+    'dat de app werd gesloten; wijzigingen sinds dat moment zijn verloren gegaan.',
   'gate.unlock.sessionNotClosed':
     'HilbertRaum heeft je werkruimte niet vergrendeld toen de app de laatste keer werd gesloten, ' +
     'bijvoorbeeld omdat de schijf werd losgekoppeld, de computer zonder stroom kwam te zitten of de ' +
     'app geforceerd werd gestopt. Je werkruimte opent in de staat van de laatste vergrendeling; ' +
     'eventuele wijzigingen sindsdien zijn verloren gegaan. Sluit HilbertRaum de volgende keer af ' +
     'voordat je de schijf loskoppelt.',
+  'gate.unlock.sessionNotClosed@computer':
+    'HilbertRaum heeft je werkruimte niet vergrendeld toen de app de laatste keer werd gesloten, ' +
+    'bijvoorbeeld omdat de computer zonder stroom kwam te zitten of de app geforceerd werd ' +
+    'gestopt. Je werkruimte opent in de staat van de laatste vergrendeling; eventuele ' +
+    'wijzigingen sindsdien zijn verloren gegaan. Sluit HilbertRaum de volgende keer af voordat ' +
+    'je de computer uitzet of de schijf vanwaar je de app hebt gestart loskoppelt.',
   'gate.unlock.sessionNotClosedFull':
     'HilbertRaum kon je werkruimte niet vergrendelen toen de app de laatste keer werd gesloten, ' +
     'omdat de schijf vol was. Je werkruimte opent in de staat van de laatste vergrendeling; ' +
     'eventuele wijzigingen sindsdien zijn verloren gegaan. Zorg dat er vrije ruimte op de schijf is ' +
     'voordat je verdergaat: anders kan ook de volgende vergrendeling je wijzigingen niet opslaan.',
+  'gate.unlock.sessionNotClosedFull@computer':
+    'HilbertRaum kon je werkruimte niet vergrendelen toen de app de laatste keer werd gesloten, ' +
+    'omdat er geen vrije opslagruimte meer was op deze computer. Je werkruimte opent in de staat ' +
+    'van de laatste vergrendeling; eventuele wijzigingen sindsdien zijn verloren gegaan. Zorg ' +
+    'dat er vrije ruimte op deze computer is voordat je verdergaat: anders kan ook de volgende ' +
+    'vergrendeling je wijzigingen niet opslaan.',
   'gate.unlock.encryptedFileMissing':
     'Het versleutelde bestand van de werkruimte ontbrak op de schijf, dus HilbertRaum heeft de ' +
     'onversleutelde kopie bewaard die je laatste sessie achterliet. Ontgrendel nu om die opnieuw te ' +
     'versleutelen, en zoek daarna uit wat het bestand heeft verwijderd, bijvoorbeeld een ' +
     'synchronisatie- of opruimprogramma.',
+  'gate.unlock.encryptedFileMissing@computer':
+    'Het versleutelde bestand van de werkruimte ontbrak op deze computer, dus HilbertRaum heeft ' +
+    'de onversleutelde kopie bewaard die je laatste sessie achterliet. Ontgrendel nu om die ' +
+    'opnieuw te versleutelen, en zoek daarna uit wat het bestand heeft verwijderd, bijvoorbeeld ' +
+    'een synchronisatie- of opruimprogramma.',
   'gate.welcome.title': 'Welkom',
   'gate.welcome.intro':
     'Dit is je privéwerkruimte voor AI. Chat met een AI-model en stel vragen over je documenten: ' +
     'alles draait vanaf deze schijf.',
+  'gate.welcome.intro@computer':
+    'Dit is je privéwerkruimte voor AI. Chat met een AI-model en stel vragen over je documenten: ' +
+    'alles draait op deze computer.',
   'gate.welcome.stays': 'Alles blijft op deze schijf.',
+  'gate.welcome.stays@computer': 'Alles blijft op deze computer.',
   'gate.welcome.staysRest': 'Geen internet, geen account, geen tracking.',
   'gate.welcome.start': 'Beginnen',
   'gate.finishing.title': 'Alles wordt ingesteld…',
   'gate.finishing.hint':
     'Er wordt gecontroleerd wat er al op deze schijf staat. De eerste controle van een groot ' +
     'AI-modelbestand kan een paar minuten duren.',
+  'gate.finishing.hint@computer':
+    'Er wordt gecontroleerd wat er al op deze computer staat. De eerste controle van een groot ' +
+    'AI-modelbestand kan een paar minuten duren.',
   'gate.finishing.progress': 'AI-model {n} van {m} wordt gecontroleerd: {name} – {pct}%',
   'gate.finishing.skip': 'Overslaan – naar de app',
   'gate.starter.title': 'Nog één ding',
   'gate.starter.noModel':
     'Er is nog geen AI-model op deze schijf geïnstalleerd: de chat heeft een model nodig om te ' +
+    'antwoorden. Je kunt nu een model toevoegen, of later op elk moment via het scherm AI-model.',
+  'gate.starter.noModel@computer':
+    'Er is nog geen AI-model op deze computer geïnstalleerd: de chat heeft een model nodig om te ' +
     'antwoorden. Je kunt nu een model toevoegen, of later op elk moment via het scherm AI-model.',
   'gate.starter.optional':
     'Een model downloaden is optioneel en vraagt altijd eerst om je bevestiging. Je documenten ' +
@@ -2460,10 +2547,16 @@ export const nl: UiCatalog<'nl'> = {
   'gate.create.hint':
     'Dit wachtwoord vergrendelt alles in je werkruimte op deze schijf: documenten, chats en ' +
     'notities. Het kan niet worden hersteld of opnieuw ingesteld, dus kies iets wat je onthoudt.',
+  'gate.create.hint@computer':
+    'Dit wachtwoord vergrendelt alles in je werkruimte op deze computer: documenten, chats en ' +
+    'notities. Het kan niet worden hersteld of opnieuw ingesteld, dus kies iets wat je onthoudt.',
   'gate.create.plaintextToggle':
     'Een onversleutelde ontwikkelaarswerkruimte gebruiken (geen versleuteling)',
   'gate.create.plaintextWarning':
     'De onversleutelde modus slaat je gegevens zonder versleuteling op deze schijf op. Gebruik ' +
+    'deze modus alleen voor ontwikkeling.',
+  'gate.create.plaintextWarning@computer':
+    'De onversleutelde modus slaat je gegevens zonder versleuteling op deze computer op. Gebruik ' +
     'deze modus alleen voor ontwikkeling.',
   'gate.create.confirmPlaceholder': 'Wachtwoord bevestigen',
   'gate.create.back': 'Terug',
@@ -2474,16 +2567,76 @@ export const nl: UiCatalog<'nl'> = {
     'HilbertRaum kan niet naar deze schijf schrijven en kon daarom niet starten. Controleer of de schijf niet tegen ' +
     'schrijven is beveiligd (sommige USB-sticks en SD-kaarten hebben een klein schuifje voor schrijfbeveiliging) en ' +
     'of je er mappen op mag maken. Start de app daarna opnieuw.',
+  'gate.startFailed.notWritable@computer':
+    'HilbertRaum kan niet naar de eigen gegevensmap op deze computer schrijven en kon daarom ' +
+    'niet starten. Controleer of je mappen mag maken in de map met appgegevens van je ' +
+    'gebruikersaccount. Start de app daarna opnieuw.',
   'gate.startFailed.full':
     'De schijf is vol, daarom kon HilbertRaum niet starten. Maak ruimte vrij op de schijf en start de app daarna ' +
     'opnieuw.',
+  'gate.startFailed.full@computer':
+    'Er is geen vrije opslagruimte meer op deze computer, daarom kon HilbertRaum niet starten. ' +
+    'Maak ruimte vrij en start de app daarna opnieuw.',
   'gate.startFailed.other':
     'Er ging iets mis bij het starten van HilbertRaum. Controleer of de schijf nog is aangesloten en of erop ' +
     'geschreven kan worden, en start de app daarna opnieuw.',
+  'gate.startFailed.other@computer':
+    'Er ging iets mis bij het starten van HilbertRaum. Controleer of er vrije opslagruimte is op ' +
+    'deze computer en of HilbertRaum naar de eigen gegevensmap mag schrijven, en start de app ' +
+    'daarna opnieuw.',
   'gate.startFailed.help':
     'Blijft dit gebeuren, lees dan de handleiding voor probleemoplossing in de map docs op de schijf.',
+  'gate.startFailed.help@computer':
+    'Blijft dit gebeuren, lees dan de handleiding voor probleemoplossing in de documentatie van ' +
+    'HilbertRaum.',
   'gate.startFailed.code': 'Foutcode: {code}',
   'gate.startFailed.copyDetails': 'Details voor ondersteuning kopiëren',
+  'gate.place.onComputer':
+    'Je werkruimte staat in je gebruikersaccount op deze computer, niet op de schijf vanwaar je ' +
+    'HilbertRaum hebt gestart.',
+  'gate.place.onComputerNew':
+    'Je werkruimte wordt bewaard in je gebruikersaccount op deze computer, niet op de schijf ' +
+    'vanwaar je HilbertRaum hebt gestart.',
+  'gate.place.computerAlso':
+    'Deze computer heeft ook een eigen werkruimte van HilbertRaum. Als je HilbertRaum vanaf deze ' +
+    'schijf start, opent de app in plaats daarvan de werkruimte van de schijf. Wil je de ' +
+    'werkruimte van de computer openen, sluit HilbertRaum dan eerst af, kopieer daarna het ' +
+    'appbestand naar een map op deze computer, bijvoorbeeld naar het bureaublad, en start de app ' +
+    'daar.',
+  'gate.place.title': 'Waar moet HilbertRaum je gegevens bewaren?',
+  'gate.place.intro': 'HilbertRaum bewaart je chats, je documenten en de AI-modellen op één plek.',
+  'gate.place.drive.detail':
+    'In {folder}. HilbertRaum maakt daar de eigen mappen en bestanden aan. Op een USB-stick of ' +
+    'een externe schijf gaan je gegevens dan met de app mee naar andere computers met {system}.',
+  'gate.place.drive.detailHoldsWorkspace':
+    'In {folder}. In deze map staat al een werkruimte van HilbertRaum. Als je deze map kiest, ' +
+    'opent HilbertRaum die werkruimte.',
+  'gate.place.drive.label': 'Naast de app, op deze schijf',
+  'gate.place.drive.off':
+    'Om je gegevens op deze schijf te bewaren, zet je het appbestand onder de naam {name} in een ' +
+    'nieuwe, lege map op de schijf en start je de app daar.',
+  'gate.place.drive.tooSmall':
+    'Er is te weinig vrije ruimte op deze schijf: er is {free} vrij en HilbertRaum heeft ' +
+    'minstens {needed} nodig.',
+  'gate.place.computer.detail':
+    'Op de schijf staat dan alleen de app. Je gegevens blijven op deze computer en gaan niet met ' +
+    'de schijf mee.',
+  'gate.place.computer.label': 'In mijn gebruikersaccount op deze computer',
+  'gate.place.later':
+    'Later kun je dit niet meer wijzigen in de app: HilbertRaum verplaatst geen gegevens van de ' +
+    'ene plek naar de andere.',
+  'gate.place.working': 'Schijf instellen…',
+  'gate.place.error.notWritable':
+    'HilbertRaum kan niet schrijven naar {folder} en kan je gegevens daar dus niet bewaren. ' +
+    'Controleer of de schijf niet tegen schrijven is beveiligd (sommige USB-sticks en SD-kaarten ' +
+    'hebben een klein schuifje voor schrijfbeveiliging) en of je daar mappen mag maken. Probeer ' +
+    'het daarna opnieuw of kies deze computer.',
+  'gate.place.error.other':
+    'De schijf kon niet worden ingesteld. Probeer het opnieuw of kies deze computer.',
+  'gate.place.done.text':
+    'De schijf is ingesteld. Sluit HilbertRaum af en start de app opnieuw op dezelfde manier. ' +
+    'HilbertRaum bewaart je gegevens dan op deze schijf.',
+  'gate.place.done.quit': 'HilbertRaum afsluiten',
   'gate.updates.link': 'Updates en hulp…',
   'gate.updates.title': 'Updates en hulp',
   'gate.updates.intro': 'Je kunt hier een update installeren zonder je werkruimte te ontgrendelen.',
@@ -3294,6 +3447,11 @@ export const nl: UiCatalog<'nl'> = {
   'updates.notice.reference': 'Referentie: {code}',
   'updates.notice.moreHelp':
     'Meer hulp: {address}. Is die pagina niet bereikbaar, gebruik dan {releasesAddress}.',
+  'updates.notice.linuxStartFile':
+    'Op Linux is “Start HilbertRaum” het bestand start-hilbertraum.sh op de schijf. Opent een ' +
+    'dubbelklik het alleen in een teksteditor, klik er dan met de rechtermuisknop op en kies “Als een ' +
+    'programma draaien”. Er gaat dan ook een Terminal-venster open: laat het open zolang HilbertRaum ' +
+    'draait.',
   'updates.support.copy': 'Updatedetails voor ondersteuning kopiëren',
   'updates.support.what':
     'De details zijn gewone tekst in het Engels: de referentie van de melding waaruit je ze ' +
@@ -3449,6 +3607,9 @@ export const nl: UiCatalog<'nl'> = {
   'main.dialog.unsavedReview.detail':
     'Als je nu sluit, gaan ze verloren. Controleer of de schijf nog is aangesloten en vrije ruimte ' +
     'heeft, en probeer het dan opnieuw.',
+  'main.dialog.unsavedReview.detail@computer':
+    'Als je nu sluit, gaan ze verloren. Controleer of er vrije opslagruimte is op deze computer, ' +
+    'en probeer het dan opnieuw.',
   'main.dialog.unsavedReview.tryAgain': 'Opnieuw proberen',
   'main.dialog.unsavedReview.keepOpen': 'Open laten',
   'main.dialog.unsavedReview.closeAnyway': 'Toch sluiten',
@@ -3471,6 +3632,11 @@ export const nl: UiCatalog<'nl'> = {
     'konden niet worden geopend. Het wachtwoord opnieuw invoeren helpt niet. Maak geen nieuwe ' +
     'werkruimte aan: laat de bestanden zoals ze zijn en herstel de map van de werkruimte vanuit ' +
     'een back-up.',
+  'main.workspace.vaultDamaged@computer':
+    'Je wachtwoord klopt, maar de gegevens van de werkruimte op deze computer zijn beschadigd en ' +
+    'konden niet worden geopend. Het wachtwoord opnieuw invoeren helpt niet. Maak geen nieuwe ' +
+    'werkruimte aan: laat de bestanden zoals ze zijn en herstel de map van de werkruimte vanuit ' +
+    'een back-up.',
   'main.workspace.schemaUnreadable':
     'Je wachtwoord klopt, maar deze versie van HilbertRaum kan de werkruimte niet lezen. ' +
     'Waarschijnlijk is de werkruimte het laatst gebruikt met een nieuwere versie. Je werkruimte is ' +
@@ -3479,29 +3645,66 @@ export const nl: UiCatalog<'nl'> = {
     'downloaden via {address}/from/{version}. Is er op deze schijf nooit een nieuwere versie ' +
     'gebruikt, laat de bestanden dan zoals ze zijn en lees de handleiding voor probleemoplossing in ' +
     'de map docs op de schijf.',
+  'main.workspace.schemaUnreadableNoImport':
+    'Je wachtwoord klopt, maar deze versie van HilbertRaum kan de werkruimte niet lezen. ' +
+    'Waarschijnlijk is de werkruimte het laatst gebruikt met een nieuwere versie. Je werkruimte ' +
+    'is ongewijzigd. Om de werkruimte te openen, heb je de nieuwere versie nodig. Is er op deze ' +
+    'schijf nooit een nieuwere versie gebruikt, laat de bestanden dan zoals ze zijn en lees de ' +
+    'handleiding voor probleemoplossing in de map docs op de schijf.',
+  'main.workspace.schemaUnreadableNoImport@computer':
+    'Je wachtwoord klopt, maar deze versie van HilbertRaum kan de werkruimte niet lezen. ' +
+    'Waarschijnlijk is de werkruimte het laatst gebruikt met een nieuwere versie. Je werkruimte ' +
+    'is ongewijzigd. Om de werkruimte te openen, heb je de nieuwere versie nodig. Is er op deze ' +
+    'computer nooit een nieuwere versie gebruikt, laat de bestanden dan zoals ze zijn en lees de ' +
+    'handleiding voor probleemoplossing in de documentatie van HilbertRaum.',
   'main.workspace.vaultMissing':
     'Je wachtwoord klopt, maar het versleutelde bestand van de werkruimte ontbreekt op de schijf, en ' +
     'er is geen kopie meer waarmee het hersteld kan worden. Maak geen nieuwe werkruimte aan. Zet het ' +
     'bestand terug of herstel de map van de werkruimte vanuit een back-up.',
+  'main.workspace.vaultMissing@computer':
+    'Je wachtwoord klopt, maar het versleutelde bestand van de werkruimte ontbreekt op deze ' +
+    'computer, en er is geen kopie meer waarmee het hersteld kan worden. Maak geen nieuwe ' +
+    'werkruimte aan. Zet het bestand terug of herstel de map van de werkruimte vanuit een ' +
+    'back-up.',
   'main.workspace.descriptorMissing':
     'Het bestand met de sleutel van je werkruimte (config/workspace.json) ontbreekt op de schijf of ' +
     'is niet leesbaar, dus geen enkel wachtwoord kan de werkruimte openen. Maak geen nieuwe ' +
     'werkruimte aan. Zet het bestand terug of herstel het vanuit een back-up.',
+  'main.workspace.descriptorMissing@computer':
+    'Het bestand met de sleutel van je werkruimte (config/workspace.json) ontbreekt op deze ' +
+    'computer of is niet leesbaar, dus geen enkel wachtwoord kan de werkruimte openen. Maak geen ' +
+    'nieuwe werkruimte aan. Zet het bestand terug of herstel het vanuit een back-up.',
   'main.workspace.descriptorUnreadable':
     'Het bestand met de sleutel van je werkruimte (config/workspace.json) is niet leesbaar en het ' +
     'versleutelde bestand van de werkruimte ontbreekt op de schijf, dus geen enkel wachtwoord kan de ' +
     'werkruimte openen. Verwijder het sleutelbestand niet. Herstel beide bestanden vanuit een ' +
     'back-up, of lees de handleiding voor probleemoplossing voordat je opnieuw begint.',
+  'main.workspace.descriptorUnreadable@computer':
+    'Het bestand met de sleutel van je werkruimte (config/workspace.json) is niet leesbaar en ' +
+    'het versleutelde bestand van de werkruimte ontbreekt op deze computer, dus geen enkel ' +
+    'wachtwoord kan de werkruimte openen. Verwijder het sleutelbestand niet. Herstel beide ' +
+    'bestanden vanuit een back-up, of lees de handleiding voor probleemoplossing voordat je ' +
+    'opnieuw begint.',
   'main.workspace.vaultOpenFailed':
     'Je wachtwoord klopt, maar HilbertRaum kon het openen van de werkruimte niet afronden. ' +
     'De versleutelde werkruimte op de schijf is ongewijzigd gebleven. Zorg dat er vrije ' +
     'ruimte op de schijf is en probeer het dan opnieuw. Als dit na een update is begonnen, ' +
     'kan de vorige versie van HilbertRaum de werkruimte nog steeds openen.',
+  'main.workspace.vaultOpenFailed@computer':
+    'Je wachtwoord klopt, maar HilbertRaum kon het openen van de werkruimte niet afronden. De ' +
+    'versleutelde werkruimte op deze computer is ongewijzigd gebleven. Zorg dat er vrije ' +
+    'opslagruimte op deze computer is en probeer het dan opnieuw. Als dit na een update is ' +
+    'begonnen, kan de vorige versie van HilbertRaum de werkruimte nog steeds openen.',
   'main.workspace.recoveryBlocked':
     'De werkruimte kon nog niet worden geopend: een ander programma houdt een herstelbestand met ' +
     'je nieuwste gegevens vast. Sluit alles wat de schijf mogelijk scant (antivirus, ' +
     'zoekindexering, een bestandsvenster met de map van de werkruimte), wacht een moment en ' +
     'probeer het dan opnieuw. Er is niets verloren gegaan.',
+  'main.workspace.recoveryBlocked@computer':
+    'De werkruimte kon nog niet worden geopend: een ander programma houdt een herstelbestand met ' +
+    'je nieuwste gegevens vast. Sluit alles wat de gegevensmap van HilbertRaum mogelijk scant ' +
+    '(antivirus, zoekindexering, een bestandsvenster met de map van de werkruimte), wacht een ' +
+    'moment en probeer het dan opnieuw. Er is niets verloren gegaan.',
   'main.workspace.newer':
     'Deze werkruimte is het laatst gebruikt met een nieuwere versie van HilbertRaum, dus deze versie ' +
     'kan de werkruimte niet openen. Je werkruimte is ongewijzigd. Installeer de nieuwere versie om ' +
@@ -3511,10 +3714,17 @@ export const nl: UiCatalog<'nl'> = {
     'Deze werkruimte is het laatst gebruikt met een nieuwere versie van HilbertRaum, dus deze versie ' +
     'kan de werkruimte niet openen. Je werkruimte is ongewijzigd. Om de werkruimte te openen, rond ' +
     'je eerst de update af die op deze schijf is gestart: kies “Update voortzetten”.',
+  'main.workspace.newerNoImport':
+    'Deze werkruimte is het laatst gebruikt met een nieuwere versie van HilbertRaum, dus deze ' +
+    'versie kan de werkruimte niet openen. Je werkruimte is ongewijzigd. Om de werkruimte te ' +
+    'openen, heb je de nieuwere versie nodig.',
   'main.workspace.createFailed': 'De werkruimte kon niet worden aangemaakt.',
   'main.workspace.passwordTooShort': 'Het wachtwoord moet minstens {min} tekens lang zijn.',
   'main.workspace.exists':
     'Op deze schijf staat al een werkruimte, dus er is geen nieuwe aangemaakt. Ontgrendel die ' +
+    'werkruimte met het wachtwoord dat erbij hoort.',
+  'main.workspace.exists@computer':
+    'Op deze computer staat al een werkruimte, dus er is geen nieuwe aangemaakt. Ontgrendel die ' +
     'werkruimte met het wachtwoord dat erbij hoort.',
   'main.workspace.plaintextNotAllowed':
     'Een werkruimte zonder wachtwoord is hier niet toegestaan. Maak de werkruimte in plaats daarvan ' +
@@ -3536,6 +3746,9 @@ export const nl: UiCatalog<'nl'> = {
   'main.workspace.lockFailed':
     'Vergrendelen is niet gelukt: de werkruimte blijft open en je gegevens zijn veilig. Maak wat ' +
     'ruimte vrij op de schijf en probeer het dan opnieuw.',
+  'main.workspace.lockFailed@computer':
+    'Vergrendelen is niet gelukt: de werkruimte blijft open en je gegevens zijn veilig. Maak wat ' +
+    'opslagruimte vrij op deze computer en probeer het dan opnieuw.',
   'main.runtime.compatibilityMode':
     'Voor de stabiliteit is overgeschakeld naar de compatibiliteitsmodus. Alles blijft werken; ' +
     'antwoorden kunnen iets trager zijn.',
@@ -3702,6 +3915,9 @@ export const nl: UiCatalog<'nl'> = {
   'main.download.notEnoughSpace':
     'Er is niet genoeg vrije ruimte op deze schijf: de download heeft {needed} nodig; vrije ' +
     'ruimte: {free}. Maak ruimte vrij op de schijf of kies een kleiner model.',
+  'main.download.notEnoughSpace@computer':
+    'Er is niet genoeg vrije ruimte op deze computer: de download heeft {needed} nodig; vrije ' +
+    'ruimte: {free}. Maak ruimte vrij of kies een kleiner model.',
   'main.download.unknownJob': 'Onbekende download.',
   'main.download.checksumMismatch':
     'Het gedownloade bestand kwam niet overeen met de verwachte controlesom en is daarom ' +
@@ -3716,6 +3932,16 @@ export const nl: UiCatalog<'nl'> = {
   'main.download.writeFailed':
     'Het modelbestand kon niet op deze schijf worden opgeslagen. Controleer of de schijf niet ' +
     'vol of schrijfbeveiligd is en probeer het opnieuw.',
+  'main.download.writeFailed@computer':
+    'Het modelbestand kon niet op deze computer worden opgeslagen. Controleer of er vrije ' +
+    'opslagruimte is en probeer het opnieuw.',
+  'main.download.fileTooBigForDrive':
+    'Deze schijf kan zo’n groot bestand niet opslaan. Dit gebeurt bij schijven die met FAT32 ' +
+    'zijn geformatteerd: daarop past geen enkel bestand van 4\u00A0GB of groter. Kies een ' +
+    'kleiner model als dat wordt aangeboden. Voor het model dat je hebt gekozen, zou ' +
+    'HilbertRaum moeten worden ingesteld op een schijf die met exFAT is geformatteerd. ' +
+    'Formatteer deze schijf niet opnieuw zonder een kopie van alles wat erop staat: bij het ' +
+    'formatteren wordt de schijf gewist.',
   'main.download.resumeDiscarded':
     'De server stuurde het verkeerde deel van het bestand, dus de gedeeltelijke download is ' +
     'verwijderd. Bij een nieuwe start begint de download opnieuw vanaf het begin.',
@@ -3767,6 +3993,9 @@ export const nl: UiCatalog<'nl'> = {
   'main.engine.notEnoughSpace':
     'Er is niet genoeg vrije ruimte op deze schijf: de engine heeft uitgepakt {needed} nodig; vrije ' +
     'ruimte: {free}. Maak ruimte vrij op de schijf en probeer het dan opnieuw.',
+  'main.engine.notEnoughSpace@computer':
+    'Er is niet genoeg vrije ruimte op deze computer: de engine heeft uitgepakt {needed} nodig; ' +
+    'vrije ruimte: {free}. Maak ruimte vrij en probeer het dan opnieuw.',
   'main.engine.filesInUse':
     'De engine kon niet worden vervangen, omdat een ander programma een van de bestanden gebruikt ' +
     '(bijvoorbeeld een virusscan). Probeer het over een minuut opnieuw.',
@@ -3791,6 +4020,9 @@ export const nl: UiCatalog<'nl'> = {
   'main.ocr.writeFailed':
     'De OCR-bestanden konden niet op deze schijf worden opgeslagen. Controleer of de schijf niet ' +
     'vol of schrijfbeveiligd is en probeer het dan opnieuw.',
+  'main.ocr.writeFailed@computer':
+    'De OCR-bestanden konden niet op deze computer worden opgeslagen. Controleer of er vrije ' +
+    'opslagruimte is en probeer het dan opnieuw.',
   'main.ocr.downloadFailed':
     'De OCR-bestanden konden niet worden gedownload. Controleer de internetverbinding en probeer ' +
     'het dan opnieuw.',
@@ -3899,9 +4131,15 @@ export const nl: UiCatalog<'nl'> = {
   'main.preflight.readOnly':
     'Deze schijf lijkt alleen-lezen te zijn, dus de app kan geen werkruimte aanmaken. Probeer ' +
     'een andere USB-poort, of lees de handleiding voor probleemoplossing.',
+  'main.preflight.readOnly@computer':
+    'HilbertRaum kan niet naar de eigen gegevensmap op deze computer schrijven, dus de app kan ' +
+    'geen werkruimte aanmaken. Lees de handleiding voor probleemoplossing.',
   'main.preflight.lowSpace':
     'Deze schijf heeft weinig vrije ruimte. Je kunt toch doorgaan, maar het importeren van grote ' +
     'documenten kan mislukken totdat je ruimte vrijmaakt.',
+  'main.preflight.lowSpace@computer':
+    'Deze computer heeft weinig vrije opslagruimte. Je kunt toch doorgaan, maar het importeren ' +
+    'van grote documenten kan mislukken totdat je ruimte vrijmaakt.',
   'main.dialog.importDocuments': 'Documenten importeren',
   'main.dialog.importFolder': 'Map met documenten importeren',
   'main.dialog.exportDocument': 'Document exporteren',
@@ -4382,6 +4620,9 @@ export const nl: UiCatalog<'nl'> = {
   'images.history.delete.body':
     'De afbeelding “{title}” en de antwoorden erover worden definitief van deze schijf ' +
     'verwijderd.',
+  'images.history.delete.body@computer':
+    'De afbeelding “{title}” en de antwoorden erover worden definitief van deze computer ' +
+    'verwijderd.',
   'images.history.total': 'Totaal: {size}',
   'images.history.clear': 'Geschiedenis wissen',
   'images.history.clear.title': 'Afbeeldingsgeschiedenis wissen?',
@@ -4389,11 +4630,16 @@ export const nl: UiCatalog<'nl'> = {
   'images.history.clear.body':
     'Alle opgeslagen analyses ({size}) en de opgeslagen afbeeldingen daarvan worden definitief ' +
     'van deze schijf verwijderd.',
+  'images.history.clear.body@computer':
+    'Alle opgeslagen analyses ({size}) en de opgeslagen afbeeldingen daarvan worden definitief ' +
+    'van deze computer verwijderd.',
   'images.history.cleared': 'Afbeeldingsgeschiedenis gewist',
   // ---- Translate screen (TranslateGemma wave, plan §2 D6, TG-4) ----
   'translate.title': 'Tekst vertalen',
   'translate.lead':
     'Typ of plak tekst, kies de talen en vertaal de tekst lokaal. Niets verlaat deze schijf.',
+  'translate.lead@computer':
+    'Typ of plak tekst, kies de talen en vertaal de tekst lokaal. Niets verlaat deze computer.',
   'translate.starting': 'Vertaalmodel klaarmaken…',
   'translate.avail.noModel': 'Voor vertalen is het vertaalmodel op deze schijf nodig.',
   'translate.avail.hint':

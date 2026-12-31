@@ -17,6 +17,16 @@ Release 1 has no way back to an earlier version from inside the app: never offer
 user on it. A later version offers **Go back to version {version}** after an update, while the version
 before it is still on the drive (S14, S15, S17).
 
+**On Linux** the start file is `start-hilbertraum.sh`, and Ubuntu's file manager opens it in a text
+editor on a double-click. When the user is on Linux, add this to every reply below that says
+"double-click Start HilbertRaum" (the app's own text, `updates.notice.linuxStartFile`): "On Linux,
+Start HilbertRaum is the file start-hilbertraum.sh on the drive. If a double-click only opens it in a
+text editor, right-click it and choose Run as a Program. A Terminal window then opens as well: leave it
+open while HilbertRaum runs." / "Unter Linux ist „Start HilbertRaum“ die Datei start-hilbertraum.sh auf
+dem Laufwerk. Wenn ein Doppelklick sie nur in einem Texteditor öffnet, klicke mit der rechten Maustaste
+darauf und wähle „Als Anwendung ausführen“. Dabei öffnet sich auch ein Terminal-Fenster: Lass es
+geöffnet, solange HilbertRaum läuft."
+
 ## What the user can send
 
 **"Copy update details for support"** puts a block of plain ASCII text on the clipboard. The button is
@@ -81,6 +91,15 @@ A later version's app adds, after an update: `reverified` (the check of its apps
 files brought up to date), `release-written` (the drive record, S16), `cache-pruned` (a Mac's cache,
 S18), and for **Go back** `go-back` and `content-restored` (S17). Each carries counts, versions and
 closed words only.
+
+A `reconciled` line **without an update before it**, as a rule the first line of the log, comes from
+HilbertRaum setting the drive up itself: at the first start from that drive the user chose to keep the data
+there ([`drive-layout.md`](drive-layout.md) "A drive the app sets up itself"). `failed=<n>` counts files of
+HilbertRaum's that could not be written then; the drive works without them, and the next update adds
+them. If the setup itself fails, the screen has a button of its own, **Copy details for support**: the version, the
+system, the step (`check`, `probe`, `config`, `policy`, `policy-check`, `marker`, `marker-check`) and the
+system's error code. Up to the step `marker` nothing but `config/` and small files of HilbertRaum's own is on
+the drive, and trying again is safe.
 
 **`updates/last-result.txt` lines** have the form `<code> <version> <token> [<field>…]`; the last valid
 line decides what the app shows. Codes: `applied`, `cleared` (the version was imported again after an

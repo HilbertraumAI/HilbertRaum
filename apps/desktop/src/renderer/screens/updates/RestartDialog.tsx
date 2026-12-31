@@ -3,11 +3,13 @@ import { ConfirmDialog } from '../../components'
 import { useT } from '../../i18n'
 import type { MessageKey } from '@shared/i18n'
 import { useSupportCopyPending } from './SupportCopy'
+import { startFileNote } from './update-messages'
 
 // The restart dialog, UPD-RESTART (app-update T7.1 part C; copy deck §3.1; docs/app-updates.md §5.4 "The restart
 // dialog"; the golden handoff/token.json `dialog`): shown after the hand-off's answer `confirm`, by the import place in
 // front of the place where the button was pressed. An alertdialog named by its title and described by its text alone;
-// its help, and the Mac sentence on a drive that carries the Mac app (`confirm`'s `mac`, on every system); no reference
+// its help, on Linux the paragraph that says which file "Start HilbertRaum" is there (`startFileNote`), and the Mac
+// sentence on a drive that carries the Mac app (`confirm`'s `mac`, on every system); no reference
 // line and no copy button. Its two buttons: "Not now", which takes the focus at open (it stands first) and answers
 // Escape and a click outside (rulings Q14), and the confirm, which repeats the label of the button pressed. The answers
 // are the import state's (`answerRestart`): `confirm` or `abort` with the token, never `updates:cancel`.
@@ -55,6 +57,7 @@ export function RestartDialog({ question, onAnswer, focusPlace }: RestartDialogP
   // "Not now" only stops (reading 19).
   const copyPending = useSupportCopyPending()
   const textId = useId()
+  const startFile = startFileNote({ t })
   const goBack = question?.goBack
   const title =
     goBack === undefined
@@ -93,6 +96,7 @@ export function RestartDialog({ question, onAnswer, focusPlace }: RestartDialogP
         <>
           <p id={textId}>{t('updates.restart.dialog.text')}</p>
           <p>{t('updates.restart.dialog.help')}</p>
+          {startFile !== undefined && <p>{startFile}</p>}
           {question?.mac === true && <p>{t('updates.restart.dialog.mac')}</p>}
         </>
       ) : (
@@ -104,6 +108,7 @@ export function RestartDialog({ question, onAnswer, focusPlace }: RestartDialogP
           )}
           {question?.mac === true && <p>{t('updates.goBack.dialog.mac')}</p>}
           <p>{t('updates.restart.dialog.help')}</p>
+          {startFile !== undefined && <p>{startFile}</p>}
         </>
       )}
     </ConfirmDialog>

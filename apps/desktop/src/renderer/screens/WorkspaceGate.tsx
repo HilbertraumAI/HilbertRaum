@@ -28,6 +28,7 @@ import {
   workspaceFailureParams,
   type WorkspaceFailureReason
 } from '@shared/workspace-failure-keys'
+import { PlaceQuestionCard } from './PlaceQuestionCard'
 import {
   GoBackCard,
   ImportControl,
@@ -40,7 +41,7 @@ import {
 import { continueOffer } from './updates/ReadyOffer'
 import { SupportCopy, isKit } from './updates/SupportCopy'
 import { UpdateNotice, UpdateNoticeSlot } from './updates/UpdateNotice'
-import { lastAttemptText, macCacheCopyMessage, refusalMessage } from './updates/update-messages'
+import { buttonPlace, lastAttemptText, macCacheCopyMessage, refusalMessage } from './updates/update-messages'
 
 // The pre-app gate (spec §7.1 "show onboarding if first run" + unlock). Rendered before
 // the normal sidebar whenever the workspace is `uninitialized` or `locked`.
@@ -49,7 +50,8 @@ import { lastAttemptText, macCacheCopyMessage, refusalMessage } from './updates/
 // no nav rail — (1) welcome + trust framing, (2) create the password (show-password
 // toggle, honest strength hint that never blocks, paste/password managers work — WCAG
 // 3.3.8), (3) an optional starter step that only appears when no AI model is installed
-// on the drive. The UNLOCK path stays a single calm screen.
+// on the drive. The UNLOCK path stays a single calm screen. #1146: where main asks where to keep the data, that
+// question stands in place of step 1 (PlaceQuestionCard.tsx), and "Back" from step 2 leads to it again.
 //
 // Pre-unlock constraints: settings are unreadable (the gate follows the OS
 // theme only, and resolves its LANGUAGE from the localStorage mirror — i18n record
@@ -89,21 +91,38 @@ function failureText(
   keys: Record<WorkspaceFailureReason, MessageKey | null>,
   failure: Failure,
   t: (key: MessageKey, params?: MessageParams) => string,
-  appVersion: string | undefined,
-  updateStarted = false
+  appVersion: string | undefined
 ): string {
   // An own-property read: `reason` comes over IPC, and one naming an inherited member
   // (`toString`, `constructor`) would otherwise resolve to a function and garble the banner.
-  const found = Object.hasOwn(keys, failure.reason) ? keys[failure.reason] : null
-  // App-update T7.8 A4 (owner 2026-12-14, "New sentence"): a workspace refused as newer while an update started on this
-  // drive is still to be finished (main offers "Continue the update") has its own text: X01's first two sentences, then
-  // the one that names that button, which stands where the import button X01 names cannot (its place holds a line).
-  // _Was:_ X01 in this state too, which named "Install update from a file…", a button not on screen then.
-  const key = found === 'main.workspace.newer' && updateStarted ? 'main.workspace.newerInProgress' : found
+  const key = Object.hasOwn(keys, failure.reason) ? keys[failure.reason] : null
   // The parameters main fills its own message with: `{ min }` for create's too-short refusal (#807 A2), the floor main
   // refused with, and (app-update T2.6) this version's number from main's state and the update address for the
   // newer-workspace copy. Other keys ignore them.
   return key === null ? failure.message : t(key, workspaceFailureParams(appVersion))
+}
+
+/**
+ * The text shown in place of a refusal's own when that one names "Install update from a file…" and the button is not on
+ * the card: X01 (`main.workspace.newer`) and C01 (`main.workspace.schemaUnreadable`) do. Null: the refusal's own text.
+ * - App-update T7.8 A4 (owner 2026-12-14, "New sentence"): a workspace refused as newer while an update started on this
+ *   drive is still to be finished (main offers "Continue the update") names that button instead. Not for a "Go back" left
+ *   unfinished: its button reads "Continue going back…", and it ends in an older version.
+ * - Final review F1 (owner 2026-12-27): with any line in the button's place (`buttonPlace`: this copy can't install
+ *   update files, it runs from no prepared drive, the policy, the updates folder, an unfinished update) the text names no
+ *   button; the line under it says what helps in this copy.
+ * A status not read yet (or whose first read failed) and the drive check keep the refusal's own text: the button may still
+ * come. Asked at each render and never kept with the failure: at a slow start the status can arrive after the attempt.
+ */
+function textWithoutImport(
+  reason: WorkspaceFailureReason | null,
+  status: UpdatesStatus | null,
+  i18n: ReturnType<typeof useT>
+): MessageKey | null {
+  if (status === null || (reason !== 'workspace_newer' && reason !== 'workspace_schema_unreadable')) return null
+  if (reason === 'workspace_newer' && continueOffer(status)?.mode === 'forward') return 'main.workspace.newerInProgress'
+  if (buttonPlace(status, i18n)?.kind !== 'notice') return null
+  return reason === 'workspace_newer' ? 'main.workspace.newerNoImport' : 'main.workspace.schemaUnreadableNoImport'
 }
 
 /**
@@ -253,7 +272,7 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
   const [verifyProgress, setVerifyProgress] = useState<ModelVerifyProgress | null>(null)
   const finished = useRef(false)
   const i18n = useT()
-  const { t } = i18n
+  const { t, dataPlace } = i18n
   // App-update T6.12: "Use a workspace on this computer instead" closes the macOS notice for this run, in this gate's
   // memory only (the gate stays mounted until the first unlock, so a state handed in again does not bring it back). A
   // reload of the page before the first unlock mounts the gate again and shows the notice again (docs/app-updates.md
@@ -307,9 +326,17 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
     olderNotice && olderRunning !== null
       ? refusalMessage({ code: 'UPD-OLDER-THAN-DRIVE', params: { version: state.olderThanDrive!.version, runningVersion: olderRunning } }, i18n)
       : null
+  // #1146: where the data is, said only without a doubt. With the data on the computer: that it is not on the drive the
+  // app was started from. On a prepared drive: that this computer holds a workspace of its own too, which stays closed
+  // (on the welcome step and on the lock screen, the first screen either way).
+  const startedFromOtherDrive = dataPlace?.place === 'computer' && dataPlace.startedFromOtherDrive === true
+  const computerAlso = dataPlace?.place === 'drive' && dataPlace.computerHoldsWorkspace === true && (
+    <p className="hint">{t('gate.place.computerAlso')}</p>
+  )
   // The password card's banner holds the import for a refusal an update can fix, and keeps it there after a password
   // sent again while the import holds a run or an answer (T6.9b F1b).
   const bannerImport = (failedReason !== null && UPDATE_CAN_FIX.includes(failedReason)) || importKept
+  const withoutImport = textWithoutImport(failedReason, updates.status, i18n)
   const [startError, setStartError] = useState<string | null>(null)
   useEffect(() => {
     if (startFailureText === null) {
@@ -332,7 +359,7 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
     if (phase === 'password') passwordInputRef.current?.focus()
     else if (phase === 'finishing') finishingSkipRef.current?.focus()
     else if (phase === 'starter') starterPrimaryRef.current?.focus()
-    // 'welcome' keeps its CTA autoFocus (initial step).
+    // 'welcome' keeps its CTA autoFocus (initial step); the question in its place focuses its heading itself.
   }, [phase, creating])
   // App-update T6.9b F1a (lens 3 m7): the macOS notice is the whole screen and no live region says it, so its heading
   // takes the focus when it shows; a heading, so an Enter press quits nothing (ruling Q8).
@@ -489,8 +516,6 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
     setBusy(true)
     setImportKept(bannerImport && importHolds(updates))
     showFailure(null, null)
-    // T7.8 A4: main offers "Continue the update" (`updates/applying/` stands), so a newer workspace's text names it.
-    const updateStarted = continueOffer(updates.status) !== null
     try {
       if (creating) {
         const result = await window.api.createWorkspace(password, mode)
@@ -503,7 +528,7 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
           setConfirm('')
           await readStateForOlder()
         } else {
-          const refusal = failureText(CREATE_FAILURE_KEYS, result, t, state.appVersion, updateStarted)
+          const refusal = failureText(CREATE_FAILURE_KEYS, result, t, state.appVersion)
           setPassword('')
           setConfirm('')
           if (result.reason === 'workspace_exists' && (await switchedToUnlock(refusal))) return
@@ -519,7 +544,7 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
           setPassword('')
           await readStateForOlder()
         } else {
-          showFailure(failureText(UNLOCK_FAILURE_KEYS, result, t, state.appVersion, updateStarted), result.reason)
+          showFailure(failureText(UNLOCK_FAILURE_KEYS, result, t, state.appVersion), result.reason)
           setPassword('')
           // SH-12 (#145): without this, focus stays on the now-disabled submit button —
           // combined with a missed announcement the failure was entirely non-obvious to AT.
@@ -664,6 +689,17 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
 
   // ---- Create: the first run's welcome, finishing and starter steps ------------
 
+  if (creating && phase === 'welcome' && state.placeQuestion !== undefined) {
+    return (
+      <PlaceQuestionCard
+        question={state.placeQuestion}
+        brand={brand}
+        onComputer={() => setPhase('password')}
+        onStateChange={onStateChange}
+      />
+    )
+  }
+
   if (creating && phase === 'welcome') {
     return (
       <div className="gate-shell">
@@ -674,6 +710,7 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
           <p className="hint">
             <strong>{t('gate.welcome.stays')}</strong> {t('gate.welcome.staysRest')}
           </p>
+          {computerAlso}
           <Button variant="primary" autoFocus onClick={() => setPhase('password')}>
             {t('gate.welcome.start')}
           </Button>
@@ -771,6 +808,10 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
         {brand}
         <h1>{creating ? t('gate.create.title') : t('gate.unlock.title')}</h1>
         <p className="hint">{creating ? t('gate.create.hint') : t('gate.unlock.hint')}</p>
+        {startedFromOtherDrive && (
+          <p className="hint">{creating ? t('gate.place.onComputerNew') : t('gate.place.onComputer')}</p>
+        )}
+        {!creating && computerAlso}
 
         {creating
           ? state.plaintextAllowed && (
@@ -862,7 +903,7 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
             and only the sheet's region speaks (T6.9b F1a). After a password sent again it stays on the card while the
             import holds a run or an answer, the same control through the check and after the next failure (T6.9b F1b,
             lens 4 m-6). */}
-        <FailureBanner message={error} keep={importKept}>
+        <FailureBanner message={withoutImport !== null ? t(withoutImport) : error} keep={importKept}>
           {bannerImport && (
             <ImportControl
               updates={updates}

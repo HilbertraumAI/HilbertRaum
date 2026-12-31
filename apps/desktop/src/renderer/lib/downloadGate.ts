@@ -13,13 +13,13 @@ export interface DownloadGate {
   blockedReason: string | null
 }
 
+/** `policy` is null when its read failed: downloads stay off, and no policy is blamed for it (#1137). */
 export function computeDownloadGate(policy: PolicyStatus | null, t: Translator): DownloadGate {
-  const downloadsAllowedByPolicy = policy?.policy.network.allowModelDownloads ?? false
-  const downloadsEnabled = downloadsAllowedByPolicy && (policy?.allowNetworkSetting ?? false)
-  const blockedReason = !downloadsAllowedByPolicy
+  if (!policy) return { downloadsEnabled: false, blockedReason: t('models.downloads.policyUnread') }
+  const blockedReason = !policy.policy.network.allowModelDownloads
     ? t('models.downloads.blockedByPolicy')
-    : !(policy?.allowNetworkSetting ?? false)
+    : !policy.allowNetworkSetting
       ? t('models.downloads.enableInSettings')
       : null
-  return { downloadsEnabled, blockedReason }
+  return { downloadsEnabled: blockedReason === null, blockedReason }
 }

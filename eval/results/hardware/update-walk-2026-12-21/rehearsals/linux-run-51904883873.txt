@@ -1,0 +1,183 @@
+# GitHub Actions run 51904883873 on Ubuntu 24.04.5: the linux visit's helper, driven by a program; cut to result lines (00-protocol.md)
+the builds: part 0 done: run 47447c05dad6, commit 2bafdbbb55d8e5a3afccecad52def6f17de86bc8, linux x64
+
+== the steps
+old-settings     de OK (0 s)
+                 refused as it should: STOP: this computer already has a settings folder of HilbertRaum test builds (<runner home>/.config/@hilbertraum/desktop-walk), from an earlier test. The visit needs a first start without it. Change nothing. Tell me.
+launcher         de OK (0 s)
+                 refused as it should: STOP: this computer opens AppImage files through a program of its own (AppImageLauncher or appimaged). It would offer to move the test build off the stick. Change nothing. Tell me.
+check            de OK (4 s)
+other-stick      de OK (1 s)
+                 refused as it should: STOP: the stick HRLINUX at <media>/HRLINUX is not the one that the step check has seen. If it is another stick: unplug it and plug in the test stick. If you formatted the test stick again: run bash go check first. Then ru […]
+                 the other stick is as empty as before
+first            de OK (15 s)
+                 the cut-off first copy was made again; every file on the stick is that of the test drive
+normal           en OK (12 s)
+                 NOTED: normal: »Files« (Dateien) offered no entry to run the start file
+                 a line typed before a question did not answer it
+resume           de OK (34 s)
+                 the helper's search for the park file finds only: /bin/sh <runner home>/hr-park/bin/mv -f <media>/HRLINUX/runs/resume/updates/staging/0.1.67-e2e/files/HilbertRaum-0.1.67-e2e.AppImage <media>/HRLINUX/
+                 the × of »CLOSE THIS WINDOW when the other window tells you«: it closed without a question
+unpacked         en OK (7 s)
+mark             de OK (4 s)
+planted-half     de OK (0 s)
+                 refused as it should: STOP: a user hrtest2 exists already, without the test folder. If it is left from an earlier try of this step (you have no user of that name yourself), paste this line in a Terminal window, then run this line again: sudo u […]
+                 the printed line removed the user: sudo userdel hrtest2
+planted          de OK (7 s)
+pulls            en OK (204 s)
+after            de OK (19 s)
+finish-half      de OK (0 s)
+                 refused as it should: STOP: the user hrtest2 of the step planted is still there. Run: bash go planted. If that cannot go on, paste this line in a Terminal window: sudo userdel hrtest2 Then run: bash go finish
+                 the printed line removed the user: sudo userdel hrtest2
+finish-other     de OK (1 s)
+                 refused as it should: STOP: the stick HRLINUX at <media>/HRLINUX is not the one that the step check has seen. I copy nothing to it. If it is another stick: unplug it, plug in the test stick and run the same line again. Your results are safe in […]
+                 the other stick is as empty as before
+finish           de OK (3 s)
+                 linux-results.tar.gz holds 94 files; none holds the computer's name
+early-enter      de OK (15 s)
+                 NOTED: normal: the entry was there, but HilbertRaum had not opened when Enter was pressed
+                 a line typed before a question did not answer it
+clock-resume     en OK (34 s)
+                 the clock was one hour ahead for 1.6 s, from before the press until the helper had read the start times: Sat Dec 26 06:55:57 AM UTC 2026 1798268157 boot 1798266659 boot 1798266659 btime 1798266659 1498.28 5346.54 slept 0 s
+                 the helper's search for the park file finds only: /bin/sh <runner home>/hr-park/bin/mv -f <media>/HRLINUX/runs/resume-055553/updates/staging/0.1.67-e2e/files/HilbertRaum-0.1.67-e2e.AppImage <media>/H
+                 the × of »CLOSE THIS WINDOW when the other window tells you«: it closed without a question
+after-odd        en OK (12 s)
+                 NOTED: odd-old: start number 1 opened the older version 0.1.66-e2e, not 0.1.67-e2e
+                 NOTED: odd-refused: start number 1: the start file did not start HilbertRaum. It said:   Could not find the HilbertRaum AppImage on this drive.   See docs/troubleshooting.md for help.
+sandbox-check    en OK (3 s)
+sandbox-unpacked en OK (7 s)
+Stand-ins:
+  setup: the desktop is Xvfb, openbox, a session bus and GNOME Terminal: no GNOME Shell, no Files, X11 instead of Wayland
+  setup: the clicks and the typing inside HilbertRaum go over a DevTools port, which port-bin/bash adds to the app file's own start script
+  setup: a click on the × of a window is a close request through the window manager (wmctrl)
+  setup: the open dialog is GTK's own, not the desktop's; the path is typed into it with xdotool, as the helper's Quicker line says
+  setup: a polkit rule lets the runner user use udisks2 without a password, as the person at a desktop may
+  setup: the stick is an 8 GB image with an exFAT partition over device-mapper; plugging in mounts it with udisksctl
+  setup: the read-only mark on kit/m7.vhd is written by Linux's own exFAT driver, not by Windows
+  setup: AppImageLauncher: a program of that name on the PATH
+  first: no Files: the driver opens the start file as the program of a new GNOME Terminal window
+  first: no desktop that could ask or say something: answered from the windows on the display
+  setup: the desktop speaks en from here on, and the app forgets the language of its last session (a real desktop keeps one language)
+  normal: no Files: Enter, and yes, the menu has no such entry; so the helper starts the start file itself
+  normal: no desktop that could ask or say something: answered from the windows on the display
+  setup: the desktop speaks de from here on, and the app forgets the language of its last session (a real desktop keeps one language)
+  planted: the second Terminal window with sudo: the driver runs the line exactly as the helper shows it
+  pulls: the pull: the device answers every read and write with an error, and its mount is taken away
+  setup: no restart of the computer since the pulls: the helper runs with HRL_SAME_BOOT=1
+  early-enter: no Files: the driver opens the start file as the program of a new GNOME Terminal window
+  early-enter: no desktop that could ask or say something: answered from the windows on the display
+  setup: a computer that allows the sandbox: Ubuntu’s AppArmor rule on user namespaces switched off
+
+== the helper's own log of the visit (what it measured and what was answered)
+05:50:26    desktop session: unknown (unknown), language de
+05:50:26    FUSE: /usr/bin/fusermount3; the old FUSE 2 library is not installed (the app does not need it)
+05:50:26    sandbox: this computer does not allow it (usual on Ubuntu 24.04), so the app starts without it
+05:50:26    this computer has not slept since it was switched on. One reading is worth more after a sleep: if you like, suspend it for 6 minutes now and run this line again.
+05:50:26    desktop session: unknown (unknown), language de
+05:50:26    desktop session: unknown (unknown), language de
+05:50:26    FUSE: /usr/bin/fusermount3; the old FUSE 2 library is not installed (the app does not need it)
+05:50:26    sandbox: this computer does not allow it (usual on Ubuntu 24.04), so the app starts without it
+05:50:26    this computer has not slept since it was switched on. One reading is worth more after a sleep: if you like, suspend it for 6 minutes now and run this line again.
+05:50:28    45 test files checked
+05:50:29  # armed journal
+05:50:29  # 05:50:29 parked at journal: <runner home>/HR-LINUX/try/updates/applying/journal.tmp
+05:50:29  # released
+05:50:30    the stick: exfat at <media>/HRLINUX (rw,nosuid,nodev,relatime,uid=1001,gid=1001,fmask=0022,dmask=0022,iocharset=utf8,errors=remount-ro)
+05:50:30    version A is 0.1.66-e2e, version B is 0.1.67-e2e
+05:50:30  CHECK OK
+05:50:32  # first: sandbox off, runs from /tmp/.mount_HilberImHMdH/HilbertRaum
+05:50:32    it started the normal way
+05:50:32  # first-terminal = yes (Did a Terminal window open together with HilbertRaum?)
+05:50:32  # first-question = no (Did the desktop ask or say something before the HilbertRaum window opened?)
+05:50:39    the update was copied and checked in about 0.4 s
+05:50:42  # first-card = yes (Do you see the button »Neu starten und aktualisieren« (Restart and update)?)
+05:50:46  FIRST OK
+05:50:48  # normal-no-entry = yes (Is it right that the menu has no entry »Run as a Program« (Als Programm ausführen)?)
+05:50:52    the update runs ...
+05:50:53    installed; waiting for the new version ...
+05:50:54    the new version runs 2.0 s after the update began
+05:50:54  # normal-new: sandbox off, runs from /tmp/.mount_HilberaDOApH/HilbertRaum
+05:50:54  # normal-question = no (Did the desktop ask or say something during the update?)
+05:50:54  # normal-window = no (Is a Terminal window left open that you did not open yourself?)
+05:50:54    unlocked
+05:50:54  # normal notices: UPD-UPDATED
+05:50:54    the update is reported as installed
+05:50:55  # normal-doc = yes (Does »Documents« (Dokumente) list l-test.txt?)
+05:50:58  NORMAL OK
+05:50:59  # armed journal
+05:51:02  # 05:51:02 parked at journal: <media>/HRLINUX/runs/resume/updates/applying/journal.tmp
+05:51:02    the app and the update script agree on when this computer started (it has slept 0 s since)
+05:51:03    the update is cut off, as planned
+05:51:04  # armed in-linux
+05:51:04  # 05:51:04 parked at in-linux: <media>/HRLINUX/runs/resume/updates/staging/0.1.67-e2e/files/HilbertRaum-0.1.67-e2e.AppImage
+05:51:08    the update script lives on after its window closed
+05:51:08  # resume-window = yes (Did that Terminal window close by itself?)
+05:51:09    the update is cut off a second time, half-way, as planned
+05:51:10  # armed in-linux
+05:51:10  # 05:51:10 parked at in-linux: <media>/HRLINUX/runs/resume/updates/staging/0.1.67-e2e/files/HilbertRaum-0.1.67-e2e.AppImage
+05:51:15  # resume-asked = no (Did it ask whether to close although something still runs?)
+05:51:15  # resume-closed = yes (Is that window gone now?)
+05:51:25    the update script lives on without its window
+05:51:25  # released
+05:51:26    installed; waiting for the new version ...
+05:51:27  # resume-new: sandbox off, runs from /tmp/.mount_HilberMeFEma/HilbertRaum
+05:51:27    unlocked
+05:51:28  # resume notices: UPD-UPDATED
+05:51:28    the update is reported as installed
+05:51:28  # resume-doc = yes (Does »Dokumente« (Documents) list l-test.txt?)
+05:51:32  RESUME OK
+05:51:34    it runs 1.3 s after the start
+05:51:34  # unpacked: sandbox off, runs from <runner home>/HR-LINUX/tmp/appimage_extracted_e28ad7e422ec1174295e30633ba9fcf0/HilbertRaum
+05:51:34    it runs from its unpacked copy in HR-LINUX/tmp
+05:51:35  # unpacked-window = yes (Is the HilbertRaum window there, with the password field?)
+05:51:40    the unpacked copy stays after the app closed (444 MB)
+05:51:40  UNPACKED OK
+05:51:44    Linux shows the mark: the marked file is read-only, the other one is not
+05:51:44  MARK OK
+05:51:47  # planted: sandbox off, runs from /tmp/appimage_extracted_e28ad7e422ec1174295e30633ba9fcf0/HilbertRaum
+05:51:47    HilbertRaum runs from the other user's folder
+05:51:51    the user hrtest2 and its folder are gone
+05:51:51  PLANTED OK
+05:51:53  # armed journal
+05:51:55  # 05:51:55 parked at journal: <media>/HRLINUX/runs/pull-1/updates/applying/journal.tmp
+05:51:55    the update is held. Wait 75 seconds, I tell you when ...
+05:53:10    it is out, 0.2 s after the green line
+05:53:16  # stick at <media>/HRLINUX
+05:53:16  # pull-1: the update's log had 18 lines at the pull, 18 are on the stick
+05:53:18  # armed in-linux
+05:53:21  # 05:53:21 parked at in-linux: <media>/HRLINUX/runs/pull-2/updates/staging/0.1.67-e2e/files/HilbertRaum-0.1.67-e2e.AppImage
+05:53:21    the update is held. Wait 75 seconds, I tell you when ...
+05:54:36    it is out, 0.2 s after the green line
+05:54:42  # stick at <media>/HRLINUX
+05:54:42  # pull-2: the update's log had 22 lines at the pull, 22 are on the stick
+05:54:48    it is out, 0.2 s after the green line
+05:54:48  # pull-3: new version running at the pull: 10616
+05:55:09  # pull-3: a test build was still open 20 s after the stick was out
+05:55:10  # pull-3: ended the test build 10616, which had lost its stick
+05:55:15  # stick at <media>/HRLINUX
+05:55:15  # pull-3: the update's log had 42 lines at the pull, 28 are on the stick
+05:55:15  PULLS OK
+05:55:17  # stick at <media>/HRLINUX
+05:55:17    Test pull-1 (journal), as the pull left it: app in the top folder: HilbertRaum-0.1.66-e2e.AppImage ; update in progress: yes; old app kept:
+05:55:17    the new version runs 0.3 s after start number 1
+05:55:18  # pull-1: apply-0.1.67-e2e linux started by=app t=2026-12-26T05:51:54Z;apply-0.1.67-e2e linux waited s=1 t=2026-12-26T05:51:55Z;apply-0.1.67-e2e linux started by=start-file t=2026-12-26T05: […]
+05:55:18    unlocked
+05:55:18  # pull-1 notices: UPD-UPDATED
+05:55:18    the update is reported as installed
+05:55:19  # pull-1-doc = yes (Does »Dokumente« (Documents) list l-test.txt?)
+05:55:22    Test pull-2 (in-linux), as the pull left it: app in the top folder: none; update in progress: yes; old app kept: HilbertRaum-0.1.66-e2e.AppImage
+05:55:23    the new version runs 0.3 s after start number 1
+05:55:24  # pull-2: apply-0.1.67-e2e linux started by=app t=2026-12-26T05:53:19Z;apply-0.1.67-e2e linux waited s=1 t=2026-12-26T05:53:20Z;apply-0.1.67-e2e linux started by=start-file t=2026-12-26T05: […]
+05:55:24    unlocked
+05:55:24  # pull-2 notices: UPD-UPDATED
+05:55:24    the update is reported as installed
+05:55:25  # pull-2-doc = yes (Does »Dokumente« (Documents) list l-test.txt?)
+05:55:28    Test pull-3 (quick), as the pull left it: app in the top folder: HilbertRaum-0.1.67-e2e.AppImage ; update in progress: no; old app kept: HilbertRaum-0.1.66-e2e.AppImage
+05:55:28    the new version runs 0.3 s after start number 1
+05:55:28    the new version had already confirmed the update before the pull, so it does not report it again
+05:55:28  # pull-3: apply-0.1.67-e2e linux started by=app t=2026-12-26T05:54:45Z;apply-0.1.67-e2e linux waited s=1 t=2026-12-26T05:54:46Z;
+05:55:30    unlocked
+05:55:30  # pull-3 notices:
+05:55:30  # pull-3: no notice, as expected
+05:55:31  # pull-3-doc = yes (Does »Dokumente« (Documents) list l-test.txt?)
+05:55:34  AFTER OK

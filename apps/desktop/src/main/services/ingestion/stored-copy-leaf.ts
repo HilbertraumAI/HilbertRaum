@@ -25,6 +25,17 @@ export function storedCopyLeaf(p: string): string {
 }
 
 /**
+ * Is a document id a bare name, so that a file named after it stays in the store folder? Asked before any such path is
+ * built: the stored copy and the re-index transient (app-update T2.7 re-check 2, N-3), the preview's, the exports' and the
+ * OCR task's decrypted temp (#1054). An id with a separator, or `.` or `..`, leads elsewhere; one with a colon names an
+ * NTFS stream of another file, which no folder listing, and so no crash sweep, shows. Every id the app writes is a UUID,
+ * so only a damaged row, or one another version wrote, answers no.
+ */
+export function isBareDocumentId(id: string): boolean {
+  return storedCopyLeaf(id) === id && id !== '' && id !== '.' && id !== '..' && !id.includes(':')
+}
+
+/**
  * The canonical leaf for a row, or null when it cannot be trusted.
  *
  * SAFETY (this is the guard the shred rests on): the leaf is used to build a path INSIDE the

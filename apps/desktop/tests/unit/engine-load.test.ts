@@ -211,6 +211,16 @@ describe('classifyLoadFailure — Windows (exit codes as Node reports them)', ()
     expect(classifyLoadFailure({ exitCode: -1058471934, signal: null, stderr: '', platform: 'win32' })?.reason).toBe('blocked')
   })
 
+  // #1102 (measured 2026-12-26, llama-server.exe b11183 with a deny-execute ACL on its ggml-base.dll): the same ACL on
+  // the program itself is the spawn error EPERM, which is `blocked` too. The file still reads, so it is no hold.
+  it('reads 0xC0000022 (the loader was denied one of the libraries) as blocked, like a spawn refused with EPERM', () => {
+    expect(classifyLoadFailure({ exitCode: 3221225506, signal: null, stderr: '', platform: 'win32', systemDllExists: all })).toEqual({
+      reason: 'blocked',
+      os: 'win',
+      exit: 'exit code 0xC0000022'
+    })
+  })
+
   it('treats a throwing System32 check as "present" rather than failing the classification', () => {
     const boom = (): boolean => {
       throw new Error('EPERM')

@@ -1,0 +1,158 @@
+# P11b T11.6 round 5 walk part 7, 2026-12-23T00:16:54.3206768+01:00, 64-bit True
+# env: HILBERTRAUM_UPDATE_WALK=1 HILBERTRAUM_UPDATE_WALK_AV_EXCEPTION=in HILBERTRAUM_UPDATE_WALK_FAT_PROBE=<papers>\fat-lock-probe.cmd HILBERTRAUM_UPDATE_WALK_LAST=8 HILBERTRAUM_UPDATE_WALK_MODEL=<test-drive>\models\chat\qwen3-4b-instruct-q4.gguf HILBERTRAUM_UPDATE_WALK_OLD_ENGINE=<test-drive>\runtime\llama.cpp\win HILBERTRAUM_UPDATE_WALK_PART=7 HILBERTRAUM_UPDATE_WALK_PULL=G:\HR-P11a\T11.8 HILBERTRAUM_UPDATE_WALK_RUN=09f8dd9f00a6 HILBERTRAUM_UPDATE_WALK_SPEECH=E:\HR-P11a\T11.8\sources HILBERTRAUM_UPDATE_WALK_TIMING_E=E:\HR-P11a\T11.8 HILBERTRAUM_UPDATE_WALK_USB_PORT=17 HILBERTRAUM_UPDATE_WALK_USB_SCRIPT=<papers>\usb-port-speed.ps1 HILBERTRAUM_UPDATE_WALK_VHD=V:\HR-P11a\T11.8 HILBERTRAUM_UPDATE_WALK_ZIM=E:\HR-P11a\T11.8\sources\wikipedia_en_physics_mini_2026-07.zim
+# cwd <repo>\apps\desktop; HEAD bb6b8b81; status:
+# filter: -t "(G0|M2D6|PF-U1|PF-U2|PF-U3|PF-U4):"
+# before: 53588393984 bytes free on E: (49,91 GB)
+# vitest output: <papers>\box-s4.txt.vitest.txt
+# after: 53588393984 bytes free on E: (49,91 GB)
+# exit 1 after 1647 s, 2026-12-23T00:44:22.0702428+01:00
+# part 7 G0: passed at 2026-12-22T23:17:12.836Z
+# part 7 R7-W: passed at 2026-12-22T00:36:16.311Z
+# part 7 S5-P2: passed at 2026-12-22T14:32:51.372Z
+# part 7 S5-P3: passed at 2026-12-22T14:34:24.132Z
+# part 7 S5-E1: passed at 2026-12-22T14:36:05.027Z
+# part 7 S5-E2: passed at 2026-12-22T14:37:43.589Z
+# part 7 S5-E3: passed at 2026-12-22T14:39:27.188Z
+# part 7 S5-E4: passed at 2026-12-22T14:41:20.942Z
+# part 7 S5-E5: passed at 2026-12-22T14:44:19.499Z
+# part 7 M2D6: passed at 2026-12-22T23:20:32.194Z
+# part 7 PF-U1: failed at 2026-12-22T23:25:31.789Z
+# part 7 PF-U2: stopped at 2026-12-22T23:33:04.267Z
+# part 7 PF-U3: passed at 2026-12-22T23:37:20.688Z
+# part 7 PF-U4: passed at 2026-12-22T23:44:21.224Z
+
+ RUN  v4.1.12 <repo>/apps/desktop
+2026-12-22 23:17:03.377Z F8: the builds' commit 8b1c6d93bec0d4c300fa92108c4f36de731be530, HEAD bb6b8b81ceef115f3cbb86fabe4925215d59cf07; changed since in the shipped code, the start files and the build inputs: nothing
+2026-12-22 23:17:03.687Z row G0 begins
+2026-12-22 23:17:10.967Z HF: part 7: HKLM:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2026-12-22 23:17:10.976Z HF: part 7: HKLM:\Software\WOW6432Node\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2026-12-22 23:17:11.001Z HF: part 7: HKCU:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: absent (no key)
+2026-12-22 23:17:11.023Z HF: part 7: cmd.exe file version: 10.0.26100.9818 (product 10.0.26100.9818)
+2026-12-22 23:17:11.034Z HF: part 7: OS: Windows 10 Pro, 26H2, build 26300.10253, AMD64
+2026-12-22 23:17:11.200Z HF: part 7: the walk process 4608 in a job: yes
+2026-12-22 23:17:12.834Z row G0 CLEAN: clean
+2026-12-22 23:17:12.835Z time - row G0: 9150 ms
+2026-12-22 23:17:12.840Z row M2D6 begins
+2026-12-22 23:17:18.904Z M2D6: root P on Q: made
+2026-12-22 23:17:22.842Z M2D6: vAp’s engine copied from <test-drive>\runtime\llama.cpp\win (read only): marker b9849
+2026-12-22 23:17:35.227Z M2D6: BX HilbertRaum-0.1.65-e2e-portable.exe: stub 31888, main 30712, window "HilbertRaum" after 12287 ms; unpacked in %TEMP%\hr-walk-09f8dd9f00a6\t\nsoB2DD.tmp\app
+2026-12-22 23:17:41.449Z M2D6: gate: clicked Get started (1) / clicked Create workspace (1) / waiting / clicked Skip — take me to the app (1) / shell
+2026-12-22 23:17:43.970Z M2D6: step 1 done (31 s into the row)
+2026-12-22 23:17:43.972Z M2D6: the root’s runtime-sources.yaml before the update: vAp’s
+2026-12-22 23:17:50.555Z M2D6: U-B imported and staged
+2026-12-22 23:17:51.741Z M2D6: "Restart and update" button found 16014 ms after the window (the press waited 0 ms)
+2026-12-22 23:17:51.742Z M2D6: pressed "Restart and update"; the restart dialog's buttons: Not now | Restart and update
+2026-12-22 23:17:55.514Z M2D6: the old app at the hand-off: main 30712 ended 1907 ms after the press, its stub 31888 1871 ms after main (20 ms polls)
+2026-12-22 23:18:12.056Z M2D6: AP HilbertRaum-0.1.67-e2e-portable.exe: stub 23076, main 32612, window "HilbertRaum" after 13079 ms; unpacked in %TEMP%\hr-walk-09f8dd9f00a6\t\nsu4029.tmp\app
+2026-12-22 23:18:12.307Z M2D6: AP vB stub 23076 parent 23324; apply cmds seen none
+2026-12-22 23:18:12.310Z M2D6: AP: confirmed/0.1.67-e2e_win32 made -165 ms after the window (its creation time; negative: before)
+2026-12-22 23:18:15.589Z M2D6: the hook on the vAp root: ["r1-app win32 reverified version=0.1.67-e2e apps=1 starts=1 damaged=0 envelope=verified","r1-app win32 content-saved version=0.1.67-e2e saved=0 added=5 facts=written result=saved","r1-app win32 reconciled version=0.1.67-e2e written=5 removed=0 kept=0 failed=0 chat=unchang […]
+2026-12-22 23:18:16.102Z M2D6: the root’s runtime-sources.yaml after the update: vAp’s
+2026-12-22 23:18:30.369Z M2D6: BX HilbertRaum-0.1.67-e2e-portable.exe: stub 368, main 29668, window "HilbertRaum" after 12482 ms; unpacked in %TEMP%\hr-walk-09f8dd9f00a6\t\nsi8957.tmp\app
+2026-12-22 23:18:31.097Z M2D6: gate: clicked Unlock (1) / shell
+2026-12-22 23:18:31.203Z M2D6: the engine status after the update: {"afterUpdate":true,"interrupted":false,"llama":{"family":"llama_cpp","optional":false,"installed":"b9849","installedBackend":"vulkan","pinned":"b12110","pinnedBackend":"vulkan","relation":"older","writesPinFolder":true}}
+2026-12-22 23:18:31.228Z M2D6: step 2 done (78 s into the row)
+2026-12-22 23:18:31.429Z M2D6: the file way’s archives (the plan’s, update): llama-b12110-bin-win-vulkan-x64.zip, llama-b12110-bin-win-cpu-x64.zip
+2026-12-22 23:18:51.107Z M2D6: the engine files dialog: still-open / closed-by-enter
+2026-12-22 23:18:51.215Z M2D6: installEngineFromFiles answered {"answer":"started","job":{"jobId":"37aac071-c4a0-49b0-809c-9d6052a02235","status":"queued","receivedBytes":0,"totalBytes":null,"unverified":false,"binaryPath":null,"error":null,"families":["llama_cpp"],"reinstall":false,"update":true,"way":"file","ignored":[]}}
+2026-12-22 23:18:53.892Z M2D6: M2D6, the pull while win@b12110.new stands, try 1 of 3: win@b12110.new seen 2675 ms after the job began
+2026-12-22 23:18:56.769Z M2D6: the owner: pull the stick G: (M2D6, the pull while win@b12110.new stands, try 1 of 3), after 2.9 s
+2026-12-22 23:19:03.909Z M2D6: M2D6, the pull while win@b12110.new stands, try 1 of 3: the try settled (0 row processes left)
+2026-12-22 23:19:12.747Z M2D6: the owner: plug the stick G: back in, after 3.6 s
+2026-12-22 23:19:16.688Z M2D6: the stick is back; its bus: USB 3
+2026-12-22 23:19:16.862Z M2D6: after the re-plug: no row process and no profile lockfile (174 ms)
+2026-12-22 23:19:16.874Z M2D6: runtime\llama.cpp M2D6, the pull while win@b12110.new stands, try 1 of 3: after the re-plug: win\ (53 files, marker b9849); win@b12110.download\ (1 files, no marker); win@b12110.new\ (8 files, no marker)
+2026-12-22 23:19:16.875Z M2D6: M2D6, the pull while win@b12110.new stands, try 1 of 3: pulled 2878 ms after win@b12110.new was seen; .new true, .download true, the pin folder false: the moment is reached
+2026-12-22 23:19:30.742Z M2D6: BX HilbertRaum-0.1.67-e2e-portable.exe: stub 5952, main 29736, window "HilbertRaum" after 13812 ms; unpacked in %TEMP%\hr-walk-09f8dd9f00a6\t\nsz7230.tmp\app
+2026-12-22 23:19:31.499Z M2D6: gate: clicked Unlock (1) / shell
+2026-12-22 23:19:31.527Z M2D6: M2D6: the next start’s engine status {"interrupted":true,"llama":{"family":"llama_cpp","optional":false,"installed":"b9849","installedBackend":"vulkan","pinned":"b12110","pinnedBackend":"vulkan","relation":"older","writesPinFolder":true}}
+2026-12-22 23:19:32.492Z M2D6: step 3 done (140 s into the row)
+2026-12-22 23:19:47.195Z M2D6: the engine files dialog: still-open / closed-by-enter
+2026-12-22 23:19:47.275Z M2D6: installEngineFromFiles answered {"answer":"started","job":{"jobId":"4f8f5f85-97ac-407c-8ad4-da13bd3c92b5","status":"queued","receivedBytes":0,"totalBytes":null,"unverified":false,"binaryPath":null,"error":null,"families":["llama_cpp"],"reinstall":false,"update":true,"way":"file","ignored":[]}}
+2026-12-22 23:20:03.600Z M2D6: the engine job 4f8f5f85-97ac-407c-8ad4-da13bd3c92b5: done
+2026-12-22 23:20:03.998Z M2D6: runtime\llama.cpp M2D6: the install after the re-plug: win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole)
+2026-12-22 23:20:21.835Z M2D6: BX HilbertRaum-0.1.67-e2e-portable.exe: stub 2424, main 27464, window "HilbertRaum" after 13076 ms; unpacked in %TEMP%\hr-walk-09f8dd9f00a6\t\nso3A53.tmp\app
+2026-12-22 23:20:25.057Z M2D6: gate: clicked Unlock (1) / waiting / shell
+2026-12-22 23:20:26.072Z M2D6: r1-4: win@b12110 reads inside (realpathSync.native: G:\HR-P11a\T11.8\hr-walk-09f8dd9f00a6\M2D6\runtime\llama.cpp\win@b12110)
+2026-12-22 23:20:30.659Z HF: part 7 row M2D6 root P: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-22 23:20:32.192Z row M2D6 CLEAN: clean
+2026-12-22 23:20:32.193Z time - row M2D6: 199354 ms
+2026-12-22 23:20:32.197Z row PF-U1 begins
+2026-12-22 23:22:18.330Z PF-U1: the hook on the vAp root: ["r1-app win32 reverified version=0.1.67-e2e apps=1 starts=1 damaged=0 envelope=verified","r1-app win32 content-saved version=0.1.67-e2e saved=0 added=5 facts=written result=saved","r1-app win32 reconciled version=0.1.67-e2e written=5 removed=0 kept=0 failed=0 chat=unchan […]
+2026-12-22 23:23:15.381Z PF-U1: the engine job ccbd5ab4-ed55-4fe4-a716-eff0bae05dc1: done
+2026-12-22 23:23:17.295Z PF-U1: runtime\llama.cpp PF-U1: the standing pin folder: win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole)
+2026-12-22 23:25:30.243Z HF: part 7 row PF-U1 root P: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-22 23:25:31.787Z row PF-U1 CLEAN: clean
+2026-12-22 23:25:31.788Z time - row PF-U1: 299592 ms
+2026-12-22 23:25:31.807Z row PF-U1 FAILED: Error: the engine files dialog: no-dialog / no-dialog
+2026-12-22 23:25:31.816Z row PF-U2 begins
+2026-12-22 23:27:16.662Z PF-U2: the hook on the vAp root: ["r1-app win32 reverified version=0.1.67-e2e apps=1 starts=1 damaged=0 envelope=verified","r1-app win32 content-saved version=0.1.67-e2e saved=0 added=5 facts=written result=saved","r1-app win32 reconciled version=0.1.67-e2e written=5 removed=0 kept=0 failed=0 chat=unchan […]
+2026-12-22 23:28:07.141Z PF-U2: the engine job fa2df398-a549-4882-94ab-59b8ef119336: done
+2026-12-22 23:28:11.665Z PF-U2: the owner: pull the stick G: (PF-U2, the pull right after (d), try 1 of 3), after 4.7 s
+2026-12-22 23:28:42.197Z PF-U2: the owner: plug the stick G: back in, after 2.9 s
+2026-12-22 23:28:46.281Z PF-U2: runtime\llama.cpp PF-U2, the pull right after (d), try 1 of 3: after the re-plug: win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole)
+2026-12-22 23:28:46.283Z PF-U2: PF-U2, the pull right after (d), try 1 of 3: pulled 4708 ms after the moment was seen; the drive-definitions line r1-app win32 drive-definitions written=2 kept=0 failed=0: not reached
+2026-12-22 23:29:02.571Z PF-U2: the walk removed win@b12110 and its work folders from its own root (PF-U2, the pull right after (d), try 1 of 3 not reached); the offer stands again
+2026-12-22 23:29:53.117Z PF-U2: the engine job a115613e-dd65-4082-9fbb-daa0dc54a00f: done
+2026-12-22 23:29:57.350Z PF-U2: the owner: pull the stick G: (PF-U2, the pull right after (d), try 2 of 3), after 4.4 s
+2026-12-22 23:30:25.715Z PF-U2: the owner: plug the stick G: back in, after 0.8 s
+2026-12-22 23:30:29.786Z PF-U2: runtime\llama.cpp PF-U2, the pull right after (d), try 2 of 3: after the re-plug: win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole)
+2026-12-22 23:30:29.788Z PF-U2: PF-U2, the pull right after (d), try 2 of 3: pulled 4437 ms after the moment was seen; the drive-definitions line r1-app win32 drive-definitions written=0 kept=0 failed=0: not reached
+2026-12-22 23:30:47.218Z PF-U2: the walk removed win@b12110 and its work folders from its own root (PF-U2, the pull right after (d), try 2 of 3 not reached); the offer stands again
+2026-12-22 23:31:38.762Z PF-U2: the engine job 5cd7fa33-52fb-46a6-b6fa-165fccc89006: done
+2026-12-22 23:31:42.164Z PF-U2: the owner: pull the stick G: (PF-U2, the pull right after (d), try 3 of 3), after 3.6 s
+2026-12-22 23:32:12.080Z PF-U2: the owner: plug the stick G: back in, after 1.8 s
+2026-12-22 23:32:16.810Z PF-U2: runtime\llama.cpp PF-U2, the pull right after (d), try 3 of 3: after the re-plug: win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole)
+2026-12-22 23:32:16.812Z PF-U2: PF-U2, the pull right after (d), try 3 of 3: pulled 3627 ms after the moment was seen; the drive-definitions line r1-app win32 drive-definitions written=0 kept=0 failed=0: not reached
+2026-12-22 23:32:39.837Z PF-U2: the walk removed win@b12110 and its work folders from its own root (PF-U2, the pull right after (d), try 3 of 3 not reached); the offer stands again
+2026-12-22 23:32:57.702Z PF-U2: STOPPED: the moment was not reached in 3 tries
+2026-12-22 23:32:57.703Z PF-U2: PF-U2: the moment was not reached in 3 tries; the row is stopped, not passed
+2026-12-22 23:33:01.406Z HF: part 7 row PF-U2 root P: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-22 23:33:04.264Z row PF-U2 CLEAN: clean
+2026-12-22 23:33:04.265Z time - row PF-U2: 452455 ms
+2026-12-22 23:33:04.272Z row PF-U3 begins
+2026-12-22 23:34:51.846Z PF-U3: the hook on the vAp root: ["r1-app win32 reverified version=0.1.67-e2e apps=1 starts=1 damaged=0 envelope=verified","r1-app win32 content-saved version=0.1.67-e2e saved=0 added=5 facts=written result=saved","r1-app win32 reconciled version=0.1.67-e2e written=5 removed=0 kept=0 failed=0 chat=unchan […]
+2026-12-22 23:35:45.860Z PF-U3: the owner: pull the stick G: (PF-U3, the pull in the refresh's retries, try 1 of 3), after 3.1 s
+2026-12-22 23:36:04.385Z PF-U3: the owner: plug the stick G: back in, after 6.3 s
+2026-12-22 23:36:08.475Z PF-U3: runtime\llama.cpp PF-U3, the pull in the refresh's retries, try 1 of 3: after the re-plug: win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole)
+2026-12-22 23:36:08.476Z PF-U3: PF-U3, the pull in the refresh's retries, try 1 of 3: pulled 3116 ms after done was read; the drive-definitions line not written; at the paths {"DRIVE-NOTICES.md":"c0d97e91416e8779dcc6b180c27ba4b17b016e09e369f1dc846554bdfe5635c6","DRIVE-NOTICES.md.tmp":"fb06204211eff79249c5259a69b47670126d440352ca […]
+2026-12-22 23:36:23.352Z HF: part 7 PF-U3: a pull in the refresh's retries left {"DRIVE-NOTICES.md":"c0d97e91416e8779dcc6b180c27ba4b17b016e09e369f1dc846554bdfe5635c6","DRIVE-NOTICES.md.tmp":"fb06204211eff79249c5259a69b47670126d440352ca28c868dc62890c5f5bbe","model-manifests/runtime-sources.yaml":"3d31dafa741f8d53e194eaf0fde8a1b64 […]
+2026-12-22 23:36:25.836Z PF-U3: runtime\llama.cpp at the row’s end: win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole)
+2026-12-22 23:37:13.639Z PF-U3: a model start (PF-U3: the row’s end on b12110): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":53186,"healthy":true,"message":"llama-server ready on 127.0.0.1:53186","startRequested":true,"backend":"; running, healthy on gpu after 47405 ms (llama-server ready on 127.0.0.1:53186)
+2026-12-22 23:37:18.786Z HF: part 7 row PF-U3 root P: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-22 23:37:20.685Z row PF-U3 CLEAN: clean
+2026-12-22 23:37:20.687Z time - row PF-U3: 256417 ms
+2026-12-22 23:37:20.693Z row PF-U4 begins
+2026-12-22 23:39:14.976Z PF-U4: the hook on the vAp root: ["r1-app win32 reverified version=0.1.67-e2e apps=1 starts=1 damaged=0 envelope=verified","r1-app win32 content-saved version=0.1.67-e2e saved=0 added=5 facts=written result=saved","r1-app win32 reconciled version=0.1.67-e2e written=5 removed=0 kept=0 failed=0 chat=unchan […]
+2026-12-22 23:40:01.355Z PF-U4: the engine job 822a64c3-25af-46f0-b621-2e3a5c51d74e: done
+2026-12-22 23:40:02.825Z PF-U4: runtime\llama.cpp PF-U4: the later version’s pin folder: win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole)
+2026-12-22 23:40:22.430Z PF-U4: the card: Previous versionVersion 0.1.65-e2e of HilbertRaum is still on this drive. If version 0.1.67-e2e doesn’t work as it should, you can go back to version 0.1.65-e2e.Go back to version 0.1.65-e2e
+2026-12-22 23:40:22.715Z PF-U4: "Go back to version 0.1.65-e2e" button found 4134 ms after the window (the press waited 0 ms)
+2026-12-22 23:40:22.716Z PF-U4: pressed "Go back to version 0.1.65-e2e"; the restart dialog's buttons: Not now | Go back to version 0.1.65-e2e
+2026-12-22 23:42:14.379Z PF-U4: a model start (the stand-in’s verdict): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":null,"healthy":true,"message":"Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096)","startRequested":; running, healthy on mock after 43308 ms (Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096))
+2026-12-22 23:42:43.572Z PF-U4: the network window closes (PF-U4, the pull while win@b9849.new stands, try 1 of 3: vAp’s own install of win@b9849) after 23116 ms; the drive’s policy closed; the app’s switch off
+2026-12-22 23:42:48.274Z PF-U4: the owner: pull the stick G: (PF-U4, the pull while win@b9849.new stands, try 1 of 3), after 4.7 s
+2026-12-22 23:42:49.430Z PF-U4: the engine job 1bb8bee0-39e2-4e15-92b2-1962cf5cac2a: failed (The AI engine downloaded but could not be unpacked. Please try again.)
+2026-12-22 23:43:02.552Z PF-U4: the owner: plug the stick G: back in, after 1.6 s
+2026-12-22 23:43:06.782Z PF-U4: runtime\llama.cpp PF-U4, the pull while win@b9849.new stands, try 1 of 3: after the re-plug: win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole); win@b12110.download\ (1 files, no marker); win@b12110.new\ (105 files, marker b12110; cpu\ whole); win@b9849.download\ (0  […]
+2026-12-22 23:43:06.783Z PF-U4: PF-U4, the pull while win@b9849.new stands, try 1 of 3: pulled 4722 ms after the hold was taken; win@b9849.new stands, win@b9849 absent: the moment is reached
+2026-12-22 23:43:27.556Z PF-U4: PF-U4: vAp’s next start {"interrupted":true,"llama":{"family":"llama_cpp","optional":false,"installed":"b9849","installedBackend":"vulkan","pinned":"b9849","pinnedBackend":"vulkan","relation":"current","writesPinFolder":true}}
+2026-12-22 23:44:14.071Z PF-U4: a model start (the older engine at the row’s end (to health only)): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":50260,"healthy":true,"message":"llama-server ready on 127.0.0.1:50260","startRequested":true,"backend":"; running, healthy on gpu after 45461 ms (llama-server ready on 127.0. […]
+2026-12-22 23:44:14.761Z PF-U4: runtime\llama.cpp at the row’s end: win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole); win@b12110.download\ (1 files, no marker); win@b12110.new\ (105 files, marker b12110; cpu\ whole)
+2026-12-22 23:44:18.625Z HF: part 7 row PF-U4 root P: 2 handoff-spawned, 2 handoff-started; handoff-no-ack: none
+2026-12-22 23:44:21.221Z row PF-U4 CLEAN: clean
+2026-12-22 23:44:21.223Z time - row PF-U4: 420532 ms
+     ✓ G0: the guards, the pull stick and the host facts  9152ms
+     ✓ M2D6: a pull while win@<P>.new stands; the next start removes it, the file way installs  199363ms
+     × PF-U1: a pull between the switch’s (c) and (d) 299621ms
+     ✓ PF-U2: a pull right after the switch’s (d)  452472ms
+     ✓ PF-U3: a pull in the drive definitions’ refresh (DRIVE-NOTICES.md held)  256428ms
+     ✓ PF-U4: a pull in vAp’s own pin-folder install after Go back  420542ms
+ FAIL  part 7: the pulls, the re-plugs and the write protection, with the owner (Windows only)
+AssertionError: the part’s end: no row stopped (T11.R M1): expected 'part 7: 1 row ended stopped, which is…' to be null
+ FAIL  part 7: the pulls, the re-plugs and the write protection, with the owner (Windows only) > PF-U1: a pull between the switch’s (c) and (d)
+Error: the engine files dialog: no-dialog / no-dialog
+ Test Files  1 failed (1)
+      Tests  1 failed | 5 passed | 111 skipped (117)
+   Start at  00:16:59
+   Duration  1642.22s (transform 1.69s, setup 455ms, import 2.21s, tests 1639.02s, environment 0ms)

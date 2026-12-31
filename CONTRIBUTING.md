@@ -740,6 +740,15 @@ unit-tested source lives in `apps/desktop/src/main/services/` (`drive.ts`, `asse
 PR.** Script↔TS drift in safety-critical paths (hash verification, the commercial ship gate) was
 the root cause of both Critical findings in the post-MVP audits — treat any divergence as a bug.
 
+## Files an app update replaces on a drive
+An app update refreshes some files on a prepared drive, but only where it recognises their old
+content. `scripts/release/owned-hashes.txt` lists the content of every version so far. **When you change one of
+these files, run `node scripts/release/owned-hashes.mjs` and commit the table in the same PR** (about 2 minutes;
+your clone needs the `v*` tags): `docs/user-guide.md`, `docs/troubleshooting.md`, `PRIVACY.md`, `LICENSE`,
+`THIRD-PARTY-NOTICES.md`, `DRIVE-NOTICES.md`, the start files and `READ ME FIRST.txt` under `launchers/`, and the
+`.yaml`, `.yml` and `README.md` files under `model-manifests/`. A dependency bump that changes
+`THIRD-PARTY-NOTICES.md` counts too. Without it, `owned-hashes-table.test.ts` is red on every CI leg.
+
 ## Security issues
 Report suspected vulnerabilities **privately** per [`SECURITY.md`](SECURITY.md) — do **not** open a
 public issue or PR for an undisclosed vulnerability.

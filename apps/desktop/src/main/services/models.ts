@@ -90,6 +90,12 @@ export interface DiscoveryResult {
   unsupported: DiscoveredUnsupported[]
   /** One human-readable line per file that failed to parse/validate. */
   errors: string[]
+  /**
+   * #1062: what `errors` cannot tell the unavailable-model notice (`activeModelUnlisted`), its one reader. The text of
+   * each file that was read and is no valid definition; null for a file, or the whole overlay, that could not be read
+   * just now. Not a duplicate: its id is listed.
+   */
+  failed: Array<string | null>
 }
 
 /**
@@ -245,8 +251,8 @@ function extname(name: string): string {
  * readers go through {@link discoverModelManifests}, which walks each of its folders the same way.
  */
 export function discoverManifests(manifestsDir: string): DiscoveryResult {
-  const { manifests, unsupported, errors } = walkManifestFolder(manifestsDir, null)
-  return { manifests, unsupported, errors }
+  const { manifests, unsupported, errors, failed } = walkManifestFolder(manifestsDir, null)
+  return { manifests, unsupported, errors, failed }
 }
 
 /** An overlay file whose id the bundle holds (F-28): not listed, no error, never logged. */
@@ -271,6 +277,7 @@ function walkManifestFolder(manifestsDir: string, shadowIds: ReadonlySet<string>
   const manifests: DiscoveredManifest[] = []
   const unsupported: DiscoveredUnsupported[] = []
   const errors: string[] = []
+  const failed: Array<string | null> = []
   const shadowed: ShadowedManifest[] = []
   const shadows = (id: string): boolean => shadowIds !== null && shadowIds.has(id)
   /** A file that does not validate, shadowed by the id it states (#1062, record recheck m12). */
@@ -293,9 +300,10 @@ function walkManifestFolder(manifestsDir: string, shadowIds: ReadonlySet<string>
 
   for (const file of files) {
     let raw: unknown
+    let text: string | null = null // null until the file was read
     try {
       const readAt = timed ? performance.now() : 0
-      const text = readFileSync(file, 'utf8')
+      text = readFileSync(file, 'utf8')
       if (timed) {
         readMs += performance.now() - readAt
         bytes += Buffer.byteLength(text, 'utf8')
@@ -303,6 +311,7 @@ function walkManifestFolder(manifestsDir: string, shadowIds: ReadonlySet<string>
       raw = parseYaml(text)
     } catch (err) {
       errors.push(`${file}: YAML parse error — ${String(err)}`)
+      failed.push(text)
       continue
     }
     // #847: a manifest for a newer HilbertRaum is listed, not validated (this build cannot know the rules a
@@ -314,7 +323,10 @@ function walkManifestFolder(manifestsDir: string, shadowIds: ReadonlySet<string>
       if (!parsed.ok || !parsed.entry) {
         const id = rawIdShadows(raw)
         if (id !== null) shadowed.push({ id, file })
-        else errors.push(`${file}: ${parsed.errors.join('; ')}`)
+        else {
+          errors.push(`${file}: ${parsed.errors.join('; ')}`)
+          failed.push(text)
+        }
         continue
       }
       if (shadows(parsed.entry.id)) {
@@ -334,7 +346,10 @@ function walkManifestFolder(manifestsDir: string, shadowIds: ReadonlySet<string>
     if (!result.ok || !result.manifest) {
       const id = rawIdShadows(raw)
       if (id !== null) shadowed.push({ id, file })
-      else errors.push(`${file}: ${result.errors.join('; ')}`)
+      else {
+        errors.push(`${file}: ${result.errors.join('; ')}`)
+        failed.push(text)
+      }
       continue
     }
     if (shadows(result.manifest.id)) {
@@ -368,7 +383,7 @@ function walkManifestFolder(manifestsDir: string, shadowIds: ReadonlySet<string>
     if (usable) errors.push(`${sourceFile}: duplicate id "${entry.id}" (also in ${usable}, which this app can use)`)
     return !usable
   })
-  return { manifests, unsupported: listed, errors, shadowed }
+  return { manifests, unsupported: listed, errors, failed, shadowed }
 }
 
 /** The overlay folders whose "cannot be used" line this process has logged (one line per folder per process). */
@@ -380,14 +395,15 @@ const unusableOverlaysLogged = new Set<string>()
  * second, its files of those ids shadowed. `manifests` lists the bundle's, then the overlay's; `unsupported` and
  * `errors` hold both folders'. An overlay that cannot be used (missing, not a folder, not listable, a walk that throws)
  * counts as none: the bundle alone, nothing in `errors`, and one content-free app.log line (its cause only, no path),
- * once per folder per process, since the status poll reads the list. With `bundled` null the overlay is read alone by
+ * once per folder per process, since the status poll reads the list; only `failed` tells one that is there and could not
+ * be read just now from one that is not there (#1062). With `bundled` null the overlay is read alone by
  * F-23's one-folder reader, so its answer is today's for that folder (it throws for one that cannot be read, which every
  * caller handles). A bundle that cannot be read throws as one folder did. Never logs a shadowed file.
  */
 export function discoverModelManifests(sources: ManifestSources): ModelDiscoveryResult {
   if (sources.bundled === null) {
     return sources.overlay === null
-      ? { manifests: [], unsupported: [], errors: [], shadowed: [] }
+      ? { manifests: [], unsupported: [], errors: [], failed: [], shadowed: [] }
       : { ...discoverManifests(sources.overlay), shadowed: [] }
   }
   const bundle = discoverManifests(sources.bundled)
@@ -397,19 +413,21 @@ export function discoverModelManifests(sources: ManifestSources): ModelDiscovery
   try {
     overlay = walkManifestFolder(sources.overlay, ids)
   } catch (err) {
+    const code = (err as { code?: unknown } | null)?.code
     if (!unusableOverlaysLogged.has(sources.overlay)) {
       unusableOverlaysLogged.add(sources.overlay)
-      const code = (err as { code?: unknown } | null)?.code
       log.warn('Model manifests: the drive overlay cannot be used, so only the bundled manifests are listed', {
         cause: typeof code === 'string' && /^E[A-Z]+$/.test(code) ? code : 'other'
       })
     }
-    return { ...bundle, shadowed: [] }
+    const notThere = code === 'ENOENT' || code === 'ENOTDIR'
+    return { ...bundle, failed: notThere ? bundle.failed : [...bundle.failed, null], shadowed: [] }
   }
   return {
     manifests: [...bundle.manifests, ...overlay.manifests],
     unsupported: [...bundle.unsupported, ...overlay.unsupported],
     errors: [...bundle.errors, ...overlay.errors],
+    failed: [...bundle.failed, ...overlay.failed],
     shadowed: overlay.shadowed
   }
 }

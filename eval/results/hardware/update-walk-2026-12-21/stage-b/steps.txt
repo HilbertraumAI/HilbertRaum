@@ -1,0 +1,802 @@
+The update of a really used test drive (stage B), the steps that need nobody at the PC, 2026-12-26 (local time, UTC+1).
+Every line of each step's transcript, in order. R1 = 0.1.65-e2e (engine b9849), vB = 0.1.67-e2e (engine b12110), both built at 8b1c6d93.
+
+=== SB-0b
+08:49:16 SB-0b begins, 2026-12-26, root <stage folder>\
+08:49:16 PASS 64-bit Windows PowerShell 5.1
+08:49:17 PASS node v24.23.0
+08:49:17 PASS the test workspace passphrase file is there
+08:49:17 PASS hr-win.cs is the walk's helper, byte for byte
+08:49:17 PASS repo\scripts\lib\write-drive-release.mjs is 8b1c6d93's
+08:49:17 PASS repo\scripts\lib\write-kit-support.mjs is 8b1c6d93's
+08:49:17 PASS repo\scripts\release\owned-hashes.txt is 8b1c6d93's
+08:49:18 PASS C: has 30 GB free
+08:49:19 PASS the heavy slot is free: FREE 2026-12-26T08:49:19.1020567+01:00 (0 grep filters left out)
+08:49:19 PASS no test run and no WSL on this PC
+08:49:19 RESULT SB-0b PASS : 10 checks passed, 0 failed, 3 s
+
+=== SB-0c
+08:49:19 SB-0c begins, 2026-12-26, root <stage folder>\
+08:49:21 D: label 'SANDISK USB' exFAT size 61501603840 free 34719137792 health Healthy (before the first read)
+08:49:21 PASS D: is the HilbertRaum Test Drive (label, file system, size)
+08:49:21 PASS D: has at least 20 GB free
+08:49:21 PASS Windows calls D: healthy (Healthy)
+08:49:21 the buyer profile's listing saved (20 names)
+08:50:37 the rest of D:\ : 15329 entries in 76 s
+08:50:37 saved as the reference
+08:50:38 the rest of D: since stage A: 0 differences (listed in baseline-since-stage-A.txt; not a rule of stage B)
+08:50:38 PASS no <stage folder>\copy-s yet
+08:50:38 PASS no <stage folder>\copy-p yet
+08:50:49 snapshot m-0 : 185 entries
+08:50:49 PASS <stage folder>\ is as stage A left it (snapshot 3)
+08:50:49 RESULT SB-0c PASS : 6 checks passed, 0 failed, 89 s
+
+=== SB-0d
+08:50:49 SB-0d begins, 2026-12-26, root <stage folder>\
+08:50:50 PASS config\policy.json is stage A's
+08:50:50 PASS one allow_model_downloads false in it
+08:50:50 PASS config\policy.json 5879968c934aa07290bd3a4208eb745c13c9fc1e440ee18a7797e2ce029535b1 -> 0fc34702... (downloads allowed, stage A's own bytes from before 2.7)
+08:50:50 PASS written <stage folder>\docs\troubleshooting.md sha256 2f92475072dc214418a7eba9fcefe014b9e566ea43516ba3de41c459ea4d866b
+08:50:50   was c062ba983a643f0e7988ba82589e87aa5dffbe5630cd97f115120c9c41876b68
+08:50:50 PASS written <stage folder>\model-manifests\chat\granite-4.1-8b-q4.yaml sha256 a684c29852ad038f6e791b8f50e9de3bf74f03c0347a8682e28a92cc6bcf7f34
+08:50:50   was 3f8a799207c83c58077aae6bd15e04b61f1bd5daa9bf998bee68808279c02cc4
+08:50:50 PASS written <stage folder>\model-manifests\chat\gemma4-e2b-it-qat-q4.yaml sha256 47d108a54cf01ee470e690b56e2b399e8551df4502d2881cb0dc7ccb04396aed
+08:50:50   was 44ac176d33e474c62760edf1f6a30867a4828ba7f0ff7a230c1d26c815f09f2d
+08:50:50 PASS written <stage folder>\model-manifests\chat\qwen3.5-2b-ud-q4kxl.yaml sha256 b4c6081f68b6102ef07b7fb82001614c52a286e1d83dbe81877b4801d9f4b89c
+08:50:50   was b8a16afd516732b383828bceb92a55f19c2563f5d6a1f9c6ff89a0d87ec77882
+08:50:50 docs\user-guide.md d63b6a026c8699847b3e83b7d50f2b9bef54434c1e26ef47ca22f5dd42d8f74b -> f3918a23c8d627cc565035bdbdaedafe08c1d2ef7731f7a8b08f4a067cb7f35e (v0.1.56's bytes and the line 'HR-UA hand edit, stage B')
+08:50:50 PASS stage A's app is the one recorded
+08:50:51 PASS stage A's app is kept on C: (<papers>\p11b\T11.11\inputs\stage-A-app\HilbertRaum-0.1.66-e2e-portable.exe)
+08:50:51 DELETED <stage folder>\HilbertRaum-0.1.66-e2e-portable.exe
+08:50:54 PASS written <stage folder>\HilbertRaum-0.1.65-e2e-portable.exe sha256 6a781e1d46da58c7ba891aefac54148d12bed2550c24e55c386aeb35c7164f71
+08:50:54 PASS written <stage folder>\model-manifests\runtime-sources.yaml sha256 3d31dafa741f8d53e194eaf0fde8a1b641d4a1bcd02f659f27edcb4a9cbda6d3
+08:50:54   was 293e26d50aeddd2ca5c0bd58f8e200c24cd2fdbc89b4c1d08f808622c4355213 (R1's engine list, pin b9849)
+08:50:54 PASS the drive's 'READ ME FIRST.txt' is the release-1 one
+08:50:54 PASS the drive's 'Start HilbertRaum.cmd' is the release-1 one
+08:50:54 PASS the drive's 'Start HilbertRaum.command' is the release-1 one
+08:50:54 PASS the drive's 'start-hilbertraum.sh' is the release-1 one
+08:50:54 PASS one app at the root: HilbertRaum-0.1.65-e2e-portable.exe
+08:50:54 PASS write-kit-support: kit-support.txt: 2031-06
+08:50:55 PASS write-drive-release: drive-release.json: app_version=0.1.65-e2e systems=win32 files=58
+08:50:55 PASS config\drive-release.json names 0.1.65-e2e
+08:51:04 snapshot m-1 : 186 entries
+08:51:04 PASS expect-mirror: expected on the first start of vB: saved=5 added=0 written=5 removed=0 kept=1 chat=refreshed
+  replace THIRD-PARTY-NOTICES.md
+  replace docs/troubleshooting.md
+  keep docs/user-guide.md
+  replace model-manifests/chat/gemma4-e2b-it-qat-q4.yaml
+  replace model-manifests/chat/granite-4.1-8b-q4.yaml
+  replace model-manifests/chat/qwen3.5-2b-ud-q4kxl.yaml
+08:51:04 PASS the update will refresh five old project files and keep the hand-edited one
+08:51:13 user files: 75 rows, saved as the reference
+08:51:13 PASS placing R1 changed no file of the user
+08:51:33 the rest of D:\ : 15329 entries in 20 s
+08:51:33 PASS nothing outside <stage folder>\ changed (after-SB-0d)
+08:51:33 RESULT SB-0d PASS : 23 checks passed, 0 failed, 44 s
+
+=== SB-0e
+08:51:34 SB-0e begins, 2026-12-26, root <stage folder>\
+08:53:00 PASS robocopy to <stage folder>\copy-s\ (code 1, 86 s)
+08:53:12 snapshot copy-s-1 : 186 entries
+08:53:12 PASS copy-s is the root byte for byte
+08:54:43 PASS robocopy to <stage folder>\copy-p\ (code 1, 92 s)
+08:54:54 snapshot copy-p-1 : 186 entries
+08:54:54 PASS copy-p is the root byte for byte
+08:54:56 D: label 'SANDISK USB' exFAT size 61501603840 free 28757590016 health Healthy (after the copies)
+08:54:56 PASS D: is the HilbertRaum Test Drive (label, file system, size)
+08:54:56 PASS D: has at least 20 GB free
+08:54:56 PASS Windows calls D: healthy (Healthy)
+08:55:16 the rest of D:\ : 15329 entries in 20 s
+08:55:16 PASS nothing outside <stage folder>\ changed (after-SB-0e)
+08:55:16 RESULT SB-0e PASS : 8 checks passed, 0 failed, 222 s
+
+=== SB-1a
+08:55:17 SB-1a begins, 2026-12-26, root <stage folder>\
+08:55:17 NORTON: typed before this step: <papers>\p11b\T11.11\run is on Norton's list of exclusions
+08:55:17 NORTON: if one of its windows appears in this or a later step: press nothing in it, restore nothing. Stop the step by writing the file <papers>\p11b\T11.11\run\stop.txt, note the time and the window's words, and report. Never work around it.
+08:55:18 PASS the heavy slot is free: FREE 2026-12-26T08:55:18.0655293+01:00 (0 grep filters left out)
+08:55:18 PASS no test run and no WSL on this PC
+08:55:18 PASS <stage folder>\ is a drive root
+08:55:18 PASS exactly one app at the root: HilbertRaum-0.1.65-e2e-portable.exe
+08:55:18 PASS the app's sha256 is the pinned one (0.1.65-e2e)
+08:55:18 PASS no stage B process runs
+08:55:18 PASS no open copy of the workspace is left
+08:55:18 PASS no app holds the walk profile
+08:55:33 PASS the launch guard: the main process names '%APPDATA%\@hilbertraum\desktop-walk'
+08:55:33 PASS the launch guard: 3 child processes, all on the walk profile
+08:55:33 PASS unpacked in this run's TEMP
+08:55:33 BX 0.1.65-e2e: stub 14380, main 29464, window 'HilbertRaum' after 13431 ms
+08:55:36 page english ok
+08:55:36 PASS the workspace is locked at the start (the unlock card shows)
+08:55:43 page unlock ok
+08:55:43 PASS update.log: startup version=0.1.65-e2e
+08:55:43 PASS update.log: unlock result=ok
+08:55:43 page inventory ok
+08:55:43 PASS the app says version 0.1.65-e2e
+08:55:43 PASS 10 documents, all ready
+08:55:43 PASS the scanned invoice keeps its recognised text
+08:55:43 PASS the stored chat 'When did the Tidewater bridge open?' cites tidewater-bridge.pdf
+08:55:43 PASS the stored chat 'What time does the Moorfield library close on Fridays?' cites moorfield-library.docx
+08:55:43 PASS the stored chat 'Wie lautet die Rechnungsnummer der Rechnung?' cites rechnung-scan.pdf
+08:55:43 PASS the user's own model definition is listed
+08:55:43 PASS the chosen model is qwen3-4b-instruct-q4
+08:55:43 PASS the user's own skill is there and on
+08:55:43 PASS the admin policy is read (model downloads allowed)
+08:55:43 PASS the Kit's support month is read (2031-06)
+08:55:43 PASS R1 : its engine is b9849, current (expected b9849, current)
+08:55:43 PASS no update is prepared, no notice stands
+08:55:45 page previews ok
+08:55:48 page updatesTab ok
+08:55:49 page shot ok
+08:55:53 page model ok
+08:55:53 TIME model start: 3955 ms on gpu NVIDIA GeForce GTX 1070 Ti
+08:55:57 page ask ok
+08:55:57 TIME question to answer: 3829 ms; answer: Die Rechnungsnummer der Rechnung ist 2026-0042 [S2].
+08:55:58 PASS R1 on b9849 : the engine runs from runtime\llama.cpp\win
+08:55:58 PASS R1 on b9849 : the answer holds the invoice number and cites the scan
+08:55:58 page stopModel ok
+08:56:02 page home ok
+08:56:03 page shot ok
+08:56:03 close BX 0.1.65-e2e: posted
+08:56:04 clean end after 1 s
+08:56:04 PASS BX 0.1.65-e2e ended clean
+08:56:05 snapshot SB-1a-tree : 186 entries
+08:56:05 PASS user files unchanged, SB-1a (75 rows)
+08:56:05 PASS the buyer profile was not touched (SB-1a)
+08:56:27 the rest of D:\ : 15329 entries in 22 s
+08:56:27 PASS nothing outside <stage folder>\ changed (SB-1a)
+08:56:27 RESULT SB-1a PASS : 33 checks passed, 0 failed, 70 s
+
+=== SB-1b
+08:56:28 SB-1b begins, 2026-12-26, root <stage folder>\
+08:56:29 PASS the heavy slot is free: FREE 2026-12-26T08:56:29.0147710+01:00 (0 grep filters left out)
+08:56:29 PASS no test run and no WSL on this PC
+08:56:29 PASS <stage folder>\ is a drive root
+08:56:29 PASS exactly one app at the root: HilbertRaum-0.1.65-e2e-portable.exe
+08:56:29 PASS the app's sha256 is the pinned one (0.1.65-e2e)
+08:56:29 PASS no stage B process runs
+08:56:29 PASS no open copy of the workspace is left
+08:56:29 PASS no app holds the walk profile
+08:56:29 PASS the start file is the pinned one
+08:56:29 the start file ended with 0 after 98 ms
+08:56:29 PASS the start file's exit code is 0
+08:56:44 PASS the launch guard: the main process names ''
+08:56:44 PASS the launch guard: 3 child processes, all on the walk profile
+08:56:44 PASS unpacked in this run's TEMP
+08:56:44 SF 0.1.65-e2e: stub 29260, main 29252, window 'HilbertRaum' after 13782 ms
+08:56:47 pressed 'Unlock' (UI Automation, no mouse)
+08:56:48 unlocked (the sidebar shows)
+08:56:48 picture of the window: front, saved 1100x760
+08:56:48 PASS update.log: startup version=0.1.65-e2e
+08:56:48 close SF 0.1.65-e2e: posted
+08:56:49 clean end after 1 s
+08:56:49 PASS SF 0.1.65-e2e ended clean
+08:56:50 snapshot SB-1b-tree : 186 entries
+08:56:50 PASS user files unchanged, SB-1b (75 rows)
+08:56:50 PASS the buyer profile was not touched (SB-1b)
+08:57:10 the rest of D:\ : 15329 entries in 20 s
+08:57:10 PASS nothing outside <stage folder>\ changed (SB-1b)
+08:57:10 RESULT SB-1b PASS : 18 checks passed, 0 failed, 43 s
+
+=== SB-1c
+08:57:11 SB-1c begins, 2026-12-26, root <stage folder>\
+08:57:12 PASS the heavy slot is free: FREE 2026-12-26T08:57:12.2845831+01:00 (0 grep filters left out)
+08:57:12 PASS no test run and no WSL on this PC
+08:57:12 PASS <stage folder>\ is a drive root
+08:57:12 PASS exactly one app at the root: HilbertRaum-0.1.65-e2e-portable.exe
+08:57:12 PASS the app's sha256 is the pinned one (0.1.65-e2e)
+08:57:13 PASS no stage B process runs
+08:57:13 PASS no open copy of the workspace is left
+08:57:13 PASS no app holds the walk profile
+08:57:27 PASS the launch guard: the main process names '%APPDATA%\@hilbertraum\desktop-walk'
+08:57:27 PASS the launch guard: 3 child processes, all on the walk profile
+08:57:27 PASS unpacked in this run's TEMP
+08:57:28 BX 0.1.65-e2e: stub 16956, main 11540, window 'HilbertRaum' after 13460 ms
+08:57:28 page english ok
+08:57:28 PASS the workspace is locked at the start (the unlock card shows)
+08:57:33 page unlock ok
+08:57:33 PASS update.log: startup version=0.1.65-e2e
+08:57:33 PASS update.log: unlock result=ok
+08:57:35 page clickImport ok
+08:57:38 PASS the file window answered: closed-by-enter
+08:57:41 page waitStaged ok
+08:57:41 PASS the update file is checked and prepared: version 0.1.67-e2e
+08:57:41 TIME import, file window answered to prepared: 6346 ms
+08:57:41 PASS the prepared app is vB, byte for byte
+08:57:42 page body ok
+08:57:42 page shot ok
+08:57:42 PASS Settings names the prepared version
+08:57:45 page discard ok
+08:57:45 PASS after "Don't install this update" nothing is prepared on the drive
+08:57:45 close BX 0.1.65-e2e: posted
+08:57:48 clean end after 3 s
+08:57:48 PASS BX 0.1.65-e2e ended clean
+08:57:49 snapshot SB-1c-tree : 187 entries
+08:57:49 PASS user files unchanged, SB-1c (75 rows)
+08:57:49 PASS the buyer profile was not touched (SB-1c)
+08:58:09 the rest of D:\ : 15329 entries in 20 s
+08:58:09 PASS nothing outside <stage folder>\ changed (SB-1c)
+08:58:09 RESULT SB-1c PASS : 23 checks passed, 0 failed, 58 s
+
+=== SB-2
+08:58:10 SB-2 begins, 2026-12-26, root <stage folder>\
+08:58:11 PASS the heavy slot is free: FREE 2026-12-26T08:58:11.3441430+01:00 (0 grep filters left out)
+08:58:11 PASS no test run and no WSL on this PC
+08:58:11 PASS <stage folder>\ is a drive root
+08:58:11 PASS exactly one app at the root: HilbertRaum-0.1.65-e2e-portable.exe
+08:58:12 PASS the app's sha256 is the pinned one (0.1.65-e2e)
+08:58:12 PASS no stage B process runs
+08:58:12 PASS no open copy of the workspace is left
+08:58:12 PASS no app holds the walk profile
+08:58:26 PASS the launch guard: the main process names '%APPDATA%\@hilbertraum\desktop-walk'
+08:58:26 PASS the launch guard: 3 child processes, all on the walk profile
+08:58:26 PASS unpacked in this run's TEMP
+08:58:26 BX 0.1.65-e2e: stub 30136, main 14852, window 'HilbertRaum' after 13501 ms
+08:58:27 page english ok
+08:58:27 PASS the workspace is locked at the start (the unlock card shows)
+08:58:28 page clickImport ok
+08:58:30 PASS the file window answered: closed-by-enter
+08:58:33 page waitStaged ok
+08:58:33 PASS the update file is checked and prepared: version 0.1.67-e2e
+08:58:33 TIME import, file window answered to prepared: 5524 ms
+08:58:34 PASS the prepared app is vB, byte for byte
+08:58:34 page body ok
+08:58:35 page shot ok
+08:58:35 PASS the workspace is still locked after the import
+08:58:35 PASS the workspace file is untouched by the import
+08:58:38 page restart ok
+08:58:38   +107 ms r1-app win32 handoff-spawned version=0.1.67-e2e t=2026-12-26T07:58:35Z
+08:58:38   +200 ms r1-app win32 handoff-started version=0.1.67-e2e ms=119 t=2026-12-26T07:58:35Z
+08:58:38   +422 ms apply-0.1.67-e2e win32 started by=app d="26.12.2026  8:58:36,21"
+08:58:38   +915 ms apply-0.1.67-e2e win32 waited attempts=30 d="26.12.2026  8:58:36,69"
+08:58:38   +1156 ms apply-0.1.67-e2e win32 journal mode=forward to=0.1.67-e2e d="26.12.2026  8:58:36,95"
+08:58:38   +1349 ms apply-0.1.67-e2e win32 moved os=win32 dir=out version=0.1.65-e2e d="26.12.2026  8:58:37,14"
+08:58:38   +1397 ms apply-0.1.67-e2e win32 moved os=win32 dir=in version=0.1.67-e2e d="26.12.2026  8:58:37,21"
+08:58:38   +2000 ms apply-0.1.67-e2e win32 launchers replaced=4 deferred=0 unsaved=0 d="26.12.2026  8:58:37,80"
+08:58:38   +2191 ms apply-0.1.67-e2e win32 result code=applied d="26.12.2026  8:58:37,99"
+08:58:38   +2318 ms apply-0.1.67-e2e win32 start os=win32 version=0.1.67-e2e d="26.12.2026  8:58:38,13"
+08:58:38 PASS the restart ran to the expected line (until)
+08:58:38 TIME press to the app's end: 3 ms; press to the apply's last watched line: 2351 ms
+08:58:51 PASS the launch guard: the main process names ''
+08:58:51 PASS the launch guard: 3 child processes, all on the walk profile
+08:58:51 PASS unpacked in this run's TEMP
+08:58:51 AP 0.1.67-e2e: stub 26900, main 28840, window 'HilbertRaum' after 12376 ms
+08:58:51 TIME press to vB's window: 14711 ms (read by 0.4 s polls)
+08:58:52 PASS H: the hand-off
+08:58:53 PASS T: the swap
+08:58:53 PASS CONF: vB confirmed itself
+08:58:54 PASS the hook: apps checked, old bytes saved, mirror reconciled (hand-edited doc counted as kept), record written
+08:58:54 PASS the mirror on the drive: 5 old files are vB's, the hand-edited one is as it was
+08:58:54 PASS the workspace file is untouched by the update (never unlocked so far)
+08:58:56 pressed 'Unlock' (UI Automation, no mouse)
+08:58:57 unlocked (the sidebar shows)
+08:58:57 picture of the window: front, saved 1100x760
+08:58:57 PASS Home says it was updated to version 0.1.67-e2e
+08:58:57 close AP 0.1.67-e2e: posted
+08:58:58 clean end after 1 s
+08:58:58 PASS AP 0.1.67-e2e ended clean
+08:58:59 snapshot SB-2-tree : 212 entries
+08:59:08 PASS user files unchanged, SB-2 (75 rows, models hashed)
+08:59:08 PASS the buyer profile was not touched (SB-2)
+08:59:27 the rest of D:\ : 15329 entries in 19 s
+08:59:27 PASS nothing outside <stage folder>\ changed (SB-2)
+08:59:27 RESULT SB-2 PASS : 32 checks passed, 0 failed, 78 s
+
+=== SB-3
+08:59:28 SB-3 begins, 2026-12-26, root <stage folder>\
+08:59:29 PASS the heavy slot is free: FREE 2026-12-26T08:59:29.9484218+01:00 (0 grep filters left out)
+08:59:30 PASS no test run and no WSL on this PC
+08:59:30 PASS <stage folder>\ is a drive root
+08:59:30 PASS exactly one app at the root: HilbertRaum-0.1.67-e2e-portable.exe
+08:59:30 PASS the app's sha256 is the pinned one (0.1.67-e2e)
+08:59:30 PASS no stage B process runs
+08:59:30 PASS no open copy of the workspace is left
+08:59:30 PASS no app holds the walk profile
+08:59:44 PASS the launch guard: the main process names '%APPDATA%\@hilbertraum\desktop-walk'
+08:59:44 PASS the launch guard: 3 child processes, all on the walk profile
+08:59:44 PASS unpacked in this run's TEMP
+08:59:44 BX 0.1.67-e2e: stub 3740, main 29468, window 'HilbertRaum' after 12331 ms
+08:59:44 page english ok
+08:59:44 PASS the workspace is locked at the start (the unlock card shows)
+08:59:48 page unlock ok
+08:59:48 PASS update.log: startup version=0.1.67-e2e
+08:59:48 PASS update.log: unlock result=ok
+08:59:52 page home ok
+08:59:52 page shot ok
+08:59:53 page inventory ok
+08:59:53 PASS the app says version 0.1.67-e2e
+08:59:53 PASS 10 documents, all ready
+08:59:53 PASS the scanned invoice keeps its recognised text
+08:59:53 PASS the stored chat 'When did the Tidewater bridge open?' cites tidewater-bridge.pdf
+08:59:53 PASS the stored chat 'What time does the Moorfield library close on Fridays?' cites moorfield-library.docx
+08:59:53 PASS the stored chat 'Wie lautet die Rechnungsnummer der Rechnung?' cites rechnung-scan.pdf
+08:59:53 PASS the user's own model definition is listed
+08:59:53 PASS the chosen model is qwen3-4b-instruct-q4
+08:59:53 PASS the user's own skill is there and on
+08:59:53 PASS the admin policy is read (model downloads allowed)
+08:59:53 PASS the Kit's support month is read (2031-06)
+08:59:53 PASS documents identical to the first reading (ids, names, state, pieces, recognised text)
+08:59:53 PASS every earlier chat is there word for word (5)
+08:59:53 PASS the user's skills are identical
+08:59:53 PASS no model left the list
+08:59:53 PASS the last attempt: applied 0.1.67-e2e
+08:59:53 PASS Go back is offered to 0.1.65-e2e
+08:59:53 PASS no failure notice stands
+08:59:54 page previews ok
+08:59:54 PASS the text of three documents is identical to R1's reading
+08:59:54 PASS the new engine is offered: b9849 here, b12110 expected, into a folder of its own
+08:59:54 PASS Home's card "After the update" offers the new AI engine
+08:59:57 page updatesTab ok
+08:59:58 page shot ok
+08:59:58 PASS Settings shows how long security updates come
+08:59:58 PASS Settings offers "Go back"
+08:59:58 page support ok
+08:59:58 PASS the support details call every start file "same"
+09:00:02 page model ok
+09:00:02 TIME model start: 3992 ms on gpu NVIDIA GeForce GTX 1070 Ti
+09:00:06 page ask ok
+09:00:06 TIME question to answer: 3037 ms; answer: Die Rechnungsnummer der Rechnung ist 2026-0042 [S2].
+09:00:06 PASS vB on the old engine b9849, the offer left alone : the engine runs from runtime\llama.cpp\win
+09:00:06 PASS vB on the old engine b9849, the offer left alone : the answer holds the invoice number and cites the scan
+09:00:07 page stopModel ok
+09:00:11 page model ok
+09:00:12 page chat ok
+09:00:12 PASS a chat added under vB: A portable drive is a compact, removable storage device that allows users to store, carry, and transfer data between computers.
+09:00:13 page stopModel ok
+09:00:33 PASS nothing was installed by itself: runtime\llama.cpp is byte-identical after the session
+09:00:33 close BX 0.1.67-e2e: posted
+09:00:34 clean end after 1 s
+09:00:34 PASS BX 0.1.67-e2e ended clean
+09:00:35 snapshot SB-3-tree : 212 entries
+09:00:36 PASS user files unchanged, SB-3 (75 rows)
+09:00:36 PASS the buyer profile was not touched (SB-3)
+09:00:55 the rest of D:\ : 15329 entries in 19 s
+09:00:56 PASS nothing outside <stage folder>\ changed (SB-3)
+09:00:56 RESULT SB-3 PASS : 46 checks passed, 0 failed, 88 s
+
+=== SB-4a
+09:00:56 SB-4a begins, 2026-12-26, root <stage folder>\
+09:00:58 PASS the heavy slot is free: FREE 2026-12-26T09:00:58.0928482+01:00 (0 grep filters left out)
+09:00:58 PASS no test run and no WSL on this PC
+09:00:58 PASS <stage folder>\ is a drive root
+09:00:58 PASS exactly one app at the root: HilbertRaum-0.1.67-e2e-portable.exe
+09:00:58 PASS the app's sha256 is the pinned one (0.1.67-e2e)
+09:00:58 PASS no stage B process runs
+09:00:58 PASS no open copy of the workspace is left
+09:00:58 PASS no app holds the walk profile
+09:01:12 PASS the launch guard: the main process names '%APPDATA%\@hilbertraum\desktop-walk'
+09:01:12 PASS the launch guard: 3 child processes, all on the walk profile
+09:01:12 PASS unpacked in this run's TEMP
+09:01:12 BX 0.1.67-e2e: stub 27536, main 23424, window 'HilbertRaum' after 12265 ms
+09:01:12 page english ok
+09:01:12 PASS the workspace is locked at the start (the unlock card shows)
+09:01:16 page unlock ok
+09:01:16 PASS update.log: startup version=0.1.67-e2e
+09:01:16 PASS update.log: unlock result=ok
+09:01:17 page network ok
+09:01:17 page engine ok
+09:01:17 PASS the engine offer stands (b9849 to b12110)
+09:01:18 page plan ok
+09:01:18 PASS the app plans exactly the two pinned files of b12110 from github.com
+09:01:19 page engineAsk ok
+09:01:19 page shot ok
+09:01:19 PASS the question before the install names both addresses
+09:01:20 page engineConfirm ok
+09:01:37 page engineDone ok
+09:01:37 PASS the new engine is installed (the app says b12110, current)
+09:01:37 TIME engine by download, confirm to installed: 21 s; folders seen: win, mac, linux, win@b12110.download, win@b12110.new, win@b12110
+09:01:37 NETWORK github.com llama-b12110-bin-win-vulkan-x64.zip 37661146 B, sha256 9732a5e48887ca54d0bfe4af4324dc85fd56cd8cda19b52df3542fa6ebe6874f (the pins; SB-4c compares what came down with them)
+09:01:37 NETWORK github.com llama-b12110-bin-win-cpu-x64.zip 24708445 B, sha256 98901e327c252875accaf2d1bf364e10e868843b0b63468baad1aa945cdc5da2 (the pins; SB-4c compares what came down with them)
+09:01:38 page network ok
+09:01:39 PASS by download : every engine file from before is byte-identical, and only win@b12110 is new
+09:01:39 PASS by download : win@b12110 is whole (the marker's hashes, the safety net too)
+09:01:39 win@b12110 holds 105 files
+09:01:39 PASS by download : the drive's engine list is now vB's
+09:01:40 page recheck ok
+09:01:40 PASS by download : the app's own engine check finds no problem
+09:01:43 page home ok
+09:01:44 page shot ok
+09:01:48 page model ok
+09:01:48 TIME model start: 4057 ms on gpu NVIDIA GeForce GTX 1070 Ti
+09:01:52 page ask ok
+09:01:52 TIME question to answer: 3004 ms; answer: Die Rechnungsnummer der Rechnung ist 2026-0042 [S2].
+09:01:52 PASS vB on b12110 : the engine runs from runtime\llama.cpp\win@b12110
+09:01:52 PASS vB on b12110 : the answer holds the invoice number and cites the scan
+09:01:53 page stopModel ok
+09:01:53 close BX 0.1.67-e2e: posted
+09:01:54 clean end after 1 s
+09:01:54 PASS BX 0.1.67-e2e ended clean
+09:01:55 PASS the heavy slot is free: FREE 2026-12-26T09:01:55.6627202+01:00 (0 grep filters left out)
+09:01:55 PASS no test run and no WSL on this PC
+09:01:55 PASS <stage folder>\ is a drive root
+09:01:55 PASS exactly one app at the root: HilbertRaum-0.1.67-e2e-portable.exe
+09:01:56 PASS the app's sha256 is the pinned one (0.1.67-e2e)
+09:01:56 PASS no stage B process runs
+09:01:56 PASS no open copy of the workspace is left
+09:01:56 PASS no app holds the walk profile
+09:02:11 PASS the launch guard: the main process names '%APPDATA%\@hilbertraum\desktop-walk'
+09:02:11 PASS the launch guard: 3 child processes, all on the walk profile
+09:02:11 PASS unpacked in this run's TEMP
+09:02:11 BX 0.1.67-e2e: stub 31360, main 29220, window 'HilbertRaum' after 13950 ms
+09:02:11 page english ok
+09:02:11 PASS the workspace is locked at the start (the unlock card shows)
+09:02:15 page unlock ok
+09:02:15 PASS update.log: startup version=0.1.67-e2e
+09:02:15 PASS update.log: unlock result=ok
+09:02:16 page inventory ok
+09:02:16 PASS a fresh start of vB : its engine is b12110, current (expected b12110, current)
+09:02:16 PASS a fresh start of vB : the app's network switch is off (False)
+09:02:19 page home ok
+09:02:19 PASS a fresh start offers no engine any more
+09:02:24 page model ok
+09:02:24 TIME model start: 3678 ms on gpu NVIDIA GeForce GTX 1070 Ti
+09:02:27 page ask ok
+09:02:27 TIME question to answer: 2666 ms; answer: Die Rechnungsnummer der Rechnung ist 2026-0042 [S2].
+09:02:27 PASS a fresh start of vB on b12110 : the engine runs from runtime\llama.cpp\win@b12110
+09:02:27 PASS a fresh start of vB on b12110 : the answer holds the invoice number and cites the scan
+09:02:28 page stopModel ok
+09:02:28 close BX 0.1.67-e2e: posted
+09:02:29 clean end after 1 s
+09:02:29 PASS BX 0.1.67-e2e ended clean
+09:02:29 PASS the engine folders are byte-identical after both sessions
+09:02:31 snapshot SB-4a-tree : 319 entries
+09:02:31 PASS user files unchanged, SB-4a (75 rows)
+09:02:31 PASS the buyer profile was not touched (SB-4a)
+09:02:51 the rest of D:\ : 15329 entries in 19 s
+09:02:51 PASS nothing outside <stage folder>\ changed (SB-4a)
+09:02:51 RESULT SB-4a PASS : 49 checks passed, 0 failed, 115 s
+
+=== SB-4c
+09:02:52 SB-4c begins, 2026-12-26, root <stage folder>\
+09:02:52 PASS inputs\engine-files\llama-b12110-bin-win-vulkan-x64.zip has its pinned hash
+09:02:54 PASS inputs\engine-files\llama-b12110-bin-win-cpu-x64.zip has its pinned hash
+09:02:55 PASS win@b12110 from the download is the two pinned archives, file for file and byte for byte (103 files; llama-connect.exe left out by design)
+09:02:55 RESULT SB-4c PASS : 3 checks passed, 0 failed, 3 s
+
+=== SB-5a
+09:02:56 SB-5a begins, 2026-12-26, root <stage folder>\
+09:02:58 PASS the heavy slot is free: FREE 2026-12-26T09:02:57.9967980+01:00 (0 grep filters left out)
+09:02:58 PASS no test run and no WSL on this PC
+09:02:58 PASS <stage folder>\ is a drive root
+09:02:58 PASS exactly one app at the root: HilbertRaum-0.1.67-e2e-portable.exe
+09:02:58 PASS the app's sha256 is the pinned one (0.1.67-e2e)
+09:02:58 PASS no stage B process runs
+09:02:58 PASS no open copy of the workspace is left
+09:02:58 PASS no app holds the walk profile
+09:03:13 PASS the launch guard: the main process names '%APPDATA%\@hilbertraum\desktop-walk'
+09:03:13 PASS the launch guard: 3 child processes, all on the walk profile
+09:03:13 PASS unpacked in this run's TEMP
+09:03:13 BX 0.1.67-e2e: stub 21392, main 12988, window 'HilbertRaum' after 13950 ms
+09:03:14 page english ok
+09:03:14 PASS the workspace is locked at the start (the unlock card shows)
+09:03:18 page unlock ok
+09:03:18 PASS update.log: startup version=0.1.67-e2e
+09:03:18 PASS update.log: unlock result=ok
+09:03:21 page updatesTab ok
+09:03:22 page shot ok
+09:03:25 page restart ok
+09:03:25   +61 ms r1-app win32 go-back version=0.1.67-e2e to=0.1.65-e2e t=2026-12-26T08:03:22Z
+09:03:25   +625 ms r1-app win32 release-written version=0.1.65-e2e seen=0.1.67-e2e by=go-back result=written t=2026-12-26T08:03:23Z
+09:03:25   +747 ms r1-app win32 content-restored version=0.1.65-e2e restored=5 removed=0 kept=0 failed=0 t=2026-12-26T08:03:23Z
+09:03:25   +810 ms r1-app win32 handoff-spawned version=0.1.67-e2e t=2026-12-26T08:03:23Z
+09:03:25   +905 ms r1-app win32 handoff-started version=0.1.67-e2e ms=123 t=2026-12-26T08:03:23Z
+09:03:25   +1187 ms apply-0.1.67-e2e win32 started by=app d="26.12.2026  9:03:23,85"
+09:03:25   +1783 ms apply-0.1.67-e2e win32 waited attempts=36 d="26.12.2026  9:03:24,45"
+09:03:25   +2075 ms apply-0.1.67-e2e win32 journal mode=back to=0.1.65-e2e d="26.12.2026  9:03:24,74"
+09:03:25   +2274 ms apply-0.1.67-e2e win32 moved os=win32 dir=out version=0.1.67-e2e d="26.12.2026  9:03:24,90"
+09:03:25   +2370 ms apply-0.1.67-e2e win32 moved os=win32 dir=in version=0.1.65-e2e d="26.12.2026  9:03:25,02"
+09:03:25   +2418 ms apply-0.1.67-e2e win32 launchers replaced=0 deferred=0 unsaved=0 d="26.12.2026  9:03:25,08"
+09:03:25   +2465 ms apply-0.1.67-e2e win32 result code=went-back d="26.12.2026  9:03:25,14"
+09:03:25   +2656 ms apply-0.1.67-e2e win32 start os=win32 version=0.1.65-e2e d="26.12.2026  9:03:25,29"
+09:03:25 PASS the restart ran to the expected line (until)
+09:03:25 TIME press to the app's end: 18 ms; press to the apply's last watched line: 2657 ms
+09:03:25 the question: Go back to version 0.1.65-e2e? HilbertRaum closes now to go back to the previous version, and then opens again by itself. This can take a few minutes. During that time no HilbertRaum window is open, and nothing on the screen shows that this is running; that is normal. Don’t unplug the drive until Hilbe […]
+09:03:40 PASS the launch guard: the main process names ''
+09:03:40 PASS the launch guard: 3 child processes, all on the walk profile
+09:03:40 PASS unpacked in this run's TEMP
+09:03:40 AP 0.1.65-e2e: stub 9080, main 28876, window 'HilbertRaum' after 14487 ms
+09:03:40 TIME press to R1's window: 17118 ms
+09:03:40 PASS H: the hand-off back
+09:03:40 PASS update.log once: r1-app win32 go-back version=0.1.67-e2e to=0.1.65-e2e
+09:03:40 PASS update.log once: r1-app win32 release-written version=0.1.65-e2e seen=0.1.67-e2e by=go-back result=written
+09:03:40 PASS update.log once: r1-app win32 content-restored version=0.1.65-e2e restored=5 removed=0 kept=0 failed=0
+09:03:40 PASS update.log once: apply-0.1.67-e2e win32 journal mode=back to=0.1.65-e2e
+09:03:40 PASS update.log once: apply-0.1.67-e2e win32 moved os=win32 dir=out version=0.1.67-e2e
+09:03:40 PASS update.log once: apply-0.1.67-e2e win32 moved os=win32 dir=in version=0.1.65-e2e
+09:03:40 PASS update.log once: apply-0.1.67-e2e win32 launchers replaced=0 deferred=0 unsaved=0
+09:03:40 PASS update.log once: apply-0.1.67-e2e win32 result code=went-back
+09:03:40 PASS update.log once: apply-0.1.67-e2e win32 start os=win32 version=0.1.65-e2e
+09:03:41 PASS the root after "Go back"
+09:03:42 PASS "Go back" leaves every engine folder byte-identical
+09:03:44 pressed 'Unlock' (UI Automation, no mouse)
+09:03:45 unlocked (the sidebar shows)
+09:03:45 picture of the window: front, saved 1100x760
+09:03:45 PASS R1 says it is back, as you chose
+09:03:45 close AP 0.1.65-e2e: posted
+09:03:47 clean end after 2 s
+09:03:47 PASS AP 0.1.65-e2e ended clean
+09:03:49 snapshot SB-5a-tree : 317 entries
+09:03:57 PASS user files unchanged, SB-5a (75 rows, models hashed)
+09:03:57 PASS the buyer profile was not touched (SB-5a)
+09:04:16 the rest of D:\ : 15329 entries in 20 s
+09:04:17 PASS nothing outside <stage folder>\ changed (SB-5a)
+09:04:17 RESULT SB-5a PASS : 35 checks passed, 0 failed, 81 s
+
+=== SB-5b
+09:04:17 SB-5b begins, 2026-12-26, root <stage folder>\
+09:04:19 PASS the heavy slot is free: FREE 2026-12-26T09:04:19.7313811+01:00 (0 grep filters left out)
+09:04:20 PASS no test run and no WSL on this PC
+09:04:20 PASS <stage folder>\ is a drive root
+09:04:20 PASS exactly one app at the root: HilbertRaum-0.1.65-e2e-portable.exe
+09:04:20 PASS the app's sha256 is the pinned one (0.1.65-e2e)
+09:04:20 PASS no stage B process runs
+09:04:20 PASS no open copy of the workspace is left
+09:04:20 PASS no app holds the walk profile
+09:04:35 PASS the launch guard: the main process names '%APPDATA%\@hilbertraum\desktop-walk'
+09:04:35 PASS the launch guard: 3 child processes, all on the walk profile
+09:04:35 PASS unpacked in this run's TEMP
+09:04:35 BX 0.1.65-e2e: stub 29104, main 33784, window 'HilbertRaum' after 13499 ms
+09:04:35 page english ok
+09:04:35 PASS the workspace is locked at the start (the unlock card shows)
+09:04:39 page unlock ok
+09:04:39 PASS update.log: startup version=0.1.65-e2e
+09:04:39 PASS update.log: unlock result=ok
+09:04:40 page inventory ok
+09:04:40 PASS the app says version 0.1.65-e2e
+09:04:40 PASS 10 documents, all ready
+09:04:40 PASS the scanned invoice keeps its recognised text
+09:04:40 PASS the stored chat 'When did the Tidewater bridge open?' cites tidewater-bridge.pdf
+09:04:40 PASS the stored chat 'What time does the Moorfield library close on Fridays?' cites moorfield-library.docx
+09:04:40 PASS the stored chat 'Wie lautet die Rechnungsnummer der Rechnung?' cites rechnung-scan.pdf
+09:04:40 PASS the user's own model definition is listed
+09:04:40 PASS the chosen model is qwen3-4b-instruct-q4
+09:04:40 PASS the user's own skill is there and on
+09:04:40 PASS the admin policy is read (model downloads allowed)
+09:04:40 PASS the Kit's support month is read (2031-06)
+09:04:40 PASS documents identical to the first reading (ids, names, state, pieces, recognised text)
+09:04:40 PASS every earlier chat is there word for word (6)
+09:04:40 PASS the user's skills are identical
+09:04:40 PASS no model left the list
+09:04:40 PASS the last attempt: went-back
+09:04:40 PASS no "Go back" and no warning about a newer drive
+09:04:40 PASS the chat added under vB is there with its answer
+09:04:40 PASS R1 after the way back : its engine is b9849, current (expected b9849, current)
+09:04:40 PASS R1 after the way back : the app's network switch is off (False)
+09:04:43 page updatesTab ok
+09:04:44 page shot ok
+09:04:48 page model ok
+09:04:48 TIME model start: 3963 ms on gpu NVIDIA GeForce GTX 1070 Ti
+09:04:52 page ask ok
+09:04:52 TIME question to answer: 3283 ms; answer: Die Rechnungsnummer der Rechnung ist 2026-0042 [S2].
+09:04:52 PASS R1 after the way back, on its own b9849 : the engine runs from runtime\llama.cpp\win
+09:04:52 PASS R1 after the way back, on its own b9849 : the answer holds the invoice number and cites the scan
+09:04:53 page stopModel ok
+09:04:53 close BX 0.1.65-e2e: posted
+09:04:54 clean end after 1 s
+09:04:54 PASS BX 0.1.65-e2e ended clean
+09:04:55 PASS R1 changed no engine folder
+09:04:56 snapshot SB-5b-tree : 317 entries
+09:04:57 PASS user files unchanged, SB-5b (75 rows)
+09:04:57 PASS the buyer profile was not touched (SB-5b)
+09:05:16 the rest of D:\ : 15329 entries in 19 s
+09:05:16 PASS nothing outside <stage folder>\ changed (SB-5b)
+09:05:16 RESULT SB-5b PASS : 41 checks passed, 0 failed, 59 s
+
+=== SB-6
+09:05:17 SB-6 begins, 2026-12-26, root <stage folder>\
+09:05:19 PASS the heavy slot is free: FREE 2026-12-26T09:05:19.5608722+01:00 (0 grep filters left out)
+09:05:19 PASS no test run and no WSL on this PC
+09:05:19 PASS <stage folder>\ is a drive root
+09:05:19 PASS exactly one app at the root: HilbertRaum-0.1.65-e2e-portable.exe
+09:05:20 PASS the app's sha256 is the pinned one (0.1.65-e2e)
+09:05:20 PASS no stage B process runs
+09:05:20 PASS no open copy of the workspace is left
+09:05:20 PASS no app holds the walk profile
+09:05:35 PASS the launch guard: the main process names '%APPDATA%\@hilbertraum\desktop-walk'
+09:05:35 PASS the launch guard: 3 child processes, all on the walk profile
+09:05:35 PASS unpacked in this run's TEMP
+09:05:35 BX 0.1.65-e2e: stub 6476, main 13940, window 'HilbertRaum' after 14399 ms
+09:05:36 page english ok
+09:05:36 PASS the workspace is locked at the start (the unlock card shows)
+09:05:40 page unlock ok
+09:05:40 PASS update.log: startup version=0.1.65-e2e
+09:05:40 PASS update.log: unlock result=ok
+09:05:42 page clickImport ok
+09:05:44 PASS the file window answered: closed-by-enter
+09:05:47 page waitStaged ok
+09:05:47 PASS the update file is checked and prepared: version 0.1.67-e2e
+09:05:47 TIME import, file window answered to prepared: 5517 ms
+09:05:48 PASS the same file is taken again: the prepared app is vB
+09:05:54 page restart ok
+09:05:54   +1112 ms r1-app win32 handoff-spawned version=0.1.67-e2e t=2026-12-26T08:05:49Z
+09:05:54   +1553 ms r1-app win32 handoff-started version=0.1.67-e2e ms=375 t=2026-12-26T08:05:50Z
+09:05:54   +2523 ms apply-0.1.67-e2e win32 started by=app d="26.12.2026  9:05:51,41"
+09:05:54   +3489 ms apply-0.1.67-e2e win32 waited attempts=0 d="26.12.2026  9:05:52,38"
+09:05:54   +4106 ms apply-0.1.67-e2e win32 journal mode=forward to=0.1.67-e2e d="26.12.2026  9:05:52,99"
+09:05:54   +4343 ms apply-0.1.67-e2e win32 moved os=win32 dir=out version=0.1.65-e2e d="26.12.2026  9:05:53,22"
+09:05:54   +4407 ms apply-0.1.67-e2e win32 moved os=win32 dir=in version=0.1.67-e2e d="26.12.2026  9:05:53,29"
+09:05:54   +5154 ms apply-0.1.67-e2e win32 launchers replaced=4 deferred=0 unsaved=0 d="26.12.2026  9:05:54,00"
+09:05:54   +5342 ms apply-0.1.67-e2e win32 result code=applied d="26.12.2026  9:05:54,19"
+09:05:54   +5485 ms apply-0.1.67-e2e win32 start os=win32 version=0.1.67-e2e d="26.12.2026  9:05:54,34"
+09:05:54 PASS the restart ran to the expected line (until)
+09:05:54 TIME press to the app's end: 12 ms; press to the apply's last watched line: 5486 ms
+09:06:08 PASS the launch guard: the main process names ''
+09:06:08 PASS the launch guard: 3 child processes, all on the walk profile
+09:06:08 PASS unpacked in this run's TEMP
+09:06:08 AP 0.1.67-e2e: stub 32000, main 32288, window 'HilbertRaum' after 13301 ms
+09:06:08 TIME press to vB's window: 18771 ms (read by 0.4 s polls)
+09:06:09 PASS H: the hand-off
+09:06:10 PASS T: the swap
+09:06:10 PASS CONF: vB confirmed itself
+09:06:11 PASS the hook: apps checked, old bytes saved, mirror reconciled (hand-edited doc counted as kept), record written
+09:06:11 PASS the mirror on the drive: 5 old files are vB's, the hand-edited one is as it was
+09:06:11 close AP 0.1.67-e2e: posted
+09:06:12 clean end after 1 s
+09:06:12 PASS AP 0.1.67-e2e ended clean
+09:06:13 PASS the heavy slot is free: FREE 2026-12-26T09:06:13.2005949+01:00 (0 grep filters left out)
+09:06:13 PASS no test run and no WSL on this PC
+09:06:13 PASS <stage folder>\ is a drive root
+09:06:13 PASS exactly one app at the root: HilbertRaum-0.1.67-e2e-portable.exe
+09:06:13 PASS the app's sha256 is the pinned one (0.1.67-e2e)
+09:06:13 PASS no stage B process runs
+09:06:13 PASS no open copy of the workspace is left
+09:06:13 PASS no app holds the walk profile
+09:06:29 PASS the launch guard: the main process names '%APPDATA%\@hilbertraum\desktop-walk'
+09:06:29 PASS the launch guard: 3 child processes, all on the walk profile
+09:06:29 PASS unpacked in this run's TEMP
+09:06:29 BX 0.1.67-e2e: stub 11380, main 388, window 'HilbertRaum' after 14340 ms
+09:06:29 page english ok
+09:06:29 PASS the workspace is locked at the start (the unlock card shows)
+09:06:33 page unlock ok
+09:06:33 PASS update.log: startup version=0.1.67-e2e
+09:06:33 PASS update.log: unlock result=ok
+09:06:34 page inventory ok
+09:06:34 PASS the app says version 0.1.67-e2e
+09:06:34 PASS 10 documents, all ready
+09:06:34 PASS the scanned invoice keeps its recognised text
+09:06:34 PASS the stored chat 'When did the Tidewater bridge open?' cites tidewater-bridge.pdf
+09:06:34 PASS the stored chat 'What time does the Moorfield library close on Fridays?' cites moorfield-library.docx
+09:06:34 PASS the stored chat 'Wie lautet die Rechnungsnummer der Rechnung?' cites rechnung-scan.pdf
+09:06:34 PASS the user's own model definition is listed
+09:06:34 PASS the chosen model is qwen3-4b-instruct-q4
+09:06:34 PASS the user's own skill is there and on
+09:06:34 PASS the admin policy is read (model downloads allowed)
+09:06:34 PASS the Kit's support month is read (2031-06)
+09:06:34 PASS documents identical to the first reading (ids, names, state, pieces, recognised text)
+09:06:34 PASS every earlier chat is there word for word (10)
+09:06:34 PASS the user's skills are identical
+09:06:34 PASS no model left the list
+09:06:34 PASS vB, which installed it before : its engine is b12110, current (expected b12110, current)
+09:06:34 PASS vB again : the app's network switch is off (False)
+09:06:38 page home ok
+09:06:38 page shot ok
+09:06:38 PASS no engine is offered a second time
+09:06:42 page model ok
+09:06:42 TIME model start: 3692 ms on gpu NVIDIA GeForce GTX 1070 Ti
+09:06:45 page ask ok
+09:06:45 TIME question to answer: 2652 ms; answer: Die Rechnungsnummer der Rechnung ist 2026-0042 [S2].
+09:06:45 PASS vB again on b12110 : the engine runs from runtime\llama.cpp\win@b12110
+09:06:45 PASS vB again on b12110 : the answer holds the invoice number and cites the scan
+09:06:46 page stopModel ok
+09:06:46 close BX 0.1.67-e2e: posted
+09:06:48 clean end after 2 s
+09:06:48 PASS BX 0.1.67-e2e ended clean
+09:06:49 PASS no engine was installed again: the folders are byte-identical
+09:06:50 snapshot SB-6-tree : 319 entries
+09:06:59 PASS user files unchanged, SB-6 (75 rows, models hashed)
+09:06:59 PASS the buyer profile was not touched (SB-6)
+09:07:18 the rest of D:\ : 15329 entries in 19 s
+09:07:19 PASS nothing outside <stage folder>\ changed (SB-6)
+09:07:19 RESULT SB-6 PASS : 66 checks passed, 0 failed, 121 s
+
+=== SB-8
+09:07:19 SB-8 begins, 2026-12-26, root <stage folder>\
+09:07:20 PASS the heavy slot is free: FREE 2026-12-26T09:07:20.8158105+01:00 (0 grep filters left out)
+09:07:21 PASS no test run and no WSL on this PC
+09:07:21 PASS <stage folder>\copy-s\ is a drive root
+09:07:21 PASS exactly one app at the root: HilbertRaum-0.1.65-e2e-portable.exe
+09:07:21 PASS the app's sha256 is the pinned one (0.1.65-e2e)
+09:07:21 PASS no stage B process runs
+09:07:21 PASS no open copy of the workspace is left
+09:07:21 PASS no app holds the walk profile
+09:07:38 PASS the launch guard: the main process names '%APPDATA%\@hilbertraum\desktop-walk'
+09:07:38 PASS the launch guard: 3 child processes, all on the walk profile
+09:07:38 PASS unpacked in this run's TEMP
+09:07:38 BX 0.1.65-e2e: stub 32224, main 7792, window 'HilbertRaum' after 15408 ms
+09:07:38 page english ok
+09:07:38 PASS the workspace is locked at the start (the unlock card shows)
+09:07:45 page unlock ok
+09:07:45 PASS update.log: startup version=0.1.65-e2e
+09:07:45 PASS update.log: unlock result=ok
+09:07:47 page clickImport ok
+09:07:49 PASS the file window answered: closed-by-enter
+09:07:52 page waitStaged ok
+09:07:52 PASS the update file is checked and prepared: version 0.1.67-e2e
+09:07:52 TIME import, file window answered to prepared: 5592 ms
+09:07:53 PASS the prepared app is the stub (it ends at once)
+09:07:57 page restart ok
+09:07:57   +607 ms r1-app win32 handoff-spawned version=0.1.67-e2e t=2026-12-26T08:07:54Z
+09:07:57   +756 ms r1-app win32 handoff-started version=0.1.67-e2e ms=125 t=2026-12-26T08:07:54Z
+09:07:57   +1069 ms apply-0.1.67-e2e win32 started by=app d="26.12.2026  9:07:54,97"
+09:07:57   +1943 ms apply-0.1.67-e2e win32 waited attempts=46 d="26.12.2026  9:07:55,83"
+09:07:57   +2364 ms apply-0.1.67-e2e win32 journal mode=forward to=0.1.67-e2e d="26.12.2026  9:07:56,25"
+09:07:57   +2620 ms apply-0.1.67-e2e win32 moved os=win32 dir=out version=0.1.65-e2e d="26.12.2026  9:07:56,53"
+09:07:57   +2700 ms apply-0.1.67-e2e win32 moved os=win32 dir=in version=0.1.67-e2e d="26.12.2026  9:07:56,60"
+09:07:57   +3426 ms apply-0.1.67-e2e win32 launchers replaced=4 deferred=0 unsaved=0 d="26.12.2026  9:07:57,30"
+09:07:57   +3627 ms apply-0.1.67-e2e win32 result code=applied d="26.12.2026  9:07:57,53"
+09:07:57   +3774 ms apply-0.1.67-e2e win32 start os=win32 version=0.1.67-e2e d="26.12.2026  9:07:57,69"
+09:07:57 PASS the restart ran to the expected line (until)
+09:07:57 TIME press to the app's end: 8 ms; press to the apply's last watched line: 3775 ms
+09:07:57 PASS H: the hand-off
+09:07:58 PASS T: the swap (the stub stands at the root)
+09:07:58 PASS the update is not confirmed
+09:08:11 PASS nothing runs before start 1
+09:08:11 PASS the start file is the pinned one
+09:08:11 the start file ended with 0 after 146 ms
+09:08:11 PASS start 1 is counted
+09:08:26 PASS nothing runs before start 2
+09:08:26 PASS the start file is the pinned one
+09:08:26 the start file ended with 0 after 130 ms
+09:08:26 PASS start 2 is counted
+09:08:41 PASS nothing runs before start 3
+09:08:41 PASS the start file is the pinned one
+09:08:41 the start file ended with 0 after 393 ms
+09:08:41 PASS start 3 is counted
+09:08:41 PASS the third start falls back
+09:08:57 PASS the launch guard: the main process names ''
+09:08:57 PASS the launch guard: 3 child processes, all on the walk profile
+09:08:57 PASS unpacked in this run's TEMP
+09:08:57 SF 0.1.65-e2e: stub 6680, main 23408, window 'HilbertRaum' after 15127 ms
+09:08:57 PASS R1 stands at the root again, alone
+09:08:57 PASS the last result: fallback 0.1.67-e2e 153731961820806
+09:08:58 picture of the window: front, saved 1100x760
+09:08:58 close SF 0.1.65-e2e: posted
+09:09:00 clean end after 2 s
+09:09:00 PASS SF 0.1.65-e2e ended clean
+09:09:01 PASS the heavy slot is free: FREE 2026-12-26T09:09:01.0759070+01:00 (0 grep filters left out)
+09:09:01 PASS no test run and no WSL on this PC
+09:09:01 PASS <stage folder>\copy-s\ is a drive root
+09:09:01 PASS exactly one app at the root: HilbertRaum-0.1.65-e2e-portable.exe
+09:09:01 PASS the app's sha256 is the pinned one (0.1.65-e2e)
+09:09:01 PASS no stage B process runs
+09:09:01 PASS no open copy of the workspace is left
+09:09:01 PASS no app holds the walk profile
+09:09:18 PASS the launch guard: the main process names '%APPDATA%\@hilbertraum\desktop-walk'
+09:09:18 PASS the launch guard: 3 child processes, all on the walk profile
+09:09:18 PASS unpacked in this run's TEMP
+09:09:18 BX 0.1.65-e2e: stub 14776, main 19640, window 'HilbertRaum' after 15442 ms
+09:09:18 page english ok
+09:09:18 PASS the workspace is locked at the start (the unlock card shows)
+09:09:19 page status ok
+09:09:19 PASS R1's notice: UPD-FALLBACK
+09:09:19 page body ok
+09:09:20 page shot ok
+09:09:20 PASS the unlock card says in words what happened
+09:09:23 page unlock ok
+09:09:24 page support ok
+09:09:24 PASS the support details hold the fallback
+09:09:25 page inventory ok
+09:09:25 PASS the app says version 0.1.65-e2e
+09:09:25 PASS 10 documents, all ready
+09:09:25 PASS the scanned invoice keeps its recognised text
+09:09:25 PASS the stored chat 'When did the Tidewater bridge open?' cites tidewater-bridge.pdf
+09:09:25 PASS the stored chat 'What time does the Moorfield library close on Fridays?' cites moorfield-library.docx
+09:09:25 PASS the stored chat 'Wie lautet die Rechnungsnummer der Rechnung?' cites rechnung-scan.pdf
+09:09:25 PASS the user's own model definition is listed
+09:09:25 PASS the chosen model is qwen3-4b-instruct-q4
+09:09:25 PASS the user's own skill is there and on
+09:09:25 PASS the admin policy is read (model downloads allowed)
+09:09:25 PASS the Kit's support month is read (2031-06)
+09:09:25 PASS documents identical to the first reading (ids, names, state, pieces, recognised text)
+09:09:25 PASS every earlier chat is there word for word (5)
+09:09:25 PASS the user's skills are identical
+09:09:25 PASS no model left the list
+09:09:25 close BX 0.1.65-e2e: posted
+09:09:27 clean end after 2 s
+09:09:27 PASS BX 0.1.65-e2e ended clean
+09:09:28 snapshot SB-8-tree : 197 entries
+09:09:37 PASS user files unchanged, SB-8 (75 rows, models hashed)
+09:09:37 PASS the buyer profile was not touched (SB-8)
+09:09:57 the rest of D:\ : 15329 entries in 20 s
+09:09:57 PASS nothing outside <stage folder>\ changed (SB-8)
+09:09:57 RESULT SB-8 PASS : 71 checks passed, 0 failed, 158 s

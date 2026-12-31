@@ -1,0 +1,4 @@
+T6-O5 2026-12-22 00:25: run 09f8dd9f00a6, GitHub run 50918705687.
+linux (attempt 1, job 157181676759): builds.json, vB, vAp and the visit tar.gz sums all in the job log (joblog-linux.txt).
+darwin (attempt 2, job 157191830683): builds.json, vB, vAp, test-drive vA app, test-drive-vAp app, U-B file and the visit tar.gz sums all in the job log (joblog-macos.txt).
+Key: both builds.json multiKey = multi-key.pub of the run.

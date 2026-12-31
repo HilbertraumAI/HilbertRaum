@@ -30,12 +30,13 @@ export interface OcrInstall {
   /** The dialog facts, or null while loading / on an older preload. */
   status: OcrInstallStatus | null
   downloadsEnabled: boolean
-  /** Why downloads are blocked (the SAME copy as every other download surface), or null. */
+  /** Why downloads are blocked (the SAME copy as every other download surface), or null when they are
+   *  allowed or the policy is not read (#1105). */
   blockedReason: string | null
   job: OcrInstallJob | null
   /** `job` is queued/downloading/verifying/activating. */
   live: boolean
-  /** A refused start or cancel, as friendly copy. */
+  /** The status or policy could not be read, or a start or cancel was refused, as friendly copy. */
   error: string | null
   start: () => Promise<void>
   cancel: () => Promise<void>
@@ -145,18 +146,21 @@ export function useOcrInstall(active: boolean, onFinished: (job: OcrInstallJob) 
   }, [])
 
   const gate = computeDownloadGate(policy, t)
+  // No reason for a policy not read yet, and none for one whose read failed, as `error` says that
+  // (#1105, the rule of `useKnowledgePackToolsInstall.ts`).
+  const blockedReason = policy ? gate.blockedReason : null
   // Memoized so a Documents row that receives this object keeps its memo while nothing changed.
   return useMemo(
     () => ({
       status,
       downloadsEnabled: gate.downloadsEnabled,
-      blockedReason: gate.blockedReason,
+      blockedReason,
       job,
       live: job != null && JOB_LIVE.has(job.status),
       error,
       start,
       cancel
     }),
-    [status, gate.downloadsEnabled, gate.blockedReason, job, error, start, cancel]
+    [status, gate.downloadsEnabled, blockedReason, job, error, start, cancel]
   )
 }

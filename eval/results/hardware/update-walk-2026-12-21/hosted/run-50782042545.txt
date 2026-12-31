@@ -1,0 +1,138 @@
+# GitHub Actions run 50782042545, workflow update-walk; cut to result lines (00-protocol.md)
+
+== windows-11-arm, attempt 1: success; at aefce2f1; 2026-12-21T10:37:38Z to 2026-12-21T11:14:09Z
+runner fact: image: win11-vs2026-arm64 20261213.244.1; Microsoft Windows 11 Enterprise 10.0.26200.0; processor ARM64
+runner fact: node: v24.23.0/x64
+  ✓ builds vA, vB and the stub, signs the seven update files (macOS and Linux: two, U-B and U-S) and keeps them  987757ms
+  Tests  1 passed | 96 skipped (97)
+11:03:24 time A press to the vB window: 22326 ms
+11:07:01 time A press to the vB window: 21833 ms
+  ✓ G0 8183ms
+  ✓ W1 189781ms
+  ✓ K1 118693ms
+  Tests  3 passed | 94 skipped (97)
+  ✓ G0 6749ms
+  ✓ F-E 129189ms
+  Tests  2 passed | 95 skipped (97)
+11:10:47 time A press to the vB window: 22105 ms
+11:12:57 time A press to the vB window: 20968 ms
+  ✓ G0 6833ms
+  ✓ EF 139909ms
+  ✓ ED 115913ms
+  Tests  3 passed | 94 skipped (97)
+walk-row-check: every row of 8 passed in %TEMP%\hr-walk-b660548cb6f2\hr-walk-run.json
+walk-row-check, rows passed (8): 1:G0 1:W1 1:K1 3:G0 3:F-E 8:G0 8:EF 8:ED
+
+== macos-15, attempt 1: success; at aefce2f1; 2026-12-21T10:42:42Z to 2026-12-21T10:52:23Z
+runner fact: image: macos15 20261215.0602.1; Darwin 24.6.0 arm64
+runner fact: node: v24.23.0/arm64
+runner fact: macOS: 15.8.3 (24H241)
+10:43:41 part 0 (MS-C): MS NOT WALKED: no multi-key.pub in this checkout (the box part 0’s public key; MS-C)
+  ✓ builds vA, vB and the stub, signs the seven update files (macOS and Linux: two, U-B and U-S) and keeps them  150892ms
+  Tests  1 passed | 96 skipped (97)
+10:47:03 time A press to the vB window: 7127 ms
+10:47:29 time A press to the vB window: 4834 ms
+10:47:58 time A press to the vB window: 5345 ms
+10:48:34 time A press to the vB window: 11509 ms
+  ✓ W1 41974ms
+  ✓ H1 29529ms
+  ✓ GB1 32592ms
+  ✓ K1 28371ms
+  ✓ H4-mac 5737ms
+  Tests  5 passed | 92 skipped (97)
+  ✓ F-E 34874ms
+  Tests  1 passed | 96 skipped (97)
+10:49:36 RN: RN: mac/ holds 63 entries, 18 of them links; 0 "links copied" line(s) in the log tail
+10:49:36 HF: part 8 RN (mac): 18 links kept in mac/ on the runner’s own disk
+10:49:54 RN: RN: 6.14 (Install the AI engine again) NOT WALKED: offered for a damaged engine only, which takes a model start; no runner starts a model (rulings 3 fact 1)
+10:50:19 time A press to the vB window: 6216 ms
+10:51:52 time A press to the vB window: 6809 ms
+  ✓ RN 29407ms
+  ✓ EF 91639ms
+  ✓ ED 35467ms
+  Tests  3 passed | 94 skipped (97)
+walk-row-check: every row of 9 passed in /private/var/folders/q5/xlpmsm3s0x30clpb_kxky0lr0000gn/T/hr-walk-e9516880ca0e/hr-walk-run.json
+walk-row-check, rows passed (9): 1:W1 1:H1 1:GB1 1:K1 1:H4-mac 3:F-E 8:RN 8:EF 8:ED
+
+== ubuntu-24-04, attempt 1: failure; at aefce2f1; 2026-12-21T10:37:38Z to 2026-12-21T10:45:10Z
+runner fact: image: ubuntu24 20261129.29.1; Linux 7.0.0-1020-azure x86_64
+runner fact: node: v24.23.0/x64
+10:38:59 part 0 (MS-C): MS NOT WALKED: no multi-key.pub in this checkout (the box part 0’s public key; MS-C)
+  ✓ builds vA, vB and the stub, signs the seven update files (macOS and Linux: two, U-B and U-S) and keeps them  129140ms
+  Tests  1 passed | 96 skipped (97)
+10:41:41 time A press to the vB window: 7369 ms
+10:41:55 time A press to the vB window: 3126 ms
+10:42:12 time A press to the vB window: 3409 ms
+10:42:38 time A press to the vB window: 9391 ms
+  ✓ W1 26604ms
+  ✓ H1 17089ms
+  ✓ GB1 19373ms
+  ✓ K1 20218ms
+  Tests  4 passed | 93 skipped (97)
+  ✓ F-E 17659ms
+  Tests  1 passed | 96 skipped (97)
+10:43:15 RN: RN: linux/ holds 65 entries, 10 of them links; 0 "links copied" line(s) in the log tail
+10:43:15 HF: part 8 RN (linux): 10 links kept in linux/ on the runner’s own disk
+10:43:17 RN: RN: 6.14 (Install the AI engine again) NOT WALKED: offered for a damaged engine only, which takes a model start; no runner starts a model (rulings 3 fact 1)
+10:43:29 time A press to the vB window: 3881 ms
+10:44:41 row EF FAILED: Error: the file way did not start: {"answer":"cancelled"}
+10:44:53 time A press to the vB window: 3392 ms
+  Error: the file way did not start: {"answer":"cancelled"}
+  ✓ RN 13150ms
+  × EF 84638ms
+  ✓ ED 23858ms
+  Tests  1 failed | 2 passed | 94 skipped (97)
+
+== windows-2025, attempt 1: failure; at aefce2f1; 2026-12-21T10:37:38Z to 2026-12-21T11:28:28Z
+runner fact: image: win25-vs2026 20261213.340.1; Microsoft Windows Server 2025 Datacenter 10.0.26100.0; processor AMD64
+runner fact: node: v24.23.0/x64
+  ✓ builds vA, vB and the stub, signs the seven update files (macOS and Linux: two, U-B and U-S) and keeps them  723508ms
+  Tests  1 passed | 96 skipped (97)
+10:54:36 time A press to the vB window: 10524 ms
+10:55:59 time A press to the vB window: 10103 ms
+10:56:40 time A press to the vB window: 10207 ms
+10:57:08 time A press to the vB window: 10159 ms
+10:58:23 time A press to the vB window: 10146 ms
+10:59:23 time A press to the vB window: 10129 ms
+11:00:58 time A press to the vB window: 10045 ms
+11:03:05 time A press to the vB window: 10043 ms
+11:07:08 time A press to the vB window: 9961 ms
+  ✓ G0 1843ms
+  ✓ W1 104898ms
+  ✓ H1 41334ms
+  ✓ H2 27925ms
+  ✓ H3 51535ms
+  ✓ H4 22225ms
+  ✓ GB1 61292ms
+  ✓ GB2 58979ms
+  ✓ K1 63672ms
+  ✓ K1b 127868ms
+  ✓ K2 138790ms
+  ✓ K3 59766ms
+  ✓ K4 43979ms
+  ✓ K5 83474ms
+  Tests  14 passed | 83 skipped (97)
+  ✓ G0 1807ms
+  ✓ R: the refusals and the control row R5  56836ms
+  ✓ M1 16008ms
+  ✓ M2 72850ms
+  ✓ M3 39189ms
+  ✓ M4 36876ms
+  ✓ X1 74879ms
+  ✓ CE3 132341ms
+  ✓ D1 149539ms
+  ✓ OD-2 190646ms
+  Tests  10 passed | 87 skipped (97)
+11:22:06 time A press to the vB window: 10386 ms
+11:23:19 time A press to the vB window: 10179 ms
+11:24:18 time A press to the vB window: 11784 ms
+11:27:02 time A press to the vB window: 10418 ms
+11:28:21 time A press to the vB window: 10196 ms
+11:28:23 row EG FAILED: AssertionError: the root’s runtime-sources.yaml is still vAp’s (the reconcile never writes it, record §6.3): expected '293e26d50aeddd2ca5c0bd58f8e200c24cd2f…' to be '3d31dafa741f8d53e194eaf0fde8a1b641d4a…' // Object. […]
+  AssertionError: the root’s runtime-sources.yaml is still vAp’s (the reconcile never writes it, record §6.3): expected '293e26d50aeddd2ca5c0bd58f8e200c24cd2f…' to be '3d31dafa741f8d53e194eaf0fde8a1b641d4a…' // Object.is equality
+  ✓ G0 1801ms
+  ✓ EF 79790ms
+  ✓ ED 57581ms
+  ✓ EI 165104ms
+  × EG 108206ms
+  Tests  1 failed | 4 passed | 92 skipped (97)

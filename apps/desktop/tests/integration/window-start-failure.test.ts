@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { join } from 'node:path'
 
 // #1024 review M-2: what happens after the back end's start, in the rest of the `app.whenReady` callback (main/index.ts):
@@ -15,7 +15,7 @@ vi.mock('electron', () => ({
 }))
 
 import { runWindowStart } from '../../src/main/backend-start'
-import { applyUiLanguageSetting } from '../../src/main/services/i18n'
+import { applyUiLanguageSetting, setMainDataPlace } from '../../src/main/services/i18n'
 import { initLogging, readLogTail } from '../../src/main/services/logging'
 import { t } from '../../src/shared/i18n'
 import { tempRoot } from '../helpers/db-fixtures'
@@ -29,9 +29,15 @@ beforeEach(() => {
   initLogging(join(tempRoot('window-start-logs'), 'logs'))
   applyUiLanguageSetting('en')
 })
+afterEach(() => setMainDataPlace('drive'))
 
 describe('a throw after the back end’s start ends the app with a message, never a windowless process (#1024)', () => {
-  it('a step that throws: one error box with the fixed text in main’s language, the code logged, exit 1', () => {
+  // #1146: the box words the place as every other text of main's does. The words are written out here: the same lookup on
+  // both sides would agree on the wrong form too.
+  it.each([
+    { place: 'drive', says: 'Prüf, ob das Laufwerk noch angeschlossen ist', not: 'auf diesem Computer' },
+    { place: 'computer', says: 'Prüf, ob auf diesem Computer Speicherplatz frei ist', not: 'Laufwerk' }
+  ] as const)('a step that throws: one error box with the fixed text in main’s language, the code logged, exit 1 (data on the $place)', ({ place, says, not }) => {
     const calls: string[] = []
     const showErrorBox = vi.fn((title: string, body: string) => {
       calls.push(`box:${title}|${body}`)
@@ -40,14 +46,17 @@ describe('a throw after the back end’s start ends the app with a message, neve
       calls.push(`exit:${code}`)
     })
     applyUiLanguageSetting('de')
+    setMainDataPlace(place)
     runWindowStart(
       () => {
         throw scandirError()
       },
       { showErrorBox, exit }
     )
-    const body = `${t('de', 'gate.startFailed.other')}\n\n${t('de', 'gate.startFailed.help')}`
+    const body = `${t('de', 'gate.startFailed.other', undefined, place)}\n\n${t('de', 'gate.startFailed.help', undefined, place)}`
     expect(calls).toEqual([`box:${t('de', 'app.fatal.title')}|${body}`, 'exit:1'])
+    expect(calls[0]).toContain(says)
+    expect(calls[0]).not.toContain(not)
     const line = readLogTail().find((l) => l.includes('[ERROR] App start failed after the back end'))
     expect(line).toBeDefined()
     expect(JSON.parse(line!.slice(line!.indexOf('{')))).toEqual({ error: 'Error', code: 'ENOENT', syscall: 'scandir' })

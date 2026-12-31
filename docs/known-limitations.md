@@ -138,6 +138,14 @@ password recovery — are documented in
   system's containment of a compromised renderer process; context isolation, the CSP, the
   navigation guards and the deny-by-default permissions are unaffected. Windows and macOS are not
   affected. Build detail: [`packaging.md`](packaging.md) "Portable build".
+- **On Linux, a double-click may open the start file in a text editor.** `start-hilbertraum.sh` is a
+  script, and GNOME's file manager (Ubuntu's own) shows a script instead of running it; its right-click
+  menu has **Run as a Program**, which also opens a Terminal window that has to stay open while
+  HilbertRaum runs. Seen on Ubuntu 24.04.5 with an exFAT drive (2026-12). From the first version after
+  0.1.67 the app's update messages say so on Linux, in GNOME's own words for that menu entry in each
+  language; a GNOME version that names the entry otherwise, or another desktop, is not covered by
+  them. Other file managers have not been checked; the way through a terminal doesn't depend on them
+  ([`troubleshooting.md`](troubleshooting.md) "Linux: the AppImage does not start").
 - **On Linux, a start without FUSE trusts whatever folder of its name it finds in the temporary
   folder (accepted).** From the first version after 0.1.66, an AppImage started with
   `APPIMAGE_EXTRACT_AND_RUN=1` unpacks itself into a folder in `TMPDIR` named after the image, keeps it
@@ -254,11 +262,17 @@ password recovery — are documented in
   and the archive), and the unpacked app itself at most once per build, because the next start of
   that build emptied and reused its one folder. HilbertRaum does not remove such folders, and
   whether Windows' own clean-up of temporary files does was not measured. Such a folder holds
-  `app\HilbertRaum.exe`; deleting it while no HilbertRaum is running frees the space. Three everyday
-  cases were not measured and may also leave such a folder: signing out or shutting Windows down
-  while HilbertRaum is open, and pulling the drive while it runs. Each such folder is about 1.1 GB,
-  and since every start has its own folder, they add up
-  ([`app-updates.md`](app-updates.md) §5.11 "Both stub builds").
+  `app\HilbertRaum.exe`; deleting it while no HilbertRaum is running frees the space.
+- **Signing out or shutting Windows down with HilbertRaum open leaves about half a gigabyte of
+  unpacked program files on the PC, each time.** Windows probably leaves the small launcher process too
+  little time to remove the unpacked copy. Measured on a Windows 11 PC (2026-12-26): 582 MB in 252
+  files after a sign-out, and once more, when the PC was switched off or restarted, 460 MB in 164 files,
+  in a folder `%TEMP%\ns*.tmp`. Pulling
+  the drive while HilbertRaum runs and then closing its window left one empty folder. The workspace is
+  not in that folder; it stays on the drive and opened as usual at each next start. Every start has a
+  folder of its own, so the leftovers add up, and HilbertRaum does not remove them. To avoid it, quit
+  HilbertRaum before you sign out or shut down. To clean up, delete the folder as described above, while
+  no HilbertRaum is running ([`app-updates.md`](app-updates.md) §5.11 "Both stub builds").
 - **A pre-envelope build cannot open a v2 (envelope) vault.** New vaults — and any vault after
   its first password change — use the descriptor-v2 envelope (`security-model.md`). An older
   app version derives the correct KEK and even passes the verifier, but then tries to decrypt
@@ -341,9 +355,10 @@ password recovery — are documented in
     opened for reading or writing, and the start mostly reads (a `config/policy.json` behind a deny-read rule), so a
     refused write through `open` gets the general text, which also says to check that the drive can be written to.
   - There is no "Try again" on the card: starting the app again is the retry.
-  - The help line and the fatal screen point at the troubleshooting guide in the drive's `docs` folder. A drive
-    prepared for HilbertRaum has one; the app-data folder a standalone install falls back to does not, and the guide
-    is in English only.
+  - The help line points at the troubleshooting guide in the drive's `docs` folder, or, with the data on the
+    computer (no `docs` folder there), at "the HilbertRaum documentation" without a link (#1146). The guide is in
+    English only. The fatal screen, which shows when the window could not even read the workspace's state, does not
+    know where the data is and always speaks of the drive.
   - A throw after the back end's start (the app's own renderer files, the menu, the window) has no window to show the
     card in: the app shows a native error box with the card's title and its general text in main's language (the
     computer's language before an unlock), logs the error's code, and ends (review M-2). A throw before the app is
@@ -359,6 +374,54 @@ password recovery — are documented in
     two animation frames). Still owed: a by-ear Narrator listen of the card, and Electron's own removal and
     re-registration of handlers after a throw that comes after some registrations (the dev app's start failed before
     any; the rows use the IPC harness, which models Electron's refusal of a second handler).
+- **What the app says about the place of your data, and what it does not (#1146).** With no prepared drive, the
+  workspace and the models are on the computer, in the app-data folder of the user's account, and the texts about it
+  say so. What is left:
+  - 88 texts still say "drive" there, most of them on the Documents, AI Model, Performance and Chat screens, and
+    the note on what the details copied for support hold. They are listed as "still owed" in `tests/unit/i18n-place-census.test.ts`.
+  - The app cannot move a workspace from the computer to a drive. `troubleshooting.md` ("My data is on the
+    computer, not on my stick") describes the move by hand.
+  - "Not on the drive you started HilbertRaum from" shows only when that is certain. It is left out on a Mac (macOS
+    may run a downloaded app from a place of its own), from a network folder, when the app file is on the drive of the
+    system or of the user's account or in the temp folder, and on Linux when the app file is not below `/media` or
+    `/run/media`.
+  - "This computer also holds a HilbertRaum workspace of its own" is not said on a Mac.
+  - The app-data folder is part of a Windows roaming profile. Where a company uses such profiles, Windows copies the
+    folder, and with it an encrypted workspace, to the company's server. The app neither notices nor prevents it.
+- **The question where to keep the data, at the first start (#1146).** On Windows, a downloaded app started from another
+  drive asks whether the data goes on that drive or on the computer (`drive-layout.md` "A drive the app sets up
+  itself"). Its limits:
+  - On Linux and on a Mac nothing is asked, and the data goes to the computer. On Linux the question is built and
+    switched off until it has been tried on real desktops. On a Mac the app can't know where it was started from.
+  - The app does not restart itself after setting the drive up; it asks the user to quit and start again.
+  - The app can't tell a USB stick from a second disk built into the computer, so it asks there too. The words fit both.
+  - It doesn't warn about a drive formatted as FAT32, which can't hold a file of 4 GB or more, as most models are.
+    Only the download of such a model says so ("Model catalog & downloads").
+  - It isn't asked where a fact is not certain: a network folder, a folder on the drive of the system or of the user's
+    account, a synced folder the app knows (OneDrive, Dropbox, Google Drive's drive letter), or when the system doesn't
+    answer within 5 seconds.
+  - Google Drive's letter is recognized by a folder Google keeps at its top. Other cloud drives with a letter of their
+    own are not, and neither is a folder that another program keeps in sync. There the question does show, and after
+    the drive answer that program uploads what HilbertRaum keeps in the folder: the workspace, the models and, while the
+    workspace is open, its unencrypted working database.
+  - Where a company keeps the Desktop, Documents or Downloads folder on a server, HilbertRaum doesn't ask that server
+    when the folder has a network path (`\\server\…`). Under a drive letter it does, within the 5 seconds. Windows itself
+    is asked once in a run where these folders are; that call has no time limit, so it could hold up the first screen.
+  - When the stick is pulled right after `config/drive.json` was written and before it was read back, the card says that
+    the drive could not be set up, although it is. If you then choose the computer, the next start from that stick uses
+    the drive, and its lock screen or first screen says that the computer holds a workspace too.
+  - Where the folder holds a workspace and the drive answer is off, because the app file has another name or a second one
+    lies beside it, the card doesn't mention the workspace. It asks for a new, empty folder, but it is enough to leave one
+    app file there, under its own name. "The drive then holds only the app" isn't true in a folder with a workspace.
+  - A folder below the top of a stick works too. The start then looks in the app file's folder and up to five folders
+    above it, so it doesn't see a drive set up in another folder beside it.
+  - After the choice nothing can be switched or moved in the app. Models downloaded to the computer before are not used
+    on the drive and not deleted.
+  - When `config/drive.json` is deleted from the drive, the next start no longer sees a prepared drive. With no
+    workspace on the computer the question then comes up again, says that the folder holds a workspace, and the drive
+    answer opens it.
+  - An app that was killed at the question, or ended by Windows shutting down, leaves up to five empty folders in
+    the app-data folder on the computer.
 - **Shredding never follows a link, so it cannot reach a file another name shares (#1014).** A
   symbolic link, a junction or a file with more than one hard link at a name the app shreds is
   only unlinked: a plaintext file someone hard-linked keeps its bytes under the other name. Mounts
@@ -592,8 +655,8 @@ password recovery — are documented in
     rewrite the hashes.
   - **Residual — a link at the marker's path.** The marker is found with `stat`, which follows a link: a
     link to a file is read as that file, and a dangling link reads as no marker (a hand-placed bundle,
-    `skip-legacy`). exFAT, the Kit's file system, has no links; on another file system only someone who can
-    write the engine folder can place one.
+    `skip-legacy`). Windows and Linux keep no links on exFAT, the Kit's file system; macOS keeps them there in
+    its own way. Only someone who can write the engine folder can place one.
 - **App-skill integrity is by location, not signature (Skills §22-M2 — accept + document).** A
   shipped skill's `trusted_level: app` is assigned because it sits in `app-skills/`, copied there at
   drive-build. On a removable drive `app-skills/` is writable, so "verified" means build-time
@@ -1156,19 +1219,22 @@ password recovery — are documented in
   second half, "App updates: the hand-off" below). Until a build embeds an update key, every import
   answers that updates are not available, and drives are updated by hand, as
   [`drive-layout.md`](drive-layout.md) ("Updating a drive") describes. The
-  in-field update is being built on the integration branch `feat/app-updates` (BUILD_STATE §5
-  item 3); its design record [`app-updates.md`](app-updates.md) settles the key-management
-  questions this entry once listed as the blocker: who holds the signing keys and where they live,
-  which public keys a build trusts, rotation and continuity, and rollback protection (§1.3's
-  K1–K5, §2). What exists so far: the drive's support log `updates/update.log` (so a prepared
+  in-field update is built; what is still open is in BUILD_STATE §5 item 3. Its design record
+  [`app-updates.md`](app-updates.md) settles the key-management questions this entry once listed as
+  the blocker: who holds the signing keys and where they live, which public keys a build trusts,
+  rotation and continuity, and rollback protection (§1.3's K1–K5, §2). Its parts: the drive's
+  support log `updates/update.log` (so a prepared
   drive now has an `updates/` folder), the drive-release record and the update policy keys ("App
   updates: support log, policy keys and drive record" below), and the check that decides whether
   an update file is genuine and applicable, against public keys built into the app ("App updates:
   the trust core" below), and the import that reads a picked update file and stages it under
   `updates/staging/`, callable before an unlock, with its screens ("App updates: the import and
   staging" below), the start files' and apply scripts' half of the update ("App updates: the start
-  files and the update scripts" below) and the app's hand-off ("App updates: the hand-off" below).
-  This build's key set is empty
+  files and the update scripts" below), the app's hand-off ("App updates: the hand-off" below), the
+  drive's content after an update and "Go back" ("App updates: the drive's content after an update and
+  Go back" below) and the AI engine after an update ("App updates: the AI engine after an update"
+  below). What was measured on real updates, and what was not, is in "App updates: what the update walk
+  measured, and what it did not" below. This build's key set is empty
   until the owner's key ceremony. `workspace/backups/` is not created. One constraint already
   understood from that discussion: a trust anchor cannot be retroactively strengthened, so no
   development or test key may ever anchor a build. Test keys are made at test time and never
@@ -1270,6 +1336,17 @@ password recovery — are documented in
   objects — `shared/benchmark-schema.ts`, H1/L8, owner decision G7), and the checksum-cache reader
   degrades a pre-existing corrupted row to a cache miss (BE-1, full-audit 2026-07-10).
 - The import walk (`expandPathsBoundedAsync`) follows directory symlinks during import expansion.
+- **Deleting past a link: what is left (#1141).** The app removes a link as a link. When the system refuses that, the
+  link stays, with everything it leads to ([`architecture.md`](architecture.md) "File removal under Electron's Node"
+  §4). These rare gaps remain:
+  - on Linux, a delete through Node's asynchronous `rm` (a download's partial file, an engine folder) could still empty
+    the folder behind another user's link in a folder with the sticky bit;
+  - on every system, another program can swap a folder for a link between two steps of a delete;
+  - a link that a network server follows by itself arrives as a plain folder, and its content is deleted as such;
+  - a Windows junction whose target is named by its volume and is gone looks like "nothing there" to the app: an engine
+    folder that holds one is not removed by the asynchronous `rm`, and at exactly one of the engine installer's
+    temporary names it makes every engine install fail (by reading, not seen in a run) until it is removed by hand with
+    `rmdir`.
 - Sidecar port selection has a small TOCTOU window between `findFreePort()` and the spawn.
   `LlamaServer.start` retries a bind-class immediate exit ONCE on a fresh port (REL-1), and a
   transient bind race no longer arms the embedder/reranker start-latch (F4/F7) — so a single port
@@ -1598,8 +1675,9 @@ _The **`audit §N.M`** citations in the skills/extraction residuals below refer 
   Consequence: a **legacy** document indexed before this change (which may have been silently
   truncated) carries no `fully_chunked` marker — it is re-indexed before any deep-index /
   100 %-coverage claim, and if it is genuinely over-cap that re-index fails **closed** (the
-  doc becomes `failed`/unsearchable and must be split into parts — the cap check runs before
-  the destructive chunk replacement, so it never half-deletes a previously searchable doc).
+  doc becomes `failed` and must be split into parts — the cap check runs before the destructive
+  chunk replacement, so a doc that was searchable keeps its old sections, and answers still quote
+  them; whole-document reads and the skills leave it out).
 - **A deep index ("ready" summary tree) gives a whole-document summary; without one the
   capped map-reduce still applies.** When a document has a built tree (`tree_status='ready'`),
   "Summarize" serves the tree root verbatim (full coverage, `truncated:false`) at no extra
@@ -3140,6 +3218,13 @@ _The **`audit §N.M`** citations in the skills/extraction residuals below refer 
   languages will recognize poorly or not at all. Coverage is availability-driven (the
   engine uses whatever `ocr/*.traineddata.gz` the drive carries), so a future language
   is one vendored file away — but only deu+eng are pinned, reviewed, and tested.
+- **A damaged German or English file switches text recognition off for both (#1137).** The app does not read
+  with the other one alone, because German pages read with English give poor text without a word about it.
+  Documents then says that text recognition could not start and offers the files again, as the **AI Model**
+  screen does. A language file you added yourself is treated differently: without usable data it is left out,
+  only the log names it, and text recognition goes on with the rest. Not noticed: a file that unpacks but
+  holds wrong data further in. An added file the recognizer cannot run (from `tessdata_best`, for example)
+  still switches text recognition off; remove or replace it, then restart the app.
 - **Recognition quality is the scan's quality.** Clean 150-DPI office scans came back
   near-perfect in the R-O3 probes (103/104 words, umlauts/ß exact); a degraded ~80-DPI
   JPEG still lost 3 of 104 words. The per-page text is searchable content, not a
@@ -3628,12 +3713,16 @@ All of these are decided scope, not oversights; the design record's §7 carries 
   code writes none. Failed document rows and the GPU flags are cleaned at the next session start.
   An audio row that failed before #530 cannot be told apart from any other transcription failure,
   so it keeps its old text.
-- **The in-app reinstall needs a download (#532).** "Install the AI engine again" fetches the
-  pinned build. On a drive whose policy forbids downloads (an offline Kit) the button stays
-  disabled and the troubleshooting entry is the path; an offline repair would come with the
-  signed update bundles ([`app-updates.md`](app-updates.md) §6.5). It re-fetches what the operating system refused: the main
+- **The in-app reinstall needs a download (#532), with one exception.** "Install the AI engine again"
+  fetches the pinned build. It re-fetches what the operating system refused: the main
   build, the `cpu/` safety net, or both (#678). A `cpu/` net the drive's pinned sources have no
   build for (a main folder replaced by hand with the processor build) cannot be replaced in the app.
+  On a drive whose policy forbids downloads (an offline Kit) the button stays disabled and the
+  troubleshooting entry is the path. The app update brought no offline repair for the engine a drive
+  started with: an update file carries no AI engine ([`app-updates.md`](app-updates.md) §6.5). The
+  exception is an engine that a newer version installed into its own folder after an update: when that
+  one is damaged, its notice also offers **Install AI engine from a file…** (for the voice engine,
+  **Install voice engine from a file…**), which needs no internet.
 - **No reinstall while the engine's `cpu/` build answers.** When the main engine folder is
   damaged but its `cpu/` build runs the model (a Windows Kit), the reinstall still asks to stop
   the model first: the app cannot tell that runtime from the main build running on the
@@ -3642,12 +3731,20 @@ All of these are decided scope, not oversights; the design record's §7 carries 
   app and through the local API), imports, article saves, document translations, image questions
   and document tasks, but a quick translation on the Translate screen that is in flight at the
   moment the models pause is cut off and has to be asked again. The pause lasts a few seconds. An engine without a version record is never offered an update, and the
-  knowledge-pack tools are only reported. On an offline Kit the update waits for the signed
-  update bundles ([`app-updates.md`](app-updates.md) §6.5); until then the scripts update the drive.
+  knowledge-pack tools are only reported. On an offline Kit its button stays disabled. After an update
+  installed from an update file, the new version offers its engine from a file instead
+  ([`app-updates.md`](app-updates.md) §6.5); otherwise the scripts update the drive.
 - **A second refusal of a fresh copy is not a damaged copy.** If the copy the app just installed
   is refused as damaged too, the banner says its files are probably not the cause (on Windows,
   usually an outdated Visual C++ Redistributable) and offers no second reinstall. That marker
-  lasts until the app restarts.
+  lasts until the app restarts. When the app's own check found a file of the new copy gone or changed, it
+  says that instead and offers the reinstall again (#1026). It checks each engine once per session, and once
+  more after a start that Windows refused over the engine's own files. So when a file goes later in the session,
+  the voice engine, or the AI engine with the graphics card switched off, can name the Visual C++
+  Redistributable once; "Check again" or the next try then says that a file is gone.
+- **The AI engine's graphics library (`ggml-vulkan.dll`) can go without a word.** If an antivirus program takes it
+  after the session's check, the engine still starts and the model runs on the processor, without a notice.
+  The next start of HilbertRaum finds the file gone and offers to install the engine again (#1026, open).
 
 ## GPU acceleration ([`architecture.md`](architecture.md) GPU record)
 
@@ -4031,7 +4128,8 @@ are decided scope, not oversights; the record's §7 carries the reasoning.
   moved is a file we can no longer fetch. A deleted source is recorded per-manifest
   (`download.withdrawn`) so the app refuses by name before any request instead of ending a multi-GB
   download in a 404; a live URL that now serves DIFFERENT bytes is the quieter failure and is found
-  by the periodic drift check (model-policy.md "Re-verifying the catalog against upstream").
+  by the drift check run before every release tag (`scripts/check-catalog-drift.mjs`; model-policy.md
+  "Re-verifying the catalog against upstream").
 - **v0.1.66 and older cannot download Qwen3.8 27B UD-Q4_K_M, UD-Q5_K_M and UD-Q6_K (#1087).** The
   publisher replaced the three files on 2026-11-10, so in those versions the download ends in a failed
   check after 16 to 22 GB. Later versions name the publisher's older revision, which still holds the
@@ -4039,6 +4137,12 @@ are decided scope, not oversights; the record's §7 carries the reasoning.
   Copies already on a drive still verify and run. A download of one of them that an older version left
   half finished is finished from the other file, so it fails its check once more; the next try starts
   over and works.
+- **A drive formatted as FAT32 can't hold a model file of 4 GB or more, and the app says so only when you download
+  one.** On Windows it says it before the download. On macOS and Linux nothing is asked first: the download runs for
+  4 GB, stops, and then says it; the error those systems give there is not measured. The same happens on Windows when
+  less than 4 GB is free, for example when the rest of a started download still fits. The AI Model screen offers the
+  model as on any drive. Measured on a virtual disk, not on a real FAT32 stick. The scripts that fetch models
+  (`fetch-models`) and a copy by hand don't check it.
 - **A withdrawn model stays selectable on a drive that already has it.** Its manifest is kept at
   rank 0 with its dated note rather than deleted: the local file still matches the pinned hash, so it
   verifies, starts and keeps its features. The consequence is a catalog entry a fresh drive can see
@@ -4097,6 +4201,19 @@ inside the other silences the outer one.**
   re-verification (Narrator, on a real failure and on a wrong-password unlock) is still
   outstanding** — the DOM half is pinned, the audible half needs the hardware box.
 
+  Since #1093 `ErrorBanner`'s container, which the AI Model screen's download panel and (#1137) an evidence review's save
+  line share, is `aria-live="assertive" aria-atomic="true"` and has `role="alert"` only where it comes into the page
+  already holding a message: Chromium raises an alert event for every `role="alert"` element that comes into the page, an
+  empty one too, so opening a screen raised an empty alert (one per card on the AI Model screen). Measured on Windows (UI
+  Automation and MSAA events, no screen reader):
+  a message that comes into the mounted region, or changes in it, raises the same two events as before; a region that comes
+  into the page with its message in it, as the chat's does when its layout comes back, raises both with the role and none
+  without it, so it keeps the role there. The price of the shape without the role: UI Automation calls the region a group
+  instead of an alert, and someone who reads through the page no longer meets the word "alert" at the message. One region
+  always has the role and still raises an empty alert when it comes into the page: the lock screen's failure banner
+  (`WorkspaceGate.tsx`, one of the frozen files of BUILD_STATE §5 item 3). The by-ear check above is owed for the new
+  shape too.
+
 Accepted as-is, with reasons:
 
 - **Hairline `--border` separators are ~1.3:1.** They are decorative row/card separators,
@@ -4147,7 +4264,10 @@ reports and phase plans were working papers; their full text lives in git histor
   manually provisioned drive is not stranded, only superseded. The
   in-app install needs **Settings → Allow internet access for downloads and updates** on
   and a drive policy that permits downloads (the same gate models and the engine use). Linux and
-  macOS builders without the in-app path use the script.
+  macOS builders without the in-app path use the script. Neither screen offers the install (#1137) when the
+  app's download list has no build of the tools for the computer (every published download has one; an app
+  you build for an ARM computer with Windows or Linux has none) or can't be read. The panel then only says
+  that the tools are missing.
 - **On Windows, an archive can only be added if its file name, and any folder it sits in outside
   the app's own folder, is made of ASCII characters.** Both pinned kiwix-tools 3.8.1 programs
   mis-read an umlaut, an accent or any other non-ASCII character on their command line. Since #787
@@ -4725,10 +4845,10 @@ short form, and the duties later versions keep are its §6.11 and §7.7.
   lands in a folder of that name (R2-3a); an import that fails between its two refreshes shows a newly
   marked row as "Files missing" until the next refresh (R2-3b).
 
-**F-27's list (T2.11)**
-- A file the app refuses whose name holds `.parse` is stored as `<id>.parse.enc`, which the next start's
-  sweep removes; the failed row then has no copy. Your original file is untouched (S-1; follow-up
-  candidate FU-P2-4).
+**The kept copy of a file the app can't read (#1053)**
+- If the file's extension starts with `.parse` (for example `notes.parse`), 0.1.67 and older versions kept
+  its copy as `<id>.parse.enc`. The next start still removes a copy with such a name, and the failed row
+  then has no copy; your original file is untouched. Copies made since then have another name and stay.
 
 **Manifests and skills of a later version (T2.7's F-23/F-25 reviews)**
 - An app skill only a later version bundles stays a "Files missing" row that cannot be deleted, after a
@@ -4739,8 +4859,6 @@ short form, and the duties later versions keep are its §6.11 and §7.7.
 - Deleting a skill row whose folder the app may not remove (a row another version wrote) says "Skill
   deleted" with no log line, and after a check that proves nothing a readable folder comes back as a new
   row, switched off (re-check R1-n2).
-- The skill export and the loader follow a stored row's folder name unchecked, for reads only: exporting a
-  row another program wrote reads the folder it names (re-check R1-n3; follow-up candidate FU-P2-7).
 - An active model this version cannot list (a newer version chose it before a "Go back") is never
   started: since P3 (W-70) the unlock's notice says so once and Home shows "Choose a model" instead of
   "Getting ready…" / "Starting"; pick another on the AI Model screen (R2 m-1; P3's limits of it are in
@@ -4757,8 +4875,11 @@ short form, and the duties later versions keep are its §6.11 and §7.7.
 - A store a user keeps behind a link of their own (`documents/` or `images/` a junction to a folder
   elsewhere) keeps a deleted document's or image's encrypted copy: nothing behind such a link is shredded
   (re-check 1, N-2).
-- The preview, the export and text recognition name their short-lived decrypted temp files after the
-  document's id, with a random suffix, and shred them afterwards (follow-up candidate FU-P2-8).
+- On a Windows volume whose folders the system cannot resolve to a path (some RAM disks and shared folders
+  of virtual machines; read in the code, not measured), a deleted document or image goes from the list, but
+  its encrypted copy stays in the workspace folder, with no message. Up to 0.1.66 it was removed there too.
+  The same can happen once on any drive when another program blocks the check at that moment. USB sticks,
+  internal disks and network drives with a letter resolve normally (the final review, 2026-12-26).
 - With a hand-set relative `HILBERTRAUM_DRIVE_ROOT` (the launchers always set a full path), an interrupted
   password change waits for the unlock (S-d).
 
@@ -4878,14 +4999,18 @@ reviews accepted as built is below, grouped by part.
 - **The notice may not show**: on a plaintext workspace's start it may be sent before a window listens;
   the notice bar has one slot, so a later notice replaces it; and an engine that heals in the same session
   removes it with every other AI Model notice. Home's "Choose a model" still shows in each case.
-- **No notice while any model definition on the drive is broken**: an active model that no definition
-  names gets the notice only when the definitions folder was read without errors, or the model is listed
-  as needing a newer version; otherwise it takes the ordinary start path (a definition that cannot be
-  read just now must not stop a listed model for the session).
+- **No notice while the app cannot tell whether the model has a definition**: an active model that no
+  definition names gets the notice only when it is listed as needing a newer version, or when every file
+  the app could not use was read, states an ID, and nowhere names the active model. A file, or the drive's
+  `model-manifests/` folder, that cannot be read at the unlock holds it back for the session; so does a
+  broken definition that names the model (its own, or another whose text holds its ID) or that states no ID
+  (an empty file, or a file that is no definition). The model then takes the ordinary start path: the
+  notice would say that this version does not have it, while the user has a broken file to repair. Nothing
+  in the app names the broken file; only its log does (#1062).
 - **With the auto-start switched off**, Home shows "Choose a model" for such a model and no notice says
   why. The notice names the model by its id, not its display name.
-- **An unreadable definitions folder is read again at every status poll** (one failed folder read each,
-  not kept).
+- **An unreadable folder of the app's own definitions is read again at every status poll** (one failed
+  folder read each, not kept).
 
 **The sell gate (W-33's M1 half; T3.8)**
 - **An empty `updates/` folder passes**, like an empty `logs/`.
@@ -4897,7 +5022,8 @@ reviews accepted as built is below, grouped by part.
   such build, a link to a folder, and a dangling link (no installer records them either).
 - **"Read-only" means the write bits or the Windows read-only attribute**: an ACL that denies writing a
   root app is not checked.
-- **The gate follows a link at `updates/`** (the app refuses one); exFAT holds no links.
+- **The gate follows a link at `updates/`** (the app refuses one). Windows and Linux keep no links on exFAT;
+  macOS keeps them there in its own way.
 
 ## App updates: the trust core ([`app-updates.md`](app-updates.md) §2)
 
@@ -4964,12 +5090,6 @@ P4's reviews accepted as built:
   outside that folder. The row over the committed `keys.json` finds RFC 8032's test keys and every key a
   committed vector names, not a test key that no committed file names (one a test makes at run time, or
   the update walk's one-time key).
-- **The key-check steps still ask the registry once when vitest is missing.** `release.yml`'s three
-  key-check steps run `npx --no-install vitest`, which never installs vitest; with no local vitest it
-  still sends one registry request for vitest's metadata before it fails, and it would run a vitest
-  already in npm's own npx cache. CI always has its local vitest after `npm ci`. The older #769
-  packaged-app step still runs plain `npx vitest`, which would install a missing vitest (a follow-up;
-  [`packaging.md`](packaging.md) "The release workflow").
 
 ## App updates: the import and staging ([`app-updates.md`](app-updates.md) §3, §4)
 
@@ -5266,10 +5386,10 @@ prepare"). The limits its reviews accepted, beside those the record lists (its �
   quietly runs its own definition.
 - **A drive model folder the app cannot read leaves only the built-in models.** HilbertRaum then lists
   the models it ships, writes one warning to its own log (not to `update.log`) and shows nothing else.
-  When the model in use is defined only in that folder, the AI Model screen's notice that the model in
-  use is not listed stays until the next start, even when the folder can be read again
-  ([`app-updates.md`](app-updates.md) §6.2, W-70). A link at the folder's own path is followed; inside
-  it, the usual rules hold.
+  When the model in use is defined only in that folder, it is not started and no notice says why until
+  the next unlock, even when the folder can be read again ([`app-updates.md`](app-updates.md) §6.2, W-70;
+  #1062). A folder that is not there at all names no model, so the notice shows. A link at the folder's own
+  path is followed; inside it, the usual rules hold.
 - **A file put back by hand to an older version that HilbertRaum once shipped is replaced** at the next
   update: the app recognises it as its own, unchanged file. A file you changed in any other way is kept
   as it is ([`app-updates.md`](app-updates.md) §6.3).
@@ -5282,8 +5402,9 @@ prepare"). The limits its reviews accepted, beside those the record lists (its �
   folder on the way to a file that is swapped for a link between the app's check of that folder and
   its write, rename or removal is followed, and a removal does not check the folders again. Each needs
   another program writing the drive at that moment, with write access to the drive, which already
-  allows replacing the app; exFAT, the Kit's file system, has no links
-  ([`security-model.md`](security-model.md) "File handling on a drive the app did not prepare").
+  allows replacing the app. Windows and Linux keep no links on exFAT, the Kit's file system; macOS keeps them
+  there in its own way ([`security-model.md`](security-model.md) "File handling on a drive the app did not
+  prepare").
 - **The check of the apps after an update is against accidents, not attackers.** It compares each app
   with the size and checksum of the verified update it came from, so it finds a copy cut short or
   swapped by mistake; whoever can write the drive can also change the app ([`app-updates.md`](app-updates.md)
@@ -5310,8 +5431,21 @@ prepare"). The limits its reviews accepted, beside those the record lists (its �
   ([`troubleshooting.md`](troubleshooting.md); [`drive-layout.md`](drive-layout.md)).
 - **The sell gate refuses a Kit with a file whose name starts with a dot** in the release's `model-manifests/` or
   `app-skills/`: `prepare-drive` copies it, but the sell gate's copy of the release does not carry it,
-  so the gate names it as "not a file of this release". None exists today
+  so the gate names it as "not a file of this release". None exists today, and since #1108 a test
+  (`repo-hygiene.test.ts`) refuses a committed one
   ([`packaging.md`](packaging.md); [`app-updates.md`](app-updates.md) §9.5).
+- **After an update whose step for the chat models was skipped, the same chat models are listed as new
+  again at each later update.** The step is skipped when you changed one of the chat model definitions on
+  the drive: HilbertRaum then leaves all of them there as they are, so the drive's list never learns the
+  new ones ([`app-updates.md`](app-updates.md) §6.4).
+- **A second Kit shows no "After the update" card on a computer where that version's card was closed.**
+  The card's close is kept per computer, not per drive. So a second Kit of the same version, updated on
+  another computer, shows no card there, and two Kits of different versions used on one computer bring
+  each other's card back until its × is pressed again ([`app-updates.md`](app-updates.md) §6.4).
+- **After Go back, a model that the newer version replaced in place may not be usable.** When the newer
+  version points a model at a new file under the same name and you downloaded that file, the older
+  version finds a file that does not match the checksum it knows, and cannot use it. The question before
+  Go back says that such models can't be used ([`app-updates.md`](app-updates.md) §6.10).
 - **Two engine cases the record's model check accepted** (they stay as recorded with the engine half,
   the next section): a Go
   back made while the newer version's engine download runs leaves that download's folder on the drive
@@ -5371,14 +5505,26 @@ accepted, beside those the record lists (its §6.6 "Recorded limits of PR-8b's e
 - **A refused switch can say "wasn't finished" at the next start.** When the switch to the new engine
   was refused because the engine was busy, the next start removes what that install left and can show
   "Installing the new AI engine wasn’t finished last time. …"; start the install again.
+- **A second user account that starts HilbertRaum on the same drive can end an engine install of the
+  first.** One HilbertRaum runs at a time per account, not per drive. The second start removes the
+  first install's unfinished files as if they were left over; that install then fails and is offered
+  again ([`app-updates.md`](app-updates.md) §6.6).
+- **An engine folder that you replaced by a link is not brought back after a cut-off install.** From `0.2.0` on, a
+  start removes a link at one of the installer's temporary folders as a link and changes nothing behind it
+  (#1120). So if the engine folder itself was a link, and an engine install was cut off half-way, the drive can be left
+  without the old engine or its `cpu/` copy: install the engine again. What the link points to stays as it was, except
+  its `cpu/` folder, which an install that finishes takes along. One kind of Windows link reads as a plain folder. Where
+  Windows cannot say where such a link leads, it is still not recognised, and the clean-up can act through it as before:
+  on a drive where Windows cannot resolve paths, and probably (not tried) when the link leads to a volume without a
+  drive letter.
 - **Two copies of each engine.** The engine the drive had stays for the version before the update, so
   the drive holds both until a later update removes the older new-engine folders; the engine the Kit
   shipped with stays for the drive's life.
 - **The checks against links have gaps here too.** On every system, not only Windows, a chosen file's
   copy is checked and then used by its name, and a folder removal can follow a sub-folder swapped for a
   link between its own steps. Each needs another program writing the drive during the install, which
-  could already replace the app; exFAT has no links ([`security-model.md`](security-model.md) "The AI
-  engine's files after an update").
+  could already replace the app. Windows and Linux keep no links on exFAT; macOS keeps them there in its own
+  way ([`security-model.md`](security-model.md) "The AI engine's files after an update").
 
 ## App updates: what the update walk measured, and what it did not ([`app-updates.md`](app-updates.md) §10.4, §10.5)
 
@@ -5388,22 +5534,70 @@ walk: real test builds that take a real update, on four of GitHub's hosted syste
 project's one Windows PC, with the owner pulling a stick for some rows. It also ran stage A of the
 test-drive acceptance.
 The results are in the record ([`app-updates.md`](app-updates.md) §10.4 "As built in P11a", §10.5).
+
+The next phase, P11b (PR-11b), added the AI engine's part to the walk (an update that brings a newer
+engine, installed from files or by a download into a folder of its own), ran the rows that need the
+owner at the PC (pulls of the stick and admin prompts), and took the app to a second Windows PC with
+Defender only. The visits to a Mac and to a Linux desktop are prepared and rehearsed on GitHub's
+computers, not done yet. Its results are in the record's "As built in P11b".
+
 This section names what those runs did not measure. Each limit says where it was decided. "Owner
-2026-12-15" is the owner's choice of scope and hardware at the phase's entry.
+2026-12-15" and "owner 2026-12-21" are the owner's choices of scope and hardware at the two phases'
+entries; "owner 2026-12-22" are choices made during the second phase, about what may come after its merge and
+about the antivirus. "This phase" in an entry dated before 2026-12-20 is P11a.
+
+Still to come:
+
+- **Nobody has updated HilbertRaum on a real Mac or at a real Linux desktop from a real stick yet.** A
+  program went through the steps of both visits on GitHub's macOS 15 and Ubuntu 24.04 computers
+  (2026-12-26), and in the last runs all of them passed. What it could not do: pull a real stick, finish on
+  the Mac an update that Windows began, click in the Dock or in the Files app, restart the computer or let it
+  sleep, meet a second question of macOS' Gatekeeper, and use a desktop with GNOME Shell and Wayland. macOS 12
+  to 14 were not measured anywhere. Both visits are done before release 1 is tagged
+  (owner 2026-12-26).
+- **A really used drive has not been pulled out in the middle of an update yet** (stage B of the test-drive
+  acceptance). The project's used test drive, with ten documents and chats of its own, took an update, the newer
+  AI engine, "Go back", the same update again and a version that never opens on 2026-12-26, and its documents
+  and chats stayed as they were. The walk's pulls were on new drives with one document. The pull on the used
+  drive is done before release 1 is tagged.
+- **An update file downloaded by a browser from a link in an e-mail is not measured**, in any browser:
+  not what the browser asks before it keeps the file, and not that the import takes the file with the mark
+  the system puts on it. Edge on the Defender-only PC (Chrome and Firefox too, if they are installed
+  there) and Safari on the Mac are owed before release 1 is tagged.
 
 Time and media:
 
 - **The restart's time with the drive on a USB 2 port is not measured**, on Windows or on a Mac. The
   one USB 2 stick left the USB bus twice under the test's load, and the owner then skipped that leg
-  (2026-12-15). The dialog keeps "This can take a few minutes". Measured on Windows: a USB 3 stick,
-  worst 59.7 seconds from **Restart and update** to "Unlock your workspace".
+  (2026-12-15) and left it out of the next phase too (2026-12-21). Neither the time of a whole update on
+  such a port nor the space it needs on the way is measured. The dialog keeps "This can take a few
+  minutes". Measured on Windows: a USB 3 stick, worst 59.7 seconds from **Restart and update** to
+  "Unlock your workspace".
 - **The measured restart time is from one USB 3 stick on one computer.** Three runs with a workspace of
   about 1 GB took 59.7, 46.2 and 49.5 seconds. The walk's rounding rule gives "2 minutes" for that
   case only; it is not the dialog's number. Locking the workspace was the largest part, about 30
   seconds per GB, so a larger workspace takes longer. The security program did not scan the walk's
-  folder during these runs (below).
-- **The Kit's own SSD, an SD card with a lock switch and a USB 2 stick on a Mac are not tested.** None
-  was among the hardware for this phase (owner 2026-12-15).
+  folder during these runs (below). A second set on 2026-12-21, scanned: 49.5, 48.9 and 48.6 seconds. No
+  restart with a large workspace was timed on a Mac, and none is planned (owner 2026-12-21).
+- **The measured time of a whole update is from the same stick and computer.** Three updates of a drive
+  that holds the Windows, Mac and Linux apps, by one update file: the import took 9 to 12 seconds, the
+  restart about 20, the new version's first start and its work after the update about 2 each, the
+  download and install of the newer AI engine 15 to 17 (62 MB), and the next start 18. On the
+  Defender-only PC the Windows part was timed from its own disk only: an import of 116 MB in at most 0.6
+  seconds. No dialog states any of these numbers.
+- **The Kit's own SSD is not tested.** USB 3 sticks stood in for it in every update, pull and timing row
+  (owner 2026-12-21). One short test on a Kit's SSD is owed before the first Kit is sold: a timed update
+  with drive content, a few pulls and one engine install ([`packaging.md`](packaging.md), pre-ship item
+  18).
+- **An SD card or a stick with a real write-protect switch, and a USB 2 stick on a Mac, are not
+  tested.** None was among the hardware (owner 2026-12-15). A virtual disk attached read-only stands in
+  for the switch.
+- **FAT32 is tested on a virtual disk, not on a real stick.** There an import, the update script's lock
+  and the start after a killed engine install held. How long Windows holds the app's file after the app
+  was closed was measured on exFAT sticks and an NTFS disk only: at most 1.2 seconds in nine runs.
+- **A pull earlier than 4.5 seconds after "Restart and update" was confirmed is not measured.** The owner
+  pulled when the screen asked for it, and the time to react is in the number. The earliest moments are
+  covered by kills of the app and the update script, not by a pull.
 - **Quit in the notice "This drive has a newer version of HilbertRaum", pressed while an update file
   is still being copied in, is not measured.** The walk did not reach that moment in three tries on a
   fast disk, and its try on the slow USB 2 stick did not run (the skipped USB 2 leg).
@@ -5419,26 +5613,67 @@ The security program:
   restart's time, the first run of the engine rows and the second-Kit rows' runs before the last check
   are therefore unscanned results; the last check's second-Kit rows began at the minute the exclusion
   was removed. The rows with the owner on a second stick, and the last check of the engine rows, ran
-  scanned.
+  scanned. The virtual disk of the write-protection row was never on the exclusion list.
+- **The rows of 22 and 23 December with the owner at the stick ran in folders Norton did not scan.** The
+  walk's folders were excluded for that round (owner 2026-12-22), so that an alert could not stop a row in
+  the middle of a pull. What a pull does while Norton scans the same files is not measured. The update of the
+  used test drive (2026-12-26) ran unscanned too. The walk's
+  runs of 21 December were scanned; the closing run of 26 December was not. Five of its rows ran once more
+  that evening on the same builds with Norton scanning, and passed: the update, "Go back", an update cut off
+  and finished, and the new AI engine by download.
+- **Norton raised five alerts in one day of test runs** (2026-12-21, each named "IDP.Generic"); the owner
+  allowed each. By Norton's list of allowed programs, four were about the AI engine's program
+  (`llama-server.exe`, the same file in a release) and one about the unsigned test build of the app. Whether a
+  release meets the same alerts is not known.
+- **On a PC with Norton, the first start of a new version takes more than a minute.** Norton runs a program
+  it has never seen in its own sandbox first and holds the real start until then. With unsigned test builds
+  the window came after 71 to 82 seconds instead of 14 to 17 (2026-12-21 and 2026-12-26), once for each
+  version. Starting HilbertRaum again does not make it faster. Norton can leave a hidden, empty folder
+  "Norton sandbox" on the drive (seen on one of the test sticks). Whether a signed release waits as long is
+  not measured. (This entry said before that such a start can end before its window. It does not: the test had
+  followed Norton's copy.)
+- **An antivirus that takes or holds a file of the AI engine is played by the test.** The rows move a
+  library away, hold a file or remove a copy themselves. No row waits for a real antivirus to act by
+  itself; what Norton did by itself is in the entry on its alerts above and in the next one.
 - **Under Norton, a llama.cpp file of the AI engine was flagged three times.** At the last check, right
   after an engine install from inside the app, Norton flagged one; the owner made an exception and the
   model then ran. In stage A Norton quarantined one twice; the owner restored it. The engine installs
   in the rows with the owner, on the scanned second stick, met no Norton action that the run recorded.
   Which file, which start and why Norton acts is not established. What to do:
   [`troubleshooting.md`](troubleshooting.md), "The AI engine can't run on this computer".
-- **The update path on a computer with Defender only is not measured yet.** The Defender-only PC is
-  one of the owner's hardware legs, still owed.
+- **On a computer with Defender only, the update is measured, the AI engine is not.** Six updates of six
+  were applied there (2026-12-26), one of them in a folder with a very long path, and Defender reported
+  nothing. Not measured there: the AI engine's install and the first starts after it (owed before release 1
+  is tagged), a PC with Smart App Control switched on, and an update cut off by a pull and finished on the
+  same PC: the update pulled there was finished on the other PC.
 
 The AI engine:
 
-- **A library of the AI engine that another program locks after the app's first check in a session**
-  makes the model start fail; the app then blames the model and does not try that model again in the
-  session (until the app restarts, the engine is installed again, or the model is checked with "Verify
-  checksum" or downloaded again). #1102, open; owner 2026-12-16: fix after this phase.
+- **Three cases of an engine file held by another program stay as they were** (#1102; the model start itself
+  is fixed). While `ggml-vulkan.dll` is held, the engine program still starts without it: a model may then
+  run on the processor for that session without a notice, and if the graphics check at the unlock falls into
+  that moment, the app records "no graphics card" and picks models by memory until "Try GPU again" or the next
+  session (both read from the code, not run with a model). A knowledge-pack tool file that another program
+  takes hold of only after its check keeps the packs off until the pack set changes or the app restarts. And
+  when an earlier version switched the graphics card off because the engine's program file itself was held, "Try
+  GPU again" is still needed once; after a held library of the engine the card is switched on again by itself.
+- **A model file that another program holds still blames the model** (#1102, open): that fix covers the engine's
+  own files only.
 - **On a PC whose engine has no separate CPU copy, four cases were not walked**: an interruption while
   that copy is carried over, a reinstall refused by the running model, the server a killed app leaves
   behind, and a held marker of that copy alone. The engine's own tests cover the states (the review of
-  the phase's engine rows). The walk's rows for them pass with those halves marked as not walked.
+  the phase's engine rows). The walk's rows for them pass with those halves marked as not walked, in the
+  next phase's runs (2026-12-21 and 2026-12-26) too.
+- **A new version folder under holds and kills was walked for the AI engine only.** The test versions
+  carry one version of the dictation and knowledge-pack tools, so no update offered a newer one, and
+  those tools' own version folders were not walked.
+- **When the drive is pulled and plugged back in while HilbertRaum is open, that session does not
+  recover.** The open app can then neither start the model nor open a chat ("disk I/O error"), and its
+  Home screen can read as if no model and no documents were there. Close HilbertRaum and start it again
+  from the drive: in the walk's row (2026-12-23) the fresh start then answered from the same workspace.
+- **The walk's older test version needs an engine build that its publisher may remove.** The rows that
+  start from the older engine use llama.cpp b9849 from its release page. If that file goes away, those
+  rows cannot be built again as they are.
 - **A killed engine download leaves its partial archive in the engine folder.** Already recorded
   ([`app-updates.md`](app-updates.md) §6.7); the walk saw it (7.5 MB left after a kill).
 - **The older engine was only started**, not asked for an answer, after an interrupted update: it
@@ -5447,31 +5682,59 @@ The AI engine:
 - **On a write-protected drive, the unlock screen says only "Could not open the workspace."** It does
   not say that the drive is write-protected. Seen by the walk's write-protection row; a wording point
   for later, not a fault of the update path.
-- **A Kit started on a second PC after its update is not measured** until the owner's second-PC row
-  (Q14) has run.
+- **A Kit started on a second PC in the middle of its update is measured once, and with an empty
+  workspace.** The update that a pull had cut off on one PC was finished on the other (2026-12-26), and
+  the workspace unlocked. It held no document, so that documents survive an update is shown by other rows
+  only, on one computer each.
+- **Someone who pulls the stick seconds after an update finished may never see "HilbertRaum was
+  updated".** The notice is shown once, and the start that shows it can be the one that was cut off. The
+  update itself is complete, and Settings → Updates names the last update attempt.
 
 The walk's reach:
 
 - **On Windows on ARM, macOS and Linux the walk runs a reduced set of rows**: the builds, one import
   with the update's good path, one update killed in the middle and recovered, and the fallback to the
   previous version. The whole walk runs on Windows x64 only (owner 2026-12-15). Every other kill point
-  on those systems rests on the update scripts' own test cases, not on a walk with a real app.
-- **The owner's hardware legs are still owed**: a Windows PC with Defender only, a Mac and a Linux
-  desktop with an exFAT stick. Until they have run, no real Mac and no real Linux computer has taken
-  an update from a real stick.
-- **The walk's rows on a real stick (its part 3) were not run again in this phase.** Their last run is
-  the earlier phase's (2026-12-14). On GitHub's computers the fallback row runs on a stand-in folder,
-  not on a stick.
-- **The Windows rows added in this phase ran on one computer and one Windows build** (Windows 11 Pro,
-  Insider build 26300, x64, Norton active). After the walk's last corrections, the rows that need the
-  owner at the computer and the timing row were not run again.
+  on those systems rests on the update scripts' own test cases, not on a walk with a real app. Since the
+  next phase these jobs also install the newer AI engine after an update, from files and by download.
+- **On Windows on ARM the AI engine is installed, never started.** The update file and the app are the
+  x64 ones, run under emulation, and the engine list has no ARM build. No install is cut short there and
+  no "Go back" is pressed after one.
+- **GitHub's computers start no model.** Every engine row there ends when the app's own check finds the
+  installed engine whole. That a model answers from the new engine's folder is shown on the project's
+  Windows PC only.
+- **Off Windows x64, some rows of the work after an update are not walked**: an earlier release's guide
+  beside the user's own edit, a damaged start file and its repair, the model list read from the app with
+  the drive's beside it, an engine install cut short after an update, and "Go back" after an engine
+  install. On a Mac and on Linux the walk does the plain work after an update and "Go back" once.
+- **On a Mac and on Linux, an engine install that is cut short was walked on disk images, not on a
+  stick.** GitHub's jobs make an exFAT image and mount it; the kill between the two renames of a repair
+  was not reached there in any run, and in one Linux run the kill before the first rename was not reached
+  either. On both, the half of "Install the AI engine again" that needs a model is not walked.
+- **The window "The update couldn't start." was not shown on Linux.** The Mac rehearsal shows the same
+  window; the Linux visit does not have the step.
+- **The walk's rows on a real stick (its part 3) ran again on 2026-12-21.** One of the seven failed at
+  its first try, because the test followed Norton's copy of the new version (the entry on the first start
+  above), and passed alone. On GitHub's computers the fallback row runs on a stand-in folder, not on a stick.
+- **The Windows rows ran on one computer and one Windows build** (Windows 11 Pro, Insider build 26300,
+  x64, Norton active), apart from the update itself, which also ran on the Defender-only PC. The timing
+  row and the write-protection row ran again on 2026-12-21 and 12-22. Four rows with the owner at the
+  stick did not: the pulls at four moments of an engine swap, the pull right after an install, and the
+  two timed first answers after a re-plug. Their results are of 2026-12-16 and 12-17.
 - **Two moments of an update are read, not walked**: the app between starting the update script and
   its own exit, and the old app's unpacking stub while the update is handed on. Both were read again
   as harmless; the four other moments the earlier walk had left out are now walked.
 - **A row can pass with a part of it not walked.** Where this computer cannot produce a case (no
   separate CPU copy; no knowledge pack or speech model given to the run), the row says so in its notes
   and still counts as passed (the phase's exit review, 2026-12-17). The record's result table names
-  each such part.
+  each such part. In the next phase that is also: a second engine family in the row that holds the new
+  engine's folder, and on GitHub's computers the half of the reinstall that needs a model.
+- **On exFAT, Windows renames a folder to the same name in another case only through a second name.** A
+  rename in one step left the old name on the disk. HilbertRaum does no such rename. An engine folder
+  whose name differs only in case was tested after a rename in two steps.
+- **Release 1's own readers are not saved yet.** The tests feed today's files to the readers of v0.1.66;
+  those of release 1 are made from its tag. The one for a document's delete is never saved: instead, today's
+  delete is tested on a database with every table filled.
 - **A walk build's file list is not compared with a release build's.** The compare was planned for
   this phase and not built. A walk build is packaged from the same source by the same tool, with its
   own package name.
@@ -5481,8 +5744,9 @@ The walk's reach:
   was not run.
 - **Stage A shows that the engine update is offered, not that it installs.** With the drive's policy
   off nothing can be installed. With downloads allowed, the engine stayed the old one over one session
-  of the candidate. The install itself is stage B's. Stage A's candidate is one app-source commit
-  behind the phase's head (the exFAT engine fix #1101).
+  of the candidate. The install itself ran on that drive in stage B (2026-12-26), and on the walk's own
+  drives (2026-12-21). Stage A's candidate is one app-source commit behind the phase's head (the exFAT
+  engine fix #1101).
 
 Cases the phase's design set aside (2026-12-15):
 
@@ -5502,10 +5766,12 @@ Cases the phase's design set aside (2026-12-15):
 - **With Windows' `LockBatchFilesWhenInUse` set to 1, three cases cannot happen.** A start file cannot
   then be replaced while it waits for a key, so the three tests of that case run only at Windows'
   default value 0, where they pass.
-- **A drive updated for two systems at once is tested with prepared files only.** The test versions
-  carry one system each, so no walk updated a drive that holds the Windows app and the Mac app
-  together. That the old app leaves the top folder first, and that three good starts do not count
-  while the other system has not yet confirmed, is proved by the scripts' test cases.
+- **A drive updated for several systems at once is walked on Windows, with Linux on a copy.** One update
+  file brought the Windows, Mac and Linux apps of one drive to the new version, and the note that the
+  update is unconfirmed stayed until Linux had started too. Linux started on a copy of the drive on the
+  PC's own disk (WSL), not on the stick, also in the row in which Linux finishes an update that Windows
+  began. The Mac app on such a drive was not started. That three good starts do not count while another
+  system has not yet confirmed is proved by the scripts' test cases.
 - **A managed Windows PC (joined to an organisation's domain, with its policies) is not measured.**
 
 Hardware and systems the owner did not pick (2026-12-15):

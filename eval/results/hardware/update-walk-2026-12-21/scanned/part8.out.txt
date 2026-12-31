@@ -1,0 +1,46 @@
+# P11b T11.6 round 5 walk part 8, 2026-12-26T20:55:02.5230758+01:00, 64-bit True
+# env: HILBERTRAUM_UPDATE_WALK=1 HILBERTRAUM_UPDATE_WALK_AV_EXCEPTION=in HILBERTRAUM_UPDATE_WALK_LAST=8 HILBERTRAUM_UPDATE_WALK_MODEL=<test-drive>\models\chat\qwen3-4b-instruct-q4.gguf HILBERTRAUM_UPDATE_WALK_OLD_ENGINE=<test-drive>\runtime\llama.cpp\win HILBERTRAUM_UPDATE_WALK_PART=8 HILBERTRAUM_UPDATE_WALK_RUN=11be2612a001 HILBERTRAUM_UPDATE_WALK_STICK=E:\HR-P11b\T11.6
+# cwd <repo>\apps\desktop; HEAD ac3cce5c; status:
+# filter: -t "(G0|ED):"
+# before: 53587607552 bytes free on E: (49,91 GB)
+# vitest output: <papers>\scan-part8.txt.vitest.txt
+# after: 53587607552 bytes free on E: (49,91 GB)
+# exit 1 after 173 s, 2026-12-26T20:57:56.4204224+01:00
+# part 8 G0: passed at 2026-12-26T19:55:13.947Z
+# part 8 EF: passed at 2026-12-26T15:41:05.538Z
+# part 8 ED: failed at 2026-12-26T19:57:55.760Z
+# part 8 EI: passed at 2026-12-26T15:45:33.110Z
+# part 8 EG: passed at 2026-12-26T19:16:05.346Z
+# part 8 TC-E: passed at 2026-12-26T16:48:45.030Z
+# part 8 TB-E: passed at 2026-12-26T16:52:53.421Z
+# part 8 MS: passed at 2026-12-26T19:07:37.487Z
+# part 8 MS-K: passed at 2026-12-26T19:08:47.743Z
+# part 8 EP: passed at 2026-12-26T19:19:20.174Z
+
+ RUN  v4.1.12 <repo>/apps/desktop
+2026-12-26 19:55:08.493Z F8: the builds' commit 06e6e2fe9eef1ff62187cab2ea3d1894b1812f23, HEAD ac3cce5ce52f6e0f9958faba0e541d575f30cb15; changed since in the shipped code, the start files and the build inputs: nothing
+2026-12-26 19:55:08.781Z row G0 begins
+2026-12-26 19:55:09.424Z G0: refused a WSL start from E:: guard: W3: only a folder on C: is started in WSL (E: is never mounted): E:\HR-P11b\T11.6\x
+2026-12-26 19:55:09.424Z G0: refused a WSL kill of process group 1: guard: W3: no process group of a WSL start: 1
+2026-12-26 19:55:12.274Z HF: part 8: HKLM:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2026-12-26 19:55:12.281Z HF: part 8: HKLM:\Software\WOW6432Node\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2026-12-26 19:55:12.305Z HF: part 8: HKCU:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: absent (no key)
+2026-12-26 19:55:12.327Z HF: part 8: cmd.exe file version: 10.0.26100.9818 (product 10.0.26100.9818)
+2026-12-26 19:55:12.337Z HF: part 8: OS: Windows 10 Pro, 26H2, build 26300.10253, AMD64
+2026-12-26 19:55:12.584Z HF: part 8: the walk process 32656 in a job: yes
+2026-12-26 19:55:13.944Z row G0 CLEAN: clean
+2026-12-26 19:55:13.945Z time - row G0: 5165 ms
+2026-12-26 19:55:13.951Z row ED begins
+2026-12-26 19:56:32.697Z time A BX HilbertRaum-0.1.65-e2e-portable.exe to its window (first start): 78437 ms
+2026-12-26 19:57:55.180Z HF: part 8 row ED root A: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2026-12-26 19:57:55.757Z row ED CLEAN: clean
+2026-12-26 19:57:55.758Z time - row ED: 161809 ms
+2026-12-26 19:57:55.785Z row ED FAILED: Error: no DevTools page on port 9637
+     ✓ G0: the guards, vAp and the host facts  5171ms
+     × ED: the download way, the network on for the job only, the four checks 161838ms
+ FAIL  part 8: the engines after an update (P11b T11.6; the box and windows-2025, three rows on macOS and Linux, three more on their exFAT images) > ED: the download way, the network on for the job only, the four checks
+Error: no DevTools page on port 9637
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed | 115 skipped (117)
+   Start at  20:55:05
+   Duration  170.56s (transform 1.42s, setup 142ms, import 1.79s, tests 168.21s, environment 0ms)

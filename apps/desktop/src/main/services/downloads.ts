@@ -1,8 +1,8 @@
 import { existsSync, renameSync, statSync } from 'node:fs'
-import { rm } from 'node:fs/promises'
+import { mkdir, open, rm, stat } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
-import { dirname } from 'node:path'
-import { mainUiLanguage, tMain } from './i18n'
+import { dirname, join } from 'node:path'
+import { mainDataPlace, mainUiLanguage, tMain } from './i18n'
 import type { ModelManifest } from '../../shared/manifest'
 import type { DownloadJob } from '../../shared/types'
 import { isUnresolvedDownloadResult } from '../../shared/downloads'
@@ -214,8 +214,8 @@ export class DownloadManager {
    * Validate every gate and start downloading one model in the background. Returns the
    * initial job snapshot (poll `get(jobId)` for progress). Throws — with a friendly,
    * cause-specific message — when a gate is closed, another download is running, the
-   * manifest has no upstream source, the weight is already present + verified, or the
-   * drive has no room for the bytes still to fetch (#768).
+   * manifest has no upstream source, the weight is already present + verified, the drive
+   * has no room for the bytes still to fetch (#768), or it can hold no file of that size (FAT32).
    */
   async start(opts: StartDownloadOptions): Promise<DownloadJob> {
     this.pruneTerminalJobs()
@@ -275,6 +275,7 @@ export class DownloadManager {
       // #768: refused before the job exists, so a download that cannot fit is never audited as
       // started and never requested, instead of failing on ENOSPC partway through.
       await assertRoomFor(toDownload)
+      await assertDriveHolds(toDownload)
       // #782: internet access was switched off while this start planned (the plan can hash a file
       // already on the drive, for minutes), and is still off: the gates it began with no longer hold.
       if (!this.network.stillAllowed(networkMark)) throw new Error(tMain('main.download.networkOff'))
@@ -660,6 +661,12 @@ export class DownloadManager {
           }
         }
         this.deps.log?.('Model download failed', { modelId: job.modelId, error: String(failure) })
+        if (isSizeRefusal(failure) && (await stoppedAtFourGiB(failure, task))) {
+          // No retry could finish these bytes on this drive, and they take 4 GB of it.
+          await rm(part, { force: true }).catch(() => undefined)
+          this.failJob(job, tMain('main.download.fileTooBigForDrive'), failureReason(failure))
+          return false
+        }
         this.failJob(job, friendlyDownloadError(failure, hasPartBytes(part)), failureReason(failure))
         return false
       }
@@ -832,6 +839,77 @@ async function assertRoomFor(tasks: ModelDownloadTask[]): Promise<void> {
   let neededShown = shown(needed)
   if (neededShown === freeShown) neededShown = shown(Math.ceil(needed / tenth) * tenth)
   throw new Error(tMain('main.download.notEnoughSpace', { needed: neededShown, free: freeShown }))
+}
+
+/** The first length a drive in the FAT32 format cannot hold: a file there ends one byte before it. */
+const FOUR_GIB = 4_294_967_296
+/** A write that met that limit stopped at most this far below it (measured: 64 KiB, one piece of the write). */
+const STOPPED_WITHIN = 1_048_576
+/** With this much still free, "no space" is not about the space. */
+const CLEARLY_FREE = 16_777_216
+/** The file `refusesFourGiB` makes and deletes: always this name, so the next test removes one a killed app left. */
+const LENGTH_TEST_NAME = '.length-test'
+
+/**
+ * Refuse a download with a file the drive can't hold: FAT32 holds none of 4 GiB or more. Nothing here knows the drive's
+ * format, so the drive itself is asked (`refusesFourGiB`). Only on Windows, where the answer is measured; on macOS
+ * setting a length may write it out. And only with 4 GiB free: Windows answers "no space", which a fuller drive says too.
+ * Without a clear answer the download goes on, and `stoppedAtFourGiB` reads how it ends. With the data on the computer
+ * nothing is asked: the text is about a drive to replace.
+ */
+async function assertDriveHolds(tasks: ModelDownloadTask[]): Promise<void> {
+  if (process.platform !== 'win32' || mainDataPlace() !== 'drive') return
+  const big = tasks.filter((task) => (task.sizeBytes ?? 0) >= FOUR_GIB)
+  if (big.length === 0) return
+  const dir = dirname(big[0].dest)
+  const free = await freeBytes(dir)
+  if (free == null || free < FOUR_GIB || !(await refusesFourGiB(dir))) return
+  // A `.part` from before this check: nothing could finish it here.
+  for (const task of big) await rm(partPath(task.dest), { force: true }).catch(() => undefined)
+  throw new Error(tMain('main.download.fileTooBigForDrive'))
+}
+
+/**
+ * Does the drive under `dir` refuse to set a file to 4 GiB for its size? FAT32 does at once. Anywhere else the length is
+ * set and taken back in milliseconds, and it must be taken back BEFORE the close: a drive that holds it writes 4 GiB of
+ * zeros at the close, a minute on a USB stick. Any other trouble is no answer (false). The file never stays.
+ */
+async function refusesFourGiB(dir: string): Promise<boolean> {
+  const path = join(dir, LENGTH_TEST_NAME)
+  let refused = false
+  try {
+    await mkdir(dir, { recursive: true }) // the folder of a first download, which the download would make next
+    await rm(path, { force: true })
+    const file = await open(path, 'wx')
+    try {
+      await file.truncate(FOUR_GIB).catch((err) => (refused = isSizeRefusal(err)))
+      await file.truncate(0)
+    } finally {
+      await file.close()
+    }
+  } catch {
+    /* no answer beyond what the length itself said */
+  }
+  await rm(path, { force: true }).catch(() => undefined)
+  return refused
+}
+
+/**
+ * Did this failed write stop at FAT32's limit? For macOS and Linux, and for a drive `refusesFourGiB` got no answer from:
+ * the file needs 4 GiB or more, and its `.part` ends just below. Windows calls that "no space", so there space must be left.
+ */
+async function stoppedAtFourGiB(err: NodeJS.ErrnoException, task: ModelDownloadTask): Promise<boolean> {
+  if (mainDataPlace() !== 'drive' || (task.sizeBytes ?? 0) < FOUR_GIB) return false
+  const part = partPath(task.dest)
+  const size = await stat(part).then((s) => s.size, () => 0)
+  if (size >= FOUR_GIB || size < FOUR_GIB - STOPPED_WITHIN) return false
+  return err.code === 'EFBIG' || ((await freeBytes(part)) ?? 0) >= CLEARLY_FREE
+}
+
+/** The two answers a drive gives to a file past its limit: `EFBIG`, and on Windows `ENOSPC` (measured on FAT32). */
+function isSizeRefusal(err: unknown): err is NodeJS.ErrnoException {
+  const { code } = (err ?? {}) as NodeJS.ErrnoException
+  return code === 'ENOSPC' || code === 'EFBIG'
 }
 
 /** Null-safe sum of task byte sizes — null if ANY size is unknown (the bar drops the total). */

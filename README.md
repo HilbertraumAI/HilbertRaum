@@ -77,11 +77,11 @@
 ## Status
 
 The app is feature-complete. You can explore the whole interface without downloading a model,
-and real AI answers start as soon as you add one (step 2 below). The current release is v0.1.66.
-The next release will be the first that can update itself from a signed file (see
-[Updating](#updating)), and no new version is published until that work is merged. What remains
-before it: the rest of the update work, the release signing keys, code signing for Windows, and
-manual release testing on real hardware.
+and real AI answers start as soon as you add one (step 2 below). The current release is v0.1.66;
+v0.1.67 is a pre-release for testers. The part that updates a drive from a signed file is built (see
+[Updating](#updating)), but no published version holds an update key yet. Version 0.2.0 is planned as
+the first that can install an update file. What remains before it: the release signing keys, code signing
+for Windows, and manual release testing on real hardware.
 [`BUILD_STATE.md`](BUILD_STATE.md) tracks the details, and
 [`docs/known-limitations.md`](docs/known-limitations.md) lists the gaps we have accepted for now.
 
@@ -172,7 +172,10 @@ start, see [Linux: the AppImage does not start](docs/troubleshooting.md#linux-th
   (OCR) files — each one only after you confirm it, each one verified before use. Repo users can
   instead provision everything up front with step 2 below.
 - **Windows:** the build is unsigned for now, so SmartScreen shows "Windows protected your PC".
-  Click **More info → Run anyway**.
+  Click **More info → Run anyway**. Started for the first time from a USB stick or another drive, when
+  this computer holds no workspace yet, the app asks where to keep your data: next to the app on that drive, or in
+  your user account on this computer. (On macOS and Linux it doesn't ask: without a drive prepared in step 2, your
+  data is on the computer.)
 - **macOS:** the `.app` is unsigned too. If Gatekeeper blocks the first launch, allow it under
   **System Settings → Privacy & Security → "Open Anyway"**. Keep the `.app` zipped when copying
   it onto an exFAT drive (the launcher extracts it).
@@ -283,14 +286,15 @@ Run tests / type-check: `npm test`, `npm run typecheck`.
   use it in place of the old one. Your drive, your models and your workspace stay as they are. If
   you keep the app at the root of a drive, replace the old file: the start file refuses to start
   while two versions sit there.
-- **A drive (a HilbertRaum AI Kit, or a drive you prepared).** A drive will be updated from inside
+- **A drive (a HilbertRaum AI Kit, a drive you prepared, or one HilbertRaum set up at its first start).**
+  A drive will be updated from inside
   the app: under **Settings → Updates** you choose one update file
   (`HilbertRaum_Update_<version>.hrupdate`), the app checks its signature offline against keys built
   into the app, and installs it on the drive. **This is not available yet.** The app in this
   repository checks the signature, and its screens (**Settings → Updates**, the unlock screen) can
   import such a file, prepare it on the drive and install it (**Restart and update**), but no
   published version carries an update key (a copy without one shows "This copy of HilbertRaum can’t install
-  update files." in place of the button). The first release with the updater will be the
+  update files." in place of the button). The first version with an update key, 0.2.0, will be the
   version every Kit starts from.
 - **The app never looks for updates by itself.** It makes no update check over the internet.
 
@@ -420,7 +424,7 @@ is in [`docs/knowledge-packs.md`](docs/knowledge-packs.md); the step-by-step wal
 | [`docs/benchmark.md`](docs/benchmark.md) | In-app hardware benchmark and model recommendation (the machine-capability probe) |
 | [`docs/drive-layout.md`](docs/drive-layout.md) | On-drive directory layout and how the app finds its data |
 | [`docs/packaging.md`](docs/packaging.md) | Preparing a drive, fetch scripts, portable builds |
-| [`docs/app-updates.md`](docs/app-updates.md) | In-app updates (being built; in no release yet): signed update files imported offline, the signing keys, the release side, the fork rule, what the first Kit release freezes |
+| [`docs/app-updates.md`](docs/app-updates.md) | In-app updates (built; no published version holds an update key yet): signed update files imported offline, the signing keys, the release side, the fork rule, what the first Kit release freezes |
 | [`docs/update-support-runbook.md`](docs/update-support-runbook.md) | For support (internal, not on a drive): each state of an app update, its `update.log` lines and support details, and the reply in English and German |
 | [`docs/troubleshooting.md`](docs/troubleshooting.md) | Common problems and fixes |
 | [`docs/known-limitations.md`](docs/known-limitations.md) | Consciously accepted gaps |

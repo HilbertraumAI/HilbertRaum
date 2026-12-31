@@ -39,6 +39,8 @@ export interface UpdateMessage {
   readonly detail: string | null
   /** The paragraph under "What you can do". */
   readonly help: string
+  /** Linux only, a paragraph under a help that names the start file: which file that is there (`startFileNote`). */
+  readonly startFile?: string
 }
 
 /** The codes shown with a `.text` and `.help` pair: the import's answers, the sweep's notice, code 33 (PR-6b), and the
@@ -136,10 +138,40 @@ const SYSTEM_KEYS = {
 /** The order codes 13 and 14 name systems in: Windows, Mac, Linux. */
 const SYSTEM_ORDER: readonly UpdateSystem[] = ['win32', 'darwin', 'linux']
 
+/**
+ * Which file "Start HilbertRaum" is on Linux, and how to start it; undefined on Windows and macOS, whose start files
+ * carry that name. On Linux the file is `start-hilbertraum.sh`; GNOME's file manager opens it in a text editor on a
+ * double-click and runs it from its right-click menu, whose entry the text names in GNOME's own words in each language.
+ * That entry starts the app inside a Terminal window, and closing the window ends the app (SIGHUP, #964).
+ */
+export function startFileNote({ t }: Pick<Translate, 't'>): string | undefined {
+  const linux = typeof window !== 'undefined' && window.api?.platform === 'linux'
+  return linux ? t('updates.notice.linuxStartFile') : undefined
+}
+
+/** A message whose help or text names the start file, with the Linux paragraph where it applies. */
+export function withStartFileNote(message: UpdateMessage, i18n: Translate): UpdateMessage {
+  const startFile = startFileNote(i18n)
+  return startFile === undefined ? message : { ...message, startFile }
+}
+
+/**
+ * The paired codes whose help tells the user to double-click "Start HilbertRaum". `UPD-NOT-A-DRIVE` is left out on
+ * purpose (owner 2026-12-29): its line stands for everyone who runs a downloaded copy without a prepared drive.
+ */
+const NAMES_START_FILE: ReadonlySet<PairedCode> = new Set<PairedCode>([
+  'UPD-IN-PROGRESS',
+  'UPD-OLDER-THAN-DRIVE',
+  'UPD-NOT-DRIVE-APP',
+  'UPD-TIMEOUT',
+  'UPD-CONTINUE'
+])
+
 /** A paired code's message; `{address}` is always filled. */
-function paired(code: PairedCode, params: MessageParams, { t }: Translate, detail: string | null = null): UpdateMessage {
+function paired(code: PairedCode, params: MessageParams, i18n: Translate, detail: string | null = null): UpdateMessage {
   const all = { ...params, address: UPDATE_ADDRESS }
-  return { code, text: t(KEYS[code].text, all), detail, help: t(KEYS[code].help, all) }
+  const message = { code, text: i18n.t(KEYS[code].text, all), detail, help: i18n.t(KEYS[code].help, all) }
+  return NAMES_START_FILE.has(code) ? withStartFileNote(message, i18n) : message
 }
 
 const DAY_TEXT = /^([0-9]{4})-([0-9]{2})-([0-9]{2})/
@@ -249,12 +281,15 @@ export function handoffRefusalMessage(
 ): UpdateMessage {
   const { t } = i18n
   if (goBack !== null && refusal.code === 'UPD-NOT-DRIVE-APP' && goBack.to !== null) {
-    return {
-      code: 'UPD-GO-BACK-NOT-DRIVE-APP',
-      text: t('updates.goBack.notDriveApp.text', { version: goBack.to }),
-      detail: null,
-      help: t('updates.goBack.notDriveApp.help')
-    }
+    return withStartFileNote(
+      {
+        code: 'UPD-GO-BACK-NOT-DRIVE-APP',
+        text: t('updates.goBack.notDriveApp.text', { version: goBack.to }),
+        detail: null,
+        help: t('updates.goBack.notDriveApp.help')
+      },
+      i18n
+    )
   }
   if (goBack !== null && refusal.code === 'UPD-HELPER-BLOCKED') return goBackBlockedMessage(goBack.to, i18n)
   let message: UpdateMessage
@@ -270,7 +305,7 @@ export function handoffRefusalMessage(
     default:
       message = refusalMessage(refusal, i18n)
   }
-  if (recheck) message = { code: message.code, text: t('updates.restart.recheckLead'), detail: message.text, help: message.help }
+  if (recheck) message = { ...message, text: t('updates.restart.recheckLead'), detail: message.text }
   if (goBack === null || goBack.to === null || status === null) return message
   return { ...message, lead: t('updates.goBack.refusedLead', { version: goBack.to, runningVersion: status.runningVersion }) }
 }
@@ -295,12 +330,15 @@ function inProgressMessage(status: UpdatesStatus, i18n: Translate): UpdateMessag
   const offer = status.drive.kind === 'prepared' ? status.drive.offer : null
   if (offer?.kind !== 'continue' || offer.mode !== 'back') return refusalMessage({ code: 'UPD-IN-PROGRESS', params: {} }, i18n)
   const { t } = i18n
-  return {
-    code: 'UPD-IN-PROGRESS',
-    text: t('updates.goBack.inProgress.text'),
-    detail: null,
-    help: offer.to !== null ? t('updates.goBack.inProgress.help', { version: offer.to }) : t('updates.goBack.inProgress.helpNoVersion')
-  }
+  return withStartFileNote(
+    {
+      code: 'UPD-IN-PROGRESS',
+      text: t('updates.goBack.inProgress.text'),
+      detail: null,
+      help: offer.to !== null ? t('updates.goBack.inProgress.help', { version: offer.to }) : t('updates.goBack.inProgress.helpNoVersion')
+    },
+    i18n
+  )
 }
 
 /**
@@ -433,12 +471,15 @@ export function outcomeMessage(outcome: UpdateOutcome, runningVersion: string, i
       }
     case 'UPD-GO-BACK-TIMEOUT': {
       const to = outcome.params.to
-      return {
-        code: outcome.code,
-        text: to !== null ? t('updates.goBack.timeout.text', { version: to }) : t('updates.goBack.timeout.textNoVersion'),
-        detail: null,
-        help: to !== null ? t('updates.goBack.timeout.help', { version: to }) : t('updates.goBack.timeout.helpNoVersion')
-      }
+      return withStartFileNote(
+        {
+          code: outcome.code,
+          text: to !== null ? t('updates.goBack.timeout.text', { version: to }) : t('updates.goBack.timeout.textNoVersion'),
+          detail: null,
+          help: to !== null ? t('updates.goBack.timeout.help', { version: to }) : t('updates.goBack.timeout.helpNoVersion')
+        },
+        i18n
+      )
     }
     case 'UPD-GO-BACK-SYNCED':
       return {
@@ -502,12 +543,15 @@ export function updatedSummary(updated: UpdatesUpdated, lang: UiLanguage): strin
 export function continueOfferMessage(i18n: Translate, offer: Extract<UpdateOffer, { kind: 'continue' }> | null = null): UpdateMessage {
   if (offer?.mode !== 'back') return paired('UPD-CONTINUE', {}, i18n)
   const { t } = i18n
-  return {
-    code: 'UPD-CONTINUE',
-    text: offer.to !== null ? t('updates.goBack.continue.text', { version: offer.to }) : t('updates.goBack.continue.textNoVersion'),
-    detail: null,
-    help: t('updates.goBack.continue.help')
-  }
+  return withStartFileNote(
+    {
+      code: 'UPD-CONTINUE',
+      text: offer.to !== null ? t('updates.goBack.continue.text', { version: offer.to }) : t('updates.goBack.continue.textNoVersion'),
+      detail: null,
+      help: t('updates.goBack.continue.help')
+    },
+    i18n
+  )
 }
 
 /**

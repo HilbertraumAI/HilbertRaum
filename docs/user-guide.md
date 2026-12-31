@@ -23,8 +23,9 @@ a portable drive. Your prompts, documents, embeddings, and chat history stay loc
   use the larger, more capable model. The app checks your laptop and picks the best fit for you.
 - **A free USB port** — ideally **USB-3** (the blue port) for the best speed.
 
-You do **not** need an internet connection, an account, or a credit card to use the app. Nothing you
-type or import ever leaves the drive.
+You do **not** need an internet connection, an account, or a credit card to use the app. Everything
+stays where HilbertRaum keeps your data: on your drive, or on this computer. **Settings → Privacy &
+data** shows which, and the folder.
 
 > Setting it up yourself from the source code instead? That's the **DIY** path — see the project
 > [README](../README.md), which covers downloading the models and pointing the app at them.
@@ -39,7 +40,10 @@ type or import ever leaves the drive.
    each system your kit is made for):
    - **Windows:** `Start HilbertRaum`
    - **macOS:** `Start HilbertRaum.command`
-   - **Linux:** `start-hilbertraum.sh`
+   - **Linux:** `start-hilbertraum.sh`. If a double-click only opens it in a text editor, right-click
+     it and choose **Run as a Program** (German: **Als Anwendung ausführen**). A Terminal window then
+     opens as well: leave it open while HilbertRaum runs. Where this guide or the app says
+     **Start HilbertRaum** on the drive, this is the file on Linux.
 3. **First-time security warning?** The very first time you run an app from a USB drive, your
    computer may show a warning ("Windows protected your PC" / "macOS cannot open the app"). This is
    normal. On Windows click **More info → Run anyway**; on macOS **right-click the app → Open**. You
@@ -71,6 +75,21 @@ prepared drive:
 3. A fresh download has **no AI models yet** — the app starts in demo mode. Get the models either
    with the `prepare-drive --with-assets` script (README step 2) or from inside the app on the
    **AI Model** screen (each download asks first and is checksum-verified).
+4. **Where your data goes:** if you start the app from a folder on the computer, your data and the models
+   are kept **on the computer**, in your user account. The first time you start it on Windows from a USB
+   stick or another drive that isn't set up yet, and this computer holds no workspace yet, it **asks where to
+   keep your data**: next to the app on that drive, or in your user account on this computer.
+   - **On the drive**, your chats, documents and models travel with it to other Windows computers. HilbertRaum
+     sets the drive up and asks you to quit and start it again.
+   - **On the computer**, the drive holds only the app, and your data doesn't travel with it.
+
+   HilbertRaum can't move your data to the other place later. Two things to do before you choose the drive: put the app
+   file into the folder you want to keep, under the name it was downloaded with, and use a drive formatted as
+   exFAT or NTFS, because most models don't fit on FAT32 (formatting a drive erases it).
+
+   On Linux and on a Mac HilbertRaum doesn't ask: a downloaded app keeps your data on the computer there,
+   unless the drive was set up for HilbertRaum (README step 2, or a Kit). If your data is on the computer and you want it
+   on a stick, see "My data is on the computer, not on my stick" in [`troubleshooting.md`](troubleshooting.md).
 
 ### From a normal install
 Launch the app from your Start menu / Applications folder as usual.
@@ -78,16 +97,22 @@ Launch the app from your Start menu / Applications folder as usual.
 > The launcher finds the drive **from its own location** every time, so the same drive works no
 > matter which drive letter it gets. It sets `HILBERTRAUM_DRIVE_ROOT` for you — nothing to configure.
 
+> **"This drive" and "this computer".** This guide is written for a prepared drive, so it says "on this
+> drive" and "on the drive". When your data is on the computer, read "on this computer" there. The app
+> itself says "on this computer" on the screens that tell where your data is; some of its other texts,
+> for example about documents and models, still say "drive".
+
 ---
 
 ## 3. First run — guided setup
 
-The first launch walks you through a short, full-window setup:
+The first launch walks you through a short, full-window setup. (Where HilbertRaum asks where to keep your data,
+section 2, that question comes first, in place of the welcome.)
 
-1. **Welcome.** A quick orientation: everything stays on this drive — no internet, no
-   account, no tracking. Click **Get started**.
+1. **Welcome.** A quick orientation: everything stays on this drive (or on this computer, when
+   HilbertRaum keeps your data there) — no internet, no account, no tracking. Click **Get started**.
 2. **Create your password.** This password locks everything in your workspace — chats,
-   settings, and the stored copies of your imported documents — on the drive. (Model files
+   settings, and the stored copies of your imported documents. (Model files
    are not encrypted — they are public weights, not your data. The local diagnostics log is
    encrypted along with your workspace.) The password is
    **never stored** anywhere, and if you forget it the data cannot be recovered — that's
@@ -105,6 +130,12 @@ The first launch walks you through a short, full-window setup:
 Setup ends in **Chat**, ready for your first question. On every later launch you just
 enter your password on a single unlock screen.
 
+**If the screen says "This computer also holds a HilbertRaum workspace of its own":** HilbertRaum was
+used on this computer without the drive before. Started from the drive, it opens the drive's workspace;
+the other one stays as it is. The same lines say how to open the other one. Don't skip the first
+step, quitting HilbertRaum: only one HilbertRaum runs at a time, so a second start just brings the open
+window to the front. HilbertRaum doesn't show these lines on a Mac.
+
 ---
 
 ## 4. Finding your way around
@@ -115,7 +146,8 @@ HilbertRaum mark at the top is the **Home** button. Settings has five tabs: **Ge
 **Privacy & data**, **Skills**, **Updates** (§14) and **Diagnostics (advanced)** (see §10).
 
 A quiet **🔒 Local · Offline** status sits in the chat header. Hover it for the short version — *"Everything stays on this drive. No internet
-connection is used."* — or click it to open the full privacy details. If you have enabled
+connection is used."* (or *"… on this computer. …"*, when your data is there) — or click it to open the
+full privacy details. If you have enabled
 internet access for downloads, it says so honestly: **Local · Downloads allowed**
 (your chats and documents stay local either way).
 
@@ -1458,7 +1490,11 @@ until it succeeds, so you don't need to visit Performance yourself to keep it cu
 ## 14. Updates
 
 **Settings → Updates** shows this version and its date, and on a Kit until when it gets security
-updates. This version doesn't look for updates on the internet: you install them from a file.
+updates. This version doesn't look for updates on the internet: you install them from a file. That
+works from version 0.2.0 on. The pre-release 0.1.67 can't install update files: in the button's place it shows
+"This copy of HilbertRaum can’t install update files." To get a newer version, download it from where you got this
+copy, and use the new download in place of this one. On a drive, also one that HilbertRaum set up, delete the old app
+file when you put a new one there by hand: two versions in one folder do not start.
 **Install update from a file…** checks an update file you downloaded (its signature, and that it
 fits this drive) and **prepares** it on the drive. A prepared update shows its version and, until
 HilbertRaum is started again, its date and (when the file says) what it changes; after a new start it
@@ -1591,8 +1627,8 @@ then installs it (above).
 
 A copy built without the project's update keys (a developer build, or any build made before the
 owner's key ceremony) offers no import: in the button's place it shows "This copy of HilbertRaum
-can’t install update files." (`UPD-NOT-AVAILABLE`), whatever the policy says; the release builds
-carry the keys. The lines below show only where the import could otherwise run.
+can’t install update files." (`UPD-NOT-AVAILABLE`), whatever the policy says; release builds
+carry the keys from version 0.2.0 on. The lines below show only where the import could otherwise run.
 
 **Where you set it.** The `updates` entry of the drive's own `config/policy.json`. HilbertRaum reads
 it at every import, at every **Restart and update** and at every **Go back to version {version}**, so

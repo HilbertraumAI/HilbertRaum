@@ -1,0 +1,28 @@
+# baseline chain, 2026-12-21T14:56:23.3972618+01:00, HEAD b3b23152, status:
+# made E:\HR-P8\T8.3 (empty, the walk stick folder)
+# part 0: exit 0, new run 'cac8b2b7dad2', 2026-12-21T15:05:44.7294541+01:00
+# part 1 : exit 1, 2026-12-21T15:05:45.1700586+01:00
+# part 2 : exit 1, 2026-12-21T15:05:45.5711898+01:00
+# part 3 : exit 1, 2026-12-21T15:05:45.9643615+01:00
+# part 4 : exit 1, 2026-12-21T15:05:46.3452375+01:00
+# part 5 (G0|TM-E):: exit 1, 2026-12-21T15:08:44.0067587+01:00
+# part 6 : exit 1, 2026-12-21T15:08:44.4014885+01:00
+# part 7 (G0|R8):: exit 0, 2026-12-21T15:13:04.0447484+01:00
+# done 2026-12-21T15:13:04.0447484+01:00
+# chain2 (parts 1-4, 5's G0 and TM-E again, 6; run cac8b2b7dad2), 2026-12-21T15:13:42.8743428+01:00, HEAD b3b23152, status:
+# part 1 : exit 2, 2026-12-21T15:13:44.5451624+01:00 (part1.txt)
+# part 2 : exit 2, 2026-12-21T15:13:45.8640795+01:00 (part2.txt)
+# part 3 : exit 2, 2026-12-21T15:13:47.2138593+01:00 (part3.txt)
+# part 4 : exit 2, 2026-12-21T15:13:48.5967148+01:00 (part4.txt)
+# part 5 (G0|TM-E):: exit 2, 2026-12-21T15:13:49.9913496+01:00 (part5b.txt)
+# part 6 : exit 2, 2026-12-21T15:13:51.3508148+01:00 (part6.txt)
+# chain2 done 2026-12-21T15:13:51.3508148+01:00
+# chain2 (parts 1-4, 5's G0 and TM-E again, 6; run cac8b2b7dad2), 2026-12-21T15:15:05.0288477+01:00, HEAD b3b23152, status:
+# part 1 : exit 0, 2026-12-21T15:36:39.0117445+01:00 (part1.txt)
+# part 2 : exit 0, 2026-12-21T15:53:20.3569962+01:00 (part2.txt)
+# part 3 : exit 1, 2026-12-21T16:01:51.0305294+01:00 (part3.txt)
+# part 4 : exit 0, 2026-12-21T16:16:17.0570517+01:00 (part4.txt)
+# part 5 (G0|TM-E):: exit 0, 2026-12-21T16:32:28.0497308+01:00 (part5b.txt)
+# part 6 : exit 0, 2026-12-21T17:51:33.4859367+01:00 (part6.txt)
+# chain2 done 2026-12-21T17:51:33.5058930+01:00
+# part 3 (G0|W2-NA): again (the known Norton double-start, P8 T8.3 F1): exit 0, 2026-12-21T17:53:51.9826600+01:00 (part3b.txt)

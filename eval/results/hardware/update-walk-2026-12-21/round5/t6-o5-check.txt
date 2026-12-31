@@ -1,0 +1,6 @@
+vB/HilbertRaum-0.1.67-e2e.AppImage: OK
+builds.json: OK
+vAp/HilbertRaum-0.1.65-e2e.AppImage: OK
+vAp/HilbertRaum-0.1.65-e2e-mac-arm64.app.zip: OK
+builds.json: OK
+vB/HilbertRaum-0.1.67-e2e-mac-arm64.app.zip: OK

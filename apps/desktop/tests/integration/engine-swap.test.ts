@@ -10,6 +10,9 @@ const seams = vi.hoisted(() => ({
   renameSyncRefuses: null as ((from: string, to: string) => string | null) | null,
   rmRefuses: null as ((path: string) => boolean) | null,
   rmWaits: null as ((path: string) => Promise<void> | null) | null,
+  rmdirRefuses: null as ((path: string) => boolean) | null,
+  unlinkRefuses: null as ((path: string) => boolean) | null,
+  resolveRefuses: false,
   onRename: null as ((from: string, to: string) => void) | null
 }))
 const errno = (code: string): NodeJS.ErrnoException =>
@@ -29,6 +32,14 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       const wait = seams.rmWaits?.(String(args[0]))
       if (wait) await wait
       return orig.rm(...args)
+    },
+    rmdir: async (...args: Parameters<typeof orig.rmdir>) => {
+      if (seams.rmdirRefuses?.(String(args[0]))) throw errno('EPERM')
+      return orig.rmdir(...args)
+    },
+    unlink: async (...args: Parameters<typeof orig.unlink>) => {
+      if (seams.unlinkRefuses?.(String(args[0]))) throw errno('EPERM')
+      return orig.unlink(...args)
     }
   }
   return { ...mocked, default: mocked }
@@ -41,7 +52,22 @@ vi.mock('node:fs', async (importOriginal) => {
       const code = seams.renameSyncRefuses?.(String(from), String(to))
       if (code) throw errno(code)
       return orig.renameSync(from, to)
-    }
+    },
+    rmdirSync: (...args: Parameters<typeof orig.rmdirSync>) => {
+      if (seams.rmdirRefuses?.(String(args[0]))) throw errno('EPERM')
+      return orig.rmdirSync(...args)
+    },
+    unlinkSync: (...args: Parameters<typeof orig.unlinkSync>) => {
+      if (seams.unlinkRefuses?.(String(args[0]))) throw errno('EPERM')
+      return orig.unlinkSync(...args)
+    },
+    // Only the system's own resolution is refused (a drive it cannot resolve paths on); Node's stays.
+    realpathSync: Object.assign((...args: Parameters<typeof orig.realpathSync>) => orig.realpathSync(...args), {
+      native: (...args: Parameters<typeof orig.realpathSync.native>) => {
+        if (seams.resolveRefuses) throw errno('EISDIR')
+        return orig.realpathSync.native(...args)
+      }
+    })
   }
   return { ...mocked, default: mocked }
 })
@@ -76,6 +102,7 @@ import type { EngineDownloadJob } from '../../src/shared/types'
 import { makeSizeOnlyZip, makeTarGz, makeZip } from '../helpers/archives'
 import { hangingFetch, runToEnd } from '../helpers/download-fixtures'
 import { hangBudgetMs } from '../helpers/hang-budget'
+import { FOLDER_LINKS, unlinkFolder } from '../helpers/folder-links'
 import { fingerprintTree } from '../helpers/read-only-witness'
 import { initBinaryVerification, verifyBinaryBeforeSpawn } from '../../src/main/services/binary-verifier'
 import { allowReading, denyReading, verifierInert } from '../helpers/binary-fixtures'
@@ -86,6 +113,9 @@ afterEach(() => {
   seams.renameSyncRefuses = null
   seams.rmRefuses = null
   seams.rmWaits = null
+  seams.rmdirRefuses = null
+  seams.unlinkRefuses = null
+  seams.resolveRefuses = false
   seams.onRename = null
 })
 
@@ -571,6 +601,131 @@ const HELD_LAYOUTS: HeldLayout[] = [
   }
 ]
 
+// #1120: a link at a temporary name goes as a link. Nothing in the folder it reaches is touched: not the marker the
+// cleanup removes first, not the `cpu/` net the recovery carries. The two junction forms of `folder-links.ts` are the
+// ones `lstat` reads as plain folders. `at` follows the install folder's path.
+const LINKED_LAYOUTS: Array<{ name: string; build: (root: string) => void; at: '.new' | '.old' | '/cpu.old'; expected: string; net?: string }> = [
+  { name: 'the replaced copy’s name, beside a whole install', build: (root) => copy(liveDir(root), 'b200'), at: '.old', expected: 'engine b200|b200' },
+  { name: 'the new copy’s name, beside a whole install', build: (root) => copy(liveDir(root), 'b200'), at: '.new', expected: 'engine b200|b200' },
+  { name: 'the new copy’s name, with no install', build: () => undefined, at: '.new', expected: 'absent' },
+  {
+    name: 'the replaced copy’s name, in the way of a whole new copy',
+    build: (root) => {
+      mkdirSync(liveDir(root), { recursive: true })
+      copy(`${liveDir(root)}.new`, 'b200')
+    },
+    at: '.old',
+    expected: 'engine b200|b200'
+  },
+  {
+    name: 'the replaced net’s name, beside a whole net',
+    build: (root) => {
+      copy(liveDir(root), 'b200')
+      net(netDir(root), 'b200')
+    },
+    at: '/cpu.old',
+    expected: 'engine b200|b200',
+    net: 'net b200|b200'
+  }
+]
+/** A folder elsewhere on the drive that holds a whole engine and its net, for a link to reach, and what it holds. */
+function engineElsewhere(rootPath: string): { elsewhere: string; before: Record<string, string> } {
+  const elsewhere = join(rootPath, 'elsewhere')
+  copy(elsewhere, 'b100')
+  net(join(elsewhere, 'cpu'), 'b100')
+  mkdirSync(join(rootPath, 'runtime', 'llama.cpp'), { recursive: true })
+  return { elsewhere, before: contentDigest(elsewhere) }
+}
+describe.each(FOLDER_LINKS)('recoverEngineSwaps: %s at a temporary name goes, and nothing behind it does (#1120)', (_kind, make, can) => {
+  it.skipIf(!can).each(LINKED_LAYOUTS)('$name', async ({ build, at, expected, net: expectedNet = 'absent' }) => {
+    const { rootPath, manifestsDir } = makeDrive()
+    const { elsewhere, before } = engineElsewhere(rootPath)
+    build(rootPath)
+    make(elsewhere, join(`${liveDir(rootPath)}${at}`))
+    await recover(rootPath, manifestsDir)
+    expect(contentDigest(elsewhere)).toEqual(before)
+    expect(layout(rootPath)).toEqual({ live: expected, net: expectedNet, ...NOTHING_LEFT })
+    expect(readdirSync(join(rootPath, 'runtime', 'llama.cpp'))).toEqual(expected === 'absent' ? [] : [HOST_OS])
+  })
+})
+
+// #1120, reviews: a link of any kind goes by its own name alone. Here its removal is refused, as an access rule on it does.
+// Until #1141 the app's synchronous recursive remove (`removeSync`) then listed the entry and emptied the folder behind
+// the link, one `lstat` calls a link as well as one it reads as a folder: the row of the start's own delete (now also
+// held by fs-remove.test.ts). Node's asynchronous `rm` stops there on Windows, so the queued delete's row only says that
+// none is called. Windows only: elsewhere `rmdir` takes no link, and nothing behind one is listed.
+for (const [kind, make, can] of process.platform === 'win32' ? FOLDER_LINKS : []) {
+  describe.skipIf(!can)(`recoverEngineSwaps: ${kind} whose removal is refused stays, and nothing behind it is touched (#1120)`, () => {
+    it.each([
+      { name: 'by the queued delete, beside a whole install', build: (root: string) => copy(liveDir(root), 'b200'), live: 'engine b200|b200', staging: 'absent' },
+      {
+        name: 'by the start’s own delete, in the way of a whole new copy',
+        build: (root: string) => {
+          mkdirSync(liveDir(root), { recursive: true })
+          copy(`${liveDir(root)}.new`, 'b200')
+        },
+        live: '-|-',
+        staging: 'engine b200|b200'
+      }
+    ])('$name', async ({ build, live, staging }) => {
+      const { rootPath, manifestsDir } = makeDrive()
+      const { elsewhere, before } = engineElsewhere(rootPath)
+      build(rootPath)
+      const link = `${liveDir(rootPath)}.old`
+      make(elsewhere, link)
+      const recursive: string[] = []
+      const warn: Array<[string, unknown]> = []
+      seams.rmdirRefuses = (p) => p === link
+      seams.unlinkRefuses = (p) => p === link
+      seams.rmRefuses = (p) => {
+        recursive.push(p)
+        return false
+      }
+      try {
+        recoverEngineSwaps(rootPath, manifestsDir, { warn: (m, meta) => warn.push([m, meta]) })
+        await engineFolderDeletesSettled()
+        expect(contentDigest(elsewhere)).toEqual(before)
+        expect(recursive).toEqual([])
+        expect(warn).toEqual([['Could not remove an engine folder', { folder: `${HOST_OS}.old`, error: expect.stringContaining('EPERM') }]])
+        expect(summary(liveDir(rootPath))).toBe(live)
+        expect(summary(`${liveDir(rootPath)}.new`)).toBe(staging)
+        expect(existsSync(link)).toBe(true)
+      } finally {
+        seams.rmdirRefuses = null
+        unlinkFolder(link)
+      }
+    })
+  })
+}
+
+// #1120, review: a drive whose paths the system cannot resolve (`folderContainment` answers `unknown`) keeps `lstat`'s
+// word. Read as links there, the only whole copy and the only net would be deleted at the start.
+describe('recoverEngineSwaps: on a drive the system cannot resolve, a real folder still counts (#1120)', () => {
+  it.each([
+    {
+      name: 'the only whole copy is in .new: it moves in',
+      build: (root: string) => copy(`${liveDir(root)}.new`, 'b200'),
+      expected: { live: 'engine b200|b200', net: 'absent' }
+    },
+    {
+      name: 'the only net is in .old: it is carried',
+      build: (root: string) => {
+        copy(liveDir(root), 'b200')
+        copy(`${liveDir(root)}.old`, 'b150')
+        net(join(`${liveDir(root)}.old`, 'cpu'), 'b150')
+      },
+      expected: { live: 'engine b200|b200', net: 'net b150|b150' }
+    }
+  ])('$name', async ({ build, expected }) => {
+    const { rootPath, manifestsDir } = makeDrive()
+    build(rootPath)
+    seams.resolveRefuses = true
+    await recover(rootPath, manifestsDir)
+    seams.resolveRefuses = false
+    expect(layout(rootPath)).toEqual({ ...expected, ...NOTHING_LEFT })
+  })
+})
+
 describe('recoverEngineSwaps: a marker it cannot read just now leaves the layout as it is (T8.5c)', () => {
   it.each(HELD_LAYOUTS)('$name', async ({ build, held, label, healed }) => {
     const { rootPath, manifestsDir } = makeDrive()
@@ -964,7 +1119,8 @@ describe('the staged swap in an engine job (#986)', () => {
       }
     })
     const job = await settle(mgr, started.jobId)
-    expect(job).toMatchObject({ status: 'failed', error: tMain('main.engine.binaryMissing') })
+    // #1017: the stage found the file, so the words never blame the archive's layout.
+    expect(job).toMatchObject({ status: 'failed', error: tMain('main.engine.extractFailed') })
     expect(ends.map((e) => e.reason)).toEqual(['incomplete'])
     expect(fingerprintTree(liveDir(rootPath))).toEqual(before)
     expect(layout(rootPath)).toEqual({ live: 'engine b150|b150', net: 'absent', ...NOTHING_LEFT })

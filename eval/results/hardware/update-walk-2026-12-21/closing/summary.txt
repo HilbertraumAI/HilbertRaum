@@ -1,0 +1,27 @@
+# exit chain, run 11be2612a001, 2026-12-26T16:39:11.1544385+01:00, HEAD 06e6e2fe, status:
+# part 1 : exit 1, 2026-12-26T16:39:12.0035306+01:00 (part1.txt)
+# part 2 : exit 1, 2026-12-26T16:39:12.5142131+01:00 (part2.txt)
+# part 3 : exit 1, 2026-12-26T16:39:12.9975697+01:00 (part3.txt)
+# part 4 : exit 1, 2026-12-26T16:39:13.5168827+01:00 (part4.txt)
+# part 8 (G0|EF|ED|EI|EG|EP):: exit 1, 2026-12-26T16:47:26.3633735+01:00 (part8a.txt)
+# part 8 (G0|TC-E|TB-E):: exit 3, 2026-12-26T16:47:26.8126603+01:00 (part8b.txt)
+# part 6 : exit 1, 2026-12-26T16:47:27.3205474+01:00 (part6.txt)
+# part 5 (G0|TM-E):: exit 3, 2026-12-26T16:47:27.7432023+01:00 (part5.txt)
+# part 7 (G0|R8):: exit 3, 2026-12-26T16:47:28.1705361+01:00 (part7.txt)
+# part 8 (G0|MS|MS-K):: exit 3, 2026-12-26T16:47:28.6166462+01:00 (part8c.txt)
+# exit chain done 2026-12-26T16:47:28.6166462+01:00
+# exit chain 2, run 11be2612a001, 2026-12-26T16:47:40.0902266+01:00, HEAD 06e6e2fe, status:
+# part 1 : exit 1, 2026-12-26T17:05:48.3921365+01:00 (part1.txt)
+# part 2 : exit 0, 2026-12-26T17:19:58.9139002+01:00 (part2.txt)
+# part 3 : exit 0, 2026-12-26T17:26:34.0227682+01:00 (part3.txt)
+# part 4 : exit 0, 2026-12-26T17:38:51.9946823+01:00 (part4.txt)
+# part 8 (G0|TC-E|TB-E):: exit 0, 2026-12-26T17:52:54.0989446+01:00 (part8b.txt)
+# part 6 : exit 0, 2026-12-26T19:43:53.2022358+01:00 (part6.txt)
+# part 5 (G0|TM-E):: exit 0, 2026-12-26T20:00:20.5939922+01:00 (part5.txt)
+# part 7 (G0|R8):: exit 0, 2026-12-26T20:04:18.6043977+01:00 (part7.txt)
+# part 8 (G0|MS|MS-K):: exit 0, 2026-12-26T20:08:48.4601840+01:00 (part8c.txt)
+# exit chain 2 done 2026-12-26T20:08:48.4601840+01:00
+# exit chain 3 (repeats), run 11be2612a001, 2026-12-26T20:10:13.9794736+01:00, HEAD ac3cce5c, status:
+# part 1 (G0|K5):: exit 0, 2026-12-26T20:12:13.9652703+01:00 (part1-k5.txt)
+# part 8 (G0|EG|EP):: exit 0, 2026-12-26T20:19:20.8519545+01:00 (part8d.txt)
+# exit chain 3 done 2026-12-26T20:19:20.8569555+01:00

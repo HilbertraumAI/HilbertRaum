@@ -106,7 +106,8 @@ const asList = <T,>(value: T | T[]): T[] => (Array.isArray(value) ? value : [val
 interface Inputs {
   status: UpdatesStatus
   facts: () => AfterUpdateInfo | null
-  policy: PolicyStatus
+  /** What `getPolicy` answers; an error: its read fails. */
+  policy: PolicyStatus | Error
   stored: string | null
 }
 
@@ -153,7 +154,10 @@ async function start(place: Place, inputs: Inputs): Promise<Started> {
       listeners.add(cb)
       return () => void listeners.delete(cb)
     }),
-    getPolicy: vi.fn(async () => inputs.policy)
+    getPolicy: vi.fn(async () => {
+      if (inputs.policy instanceof Error) throw inputs.policy
+      return inputs.policy
+    })
   }
   const mount = async (where: Place): Promise<void> => {
     if (where === 'Home') stubHomeApi(reads)
@@ -420,6 +424,15 @@ describe('the "After the update" card (T8.10; after-update/card.json)', () => {
     await s.mount('AI Model')
     expect(card()).toBeNull()
     expect(window.localStorage.getItem(KEY)).toBe(JSON.stringify({ version: RUNNING }))
+  })
+
+  // The gate's fourth answer, which no case of card.json has: the policy's read failed, so no policy may be blamed.
+  it('cd14 with a policy that cannot be read: part (3) says that downloads could not be checked', async () => {
+    const c = byId('cd14-downloads-blocked-by-policy')
+    await start(c.place, { ...inputsOf(c), policy: new Error('The drive did not answer.') })
+    const shown = card()!
+    expect(within(shown).getByText(t('en', 'models.downloads.policyUnread'))).toBeInTheDocument()
+    expect(within(shown).queryByText(t('en', 'models.downloads.blockedByPolicy'))).toBeNull()
   })
 
   // §6.4 "The part": part (3)'s sizes "shown as the AI Model screen shows sizes (decimal)" (fmtDiskGb, as the screen's

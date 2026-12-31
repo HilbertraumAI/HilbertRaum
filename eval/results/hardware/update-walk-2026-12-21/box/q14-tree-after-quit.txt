@@ -1,0 +1,29 @@
+# H:\ after the app ended, listed 2026-12-26T01:48:43.7851297Z; app processes from H:: 0
+--- updates
+updates\staging  <dir>  2026-12-26T01:31:44.2900000Z
+updates\previous  <dir>  2026-12-26T01:37:59.5100000Z
+updates\applied  <dir>  2026-12-26T01:38:00.3100000Z
+updates\confirmed  <dir>  2026-12-26T01:38:42.4900000Z
+updates\update.log  2202  2026-12-26T01:38:52.0000000Z
+updates\last-result.txt  37  2026-12-26T01:38:02.0000000Z
+updates\after-update.txt  19  2026-12-26T01:38:44.0000000Z
+updates\previous\content  <dir>  2026-12-26T01:38:43.1600000Z
+updates\previous\HilbertRaum-0.1.66-e2e-portable.exe  116381253  2026-12-21T23:29:20.0000000Z
+updates\previous\Start HilbertRaum.cmd  13394  2026-12-21T23:29:22.0000000Z
+updates\previous\Start HilbertRaum.command  20985  2026-12-21T23:29:22.0000000Z
+updates\previous\start-hilbertraum.sh  11644  2026-12-21T23:29:22.0000000Z
+updates\previous\READ ME FIRST.txt  9475  2026-12-21T23:29:22.0000000Z
+updates\previous\content\files  <dir>  2026-12-26T01:38:43.1700000Z
+updates\previous\content\added.txt  90  2026-12-26T01:38:44.0000000Z
+updates\previous\content\saved.txt  19  2026-12-26T01:38:44.0000000Z
+updates\applied\0.1.67-e2e.json  98  2026-12-26T01:38:02.0000000Z
+updates\applied\0.1.67-e2e.dsse.json  2160  2026-12-26T01:32:32.0000000Z
+updates\confirmed\0.1.67-e2e_win32  0  2026-12-26T01:38:42.5000000Z
+--- config
+config\drive.json  2  2026-12-21T23:29:22.0000000Z
+config\policy.json  42  2026-12-21T23:29:22.0000000Z
+config\workspace.json  502  2026-12-26T01:31:00.0000000Z
+config\drive-release.json  826  2026-12-26T01:38:44.0000000Z
+--- workspace
+workspace\documents  <dir>  2026-12-26T01:30:38.0900000Z
+workspace\hilbertraum.sqlite.enc  528420  2026-12-26T01:48:26.0000000Z

@@ -1,0 +1,75 @@
+# P11b T11.6 round 5 walk part 8, 2026-12-21T21:56:05.4016942+01:00, 64-bit True
+# env: HILBERTRAUM_UPDATE_WALK=1 HILBERTRAUM_UPDATE_WALK_AV_EXCEPTION=in HILBERTRAUM_UPDATE_WALK_LAST=8 HILBERTRAUM_UPDATE_WALK_MODEL=<test-drive>\models\chat\qwen3-4b-instruct-q4.gguf HILBERTRAUM_UPDATE_WALK_OLD_ENGINE=<test-drive>\runtime\llama.cpp\win HILBERTRAUM_UPDATE_WALK_PART=8 HILBERTRAUM_UPDATE_WALK_RUN=9c5cef60ba91 HILBERTRAUM_UPDATE_WALK_STICK=E:\HR-P11b\T11.6
+# cwd <repo>\apps\desktop; HEAD c36dc902; status:
+# filter: -t "(G0|TC-E|MS|MS-K):"
+# before: 55612407808 bytes free on E: (51,79 GB)
+# vitest output: <papers>\r5b-part8.txt.vitest.txt
+# after: 55612407808 bytes free on E: (51,79 GB)
+# exit 1 after 414 s, 2026-12-21T22:03:01.1082077+01:00
+# part 8 G0: passed at 2026-12-21T20:56:17.628Z
+# part 8 EF: passed at 2026-12-21T17:24:58.835Z
+# part 8 ED: passed at 2026-12-21T17:26:33.973Z
+# part 8 EI: passed at 2026-12-21T17:30:20.168Z
+# part 8 EG: passed at 2026-12-21T17:34:26.106Z
+# part 8 EP: passed at 2026-12-21T17:37:51.844Z
+# part 8 TC-E: failed at 2026-12-21T21:03:00.409Z
+# part 8 TB-E: passed at 2026-12-21T17:44:30.435Z
+# part 8 MS: passed at 2026-12-21T20:59:45.677Z
+# part 8 MS-K: passed at 2026-12-21T21:00:58.822Z
+
+ RUN  v4.1.12 <repo>/apps/desktop
+2026-12-21 20:56:11.717Z F8: the builds' commit 653e9ec9cabf79d53b12d2c185a8b216e1d1c815, HEAD c36dc9027b0de734084b2493fda459fc7c75b601; changed since in the shipped code, the start files and the build inputs: nothing
+2026-12-21 20:56:12.000Z row G0 begins
+2026-12-21 20:56:12.718Z G0: refused a WSL start from E:: guard: W3: only a folder on C: is started in WSL (E: is never mounted): E:\HR-P11b\T11.6\x
+2026-12-21 20:56:12.719Z G0: refused a WSL kill of process group 1: guard: W3: no process group of a WSL start: 1
+2026-12-21 20:56:15.745Z HF: part 8: HKLM:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2026-12-21 20:56:15.753Z HF: part 8: HKLM:\Software\WOW6432Node\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2026-12-21 20:56:15.786Z HF: part 8: HKCU:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: absent (no key)
+2026-12-21 20:56:15.810Z HF: part 8: cmd.exe file version: 10.0.26100.9818 (product 10.0.26100.9818)
+2026-12-21 20:56:15.821Z HF: part 8: OS: Windows 10 Pro, 26H2, build 26300.10253, AMD64
+2026-12-21 20:56:16.084Z HF: part 8: the walk process 17932 in a job: yes
+2026-12-21 20:56:17.624Z row G0 CLEAN: clean
+2026-12-21 20:56:17.625Z time - row G0: 5628 ms
+2026-12-21 20:56:17.632Z row MS begins
+2026-12-21 20:57:31.278Z MS: the hook on the vAp root: ["r1-app win32 reverified version=0.1.67-e2e apps=3 starts=3 damaged=0 envelope=verified","r1-app win32 content-saved version=0.1.67-e2e saved=0 added=5 facts=written result=saved","r1-app win32 reconciled version=0.1.67-e2e written=5 removed=0 kept=0 failed=0 chat=unchanged […]
+2026-12-21 20:58:15.650Z MS: the engine job 854a32d9-9d73-4a5e-a02b-0837b736adb8: done
+2026-12-21 20:58:15.710Z MS: runtime\llama.cpp MS: the Windows install: linux\ (1 files, no marker); mac\ (1 files, no marker); win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole)
+2026-12-21 20:58:56.263Z MS: W3: 260 entries copied to %TEMP%\hr-walk-9c5cef60ba91\ms-linux-1, byte-identical
+2026-12-21 20:59:06.308Z MS: W3: the Linux start of %TEMP%\hr-walk-9c5cef60ba91\ms-linux-1 in WSL (Ubuntu-24.04): process group 588, home /tmp/hr-walk-9c5cef60ba91
+2026-12-21 20:59:09.090Z MS: W3: kill -TERM of the WSL process group 588 (MS: Linux vB confirmed): exit 0
+2026-12-21 20:59:09.900Z MS: W3: the sweep of the run's Linux processes (MS: Linux vB confirmed): 0 found, 0 left
+2026-12-21 20:59:25.174Z MS: W3: 259 entries copied to %TEMP%\hr-walk-9c5cef60ba91\ms-linux-2, byte-identical
+2026-12-21 20:59:33.298Z MS: W3: the Linux start of %TEMP%\hr-walk-9c5cef60ba91\ms-linux-2 in WSL (Ubuntu-24.04): process group 630, home /tmp/hr-walk-9c5cef60ba91
+2026-12-21 20:59:39.512Z MS: W3: kill -TERM of the WSL process group 630 (MS: Linux’s (2a) read): exit 0
+2026-12-21 20:59:41.754Z MS: MS: a named limit: Linux started on the C: copy through /mnt/c, not on the stick’s exFAT (W3)
+2026-12-21 20:59:44.116Z HF: part 8 row MS root E: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-21 20:59:45.674Z row MS CLEAN: clean
+2026-12-21 20:59:45.675Z time - row MS: 208044 ms
+2026-12-21 20:59:45.680Z row MS-K begins
+2026-12-21 21:00:44.198Z MS-K: W3: 88 entries copied to %TEMP%\hr-walk-9c5cef60ba91\ms-k-linux, byte-identical
+2026-12-21 21:00:51.279Z MS-K: W3: the Linux start of %TEMP%\hr-walk-9c5cef60ba91\ms-k-linux in WSL (Ubuntu-24.04): process group 633, home /tmp/hr-walk-9c5cef60ba91
+2026-12-21 21:00:51.898Z MS-K: MS-K: Linux’s resume: apply-0.1.67-e2e linux result code=applied t=2026-12-21T21:00:51Z
+2026-12-21 21:00:54.278Z MS-K: W3: kill -TERM of the WSL process group 633 (MS-K: Linux vB confirmed): exit 0
+2026-12-21 21:00:55.084Z MS-K: W3: the sweep of the run's Linux processes (MS-K: Linux vB confirmed): 2 found, 0 left
+2026-12-21 21:00:55.698Z MS-K: MS-K: a named limit: Linux resumed on the C: copy through /mnt/c, not on the stick’s exFAT (W3)
+2026-12-21 21:00:58.013Z HF: part 8 row MS-K root E: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-21 21:00:58.818Z row MS-K CLEAN: clean
+2026-12-21 21:00:58.820Z time - row MS-K: 73140 ms
+2026-12-21 21:00:58.826Z row TC-E begins
+2026-12-21 21:02:20.937Z TC-E: disk: 2026-12-21T21:02:20Z A before import drive_free=52566163456 updates_bytes=152 c_free=29595123712
+2026-12-21 21:02:32.876Z TC-E: disk: 2026-12-21T21:02:32Z A after import drive_free=52128120832 updates_bytes=436399706 c_free=29595123712
+2026-12-21 21:02:55.768Z TC-E: disk: 2026-12-21T21:02:55Z A after restart drive_free=52131397632 updates_bytes=436274078 c_free=29594341376
+2026-12-21 21:02:58.422Z HF: part 8 row TC-E root E: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-21 21:03:00.406Z row TC-E CLEAN: clean
+2026-12-21 21:03:00.407Z time - row TC-E: 121583 ms
+2026-12-21 21:03:00.426Z row TC-E FAILED: Error: AP has no DevTools page
+     ✓ G0: the guards, vAp and the host facts  5633ms
+     ✓ MS: one root of three systems, U-F, then Linux in WSL on its copy (the box)  208054ms
+     ✓ MS-K: the Windows-to-Linux resume, a kill in place of the pull (the box)  73141ms
+     × TC-E: three whole updates by U-F on MS’s root, timed, seven disk points each (spike 6 A, the box) 121608ms
+ FAIL  part 8: the engines after an update (P11b T11.6; the box and windows-2025, three rows on macOS and Linux, three more on their exFAT images) > TC-E: three whole updates by U-F on MS’s root, timed, seven disk points each (spike 6 A, the box)
+Error: AP has no DevTools page
+ Test Files  1 failed (1)
+      Tests  1 failed | 3 passed | 113 skipped (117)
+   Start at  21:56:08
+   Duration  412.09s (transform 1.45s, setup 148ms, import 1.81s, tests 409.71s, environment 0ms)

@@ -1,0 +1,142 @@
+# GitHub Actions run 51896649410, macOS 26: the changed Mac start file with whole, damaged and vanishing app files; cut to result lines (00-protocol.md)
+ProductName:		macOS ProductVersion:		26.7.3 BuildVersion:		25G342
+== the release zip as it is
+ditto exit 0 in 0.8 s
+unzip -tqq exit 0 in 2.9 s:
+codesign exit 0 in 1.3 s:
+zipinfo exit 0: 14 link lines, 815 lines; tree: 14 links, 436 files, 429732 KiB
+== damaged zips and the start file: bad zip, then the good zip under the same name
+none:0
+    old: exit 0:   APP RAN from <runner temp>/probe/old/root|
+        0.9 s; cache: app
+        published: folder mode 755, files 436, links 14, missing exec bits 0, differences 20, LINK CHECK ok
+    old: exit 0: APP RAN from <runner temp>/probe/old/root|
+        cache: app
+        published: folder mode 755, files 436, links 14, missing exec bits 0, differences 20, LINK CHECK ok
+    new: exit 0:   APP RAN from <runner temp>/probe/new/root|
+        3.9 s; cache: app
+        published: folder mode 755, files 436, links 14, missing exec bits 0, differences 20, LINK CHECK ok
+    new: exit 0: APP RAN from <runner temp>/probe/new/root|
+        cache: app
+        published: folder mode 755, files 436, links 14, missing exec bits 0, differences 20, LINK CHECK ok
+cut:1
+    old: exit 0:   ditto: Could not skip the end of the central directory record.|APP RAN from <runner temp>/probe/old/root|
+        1.0 s; cache: app
+        published: folder mode 755, files 436, links 14, missing exec bits 0, differences 20, LINK CHECK ok
+    old: exit 0: APP RAN from <runner temp>/probe/old/root|
+        cache: app
+        published: folder mode 755, files 436, links 14, missing exec bits 0, differences 20, LINK CHECK ok
+    new: exit 1:   ditto: Could not skip the end of the central directory record.|  Could not unpack all of '<runner temp>/probe/new/root/app.zip'.|   […]
+    new: exit 0:   APP RAN from <runner temp>/probe/new/root|
+        cache: app
+        published: folder mode 755, files 436, links 14, missing exec bits 0, differences 20, LINK CHECK ok
+cut:1000
+    old: exit 0:   ditto: Couldn't read pkzip central header|APP RAN from <runner temp>/probe/old/root|
+        1.0 s; cache: app
+        published: folder mode 755, files 436, links 14, missing exec bits 1, differences 20, LINK CHECK ok
+    old: exit 0: APP RAN from <runner temp>/probe/old/root|
+        cache: app
+        published: folder mode 755, files 436, links 14, missing exec bits 1, differences 20, LINK CHECK ok
+    new: exit 1:   ditto: Couldn't read pkzip central header|  Could not unpack all of '<runner temp>/probe/new/root/app.zip'.|  Check that the drive  […]
+    new: exit 0:   APP RAN from <runner temp>/probe/new/root|
+        cache: app
+        published: folder mode 755, files 436, links 14, missing exec bits 0, differences 20, LINK CHECK ok
+cut:62114
+    old: exit 0:   ditto: Couldn't read pkzip central header|APP RAN from <runner temp>/probe/old/root|
+        0.9 s; cache: app
+        published: folder mode 755, files 448, links 2, missing exec bits 12, differences 14, LINK CHECK refuses
+    old: exit 0: APP RAN from <runner temp>/probe/old/root|
+        cache: app
+        published: folder mode 755, files 448, links 2, missing exec bits 12, differences 14, LINK CHECK refuses
+    new: exit 1:   ditto: Couldn't read pkzip central header|  Could not unpack all of '<runner temp>/probe/new/root/app.zip'.|  Check that the drive  […]
+    new: exit 0:   APP RAN from <runner temp>/probe/new/root|
+        cache: app
+        published: folder mode 755, files 436, links 14, missing exec bits 0, differences 20, LINK CHECK ok
+cut:129228
+    old: exit 1:   ditto: HilbertRaum.app/Contents/Frameworks/HilbertRaum Helper (Renderer).app/Contents/MacOS/HilbertRaum Helper|ditto: Couldn't read […]
+    old: exit 0:   APP RAN from <runner temp>/probe/old/root|
+        cache: app
+        published: folder mode 755, files 436, links 14, missing exec bits 0, differences 20, LINK CHECK ok
+    new: exit 1:   ditto: HilbertRaum.app/Contents/Frameworks/HilbertRaum Helper (Renderer).app/Contents/MacOS/HilbertRaum Helper|ditto: Couldn't read […]
+    new: exit 0:   APP RAN from <runner temp>/probe/new/root|
+        cache: app
+        published: folder mode 755, files 436, links 14, missing exec bits 0, differences 20, LINK CHECK ok
+zerotail:1000
+    old: exit 0:   ditto: Could not read next signature|APP RAN from <runner temp>/probe/old/root|
+        1.2 s; cache: app
+        published: folder mode 755, files 436, links 14, missing exec bits 1, differences 20, LINK CHECK ok
+    old: exit 0: APP RAN from <runner temp>/probe/old/root|
+        cache: app
+        published: folder mode 755, files 436, links 14, missing exec bits 1, differences 20, LINK CHECK ok
+    new: exit 1:   ditto: Could not read next signature|  Could not unpack all of '<runner temp>/probe/new/root/app.zip'.|  Check that the drive is co […]
+    new: exit 0:   APP RAN from <runner temp>/probe/new/root|
+        cache: app
+        published: folder mode 755, files 436, links 14, missing exec bits 0, differences 20, LINK CHECK ok
+zerotail:32768
+    old: exit 0:   ditto: Could not read next signature|APP RAN from <runner temp>/probe/old/root|
+        0.9 s; cache: app
+        published: folder mode 755, files 447, links 2, missing exec bits 12, differences 15, LINK CHECK refuses
+    old: exit 0: APP RAN from <runner temp>/probe/old/root|
+        cache: app
+        published: folder mode 755, files 447, links 2, missing exec bits 12, differences 15, LINK CHECK refuses
+    new: exit 1:   ditto: Could not read next signature|  Could not unpack all of '<runner temp>/probe/new/root/app.zip'.|  Check that the drive is co […]
+    new: exit 0:   APP RAN from <runner temp>/probe/new/root|
+        cache: app
+        published: folder mode 755, files 436, links 14, missing exec bits 0, differences 20, LINK CHECK ok
+zerotail:1048576
+    old: exit 1:   ditto: HilbertRaum.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Helpers/chrome_crashpad_han|ditto: Couldn't read […]
+    old: exit 0:   APP RAN from <runner temp>/probe/old/root|
+        cache: app
+        published: folder mode 755, files 436, links 14, missing exec bits 0, differences 20, LINK CHECK ok
+    new: exit 1:   ditto: HilbertRaum.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Helpers/chrome_crashpad_han|ditto: Couldn't read […]
+    new: exit 0:   APP RAN from <runner temp>/probe/new/root|
+        cache: app
+        published: folder mode 755, files 436, links 14, missing exec bits 0, differences 20, LINK CHECK ok
+byte:30000000
+    old: exit 0:   APP RAN from <runner temp>/probe/old/root|
+        1.0 s; cache: app
+        published: folder mode 755, files 436, links 14, missing exec bits 0, differences 21, LINK CHECK ok
+    old: exit 0: APP RAN from <runner temp>/probe/old/root|
+        cache: app
+        published: folder mode 755, files 436, links 14, missing exec bits 0, differences 21, LINK CHECK ok
+    new: exit 1:     Could not unpack all of '<runner temp>/probe/new/root/app.zip'.|  Check that the drive is connected, then start again.|  If this  […]
+    new: exit 0:   APP RAN from <runner temp>/probe/new/root|
+        cache: app
+        published: folder mode 755, files 436, links 14, missing exec bits 0, differences 20, LINK CHECK ok
+byte:160873373
+    old: exit 0:   APP RAN from <runner temp>/probe/old/root|
+        0.9 s; cache: app
+        published: folder mode 755, files 436, links 14, missing exec bits 0, differences 20, LINK CHECK ok
+    old: exit 0: APP RAN from <runner temp>/probe/old/root|
+        cache: app
+        published: folder mode 755, files 436, links 14, missing exec bits 0, differences 20, LINK CHECK ok
+    new: exit 0:   APP RAN from <runner temp>/probe/new/root|
+        3.9 s; cache: app
+        published: folder mode 755, files 436, links 14, missing exec bits 0, differences 20, LINK CHECK ok
+    new: exit 0: APP RAN from <runner temp>/probe/new/root|
+        cache: app
+        published: folder mode 755, files 436, links 14, missing exec bits 0, differences 20, LINK CHECK ok
+== the volume goes away while ditto unpacks
+gone 0.02 s into the unpack (start file running): exit 1:   Could not unpack all of '/Volumes/HRPROBE/root/app.zip'.|  Check that the drive is connect […]
+    the next start: exit 0: APP RAN from /Volumes/HRPROBE/root
+gone 0.1 s into the unpack (start file running): exit 1:   Could not unpack all of '/Volumes/HRPROBE/root/app.zip'.|  Check that the drive is connecte […]
+    the next start: exit 0: APP RAN from /Volumes/HRPROBE/root
+gone 0.2 s into the unpack (start file running): exit 1:   Could not unpack all of '/Volumes/HRPROBE/root/app.zip'.|  Check that the drive is connecte […]
+    the next start: exit 0: APP RAN from /Volumes/HRPROBE/root
+gone 0.3 s into the unpack (start file running): exit 1:   Could not unpack all of '/Volumes/HRPROBE/root/app.zip'.|  Check that the drive is connecte […]
+    the next start: exit 0: APP RAN from /Volumes/HRPROBE/root
+gone 0.4 s into the unpack (start file running): exit 1: ditto: HilbertRaum.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Resourc|di […]
+    the next start: exit 0: APP RAN from /Volumes/HRPROBE/root
+gone 0.5 s into the unpack (start file running): exit 1:   Could not unpack all of '/Volumes/HRPROBE/root/app.zip'.|  Check that the drive is connecte […]
+    the next start: exit 0: APP RAN from /Volumes/HRPROBE/root
+gone 0.7 s into the unpack (start file running): exit 1:   Could not unpack all of '/Volumes/HRPROBE/root/app.zip'.|  Check that the drive is connecte […]
+    the next start: exit 0: APP RAN from /Volumes/HRPROBE/root
+gone 1.0 s into the unpack (start file running): exit 1:   Could not unpack all of '/Volumes/HRPROBE/root/app.zip'.|  Check that the drive is connecte […]
+    the next start: exit 0: APP RAN from /Volumes/HRPROBE/root
+gone 1.5 s into the unpack (start file running): exit 1:   Could not unpack all of '/Volumes/HRPROBE/root/app.zip'.|  Check that the drive is connecte […]
+    the next start: exit 0: APP RAN from /Volumes/HRPROBE/root
+gone 2.5 s into the unpack (start file running): exit 1:   Could not unpack all of '/Volumes/HRPROBE/root/app.zip'.|  Check that the drive is connecte […]
+    the next start: exit 0: APP RAN from /Volumes/HRPROBE/root
+gone 4.0 s into the unpack (start file running): exit 0: APP RAN from /Volumes/HRPROBE/root|; cache: app
+    published: folder mode 755, files 436, links 14, missing exec bits 0, differences 20, LINK CHECK ok
+    the next start: exit 0: APP RAN from /Volumes/HRPROBE/root

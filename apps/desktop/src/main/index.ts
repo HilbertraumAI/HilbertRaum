@@ -7,7 +7,9 @@ import { resolvePaths, ensureWorkspaceDirs, locateDriveRoot, isMacCacheCopy, typ
 import { oneUpdateService, runBackendStart, runWindowStart, type OlderThanDriveStart } from './backend-start'
 import { olderThanDriveAtStart, runningBundle, updateServiceDepsFor } from './update-service-deps'
 import { safeFailureForLog } from './services/failure-for-log'
-import { applyUiLanguageSetting, initMainI18n, tMain } from './services/i18n'
+import { applyUiLanguageSetting, initMainI18n, setMainDataPlace, tMain } from './services/i18n'
+import { dataPlaceAtStart } from './services/data-place'
+import { placeQuestionAtStart, type PlaceQuestionService } from './services/place-question'
 import { healEngineLoadState, startEngineCheck } from './services/engine-health'
 import { recoverEngineSwaps } from './services/runtime-download'
 import { setEnginePinBundle, startEngineStageCleanup } from './services/engine-pins'
@@ -232,6 +234,9 @@ let backendStarted = false
 // the start file's cache folder with no drive root. Decided once in `initBackend`; read by the gate's states (the
 // workspace IPC's hooks) and by the main window's close (the lifecycle below). Nothing is written for it.
 let macCacheCopyStart = false
+// #1146: the question where to keep the data, on a start where it can come up (services/place-question.ts). Made once in
+// `initBackend`; asked by the workspace IPC, and told of the app's end by the lifecycle below.
+let placeQuestion: PlaceQuestionService | null = null
 // App-update T7.9 part B, fix round 1 (B-4; docs/app-updates.md §5.7 "The third start mode"): this start answered older
 // than the drive (the runner's answer carried the mode). Set once in the whenReady callback from that answer, as
 // `backendStarted` is; read by the main window's close (the lifecycle below) before the update service is asked, so the
@@ -298,6 +303,13 @@ function initBackend(): OlderThanDriveStart | void {
     fallbackRoot: app.getPath('userData')
   })
   backendPaths = paths
+  // #1146: where the data lies, for every text that names the place: read here, before anything is made on the fallback
+  // root or can throw. Main's own texts take it now, so a start that fails further down names the right place too.
+  const dataPlace = dataPlaceAtStart({ app, process }, driveRoot.root, paths)
+  setMainDataPlace(dataPlace.place)
+  // The same moment for the question at the first start: it notes which folders on the computer are not there yet, so the
+  // ones this start makes can be taken away again when the user keeps the data on the drive.
+  placeQuestion = placeQuestionAtStart({ app, process }, dataPlace, paths)
   // #975: the drive root joins the roots registered at the top of this module, before anything here touches the drive.
   addLogRedactionRoots({ driveRoot: paths.rootPath })
   // App-update T7.9 part B (docs/app-updates.md §5.7 "Older than the drive"): the start's older-than-drive answer, the
@@ -1084,6 +1096,7 @@ function initBackend(): OlderThanDriveStart | void {
   // T7.9), on a start whose back end started.
   // App-update T7.9 part B (rulings Q7): the update service checks the drive before each unlock attempt; a kept
   // older-than-drive "yes" answers the attempt and rides on the gate's states.
+  // #1146: where the data lies rides on every state, for the gate's and Settings' texts.
   registerWorkspaceIpc(ctx, {
     onUnlocked: () => {
       lifecycle.onWorkspaceUnlocked()
@@ -1091,6 +1104,8 @@ function initBackend(): OlderThanDriveStart | void {
     },
     appVersion: app.getVersion(),
     updateLog: paths,
+    dataPlace,
+    placeQuestion,
     macCacheCopy: macCacheCopyStart,
     olderThanDrive: updates
   })
@@ -1414,7 +1429,10 @@ const lifecycle = createAppLifecycleHandlers({
   performShutdown: (outcome) => performShutdown(ctx, { outcome }),
   // #982: the closure passes a budget on the Linux `quit` leg only.
   emergencyLock: (options) => emergencyLock(ctx, {}, options),
-  exit: (code) => app.exit(code),
+  exit: (code) => {
+    placeQuestion?.tidyUp() // #1146: never throws
+    app.exit(code)
+  },
   createWindow,
   // #910: the main window only; the hidden helper windows do not count.
   mainWindowCount: () => (mainWindow === null ? 0 : 1),

@@ -2,7 +2,7 @@
 // the React renderer. This is the typed surface referenced by BUILD_STATE.md §4.
 // Keep these in sync with the IPC handlers in src/main/ipc and the spec §9.1.
 
-import { t, type UiLanguageSetting } from './i18n'
+import { t, type DataPlace, type UiLanguageSetting } from './i18n'
 import type { SkillKind, SkillNoteRef, SkillPermissions, SkillTrustedLevel } from './skill-manifest'
 import type { RuntimeFamily } from './runtime-sources'
 export type { SkillNoteRef } from './skill-manifest'
@@ -28,7 +28,8 @@ export type OcrState = 'available' | 'probing' | 'unavailable' | 'missing'
  *                           restart;
  *   - `'unchanged'`       — nothing to activate (the engine already serves this language set, or
  *                           the folder still holds no language files);
- *   - `'startFailed'`     — an engine exists but could not start in this build (the #232 verdict).
+ *   - `'startFailed'`     — an engine exists but could not start (the #232 verdict): a gap in this build, or
+ *                           a language file that is still damaged.
  */
 export type OcrRefreshOutcome = 'activated' | 'restartRequired' | 'unchanged' | 'startFailed'
 
@@ -90,7 +91,9 @@ export interface EngineProblem {
    * #532: a `'files-damaged'` verdict about the very program this session's engine install just
    * put on the drive — a fresh copy, checked against its pinned SHA-256, that still does not load.
    * Its own files are then unlikely to be the cause (on Windows, often an outdated Visual C++
-   * Redistributable), so the UI stops offering another reinstall. #670: the verdict keeps it for
+   * Redistributable), so the UI stops offering another reinstall (#1026: except when `exit` is
+   * `not started`: the check before the start found a file gone or changed since the install, and
+   * another install repairs that). #670: the verdict keeps it for
    * every later damaged-files report until it is dropped, whichever program it is about (on a Kit,
    * the `cpu/` net the ladder reaches next). Absent otherwise.
    */
@@ -357,6 +360,58 @@ export interface BackendStartFailure {
   code: string | null
 }
 
+/**
+ * #1146: where this start's data lies, for the texts that name the place. Decided once per start
+ * (`main/services/data-place.ts`), before anything is made on the computer. A fact that is left out is not known, and a
+ * sentence that needs it does not show.
+ */
+export interface DataPlaceInfo {
+  /** `computer`: no drive root was found, so the data lies in the app-data folder of the user's account. `drive`: every
+   *  other root, a prepared drive or the folder a start file named. Picks the `@computer` form of the texts that have one. */
+  place: DataPlace
+  /** With the data on the computer: the folder that holds the app file, where the system tells it (not on a Mac). */
+  startedFrom?: string
+  /** With the data on the computer: whether `startedFrom` is on another drive than the data. True only without a doubt. */
+  startedFromOtherDrive?: boolean
+  /** On a prepared drive (not on a Mac): whether this computer's own app-data folder holds a workspace as well. */
+  computerHoldsWorkspace?: boolean
+}
+
+/**
+ * #1146: the question at the first start, where HilbertRaum keeps the data, as the gate shows it. `ask`: the card with its
+ * two answers. `done`: the drive the app was started from is set up in this run, and the app has to be started again.
+ */
+export type PlaceQuestion =
+  | {
+      kind: 'ask'
+      /** The folder that holds the app file: where the drive answer would put the data. */
+      folder: string
+      /** The one system the drive then works on (its app file is the only one there). Not translated. */
+      system: 'Windows' | 'Linux'
+      /** `folder` already holds a HilbertRaum workspace: the drive answer opens that one at the next start. */
+      holdsWorkspace: boolean
+      drive: PlaceDriveAnswer
+    }
+  | { kind: 'done' }
+
+/** #1146: whether the drive answer can be given, or which sentence stands in its place. */
+export type PlaceDriveAnswer =
+  | { offered: true }
+  /** The folder can't become a sound drive as it is; `appFileName` is the name the app file needs in a folder of its own. */
+  | { offered: false; because: 'folder'; appFileName: string }
+  | { offered: false; because: 'space'; freeBytes: number; neededBytes: number }
+
+/**
+ * #1146: the answer of the call that sets the drive up. `ok`: it is set up; `state` carries the question as `done`.
+ * `changed`: nothing was written, because the facts are no longer the ones on the card; `state` carries the new ones.
+ * `not_writable` and `other`: it is not set up and the card stays; `details` is what "Copy details for support" copies:
+ * version, system, the step that failed and the system's error code, never a path.
+ */
+export type SetUpDriveResult =
+  | { ok: true; state: WorkspaceStateInfo }
+  | { ok: false; reason: 'changed'; state: WorkspaceStateInfo }
+  | { ok: false; reason: 'not_writable' | 'other'; details: string }
+
 /** What `getWorkspaceState()` returns — drives the onboarding/unlock gate. */
 export interface WorkspaceStateInfo {
   state: WorkspaceStateName
@@ -411,6 +466,17 @@ export interface WorkspaceStateInfo {
    * `lockWorkspace`'s answer), as `macCacheCopy` rides. Never on a failed start's state (`start_failed`).
    */
   olderThanDrive?: { version: string }
+  /**
+   * #1146: where this start's data lies. On what `getWorkspaceState` and `lockWorkspace` answer, unlocked or not; a
+   * failed start's state (`start_failed`) carries the place alone. Absent in the third start mode, which exists on a
+   * prepared drive only: absent reads as `drive`.
+   */
+  dataPlace?: DataPlaceInfo
+  /**
+   * #1146: the question where to keep the data, on the `uninitialized` state alone and only where main's rule holds
+   * (`main/services/place-question.ts`). The gate shows it in place of the first-run welcome. Absent: nothing is asked.
+   */
+  placeQuestion?: PlaceQuestion
 }
 
 /** Result of an unlock/create action (a wrong password is a normal, non-throwing result).

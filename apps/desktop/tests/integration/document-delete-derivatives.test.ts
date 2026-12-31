@@ -261,6 +261,32 @@ describe('deleteDocument — purges bank/invoice derivatives (audit DATA-1, exis
     expect(readFileSync(victim, 'utf8')).toBe('USER FILE: the thesis')
   })
 
+  // docs/app-updates.md §7.7, "A later version removes its own orphans": release 1 deletes a document's row and the one
+  // copy it knows. What a later version keeps beside that copy stays, so that version has to look for rows that are gone.
+  it("files of a later version beside the stored copy stay byte for byte: the delete removes the row and its own copy only (§7.7)", () => {
+    const db = freshDb()
+    const store = join(mkdtempSync(join(tmpdir(), 'hilbertraum-deldoc-ws-')), 'documents')
+    mkdirSync(store)
+    const { docId } = seedDoc(db, { chunks: ['chunk a'] })
+    const copy = `${docId}.pdf.enc`
+    writeFileSync(join(store, copy), 'workspace copy bytes')
+    db.prepare('UPDATE documents SET stored_name = ? WHERE id = ?').run(copy, docId)
+    // Names a later version could give its own files: the copy's name with more behind it, the id with another suffix,
+    // and a folder named after the id.
+    const later = [`${copy}.thumb`, `${docId}.v2.pdf.enc`, `${docId}.pdf`, `${docId}.json`, join(docId, 'page-1.png')]
+    mkdirSync(join(store, docId))
+    for (const name of later) writeFileSync(join(store, name), `LATER VERSION: ${name}`)
+
+    deleteDocument(db, store, docId)
+
+    expect(derivedCounts(db, docId)).toMatchObject({ documents: 0, chunks: 0 })
+    expect(existsSync(join(store, copy))).toBe(false)
+    const kept = later.filter((name) => existsSync(join(store, name)))
+    expect(kept.map((name) => [name, readFileSync(join(store, name), 'utf8')])).toEqual(
+      later.map((name) => [name, `LATER VERSION: ${name}`])
+    )
+  })
+
   // T2.7 security re-check 1 (N-2): the guard above compared the store folder with itself, so with `documents/` a link
   // to a folder elsewhere every file there passed. Containment is judged from the workspace folder now, as the start's
   // sweep judges a store (T2.9 R2-3): behind a linked store folder nothing is shredded. The cost, recorded: a store a

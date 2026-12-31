@@ -1,0 +1,24 @@
+# GitHub Actions run 51899433266, macOS 15: the changed Mac start file with whole, damaged and vanishing app files; cut to result lines (00-protocol.md)
+ProductName:		macOS ProductVersion:		15.8.3 BuildVersion:		24H241
+== the release zip as it is
+ditto exit 0 in 1.2 s
+unzip -tqq exit 0 in 3.7 s:
+codesign exit 0 in 4.7 s:
+zipinfo exit 0: 14 link lines, 815 lines; tree: 14 links, 436 files, 429732 KiB
+== a stand-in unzip that finds nothing: the look at the unpacked app alone
+none:0: files that lost their right to run:
+    new: exit 0:   APP RAN from <runner temp>/probe/new/root|
+        stand-in called 1 time(s); cache: app
+cut:1000: files that lost their right to run:
+    new: exit 1:   ditto: Couldn't read pkzip central header|  Could not unpack all of '<runner temp>/probe/new/root/app.zip'.|  Check that the drive  […]
+cut:62114: files that lost their right to run:
+    new: exit 1:   ditto: Couldn't read pkzip central header|  Could not unpack all of '<runner temp>/probe/new/root/app.zip'.|  Check that the drive  […]
+zerotail:1000: files that lost their right to run:
+    new: exit 1:   ditto: Could not read next signature|  Could not unpack all of '<runner temp>/probe/new/root/app.zip'.|  Check that the drive is co […]
+zerotail:32768: files that lost their right to run:
+    new: exit 1:   ditto: Could not read next signature|  Could not unpack all of '<runner temp>/probe/new/root/app.zip'.|  Check that the drive is co […]
+== options in UNZIP that Apple's unzip does not know, and a zip with changed bytes
+    new: exit 1:     Could not unpack all of '<runner temp>/probe/new/root/app.zip'.|  Check that the drive is connected, then start again.|  If this  […]
+    new: exit 1:     Could not unpack all of '<runner temp>/probe/new/root/app.zip'.|  Check that the drive is connected, then start again.|  If this  […]
+    new: exit 1:     Could not unpack all of '<runner temp>/probe/new/root/app.zip'.|  Check that the drive is connected, then start again.|  If this  […]
+== does chmod -R follow a link

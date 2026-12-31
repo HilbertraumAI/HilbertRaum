@@ -1,6 +1,6 @@
 // The ENGLISH catalog — the source of truth for every message key (i18n record §3.1,
 // D-L1). Flat keys, `{name}` interpolation placeholders, `.one`/`.other` plural pairs.
-// `de.ts` is typed `Record<MessageKey, string>` against this object, and every other
+// `de.ts` is typed `Record<CatalogKey, string>` against this object, and every other
 // catalog (`es.ts`, `fr.ts`, `it.ts`, `nl.ts`, `pl.ts`, `tr.ts`, `ru.ts`, `uk.ts`)
 // `UiCatalog<'<code>'>` (D-L10: these keys, plus the extra plural forms of its language,
 // minus `packExport.*` when the language writes no evidence packs), so
@@ -9,6 +9,10 @@
 // English values for strings that already shipped MUST stay byte-identical to the
 // pre-i18n literals: ~323 existing test assertions query this copy, and the default
 // language resolves to English on the EN dev/CI machine (D-L8).
+//
+// `<key>@computer` (#1146; a plural: `<base>@computer.one`) is the form of a text for a start whose data
+// is on the computer, not on a drive. `t` and `tCount` pick it; a caller always names the plain key. A
+// new text that says "drive" needs such a form or a place on a list in `i18n-place-census.test.ts`.
 
 export const en = {
   // ---- App shell (App.tsx) ----
@@ -51,6 +55,8 @@ export const en = {
   'errorBoundary.app.title': 'The app ran into a problem',
   'errorBoundary.app.body':
     'Something unexpected happened. Your data on the drive is safe. Reload to continue.',
+  'errorBoundary.app.body@computer':
+    'Something unexpected happened. Your data on this computer is safe. Reload to continue.',
   'errorBoundary.app.reload': 'Reload',
 
   // ---- Home (HomeScreen.tsx) ----
@@ -65,6 +71,9 @@ export const en = {
   'home.preflight.continue':
     'You can still continue. If the app doesn’t open, see the troubleshooting guide in the ' +
     'drive’s {folder} folder.',
+  'home.preflight.continue@computer':
+    'You can still continue. If the app doesn’t open, see the troubleshooting guide in the ' +
+    'HilbertRaum documentation.',
   // §5 item 22 (a): the moved-drive check used to be entirely silent. THREE messages, because
   // the states are three different facts — a restore measured nothing, a new computer already
   // has a check running, and a skipped/failed background check means no figures at all. The
@@ -152,6 +161,8 @@ export const en = {
   'chat.empty.title': 'Ask a question, or ask about your documents.',
   'chat.empty.lineDocuments': 'Answers come from your documents and cite their sources.',
   'chat.empty.lineChat': 'Replies stream from the model on this drive — nothing leaves this device.',
+  'chat.empty.lineChat@computer':
+    'Replies stream from the model on this computer — nothing leaves this device.',
   'chat.empty.fillTitle': 'Fill the message box',
   'chat.empty.addDocs': 'Add documents to ask about them',
   // Two example sets: plain Chat has no documents, so its prompts are general-purpose;
@@ -225,6 +236,8 @@ export const en = {
   'chat.delete.title': 'Delete this conversation?',
   'chat.delete.confirm': 'Delete',
   'chat.delete.body': '“{title}” and its messages will be permanently removed from this drive.',
+  'chat.delete.body@computer':
+    '“{title}” and its messages will be permanently removed from this computer.',
 
   // ---- Chat: answer depth (DepthMenu.tsx; ids stay fast|balanced|deep) ----
   'chat.depth.trigger': 'Answer detail: {label}',
@@ -541,6 +554,10 @@ export const en = {
     'Import documents to ask questions about them. Each file is copied into your workspace and ' +
     'prepared for search — everything stays on this drive. Ask from the Chat screen\'s “Ask my ' +
     'documents” mode.',
+  'docs.lead@computer':
+    'Import documents to ask questions about them. Each file is copied into your workspace and ' +
+    "prepared for search — everything stays on this computer. Ask from the Chat screen's “Ask my " +
+    'documents” mode.',
   'docs.status.queued': 'Waiting',
   'docs.status.extracting': 'Reading',
   'docs.status.preparing': 'Preparing',
@@ -594,6 +611,9 @@ export const en = {
   'docs.compareBtnTitle':
     'Write a comparison of the two selected documents with the local model — nothing ' +
     'leaves this drive',
+  'docs.compareBtnTitle@computer':
+    'Write a comparison of the two selected documents with the local model — nothing leaves this ' +
+    'computer',
   'docs.reindexAll': 'Re-index all ({count})',
   'docs.reindexAllTitle': 'Re-index every document that was indexed with a different search model',
   // .one/.other pairs via tCount — the single-stale-document case read "Re-index 1
@@ -629,6 +649,8 @@ export const en = {
   'docs.preparing': 'Preparing your documents so you can ask about them…',
   'docs.empty.title': 'No documents yet',
   'docs.empty.line': 'Import files to ask questions about them — everything stays on this drive.',
+  'docs.empty.line@computer':
+    'Import files to ask questions about them — everything stays on this computer.',
   'docs.selectAria': 'Select {title} for asking',
   'docs.selectTitle': 'Select to ask only chosen documents',
   'docs.selectAllAria': 'Select all documents',
@@ -684,6 +706,8 @@ export const en = {
   'docs.makeSearchable': 'Make searchable (OCR)',
   'docs.makeSearchableTitle':
     'Read the scanned pages with local text recognition — nothing leaves this drive',
+  'docs.makeSearchableTitle@computer':
+    'Read the scanned pages with local text recognition — nothing leaves this computer',
   // The D33 explicit redo (OCR-R P1 FE-2): an already-OCR'd PDF can be read again (better
   // assets / a bad first pass) — distinct from Re-index, which REUSES the stored recognition.
   'docs.makeSearchableAgain': 'Read again (OCR)',
@@ -754,6 +778,9 @@ export const en = {
     'The local model writes a translated copy as a new document — searchable and ' +
     'askable like any import, and nothing leaves this drive. Machine translations ' +
     'can contain errors.',
+  'docs.translateModal.hint@computer':
+    'The local model writes a translated copy as a new document — searchable and askable like ' +
+    'any import, and nothing leaves this computer. Machine translations can contain errors.',
   'docs.translateModal.from': 'From',
   'docs.translateModal.to': 'To',
   'docs.translateModal.start': 'Translate',
@@ -1291,6 +1318,9 @@ export const en = {
   'models.hint.large': 'Large — strongest answers; needs a powerful machine.',
   'models.usesSpace': 'Uses {size} of drive space',
   'models.downloads.blockedByPolicy': 'Downloads are disabled by this drive’s policy.',
+  'models.downloads.policyUnread':
+    'HilbertRaum couldn’t check whether downloads are allowed, so they are disabled for now. Try ' +
+    'opening this screen again.',
   'models.downloads.enableInSettings':
     'To download, turn on “Allow internet access for downloads and updates” in Settings.',
   'models.download.verifying': 'Verifying the downloaded file…',
@@ -1353,6 +1383,8 @@ export const en = {
   // #532: a fresh, SHA-256-checked copy still does not load — so no second reinstall is suggested.
   'models.engineProblem.filesDamagedAfterInstall': "It was just installed and still can't start, so its files are probably not the cause. The troubleshooting guide explains what else to check.",
   'models.engineProblem.filesDamagedAfterInstallWin': "It was just installed and still can't start, so its files are probably not the cause. An outdated Microsoft Visual C++ Redistributable (x64) can cause this too: install the current one, then choose Check again.",
+  // #1026: a fresh copy that lost a file since; the reinstall is offered again.
+  'models.engineProblem.filesMissingAfterInstall': "It was just installed, and one of its files is already missing or damaged. A security program on this computer (an antivirus program, for example) may have removed or changed it. If so, first allow the engine's files in that program. Then install the engine again.",
   'models.engineProblem.reinstall': 'Install the AI engine again',
   'models.engineProblem.voiceReinstall': 'Install the voice engine again',
   'models.engineProblem.reinstalled': 'The AI engine was installed again.',
@@ -1602,6 +1634,10 @@ export const en = {
   'settings.chatCompaction.help':
     'On by default. When a long conversation approaches the model’s context limit, the older ' +
     'messages are summarized once into a compact note — kept on this drive — instead of being ' +
+    'silently dropped. Turn off to keep only the most recent messages that fit.',
+  'settings.chatCompaction.help@computer':
+    'On by default. When a long conversation approaches the model’s context limit, the older ' +
+    'messages are summarized once into a compact note — kept on this computer — instead of being ' +
     'silently dropped. Turn off to keep only the most recent messages that fit.',
   'settings.developer.title': 'Developer',
   'settings.developer.toggle': 'Developer mode (allows plaintext workspace, unverified models)',
@@ -1895,6 +1931,7 @@ export const en = {
     'separate, opt-in feature that never touches the internet.',
   'privacy.data.title': 'Where your data lives',
   'privacy.data.driveRoot': 'Drive root',
+  'privacy.data.driveRoot@computer': 'Data folder',
   'privacy.data.workspace': 'Workspace',
   'privacy.data.models': 'Models',
   'privacy.data.logs': 'Logs',
@@ -1903,6 +1940,16 @@ export const en = {
     'Everything — imported documents, extracted text, embeddings, chat history, generated ' +
     'outputs, settings — is stored locally under your workspace. To delete it, remove the ' +
     'workspace folder.',
+  // #1146: the card’s first line, by the data place; `settingsFolder`, its last, only with the data on a drive and no
+  // workspace known in that folder (on the computer the folder is the data folder itself).
+  'privacy.data.place.drive': 'Your data is on the drive HilbertRaum runs from.',
+  'privacy.data.place.computer': 'Your data is on this computer, in your user account.',
+  'privacy.data.place.computerOtherDrive':
+    'Your data is on this computer, in your user account. It is not on the drive you started ' +
+    'HilbertRaum from.',
+  'privacy.data.settingsFolder':
+    'Every computer you use HilbertRaum on also keeps a folder with the app’s display settings, ' +
+    'in your user account. It holds no chats and no documents.',
   'privacy.logs.title': 'Local logs only',
   // Split around the inline <strong>never uploaded</strong>.
   'privacy.logs.hintBefore':
@@ -2442,7 +2489,10 @@ export const en = {
   'diag.paths.title': 'Paths',
   'diag.paths.prepared': 'Drive set up for HilbertRaum',
   'diag.paths.yes': 'Yes',
-  'diag.paths.noFallback': 'No (app-data fallback)',
+  'diag.paths.noFallback': 'No. Your data is in this computer’s app-data folder.',
+  // #1146: a start file set the folder, and the folder has no marker.
+  'diag.paths.noStartFolder': 'No. Your data is in the folder that holds the start file.',
+  'diag.paths.startedFrom': 'App started from',
   'diag.paths.writable': 'Writable',
   'diag.paths.no': 'No',
   'diag.paths.loadFailed':
@@ -2491,6 +2541,8 @@ export const en = {
   'indicator.offline': 'Local · Offline',
   'indicator.online': 'Local · Downloads allowed',
   'indicator.offlineDetail': 'Everything stays on this drive. No internet connection is used.',
+  'indicator.offlineDetail@computer':
+    'Everything stays on this computer. No internet connection is used.',
   'indicator.onlineDetail': 'Downloads allowed — chats and documents stay local.',
   // Short labels for the app-rail foot indicator (§12.1 #2): the full "Local · …" form
   // is too wide for the 100px rail, so the rail shows just the effective state (icon +
@@ -2521,38 +2573,66 @@ export const en = {
   'gate.unlock.title': 'Unlock your workspace',
   'gate.unlock.hint':
     "Enter your password to open this drive's workspace. Everything stays on this drive.",
+  'gate.unlock.hint@computer':
+    'Enter your password to open the workspace on this computer. Everything stays on this ' +
+    'computer.',
   'gate.unlock.submit': 'Unlock',
   'gate.unlock.submitBusy': 'Unlocking…',
   'gate.unlock.workingCopyLost':
     "The workspace's working file on the drive was removed or damaged. Your workspace is kept as " +
     'it was the last time it was locked or the app was closed; changes made since then are lost.',
+  'gate.unlock.workingCopyLost@computer':
+    "The workspace's working file on this computer was removed or damaged. Your workspace is " +
+    'kept as it was the last time it was locked or the app was closed; changes made since then ' +
+    'are lost.',
   'gate.unlock.sessionNotClosed':
     'HilbertRaum didn\'t lock your workspace the last time it closed, for example because the drive ' +
     'was removed, the computer lost power or the app was stopped. Your workspace opens as it was ' +
     'when it was last locked; any changes made since then are lost. Next time, quit HilbertRaum ' +
     'before you remove the drive.',
+  'gate.unlock.sessionNotClosed@computer':
+    "HilbertRaum didn't lock your workspace the last time it closed, for example because the " +
+    'computer lost power or the app was stopped. Your workspace opens as it was when it was last ' +
+    'locked; any changes made since then are lost. Next time, quit HilbertRaum before you shut ' +
+    'down the computer or remove the drive you started it from.',
   'gate.unlock.sessionNotClosedFull':
     'HilbertRaum couldn\'t lock your workspace the last time it closed, because the drive was full. ' +
     'Your workspace opens as it was when it was last locked; any changes made since then are lost. ' +
     'Make sure the drive has free space before you continue: without it, the next lock can\'t save ' +
     'your changes either.',
+  'gate.unlock.sessionNotClosedFull@computer':
+    "HilbertRaum couldn't lock your workspace the last time it closed, because this computer had " +
+    'no free storage space left. Your workspace opens as it was when it was last locked; any ' +
+    'changes made since then are lost. Make sure this computer has free space before you ' +
+    "continue: without it, the next lock can't save your changes either.",
   // #911: `.enc` was missing at the start, so the working file, the only copy of the workspace, was kept unencrypted
   // as `.recovery`; the next unlock encrypts it again. Nothing is lost.
   'gate.unlock.encryptedFileMissing':
     'The encrypted workspace file was missing from the drive, so HilbertRaum kept the unencrypted ' +
     'copy your last session left. Unlock now to encrypt it again, then find out what removed the ' +
     'file, for example a sync or cleanup tool.',
+  'gate.unlock.encryptedFileMissing@computer':
+    'The encrypted workspace file was missing from this computer, so HilbertRaum kept the ' +
+    'unencrypted copy your last session left. Unlock now to encrypt it again, then find out what ' +
+    'removed the file, for example a sync or cleanup tool.',
   'gate.welcome.title': 'Welcome',
   'gate.welcome.intro':
     'This is your private AI workspace. Chat with an AI model and ask questions about your ' +
     'documents — it all runs from this drive.',
+  'gate.welcome.intro@computer':
+    'This is your private AI workspace. Chat with an AI model and ask questions about your ' +
+    'documents — it all runs on this computer.',
   'gate.welcome.stays': 'Everything stays on this drive.',
+  'gate.welcome.stays@computer': 'Everything stays on this computer.',
   'gate.welcome.staysRest': 'No internet, no account, no tracking.',
   'gate.welcome.start': 'Get started',
   'gate.finishing.title': 'Setting things up…',
   'gate.finishing.hint':
     "Checking what's already on this drive. The first look at a large AI model file can " +
     'take a few minutes.',
+  'gate.finishing.hint@computer':
+    "Checking what's already on this computer. The first look at a large AI model file can take " +
+    'a few minutes.',
   // Determinate verification bar (replaces the bare spinner once hashing starts): the
   // byte-weighted % is the bar; this label says which model and how many are left.
   'gate.finishing.progress': 'Checking AI model {n} of {m}: {name} — {pct}%',
@@ -2560,6 +2640,9 @@ export const en = {
   'gate.starter.title': 'One last thing',
   'gate.starter.noModel':
     'No AI model is installed on this drive yet — chat needs one to answer. You can add one ' +
+    'now, or any time later from the AI Model screen.',
+  'gate.starter.noModel@computer':
+    'No AI model is installed on this computer yet — chat needs one to answer. You can add one ' +
     'now, or any time later from the AI Model screen.',
   'gate.starter.optional':
     'Downloading a model is optional and always asks for your confirmation first. Your ' +
@@ -2571,9 +2654,14 @@ export const en = {
   'gate.create.hint':
     'This password locks everything in your workspace — documents, chats, and notes — on ' +
     "this drive. It can't be recovered or reset, so pick something you'll remember.",
+  'gate.create.hint@computer':
+    'This password locks everything in your workspace — documents, chats, and notes — on this ' +
+    "computer. It can't be recovered or reset, so pick something you'll remember.",
   'gate.create.plaintextToggle': 'Use a plaintext developer workspace (no encryption)',
   'gate.create.plaintextWarning':
     'Plaintext mode stores your data unencrypted on this drive. Use it only for development.',
+  'gate.create.plaintextWarning@computer':
+    'Plaintext mode stores your data unencrypted on this computer. Use it only for development.',
   'gate.create.confirmPlaceholder': 'Confirm password',
   'gate.create.back': 'Back',
   'gate.create.submit': 'Create workspace',
@@ -2585,15 +2673,77 @@ export const en = {
     'HilbertRaum can’t write to this drive, so it could not start. Check that the drive isn’t write-protected (some ' +
     'USB sticks and SD cards have a small lock switch) and that you’re allowed to create folders on it, then start ' +
     'the app again.',
+  'gate.startFailed.notWritable@computer':
+    'HilbertRaum can’t write to its data folder on this computer, so it could not start. Check ' +
+    'that you’re allowed to create folders in your user account’s app-data folder, then start ' +
+    'the app again.',
   'gate.startFailed.full':
     'The drive is full, so HilbertRaum could not start. Free up some space on the drive, then start the app again.',
+  'gate.startFailed.full@computer':
+    'This computer has no free storage space left, so HilbertRaum could not start. Free up some ' +
+    'space, then start the app again.',
   'gate.startFailed.other':
     'Something stopped HilbertRaum while it was starting. Check that the drive is still connected and that it can be ' +
     'written to, then start the app again.',
+  'gate.startFailed.other@computer':
+    'Something stopped HilbertRaum while it was starting. Check that this computer has free ' +
+    'storage space and that HilbertRaum may write to its data folder, then start the app again.',
   'gate.startFailed.help': 'If this keeps happening, see the troubleshooting guide in the drive’s docs folder.',
+  'gate.startFailed.help@computer':
+    'If this keeps happening, see the troubleshooting guide in the HilbertRaum documentation.',
   'gate.startFailed.code': 'Error code: {code}',
   // Copies the session's log lines as Diagnostics' Copy does (redacted); the status line reuses diag.copied/copyFailed.
   'gate.startFailed.copyDetails': 'Copy details for support',
+  // #1146: where the workspace is, said on the lock and first-run screens. The first two only when the app surely runs
+  // from another drive than the one that holds the data; the third on a prepared drive when this computer also holds a
+  // workspace (never on a Mac: the way back differs there).
+  'gate.place.onComputer':
+    'Your workspace is in your user account on this computer, not on the drive you started ' +
+    'HilbertRaum from.',
+  'gate.place.onComputerNew':
+    'Your workspace will be kept in your user account on this computer, not on the drive you ' +
+    'started HilbertRaum from.',
+  'gate.place.computerAlso':
+    'This computer also holds a HilbertRaum workspace of its own. Started from this drive, ' +
+    'HilbertRaum opens the drive’s workspace instead. To open the other one, quit HilbertRaum ' +
+    'first, then copy the app file to a folder on this computer, for example the desktop, and ' +
+    'start it there.',
+  // #1146: the question at the first start, where to keep the data (PlaceQuestionCard.tsx). {folder} holds the app file;
+  // {system} is "Windows" or "Linux", not translated; {name} is the app file’s right name. Every text here says "drive"
+  // and means one: the card shows only when the app was started from another drive.
+  'gate.place.title': 'Where should HilbertRaum keep your data?',
+  'gate.place.intro':
+    'HilbertRaum keeps your chats, your documents and the AI models in one place.',
+  'gate.place.drive.detail':
+    'In {folder}. HilbertRaum creates its folders and files there. On a USB stick or an external ' +
+    'disk, your data then travels with the app to other {system} computers.',
+  'gate.place.drive.detailHoldsWorkspace':
+    'In {folder}. This folder already holds a HilbertRaum workspace. If you choose it, ' +
+    'HilbertRaum opens that workspace.',
+  'gate.place.drive.label': 'Next to the app, on this drive',
+  'gate.place.drive.off':
+    'To keep your data on this drive, put the app file into a new, empty folder on the drive, ' +
+    'under the name {name}, and start it there.',
+  'gate.place.drive.tooSmall':
+    'Too little free space on this drive: {free} is free, and HilbertRaum needs at least ' +
+    '{needed}.',
+  'gate.place.computer.detail':
+    'The drive then holds only the app. Your data stays on this computer and does not travel ' +
+    'with the drive.',
+  'gate.place.computer.label': 'In my user account on this computer',
+  'gate.place.later':
+    'You can’t switch later in the app: HilbertRaum doesn’t move data from one place to the ' +
+    'other.',
+  'gate.place.working': 'Setting up the drive…',
+  'gate.place.error.notWritable':
+    'HilbertRaum can’t write to {folder}, so it can’t keep your data there. Check that the drive ' +
+    'isn’t write-protected (some USB sticks and SD cards have a small lock switch) and that ' +
+    'you’re allowed to create folders there, then try again, or choose this computer.',
+  'gate.place.error.other': 'The drive could not be set up. Try again, or choose this computer.',
+  'gate.place.done.text':
+    'The drive is set up. Quit HilbertRaum and start it again the same way. It then keeps your ' +
+    'data on this drive.',
+  'gate.place.done.quit': 'Quit HilbertRaum',
   'gate.updates.link': 'Updates and help…',
   'gate.updates.title': 'Updates and help',
   'gate.updates.intro': 'You can install an update here without unlocking your workspace.',
@@ -3334,6 +3484,12 @@ export const en = {
   'updates.notice.reference': 'Reference: {code}',
   'updates.notice.moreHelp':
     'More help: {address}. If that page can’t be reached, use {releasesAddress}.',
+  // Linux only, under each help that says "double-click Start HilbertRaum" (update-messages.ts `startFileNote`). The
+  // menu entry is GNOME Files' own label in each language (nautilus' "Run as a Program"), never a translation of ours.
+  'updates.notice.linuxStartFile':
+    'On Linux, Start HilbertRaum is the file start-hilbertraum.sh on the drive. If a double-click only ' +
+    'opens it in a text editor, right-click it and choose Run as a Program. A Terminal window then ' +
+    'opens as well: leave it open while HilbertRaum runs.',
   'updates.support.copy': 'Copy update details for support',
   'updates.support.what':
     'The details are plain text in English: the reference of the message you copy them from, if any; ' +
@@ -3504,6 +3660,9 @@ export const en = {
   'main.dialog.unsavedReview.detail':
     'If you close now, they are lost. Check that the drive is still connected and has free space, ' +
     'then try again.',
+  'main.dialog.unsavedReview.detail@computer':
+    'If you close now, they are lost. Check that this computer has free storage space, then try ' +
+    'again.',
   'main.dialog.unsavedReview.tryAgain': 'Try again',
   'main.dialog.unsavedReview.keepOpen': 'Keep open',
   'main.dialog.unsavedReview.closeAnyway': 'Close anyway',
@@ -3529,24 +3688,46 @@ export const en = {
     'Your password is correct, but the workspace data on the drive is damaged and could ' +
     'not be opened. Retyping the password will not help. Do not create a new workspace — ' +
     'keep the files as they are and restore the workspace folder from a backup.',
+  'main.workspace.vaultDamaged@computer':
+    'Your password is correct, but the workspace data on this computer is damaged and could not ' +
+    'be opened. Retyping the password will not help. Do not create a new workspace — keep the ' +
+    'files as they are and restore the workspace folder from a backup.',
   'main.workspace.schemaUnreadable':
     'Your password is correct, but this version of HilbertRaum can’t read the workspace. It was ' +
     'probably last used with a newer version. Your workspace is unchanged. To open it, install the ' +
     'newer version: choose Install update from a file… If you don’t have an update file for it, you ' +
     'can download one from {address}/from/{version}. If no newer version was ever used on this ' +
     'drive, keep the files as they are and see the troubleshooting guide in the drive’s docs folder.',
+  'main.workspace.schemaUnreadableNoImport':
+    'Your password is correct, but this version of HilbertRaum can’t read the workspace. It was ' +
+    'probably last used with a newer version. Your workspace is unchanged. To open it, you need ' +
+    'the newer version. If no newer version was ever used on this drive, keep the files as they ' +
+    'are and see the troubleshooting guide in the drive’s docs folder.',
+  'main.workspace.schemaUnreadableNoImport@computer':
+    'Your password is correct, but this version of HilbertRaum can’t read the workspace. It was ' +
+    'probably last used with a newer version. Your workspace is unchanged. To open it, you need ' +
+    'the newer version. If no newer version was ever used on this computer, keep the files as ' +
+    'they are and see the troubleshooting guide in the HilbertRaum documentation.',
   // #911: the password verified, but `.enc` is missing and no copy was left to restore it from. A new workspace would
   // replace the data key the stored documents need, so the copy warns against it.
   'main.workspace.vaultMissing':
     'Your password is correct, but the encrypted workspace file is missing from the drive, and no ' +
     'copy was left to recover it from. Do not create a new workspace. Put the file back, or restore ' +
     'the workspace folder from a backup.',
+  'main.workspace.vaultMissing@computer':
+    'Your password is correct, but the encrypted workspace file is missing from this computer, ' +
+    'and no copy was left to recover it from. Do not create a new workspace. Put the file back, ' +
+    'or restore the workspace folder from a backup.',
   // #807 (C-S2): `.enc` is on the drive, but the descriptor that holds the wrapped key (and the password verifier) is
   // missing or unreadable, so no password can be checked or open it. A new workspace would replace that key for good.
   'main.workspace.descriptorMissing':
     "The file that holds your workspace's key (config/workspace.json) is missing from the drive or " +
     "can't be read, so no password can open the workspace. Do not create a new workspace. Put the " +
     'file back, or restore it from a backup.',
+  'main.workspace.descriptorMissing@computer':
+    "The file that holds your workspace's key (config/workspace.json) is missing from this " +
+    "computer or can't be read, so no password can open the workspace. Do not create a new " +
+    'workspace. Put the file back, or restore it from a backup.',
   // #955 item 1: the descriptor file is on the drive but can't be read, and `.enc` is not beside it. Never "no data is
   // left": a `.recovery`, a staged `.enc.new` or stored documents may still need that key. A file damaged by an edit
   // can often be repaired, hence "don't delete" (#974: a byte-order mark alone no longer makes it unreadable).
@@ -3555,6 +3736,11 @@ export const en = {
     'encrypted workspace file isn\'t on the drive, so no password can open the workspace. Don\'t ' +
     'delete the key file. Restore both files from a backup, or see the troubleshooting guide before ' +
     'you start over.',
+  'main.workspace.descriptorUnreadable@computer':
+    "The file that holds your workspace's key (config/workspace.json) can't be read, and the " +
+    "encrypted workspace file isn't on this computer, so no password can open the workspace. " +
+    "Don't delete the key file. Restore both files from a backup, or see the troubleshooting " +
+    'guide before you start over.',
   // #844: the password verified and the data is a database, but opening it could not finish (an
   // upgrade step: a full drive, an I/O error, a bug in a new step). Not damage: the failed open never
   // rewrites `.enc`.
@@ -3563,12 +3749,22 @@ export const en = {
     'encrypted workspace on the drive was left as it was. Make sure the drive has free ' +
     'space, then try again. If this started after an update, the previous version of ' +
     'HilbertRaum can still open it.',
+  'main.workspace.vaultOpenFailed@computer':
+    'Your password is correct, but HilbertRaum could not finish opening the workspace. The ' +
+    'encrypted workspace on this computer was left as it was. Make sure this computer has free ' +
+    'storage space, then try again. If this started after an update, the previous version of ' +
+    'HilbertRaum can still open it.',
   // #242: the start-up salvage could not move the last session's newest data aside because
   // another program holds the recovery file on that name; opening now would lose that data.
   'main.workspace.recoveryBlocked':
     'Could not open the workspace yet: another program is holding a recovery file with your ' +
     'newest data. Close anything that may be scanning the drive (antivirus, search indexing, ' +
     'a file window on the workspace folder), wait a moment, then try again. Nothing is lost.',
+  'main.workspace.recoveryBlocked@computer':
+    'Could not open the workspace yet: another program is holding a recovery file with your ' +
+    'newest data. Close anything that may be scanning HilbertRaum’s data folder (antivirus, ' +
+    'search indexing, a file window on the workspace folder), wait a moment, then try again. ' +
+    'Nothing is lost.',
   // #247: the database was written by a newer build (its schema stamp is above this build's).
   'main.workspace.newer':
     'This workspace was last used with a newer version of HilbertRaum, so this version can’t open ' +
@@ -3579,6 +3775,11 @@ export const en = {
     'This workspace was last used with a newer version of HilbertRaum, so this version can’t open ' +
     'it. Your workspace is unchanged. To open it, first finish the update that was started on this ' +
     'drive: choose Continue the update.',
+  // Shown instead of `newer` (and `schemaUnreadableNoImport` above instead of `schemaUnreadable`) while a line stands in
+  // the place of the button they name (the lock screen, `textWithoutImport`).
+  'main.workspace.newerNoImport':
+    'This workspace was last used with a newer version of HilbertRaum, so this version can’t open ' +
+    'it. Your workspace is unchanged. To open it, you need the newer version.',
   'main.workspace.createFailed': 'Could not create the workspace.',
   'main.workspace.passwordTooShort': 'Password must be at least {min} characters.',
   // #807: create's two refusals, each its own `reason`. A workspace appeared on the drive after the lock screen read it
@@ -3587,6 +3788,9 @@ export const en = {
   // only when allowed).
   'main.workspace.exists':
     'A workspace already exists on this drive, so no new one was created. Unlock it with its ' +
+    'password.',
+  'main.workspace.exists@computer':
+    'A workspace already exists on this computer, so no new one was created. Unlock it with its ' +
     'password.',
   'main.workspace.plaintextNotAllowed':
     "A workspace without a password isn't allowed here. Create the workspace with a password " +
@@ -3607,6 +3811,9 @@ export const en = {
   'main.workspace.lockFailed':
     'Could not lock the workspace — it stays open and your data is safe. ' +
     'Free some space on the drive, then try again.',
+  'main.workspace.lockFailed@computer':
+    'Could not lock the workspace — it stays open and your data is safe. Free some storage space ' +
+    'on this computer, then try again.',
   'main.runtime.compatibilityMode':
     'Switched to compatibility mode for stability. Everything keeps working — responses may be a bit slower.',
   // Issue #182: the speculative-decoding rung crashed mid-answer. The graphics card is fine
@@ -3773,6 +3980,9 @@ export const en = {
   'main.download.notEnoughSpace':
     'There is not enough free space on this drive: the download needs {needed}, and {free} is ' +
     'free. Free up space on the drive, or pick a smaller model.',
+  'main.download.notEnoughSpace@computer':
+    'There is not enough free space on this computer: the download needs {needed}, and {free} is ' +
+    'free. Free up space, or pick a smaller model.',
   'main.download.unknownJob': 'Unknown download job.',
   'main.download.checksumMismatch':
     'The downloaded file did not match its expected checksum, so it was discarded. ' +
@@ -3786,6 +3996,14 @@ export const en = {
   'main.download.writeFailed':
     'The model file could not be saved to this drive. Check that it is not full or ' +
     'write-protected, then try again.',
+  'main.download.writeFailed@computer':
+    'The model file could not be saved on this computer. Check that there is free storage space, ' +
+    'then try again.',
+  'main.download.fileTooBigForDrive':
+    'This drive can’t store a file this large. This happens on drives formatted as FAT32, which ' +
+    'can’t hold a single file of 4 GB or more. Pick a smaller model if one is offered. For the ' +
+    'model you chose, HilbertRaum would have to be set up on a drive formatted as exFAT. Don’t ' +
+    'reformat this drive without a copy of everything on it: formatting erases the drive.',
   'main.download.resumeDiscarded':
     'The server sent the wrong part of the file, so the partial download was discarded. ' +
     'Starting it again will begin from the start.',
@@ -3833,6 +4051,9 @@ export const en = {
   'main.engine.notEnoughSpace':
     'There is not enough free space on this drive: the engine needs {needed} once unpacked, and ' +
     '{free} is free. Free up space on the drive, then try again.',
+  'main.engine.notEnoughSpace@computer':
+    'There is not enough free space on this computer: the engine needs {needed} once unpacked, ' +
+    'and {free} is free. Free up space, then try again.',
   // #986: the staged swap's rename was refused after its retries (a file held in the folder). The
   // installed copy was put back; or, when even that was refused, both copies were kept, and the retry
   // (or the next start) moves the new one in, so "try again" holds either way.
@@ -3860,6 +4081,9 @@ export const en = {
   'main.ocr.writeFailed':
     'The OCR files could not be saved to this drive. Check that it is not full or ' +
     'write-protected, then try again.',
+  'main.ocr.writeFailed@computer':
+    'The OCR files could not be saved on this computer. Check that there is free storage space, ' +
+    'then try again.',
   'main.ocr.downloadFailed':
     'The OCR files could not be downloaded. Check the internet connection, then try again.',
   'main.ocr.checksumMismatch':
@@ -3948,8 +4172,14 @@ export const en = {
   'main.preflight.readOnly':
     'This drive appears to be read-only, so the app cannot create its workspace. ' +
     'Try a different USB port, or see the troubleshooting guide.',
+  'main.preflight.readOnly@computer':
+    'HilbertRaum can’t write to its data folder on this computer, so the app cannot create its ' +
+    'workspace. See the troubleshooting guide.',
   'main.preflight.lowSpace':
     'This drive is low on free space. You can still continue, but importing large ' +
+    'documents may fail until you free up room.',
+  'main.preflight.lowSpace@computer':
+    'This computer is low on free storage space. You can still continue, but importing large ' +
     'documents may fail until you free up room.',
   'main.dialog.importDocuments': 'Import documents',
   'main.dialog.importFolder': 'Import a folder of documents',
@@ -4462,6 +4692,8 @@ export const en = {
   'images.history.delete.confirm': 'Delete',
   'images.history.delete.body':
     '“{title}” and its answers will be permanently removed from this drive.',
+  'images.history.delete.body@computer':
+    '“{title}” and its answers will be permanently removed from this computer.',
   // #122: per-entry + total stored size, and the bulk clear (disk is the scarce resource on a
   // portable drive — the list says what it costs, and one action gives it all back).
   'images.history.total': 'Total: {size}',
@@ -4470,6 +4702,9 @@ export const en = {
   'images.history.clear.confirm': 'Clear history',
   'images.history.clear.body':
     'All saved analyses ({size}) and their stored images will be permanently removed from this drive.',
+  'images.history.clear.body@computer':
+    'All saved analyses ({size}) and their stored images will be permanently removed from this ' +
+    'computer.',
   'images.history.cleared': 'Image history cleared',
 
   // ---- Translate screen (TranslateGemma wave, plan §2 D6, TG-4) ----
@@ -4478,6 +4713,9 @@ export const en = {
   'translate.title': 'Translate text',
   'translate.lead':
     'Type or paste text, pick the languages, and translate it locally. Nothing leaves this drive.',
+  'translate.lead@computer':
+    'Type or paste text, pick the languages, and translate it locally. Nothing leaves this ' +
+    'computer.',
   // Brief placeholder while the first availability read resolves.
   'translate.starting': 'Getting the translation model ready…',
   // Availability EmptyState (the O2 install path) — a friendly refusal + a deep link to AI Model.
@@ -4925,6 +5163,8 @@ export const en = {
   'packExport.evidence.kindDirect': 'Direct excerpt — supplied to the local model for this answer',
   'packExport.evidence.kindProvenance':
     'Whole-document provenance — not an individual sentence citation',
+  // #1140: in place of the line above when the answer covers only the beginning (see `coverage.modeBeginning`).
+  'packExport.evidence.kindSection': 'Section of the document — not an individual sentence citation',
   'packExport.evidence.kindStructured': 'Structured extraction record',
   'packExport.evidence.page': 'Page {n}',
   'packExport.evidence.sectionLabel': 'Section',
@@ -4953,6 +5193,12 @@ export const en = {
     'The sources shown are the excerpts supplied to the local AI model for this answer.',
   'packExport.coverage.modeWholeDoc':
     'This answer was derived through whole-document analysis. The sections shown are provenance, not individual sentence citations.',
+  // #1140: an answer that covers only the beginning. The first or the second line leads the section (one document, or
+  // more than one in the evidence register); the third stands in place of `modeWholeDoc`.
+  'packExport.coverage.beginningOnly': 'This answer covers only the beginning of the document.',
+  'packExport.coverage.beginningOnlySeveral': 'This answer does not fully cover all of the documents.',
+  'packExport.coverage.modeBeginning':
+    'The sections shown are provenance, not individual sentence citations. They may include sections that this answer does not cover.',
   'packExport.coverage.modeStructured':
     'This answer is a structured extraction produced deterministically from the source documents.',
   'packExport.coverage.inputStatement':

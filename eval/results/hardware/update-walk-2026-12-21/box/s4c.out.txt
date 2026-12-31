@@ -1,0 +1,60 @@
+# P11b T11.6 round 5 walk part 7, 2026-12-23T00:57:35.3159023+01:00, 64-bit True
+# env: HILBERTRAUM_UPDATE_WALK=1 HILBERTRAUM_UPDATE_WALK_AV_EXCEPTION=in HILBERTRAUM_UPDATE_WALK_FAT_PROBE=<papers>\fat-lock-probe.cmd HILBERTRAUM_UPDATE_WALK_LAST=8 HILBERTRAUM_UPDATE_WALK_MODEL=<test-drive>\models\chat\qwen3-4b-instruct-q4.gguf HILBERTRAUM_UPDATE_WALK_OLD_ENGINE=<test-drive>\runtime\llama.cpp\win HILBERTRAUM_UPDATE_WALK_PART=7 HILBERTRAUM_UPDATE_WALK_PULL=G:\HR-P11a\T11.8 HILBERTRAUM_UPDATE_WALK_RUN=09f8dd9f00a6 HILBERTRAUM_UPDATE_WALK_SPEECH=E:\HR-P11a\T11.8\sources HILBERTRAUM_UPDATE_WALK_TIMING_E=E:\HR-P11a\T11.8 HILBERTRAUM_UPDATE_WALK_USB_PORT=17 HILBERTRAUM_UPDATE_WALK_USB_SCRIPT=<papers>\usb-port-speed.ps1 HILBERTRAUM_UPDATE_WALK_VHD=V:\HR-P11a\T11.8 HILBERTRAUM_UPDATE_WALK_ZIM=E:\HR-P11a\T11.8\sources\wikipedia_en_physics_mini_2026-07.zim
+# cwd <repo>\apps\desktop; HEAD 5cd1fa3e; status:
+# filter: -t "(G0|PF-U1):"
+# before: 53588393984 bytes free on E: (49,91 GB)
+# vitest output: <papers>\box-s4c.txt.vitest.txt
+# after: 53588393984 bytes free on E: (49,91 GB)
+# exit 0 after 443 s, 2026-12-23T01:05:00.1118362+01:00
+# part 7 G0: passed at 2026-12-22T23:57:50.934Z
+# part 7 R7-W: passed at 2026-12-22T00:36:16.311Z
+# part 7 S5-P2: passed at 2026-12-22T14:32:51.372Z
+# part 7 S5-P3: passed at 2026-12-22T14:34:24.132Z
+# part 7 S5-E1: passed at 2026-12-22T14:36:05.027Z
+# part 7 S5-E2: passed at 2026-12-22T14:37:43.589Z
+# part 7 S5-E3: passed at 2026-12-22T14:39:27.188Z
+# part 7 S5-E4: passed at 2026-12-22T14:41:20.942Z
+# part 7 S5-E5: passed at 2026-12-22T14:44:19.499Z
+# part 7 M2D6: passed at 2026-12-22T23:20:32.194Z
+# part 7 PF-U1: passed at 2026-12-23T00:04:59.307Z
+# part 7 PF-U2: passed at 2026-12-22T23:56:10.152Z
+# part 7 PF-U3: passed at 2026-12-22T23:37:20.688Z
+# part 7 PF-U4: passed at 2026-12-22T23:44:21.224Z
+
+ RUN  v4.1.12 <repo>/apps/desktop
+2026-12-22 23:57:41.470Z F8: the builds' commit 8b1c6d93bec0d4c300fa92108c4f36de731be530, HEAD 5cd1fa3e940ef7d3555779f4e79f82acf1e900fb; changed since in the shipped code, the start files and the build inputs: nothing
+2026-12-22 23:57:41.773Z row G0 begins
+2026-12-22 23:57:49.140Z HF: part 7: HKLM:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2026-12-22 23:57:49.148Z HF: part 7: HKLM:\Software\WOW6432Node\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2026-12-22 23:57:49.173Z HF: part 7: HKCU:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: absent (no key)
+2026-12-22 23:57:49.196Z HF: part 7: cmd.exe file version: 10.0.26100.9818 (product 10.0.26100.9818)
+2026-12-22 23:57:49.262Z HF: part 7: OS: Windows 10 Pro, 26H2, build 26300.10253, AMD64
+2026-12-22 23:57:49.412Z HF: part 7: the walk process 28836 in a job: yes
+2026-12-22 23:57:50.932Z row G0 CLEAN: clean
+2026-12-22 23:57:50.933Z time - row G0: 9164 ms
+2026-12-22 23:57:50.938Z row PF-U1 begins
+2026-12-22 23:59:47.944Z PF-U1: the hook on the vAp root: ["r1-app win32 reverified version=0.1.67-e2e apps=1 starts=1 damaged=0 envelope=verified","r1-app win32 content-saved version=0.1.67-e2e saved=0 added=5 facts=written result=saved","r1-app win32 reconciled version=0.1.67-e2e written=5 removed=0 kept=0 failed=0 chat=unchan […]
+2026-12-23 00:00:32.332Z PF-U1: the engine job 746e835f-d519-4eb3-9d0b-e79feba9bdc7: done
+2026-12-23 00:00:34.019Z PF-U1: runtime\llama.cpp PF-U1: the standing pin folder: win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole)
+2026-12-23 00:00:55.671Z PF-U1: pf-u1-1: the runtime before the verdict: not running on undefined; stopped
+2026-12-23 00:00:55.748Z PF-U1: pf-u1-1: the pin folder’s verdict (ggml-base.dll moved away, kept away until the request has run): [{"family":"llama_cpp","reason":"files-damaged","os":"win","exit":"not started","pinFolder":true}]
+2026-12-23 00:02:23.799Z PF-U1: the owner: pull the stick G: (PF-U1, the pull between (c) and (d), try 1 of 3), after 6.5 s
+2026-12-23 00:02:24.036Z PF-U1: the engine job fbbe2d45-bd80-4809-8fab-100aec30899b: failed (The engine download was interrupted (ENOENT: no such file or directory, rename 'Q:\runtime\llama.cpp\win@b12110.new' -> 'Q:\runtime\llama.cpp\win@b12110'). Please try again.)
+2026-12-23 00:02:43.523Z PF-U1: the owner: plug the stick G: back in, after 6.8 s
+2026-12-23 00:02:47.640Z PF-U1: runtime\llama.cpp PF-U1, the pull between (c) and (d), try 1 of 3: after the re-plug: win\ (53 files, marker b9849); win@b12110.download\ (0 files, no marker); win@b12110.new\ (105 files, marker b12110; cpu\ whole)
+2026-12-23 00:02:47.642Z PF-U1: PF-U1, the pull between (c) and (d), try 1 of 3: pulled 6483 ms after the moment was seen; the drive-definitions line not written: the moment is reached
+2026-12-23 00:03:10.392Z PF-U1: PF-U1: the next start’s engine status {"interrupted":true,"llama":{"family":"llama_cpp","optional":false,"installed":"b9849","installedBackend":"vulkan","pinned":"b12110","pinnedBackend":"vulkan","relation":"older","writesPinFolder":true}}
+2026-12-23 00:03:41.033Z PF-U1: the engine job e05815b9-c66b-41b8-a9dd-bd029ef4bff3: done
+2026-12-23 00:03:42.518Z PF-U1: runtime\llama.cpp PF-U1: the re-install: win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole)
+2026-12-23 00:04:06.196Z PF-U1: runtime\llama.cpp at the row’s end: win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole)
+2026-12-23 00:04:52.268Z PF-U1: a model start (PF-U1: the row’s end on b12110): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":60024,"healthy":true,"message":"llama-server ready on 127.0.0.1:60024","startRequested":true,"backend":"; running, healthy on gpu after 45368 ms (llama-server ready on 127.0.0.1:60024)
+2026-12-23 00:04:57.425Z HF: part 7 row PF-U1 root P: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-23 00:04:59.304Z row PF-U1 CLEAN: clean
+2026-12-23 00:04:59.306Z time - row PF-U1: 428369 ms
+ ✓ tests/manual/update-walk.test.ts (117 tests | 115 skipped) 438904ms
+     ✓ G0: the guards, the pull stick and the host facts  9167ms
+     ✓ PF-U1: a pull between the switch’s (c) and (d)  428380ms
+ Test Files  1 passed (1)
+      Tests  2 passed | 115 skipped (117)
+   Start at  00:57:38
+   Duration  441.32s (transform 1.46s, setup 138ms, import 1.84s, tests 438.90s, environment 0ms)

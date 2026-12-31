@@ -15,6 +15,22 @@ export const LINUX_LIBRARY_PACKAGES: Readonly<Record<string, { deb: string; rpm:
   'libgomp.so.1': { deb: 'libgomp1', rpm: 'libgomp' }
 }
 
+/**
+ * The `exit` of a damaged-files verdict the check before the start recorded (#1012, `reportDamagedEngineFiles`): a
+ * file the engine was installed with is gone or changed, and the program was never started. A refusal by the loader
+ * carries its own exit instead.
+ */
+export const ENGINE_NOT_STARTED = 'not started'
+
+/**
+ * #1026: a fresh copy that lost a file, or had one changed, since its install (an antivirus program, most often). Here
+ * the files ARE the cause, and another install puts them back: not the case `afterInstall` was made for, a whole
+ * fresh copy the loader still refuses.
+ */
+function freshCopyLostAFile(problem: EngineProblem): boolean {
+  return problem.afterInstall === true && problem.exit === ENGINE_NOT_STARTED
+}
+
 export interface EngineProblemCopyOptions {
   /**
    * #532: the surface offers "Install … again" and this drive's policy allows the download (the
@@ -60,7 +76,7 @@ export function engineProblemCopy(
       // #532: a fresh, verified copy that still does not load — its files are not the likely
       // cause, so no second reinstall is suggested. On Windows the known other cause is an
       // outdated Visual C++ Redistributable whose DLLs are present (the presence-only check).
-      if (problem.afterInstall) {
+      if (problem.afterInstall && !freshCopyLostAFile(problem)) {
         return {
           key:
             problem.os === 'win'
@@ -68,8 +84,12 @@ export function engineProblemCopy(
               : 'models.engineProblem.filesDamagedAfterInstall'
         }
       }
+      // The drive allows no download: the guide, also for a fresh copy that lost a file (#1026).
+      if (!opts.reinstall) return { key: 'models.engineProblem.filesDamaged' }
       return {
-        key: opts.reinstall ? 'models.engineProblem.filesDamagedReinstall' : 'models.engineProblem.filesDamaged'
+        key: freshCopyLostAFile(problem)
+          ? 'models.engineProblem.filesMissingAfterInstall'
+          : 'models.engineProblem.filesDamagedReinstall'
       }
     case 'blocked':
       return { key: 'models.engineProblem.blocked' }
@@ -92,9 +112,12 @@ export function engineProblemDiagKey(problem: EngineProblem): MessageKey {
     : ENGINE_PROBLEM_DIAG_KEY[problem.reason]
 }
 
-/** May a surface offer "Install … again" for this verdict (#532)? Damaged files, not yet after a fresh install. */
+/**
+ * May a surface offer "Install … again" for this verdict (#532)? Damaged files, but not a whole fresh copy the loader
+ * refused; a fresh copy that lost a file since gets the offer again (#1026). Main admits by this rule too.
+ */
 export function engineProblemOffersReinstall(problem: EngineProblem): boolean {
-  return problem.reason === 'files-damaged' && !problem.afterInstall
+  return problem.reason === 'files-damaged' && (!problem.afterInstall || freshCopyLostAFile(problem))
 }
 
 /** The technical detail Diagnostics shows after the reason: `libgomp.so.1, exit code 127`. */

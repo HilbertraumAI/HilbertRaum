@@ -7,7 +7,9 @@ import {
 } from '../../src/main/services/evidence-pack/render-html'
 import { t, tCount } from '../../src/shared/i18n'
 import type {
+  CoverageInfo,
   EndedEarly,
+  EvidencePackLanguage,
   EvidencePackOptions,
   EvidenceReviewDetail,
   EvidenceSourceSnapshot
@@ -415,6 +417,87 @@ describe('honesty rendering', () => {
     detail.generationSnapshot!.answerTruncated = true
     const html = render(detail)
     expect(html).toContain(t('en', 'review.summary.truncated'))
+  })
+
+  it('an answer that was cut off and stopped names both, as the review summary does (#1140)', () => {
+    const detail = makeDetail()
+    detail.generationSnapshot!.answerTruncated = true
+    detail.generationSnapshot!.answerEndedEarly = 'user'
+    const html = render(detail)
+    expect(html).toContain(t('en', 'review.summary.truncated'))
+    expect(html).toContain(t('en', 'review.summary.stopped.user'))
+    expect(html).not.toContain(t('en', 'packExport.coverage.noTruncationRecord'))
+  })
+
+  /** A source as the app stores it for an answer that was written from the sections of a whole document. */
+  const provenance = (over: Partial<EvidenceSourceSnapshot> = {}): EvidenceSourceSnapshot => ({
+    ...makeDetail().sources[0]!,
+    machineLabel: null,
+    kind: 'whole_document_provenance',
+    ...over
+  })
+
+  // The app stores the counts of the whole document with an answer that was written from a part of it.
+  it.each<[EvidencePackLanguage, string, CoverageInfo]>([
+    ['en', 'from the deep index', { mode: 'tree', treeStatus: 'ready', chunksCovered: 9, chunksTotal: 9, treeLevels: 2, truncated: true }],
+    ['de', 'from the deep index', { mode: 'tree', treeStatus: 'ready', chunksCovered: 9, chunksTotal: 9, treeLevels: 2, truncated: true }],
+    ['en', 'from the deep index, which leaves out an empty section', { mode: 'tree', treeStatus: 'ready', chunksCovered: 8, chunksTotal: 9, treeLevels: 2, truncated: true }],
+    ['en', 'read in parts', { mode: 'capped', chunksCovered: 9, chunksTotal: 9, truncated: true }]
+  ])('%s: an answer that covers only the beginning says so and claims nothing about the whole document: %s (#1140)', (language, _what, coverageSnapshot) => {
+    const { chunksCovered: covered, chunksTotal: total } = coverageSnapshot
+    const html = render(makeDetail({ coverageSnapshot, sources: [provenance()] }), { language, includeTechnicalDetails: true })
+    const warning = html.indexOf(`</span>${t(language, 'packExport.coverage.beginningOnly')}</div>`)
+    const sections = html.indexOf(`<p>${t(language, 'packExport.coverage.modeBeginning')}</p>`)
+    expect(warning).toBeGreaterThan(html.indexOf(t(language, 'packExport.section.coverage')))
+    expect(sections).toBeGreaterThan(warning)
+    expect(html).toContain(t(language, 'packExport.evidence.kindSection'))
+    expect(html).not.toContain(t(language, 'packExport.coverage.modeWholeDoc'))
+    expect(html).not.toContain(t(language, 'packExport.evidence.kindProvenance'))
+    expect(html).not.toContain(t(language, 'packExport.coverage.inputStatement', { covered, total }))
+    expect(html).not.toContain(`${covered} / ${total}`)
+    // The counts are recorded, they are only not those of the answer: no "no record", no "Unavailable".
+    expect(html).not.toContain(t(language, 'packExport.coverage.inputUnknown'))
+    expect(html).not.toContain(t(language, 'packExport.generation.techCoverage'))
+  })
+
+  // One of two documents may have been read in full, so "the beginning of the document" would be untrue for a comparison.
+  it.each<[string, Partial<EvidenceSourceSnapshot>[], 'one' | 'several']>([
+    ['two sections of one document', [{ documentId: 'd1' }, { documentId: 'd1' }], 'one'],
+    ['two versions with the same title, one deleted since', [{ documentId: 'd1' }, { documentId: 'd2', availabilityAtCreation: 'missing' }], 'several'],
+    ['an old answer without document ids, one title', [{ documentId: null, identity: 'unresolved' }, { documentId: null, identity: 'unresolved' }], 'one'],
+    ['an old answer without document ids, two titles', [{ documentId: null, identity: 'unresolved' }, { documentId: null, identity: 'unresolved', documentTitle: 'annex.pdf' }], 'several']
+  ])('the warning speaks of the document, or of the documents when the register names more than one: %s (#1140)', (_what, sources, documents) => {
+    const html = render(
+      makeDetail({
+        coverageSnapshot: { mode: 'capped', chunksCovered: 3, chunksTotal: 9, truncated: true },
+        sources: sources.map((over, i) => provenance({ key: `s${i + 1}`, ...over }))
+      })
+    )
+    const one = t('en', 'packExport.coverage.beginningOnly')
+    const several = t('en', 'packExport.coverage.beginningOnlySeveral')
+    expect(html).toContain(documents === 'one' ? one : several)
+    expect(html).not.toContain(documents === 'one' ? several : one)
+  })
+
+  // Both documents fitted in part and were shown to the model as excerpts: what the pack says about those stays true.
+  it('an answer written from the excerpts that fit gets the warning and keeps what the pack says about excerpts (#1140)', () => {
+    const coverageSnapshot: CoverageInfo = { mode: 'capped', chunksCovered: 3, chunksTotal: 9, truncated: true, labelledExcerpts: true }
+    const html = render(makeDetail({ coverageSnapshot }))
+    expect(html).toContain(t('en', 'packExport.coverage.beginningOnly'))
+    expect(html).toContain(t('en', 'packExport.coverage.modeRelevance'))
+    expect(html).toContain(t('en', 'packExport.evidence.kindDirect'))
+    expect(html).not.toContain(t('en', 'packExport.coverage.modeBeginning'))
+    expect(html).not.toContain(t('en', 'packExport.evidence.kindSection'))
+  })
+
+  it.each<[string, CoverageInfo]>([
+    ['the excerpts that fit', { mode: 'capped', chunksCovered: 3, chunksTotal: 9, truncated: true, labelledExcerpts: true }],
+    ['the whole document', { mode: 'tree', treeStatus: 'ready', chunksCovered: 9, chunksTotal: 9, treeLevels: 2, truncated: false }]
+  ])('states the section counts that are those of the answer: %s (#1140)', (_what, coverageSnapshot) => {
+    const { chunksCovered: covered, chunksTotal: total } = coverageSnapshot
+    const html = render(makeDetail({ coverageSnapshot }), { includeTechnicalDetails: true })
+    expect(html).toContain(t('en', 'packExport.coverage.inputStatement', { covered, total }))
+    expect(html).toContain(`<dt>${t('en', 'packExport.generation.techCoverage')}</dt><dd>${covered} / ${total}</dd>`)
   })
 
   it('always states that file paths are never included', () => {

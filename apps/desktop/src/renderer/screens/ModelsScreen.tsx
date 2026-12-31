@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Badge, Banner, Button, ConfirmDialog, EmptyState, EngineProblemNotice, ErrorBanner, KnowledgePackToolsDialog, OcrInstallControl, OcrInstallDialog, Progress, SegmentedControl, Spinner, useToast, type BadgeTone, type EngineProblemReinstall } from '../components'
+import { Badge, Banner, Button, ConfirmDialog, EmptyState, EngineProblemNotice, ErrorBanner, ErrorRegion, KnowledgePackToolsDialog, OcrInstallControl, OcrInstallDialog, Progress, SegmentedControl, Spinner, useToast, type BadgeTone, type EngineProblemReinstall } from '../components'
 import {
   availableFamilies,
   groupModelVariants,
@@ -320,6 +320,19 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
   // The per-download confirmation dialog + the polled download job.
   const [confirming, setConfirming] = useState<ModelInfo | null>(null)
   const [licenseAck, setLicenseAck] = useState(false)
+  // Why the last download, start, restart or stop failed, said where the user pressed until the next action or its
+  // Dismiss: on the model's card (`onCard`), or at the top of the library, under `title`, when the card is not on the
+  // screen or the download panel's Retry was pressed. Settled when the failure comes: a later filter must not move the
+  // text. A card that moves because its model is the active one now takes the text along; it is brought into view again.
+  const [failed, setFailed] = useState<{ modelId: string; title: string; reason: string; onCard: boolean } | null>(null)
+  const failedRef = useRef<HTMLDivElement>(null)
+  const failedIsActive = failed !== null && failed.modelId === settings?.activeModelId
+  useEffect(() => {
+    if (!failed) return
+    failedRef.current?.querySelector(':scope > .error-banner-region > .banner')?.scrollIntoView?.({ block: 'nearest' })
+  }, [failed, failedIsActive])
+  // As of the last render: is this model's card on the screen?
+  const cardShown = useRef<(modelId: string) => boolean>(() => false)
   const [job, setJob] = useState<DownloadJob | null>(rememberedJob)
   const jobRef = useRef<DownloadJob | null>(rememberedJob)
   // F2/B1: the last known display name of the job's model, and the terminal result the user
@@ -349,6 +362,9 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
   const packToolsInstall = useKnowledgePackToolsInstall(packToolsMissing, () => {
     void runAndSurface(refresh, (m) => mountedRef.current && setError(m))
   })
+  async function installPackTools(): Promise<void> {
+    if (await packToolsInstall.request()) setPackToolsDialogOpen(true)
+  }
   // #410: the quiet OCR row — the SAME dialog/hook the Documents rows use. Shown while this drive
   // has a usable download list and a pinned language file is missing (or does not match its pin),
   // plus, after a job this visit ran, until the screen is left (so its outcome — "ready" or
@@ -728,14 +744,18 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
     await done
   }
 
-  async function run(key: string, fn: () => Promise<unknown>): Promise<void> {
+  /** A failure is said on the card of `on`, the model whose button was pressed (`failed`); without it, below the list. */
+  async function run(key: string, fn: () => Promise<unknown>, on?: ModelInfo): Promise<void> {
     setBusy(key)
+    setFailed(null)
     setError(null)
     try {
       await fn()
       await refresh()
     } catch (e) {
-      setError(friendlyIpcError(e))
+      const reason = friendlyIpcError(e)
+      if (on) setFailed({ modelId: on.id, title: on.displayName, reason, onCard: cardShown.current(on.id) })
+      else setError(reason)
     } finally {
       setBusy(null)
     }
@@ -828,7 +848,10 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
   }
 
   async function startDownload(m: ModelInfo): Promise<void> {
+    // Retry: with this model's result in the panel, the card has no download button.
+    const inPanel = panelJob?.modelId === m.id
     setConfirming(null)
+    setFailed(null)
     setError(null)
     try {
       const started = await window.api.downloadModel(m.id, { licenseAccepted: licenseAck })
@@ -840,7 +863,14 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
       setDismissedJob(null)
       setJob(started)
     } catch (e) {
-      if (mountedRef.current) setError(friendlyIpcError(e))
+      if (mountedRef.current) {
+        setFailed({
+          modelId: m.id,
+          title: t('models.download.failed', { name: m.displayName }),
+          reason: friendlyIpcError(e),
+          onCard: !inPanel && cardShown.current(m.id)
+        })
+      }
     } finally {
       if (mountedRef.current) setLicenseAck(false)
     }
@@ -951,6 +981,7 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
   // (filtered away, collapsed inside a group, or no longer listed); otherwise the row already
   // carries the identity and repeating it in the panel just above is redundant.
   const panelRowRendered = panelModel != null && renderedModelIds.has(panelModel.id)
+  cardShown.current = (modelId) => activeChat?.id === modelId || renderedModelIds.has(modelId)
 
   // Download gates: the drive policy is the ceiling, the Settings toggle the
   // switch. The copy distinguishes the two — "disabled by policy" vs. "turn it on in
@@ -974,6 +1005,9 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
     packToolsInstall.job && packToolsInstall.job.totalBytes && packToolsInstall.job.totalBytes > 0
       ? Math.min(100, Math.round((packToolsInstall.job.receivedBytes / packToolsInstall.job.totalBytes) * 100))
       : null
+  const packToolsReason = !packToolsInstall.live && packToolsInstall.blockedReason && (
+    <p className="hint mt-0 mb-0">{packToolsInstall.blockedReason}</p>
+  )
 
   // Retry (panel, terminal result only): resolve the EXACT model id from the current list and run
   // it through the same confirmation as every other download — the same gates, the same license
@@ -1072,8 +1106,6 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
     }
     return (
       <div className="download-progress">
-        {/* SH-2 (#145): always-mounted so the FIRST download failure is announced. */}
-        <ErrorBanner message={mine?.status === 'failed' ? mine.error : null} t={t} />
         {mine?.status === 'cancelled' && (
           <p className="hint">
             {/* #782: nobody pressed Cancel; switching internet access off stopped it. */}
@@ -1147,10 +1179,21 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
     const anyStarting = runtime?.startingModelId != null
     const taskLabel = TASKS.find((entry) => entry.value === modelTask(m))?.label ?? null
     const stateBadge = m.noChecksum ? NO_CHECKSUM_BADGE : STATE_BADGE[m.state]
+    // While the panel above owns this model's job — live progress OR a retained terminal
+    // result — the row must not repeat it. After Dismiss the row's own status/recovery UI
+    // (the error, Resume, the unverified note) comes back exactly as before.
+    const download = panelJob?.modelId !== m.id ? downloadSection(m) : null
+    const downloadError =
+      download && !m.download?.withdrawn && job?.modelId === m.id && job.status === 'failed' ? job.error : null
+    const failedHere = failed?.onCard && failed.modelId === m.id ? failed : null
     return (
       // #35: not-yet-downloaded cards render visually quieter (`.model-card-missing`) so
       // the models that are usable right now stand out when scanning the list.
-      <div className={`card model-card${installed ? '' : ' model-card-missing'}`} key={m.id}>
+      <div
+        className={`card model-card${installed ? '' : ' model-card-missing'}`}
+        key={m.id}
+        ref={failedHere ? failedRef : undefined}
+      >
         <div className="model-head">
           <div>
             <div className="model-title">{m.displayName}</div>
@@ -1240,12 +1283,16 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
                       size="sm"
                       variant="primary"
                       disabled={busy !== null}
-                      onClick={() => run('restart', restartModel)}
+                      onClick={() => run('restart', restartModel, m)}
                     >
                       {t('models.restart')}
                     </Button>
                   )}
-                  <Button size="sm" disabled={busy !== null} onClick={() => run('stop', () => window.api.stopRuntime())}>
+                  <Button
+                    size="sm"
+                    disabled={busy !== null}
+                    onClick={() => run('stop', () => window.api.stopRuntime(), m)}
+                  >
                     {t('models.stopRuntime')}
                   </Button>
                 </>
@@ -1264,7 +1311,7 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
                   size="sm"
                   variant="primary"
                   disabled={ramTooLow || busy !== null || anyStarting}
-                  onClick={() => run(`use-${m.id}`, () => window.api.useModel(m.id))}
+                  onClick={() => run(`use-${m.id}`, () => window.api.useModel(m.id), m)}
                   title={ramTooLow ? ramHint : t('models.useTitle')}
                 >
                   {t('models.use')}
@@ -1295,11 +1342,15 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
           </div>
         )}
 
-        {/* While the panel above owns this model's job — live progress OR a retained terminal
-            result — the row must not repeat it. After Dismiss the row's own status/recovery UI
-            (Resume, the unverified note) comes back exactly as before. */}
-        {panelJob?.modelId !== m.id && downloadSection(m)}
+        {download}
         </div>
+        {/* Below the buttons, across the card: the pressed one stays where it is. Always mounted, so the FIRST failure
+            is announced (SH-2, #145). */}
+        <ErrorBanner
+          message={failedHere?.reason ?? downloadError}
+          onDismiss={failedHere ? () => setFailed(null) : undefined}
+          t={t}
+        />
 
         {/* Checksums / quantization ids / paths / runtime internals live here, closed
             by default (guidelines §2/§3 principle 3 — never in the everyday path). */}
@@ -1763,11 +1814,16 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
           visually lighter than the two engine banners above (a hint line, not a Banner) — shown
           only while `missingOptionalFamilies` names `kiwix_tools` (never when installed or
           absent from the field, e.g. an older main). "Install…" opens the SAME consent dialog
-          the Knowledge-packs panel's own notice opens. */}
+          the Knowledge-packs panel's own notice opens, and is disabled like it, with the reason
+          under it, while downloads are blocked (#1105). After a failed read of the tools' details it
+          reads them again; a refused Cancel shows under the running install (#1137). The error's
+          live region is always mounted (a region inserted already holding its text is missed,
+          #151 D-5), and last, so that the empty region adds no gap between the button and its
+          reason. The reason moves into it only after a press that found downloads blocked. */}
       {engine && packToolsMissing && (
         <div className="packs-tools-hint">
           <p className="hint">{t('models.packTools.row')}</p>
-          {packToolsInstall.live && packToolsInstall.job ? (
+          {packToolsInstall.live && packToolsInstall.job && (
             <div className="download-progress">
               <Progress
                 label={
@@ -1786,19 +1842,38 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
                 {t('models.download.cancel')}
               </Button>
             </div>
-          ) : packToolsInstall.job?.status === 'failed' ? (
-            <div className="download-progress">
-              <p className="hint">{t('packs.tools.failed')}</p>
-              {packToolsInstall.job.error && <p className="hint">{packToolsInstall.job.error}</p>}
-              <Button size="sm" onClick={() => setPackToolsDialogOpen(true)}>
-                {t('models.engine.retry')}
-              </Button>
-            </div>
-          ) : (
-            <Button size="sm" onClick={() => setPackToolsDialogOpen(true)}>
-              {t('models.packTools.install')}
-            </Button>
           )}
+          <div className="engine-install">
+            {packToolsInstall.live ? null : packToolsInstall.job?.status === 'failed' ? (
+              // In the group's column, not beside the button, so that the reason under it stays with it (#1137).
+              <>
+                <p className="hint mt-0 mb-0">{t('packs.tools.failed')}</p>
+                {packToolsInstall.job.error && <p className="hint mt-0 mb-0">{packToolsInstall.job.error}</p>}
+                <Button
+                  size="sm"
+                  disabled={!packToolsInstall.canRequest}
+                  title={packToolsInstall.blockedReason ?? undefined}
+                  onClick={() => void installPackTools()}
+                >
+                  {t('models.engine.retry')}
+                </Button>
+              </>
+            ) : (
+              <Button
+                size="sm"
+                disabled={!packToolsInstall.canRequest}
+                title={packToolsInstall.blockedReason ?? undefined}
+                onClick={() => void installPackTools()}
+              >
+                {t('models.packTools.install')}
+              </Button>
+            )}
+            {!packToolsInstall.reasonAnnounced && packToolsReason}
+            <div role="status">
+              {packToolsInstall.error && <p className="hint error mt-0 mb-0">{packToolsInstall.error}</p>}
+              {packToolsInstall.reasonAnnounced && packToolsReason}
+            </div>
+          </div>
         </div>
       )}
 
@@ -1934,12 +2009,13 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
               rendered (visible, single/face, or an expanded group member) it already carries
               the identity, so naming it twice would be redundant. */}
           {!panelRowRendered && <strong>{panelName}</strong>}
-          {/* ONE always-mounted alert node for the whole panel lifetime: empty while the download
-              runs, filled on the terminal transition. Same wrapper shape as ErrorBanner (audit
-              M-U1) — a live region that only appears at failure is not reliably announced.
+          {/* ONE always-mounted live node for the whole panel lifetime: empty while the download
+              runs, filled on the terminal transition. ErrorBanner's own region (audit M-U1, #1093) —
+              a live region that only appears at failure is not reliably announced; a panel that
+              comes back with its result in it (the screen opened again) is an alert.
               The Banners inside pass role={null}: role="status" is itself a live region, and a
               nested one swallows the announcement (#436). Nothing in here may carry a role. */}
-          <div className="error-banner-region" role="alert" aria-live="assertive">
+          <ErrorRegion filled={panelJob.status === 'failed' || (panelJob.status === 'done' && panelJob.unverified)}>
             {panelJob.status === 'failed' && (
               <Banner tone="error" role={null}>
                 <p>{t('models.download.failed', { name: panelName })}</p>
@@ -1953,7 +2029,7 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
                 {t('models.download.unverifiedAfter')}
               </Banner>
             )}
-          </div>
+          </ErrorRegion>
           {panelLive ? (
             panelModel && downloadSection(panelModel)
           ) : (
@@ -1989,6 +2065,7 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
                   onClick={() => {
                     dismissedJobId = panelJob.jobId
                     setDismissedJob(panelJob.jobId)
+                    setFailed((f) => (f?.modelId === panelJob.modelId && !f.onCard ? null : f))
                     // #314: tell the main process too, so a renderer reload does not resurrect it.
                     // Fire-and-forget — the in-session hiding above is already done.
                     void window.api.dismissDownloadJob(panelJob.jobId).catch(() => undefined)
@@ -2001,6 +2078,17 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
             </>
           )}
         </div>}
+        {/* A failure that no card says (see `failed`). Always mounted, for its announcement. */}
+        <div ref={failed && !failed.onCard ? failedRef : undefined}>
+          <ErrorRegion filled={failed !== null && !failed.onCard}>
+            {failed && !failed.onCard && (
+              <Banner tone="error" role={null} onDismiss={() => setFailed(null)} t={t}>
+                <p>{failed.title}</p>
+                <p>{failed.reason}</p>
+              </Banner>
+            )}
+          </ErrorRegion>
+        </div>
         <p className="hint" role="status">{tCount('models.library.results', visibleModels.length + newerRows.length)}</p>
         {visibleModels.length === 0 && newerRows.length === 0 ? (
           <div className="model-library-empty">

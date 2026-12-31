@@ -123,11 +123,12 @@ the AI Model screen instead of Diagnostics. `TranslateErrorCode` and `VisionErro
 INTERPOLATED `main.ingest.engineLibraryMissing` (`{library}` = the file name) — display-map
 translated; rows that stored the raw loader line before #530 (absolute drive path included) are
 rewritten to them at every session start. Settings: a `gpuAutoDisabled` whose `gpuLastError`
-classifies as a load refusal is cleared (both fields) at every session start. No schema change.
+classifies as a load refusal, or holds the exit code of a held engine library (#1102, `architecture.md`
+"Engine load failures" §15), is cleared (with its error) at every session start. No schema change.
 #532 (`architecture.md` "Engine load failures" §8): `EngineProblem` gained the additive-optional
 `afterInstall?: boolean` — a `'files-damaged'` verdict about the very program this session's
 engine install put on the drive (session-only, like the verdict; the UI then offers no second
-reinstall). Since #670 (§10 there) the verdict keeps it for every later `'files-damaged'` report
+reinstall, except, since #1026, when `exit` is `'not started'`: §16 there). Since #670 (§10 there) the verdict keeps it for every later `'files-damaged'` report
 until it is dropped, whichever program reports (on a Kit, the `cpu/` net); since #678 (§11) a `cpu/`
 net the reinstall replaced is a fresh copy too. The shape is unchanged.
 App-update PR-8b (T8.8 E13, owner C29; "The AI engine after an update" below): `EngineProblem` gained the
@@ -137,10 +138,12 @@ App-update W-70 (P3, T3.11; `docs/app-updates.md` §7.7): `AppStatus` gained the
 `activeModelUnavailable?: boolean` (absent reads as `false`): `activeModelId` names a model this version
 cannot list, so the auto-start never starts it and Home shows its no-model state ("No model selected
 yet", "Needs a model", "Choose a model") instead of "Getting ready…" / "Starting". "Cannot list" = no
-entry of `discoverManifests().manifests` has the id (an id listed only as needing a newer version is not
-listed), and either the walk returned no errors or the id is in its `unsupported` list; worked out once per
-unlocked session and model id; a non-string or empty id reads `false`. The same session's auto-start
-after unlock, create or the plaintext start sends the notice `main.models.activeUnavailable` (copy deck
+entry of `discoverModelManifests().manifests` has the id (an id listed only as needing a newer version is
+not listed), and either the id is in the walk's `unsupported` list or no file that gave no entry can be its
+definition (#1062: `failed`, one text per broken file, null for a file or drive folder that could not be
+read just now; a broken file that states another id does not count against it, one that names this id or
+states none does); worked out once per unlocked session and model id; a non-string or empty id reads
+`false`. The same session's auto-start after unlock, create or the plaintext start sends the notice `main.models.activeUnavailable` (copy deck
 C09, `{model}` = the id; `runtime:notice` target `models`, "Go to AI Model") once, starts nothing, and
 writes nothing: `activeModelId` stays byte for byte, no settings row, no audit event, no `update.log`
 line. A manual start of such a model keeps `main.models.unknown`. Settings gained
@@ -150,8 +153,9 @@ change.
 #1012 (`security-model.md` "Re-hash sidecar binaries before spawn"): a `'files-damaged'` verdict can
 also come from the pre-spawn check — a file the engine copy's install marker records is missing, or
 (code review round 6) changed, and the program was never started. Its `exit` is then `'not started'` and it carries no `name`. Same shape,
-same channels, same "Install again" offer. An engine file the check could not read just now
-(`EngineFilesUnreadableError`, no verdict) is reported with the new key `main.engine.filesUnreadable`:
+same channels, same "Install again" offer. An engine file the check could not read just now, or (#1102)
+that another program holds at the start itself (`EngineFilesUnreadableError`, no verdict), is reported
+with the new key `main.engine.filesUnreadable`:
 - `TranslateErrorCode` gained `'filesUnreadable'`;
 - a document translation task fails with that key's text, which is now a friendly task error;
 - `documents.error_message` gained the key's English text as a persist-canonical, exact-match value (an
@@ -364,7 +368,8 @@ the database's `PRAGMA user_version`; "the data key" is the key a version-2 desc
 **Rows release 1 reads, resets and creates again**
 - `documents.status` holds only release 1's seven values (`queued`, `extracting`, `chunking`,
   `embedding`, `indexed`, `failed`, `deleted`): release 1 reads any other as `failed`, and hides a
-  stored `deleted` row (which it never writes) from its lists, copy and chunks kept.
+  stored `deleted` row (which it never writes) from its lists, copy and chunks kept; its search does
+  not look at the status.
 - No row is left `queued`, `extracting`, `chunking` or `embedding`, with `tree_status` `building` or
   `extract_status` `extracting`, or as a `started` skill run, for work a later version means to resume:
   release 1 resets them.
@@ -376,8 +381,8 @@ the database's `PRAGMA user_version`; "the data key" is the key a version-2 desc
   document's text cascades from `chunks(id)` or `documents(id)`, or is keyed to the document and checked
   against `documents.fully_chunked`.
 - A document release 1 could not have indexed (a type it has no parser for, above its size limits,
-  more than 1,000 chunks) is set `failed` and leaves search at any release-1 re-index, copy and old
-  chunks kept.
+  more than 1,000 chunks) is set `failed` by any release-1 re-index, copy and old chunks kept (a chat
+  still quotes them; whole-document reads and the skills leave it out).
 - A row of a new kind never goes into `messages`: every row whose `kind` is not `'compaction'` is a
   chat message to release 1 (listed, searched, and sent to the model as `user` or `assistant`; any other
   role is listed as `system`); a `'compaction'` row is only the plain summary that covers every turn up
@@ -403,9 +408,9 @@ the database's `PRAGMA user_version`; "the data key" is the key a version-2 desc
 - A column release 1 reads as a closed set holds only release 1's values (`documents.lifecycle`, the
   review status, decisions and link kinds, `conversations.mode`, `messages.role` and
   `truncated_cause`, `documents.tree_status` and `extract_status`, `collections.type`,
-  `image_sessions`): any other reads as release 1's default and is overwritten when the user acts; a
-  document kept out of release 1's answers is `archived`, and only `builtin` keeps a collection from
-  being deleted.
+  `image_sessions`): any other reads as release 1's default, and where release 1 writes the column again
+  its own value replaces it; a document kept out of release 1's answers is `archived`, and only `builtin`
+  keeps a collection from being deleted.
 - `runtime_events` is a short log: release 1 keeps its newest 5,000 rows by `created_at`, exports
   `message` and `metadata_json` as stored to a plaintext file, and shows an unknown type by its raw
   name; nothing a later version needs, and no content, name, path or secret, goes there.
@@ -658,7 +663,7 @@ record, not a damaged file. The card shows "No checksum" (`models.state.noChecks
 and offers no Download. `ModelState`, `ModelStartVerdict` and every start gate are unchanged: the model is still
 refused outside developer leniency. Every manifest path (`local_path`, `mmproj.local_path`, `files[].local_path`) is
 resolved against the **drive root**.
-✅ **A manifest for a newer HilbertRaum (#847)** — `DiscoveryResult { manifests, unsupported, errors }`:
+✅ **A manifest for a newer HilbertRaum (#847)** — `DiscoveryResult { manifests, unsupported, errors, failed }`:
 a `role` this build does not know, or a `min_app_version` above the app (`setManifestAppVersion`, set once
 at startup from `app.getVersion()` and by the sell gate from `--app-version`; unset = unknown, which is
 fail-safe), routes a file to `unsupported: { manifest: UnsupportedManifest, sourceFile }[]`
@@ -1082,7 +1087,9 @@ re-reads them. An older app ignores both keys and keeps rule C on the derived es
   `original_path` is also kept. `<ext>` is the extension of the document's `title`, which is the
   file name without trailing spaces, and without trailing dots when a supported extension is then
   left (#918: `report.pdf.` → `report.pdf`, "Washington, D.C." unchanged); the parser, the MIME
-  type and the export names read the same title. Self-contained drive: re-index re-parses the stored copy; delete
+  type and the export names read the same title. A refused file whose extension would give its copy a
+  name the start's crash sweep removes (one that starts `.parse`, or `.tmp`) keeps its copy without an
+  extension, `<id>[.enc]` (#1053). Self-contained drive: re-index re-parses the stored copy; delete
   removes the stored copy + chunks + embeddings + row (never the original).
 - **Async-with-polling.** `importDocuments(paths, options?: ImportOptions)` (#138 D-7: `options`
   carries `destination` — `{ kind: 'conversation', conversationId }` files a chat attachment —
@@ -1998,6 +2005,8 @@ re-reads them. An older app ignores both keys and keeps rule C on the derived es
   reads "This workspace was last used with a newer version of HilbertRaum, so this version can’t open
   it. Your workspace is unchanged. To open it, install the newer version: choose Install update from a
   file… If you don’t have an update file for it, you can download one from {address}/from/{version}.";
+  while that button is not on the lock screen, the screen shows a variant that does not name it
+  ([`app-updates.md`](app-updates.md) §5.7 "The unlock card"; C01's below too);
   since #845 also the unlock refused because the vault format itself is a newer build's, see "Vault
   format versions";
   `workspace_schema_unreadable` (W-68, app-update T2.14) is the unlock only (create's table maps it to
@@ -2062,7 +2071,7 @@ re-reads them. An older app ignores both keys and keeps rule C on the derived es
 - **Types** (`shared/types.ts`): `WorkspaceStateName` (`uninitialized|locked|unlocked|start_failed`; the last, #1024,
   only from the start-failure state below, never from the controller),
   `WorkspaceStateInfo { state, mode, plaintextAllowed, encryptionRequired, lockNotice?, startFailure?,
-  appVersion?, macCacheCopy?, olderThanDrive? }`
+  appVersion?, macCacheCopy?, olderThanDrive?, dataPlace?, placeQuestion? }`
   (`lockNotice`: `working_copy_lost` | `session_not_closed` | `session_not_closed_full`, #892;
   `encrypted_file_missing`, #911; `startFailure`: `BackendStartFailure`, #1024; `appVersion`, app-update
   T2.6: the running version, which `getWorkspaceState` and the lock's answer carry so the gate can fill
@@ -2081,8 +2090,27 @@ re-reads them. An older app ignores both keys and keeps rule C on the derived es
   screen; present in the start mode that a "yes" at the start gives (`{ state: 'locked', mode: null,
   plaintextAllowed: false, encryptionRequired: true, olderThanDrive }`, nothing written) and, after a "yes" the
   update service kept later in the run, on the states the gate is shown (`getWorkspaceState`, the lock's
-  answer), as `macCacheCopy` rides; never on a `start_failed` state),
+  answer), as `macCacheCopy` rides; never on a `start_failed` state;
+  `dataPlace?: DataPlaceInfo { place: 'drive' | 'computer', startedFrom?, startedFromOtherDrive?,
+  computerHoldsWorkspace? }`, #1146: where this start's data is, read once in `initBackend`
+  (`services/data-place.ts`), before anything is made on the computer. `computer` = no drive root was found, the data
+  is in the app-data folder. Every other field is a fact that was read; one that is left out is **not known**, and the
+  sentence that needs it does not show. `getWorkspaceState` carries it on every state and the lock's answer carries it
+  too; a `start_failed` state carries `{ place }` alone; it is absent in the older-than-drive start mode, which exists
+  only on a prepared drive, and absent reads as a drive;
+  `placeQuestion?: PlaceQuestion`, #1146: the first run's question where to keep the data, on the `uninitialized`
+  state of `getWorkspaceState` alone and only when it is asked (`services/place-question.ts`; the rule:
+  `drive-layout.md` "A drive the app sets up itself"). `{ kind: 'ask', folder, system: 'Windows' | 'Linux',
+  holdsWorkspace, drive }`, where `drive` is `{ offered: true }`, `{ offered: false, because: 'folder',
+  appFileName }` or `{ offered: false, because: 'space', freeBytes, neededBytes }`; `{ kind: 'done' }` once the drive
+  is set up and the app has to be started again. With no workspace on the computer `getWorkspaceState` waits for
+  these facts, at most 5 s for what is read from the disk; in every other case it answers at once),
   `WorkspaceActionResult`.
+- **The drive answer** (#1146): `setUpDrive()` (`workspace:setUpDrive`, no argument: main sets up the folder it was
+  started from) → `SetUpDriveResult`: `{ ok: true, state }` with the question `done`; `{ ok: false, reason: 'changed',
+  state }` when nothing was written because the facts are no longer the ones on the card, or a workspace is there;
+  `{ ok: false, reason: 'not_writable' | 'other', details }`, `details` being what "Copy details for support" copies
+  (version, system, step, error code, never a path).
 ✅ **`AppContext.db` is now a getter** over `workspace.requireDb()` (throws while locked) +
   `AppContext.workspace: WorkspaceController`. `main/index.ts` builds the controller from
   `loadPolicy(...).policy` + `isDev`, calls `init()`, and locks on `will-quit`. `registerCoreIpc`'s
@@ -2554,6 +2582,8 @@ the shape.
 - **Preload** (`window.api`): `updatesImportFile(argument?)`, `updatesStatus()`, `updatesCancel()`,
   `updatesDiscardStaged(argument)`, `updatesSupportDetails(argument?)` (PR-6b, T6.10a), and P7's
   `updatesHandoff(argument)` and `updatesNotice(argument)` (the next entry), each handing its argument on untouched.
+  `window.api.platform` is the one member that is a value and no call: `process.platform`, read by the update texts for
+  the start file's paragraph on Linux (`app-updates.md` §5.7 "The start file on Linux"; owner 2026-12-29).
 
   | Channel | Argument | Answer |
   |---|---|---|
@@ -3498,7 +3528,9 @@ AS-BUILT shapes; P5 was renderer/i18n-only — no shared-shape changes.
   (frozen snapshots), review summary (fixed-order decision counts, `lastExportedAt` =
   newest PRIOR export), item-by-item (links resolve to 1-based register indexes; option
   filters honest — hidden unreviewed items are COUNTED, their register relations kept),
-  evidence + source registers, coverage/limitations (creation-time facts + an explicit
+  evidence + source registers, coverage/limitations (creation-time facts, with two derived
+  flags since #1140: `honesty.beginningOnly`, the stored coverage's `truncated`, and
+  `honesty.severalDocuments`, more than one document in the evidence register; + an explicit
   not-re-verified statement — the freshness engine is P4), generation (absent → null →
   "Unavailable"), integrity. `EVIDENCE_PACK_SCHEMA_VERSION = 1` stamps the pack AND the
   `evidence_exports.schema_version` column.
@@ -3970,8 +4002,8 @@ whole renderer-visible surface.
   are present and current by their marker. It needs an explicit `families` list of REQUIRED
   families and a real boolean (else `main.engine.badRequest`), and main admits it only for
   families holding a `'files-damaged'` verdict this session (else `main.engine.nothingToRepair`).
-  Since #678 (`architecture.md` "Engine load failures" §11) that verdict must not be `afterInstall`,
-  the rule the screen already offered by, and the job replaces the builds the verdict names: the
+  Since #678 (`architecture.md` "Engine load failures" §11) that verdict must not be `afterInstall`
+  (#1026, §16 there: unless its `exit` is `'not started'`), the rule the screen already offered by, and the job replaces the builds the verdict names: the
   main build, the chat engine's `cpu/` net, or both. The request and job shapes are unchanged.
   `EngineStatus` gains `reinstallableFamilies?: string[]` (required families with a host build
   whose binary IS on the drive). `EngineDownloadJob` gains `families?: string[]` (what the job

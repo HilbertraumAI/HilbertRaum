@@ -207,8 +207,9 @@ Key config points:
   `templates/nsis/portable.nsi` unpacks into the per-start `$PLUGINSDIR\app` (`%TEMP%\ns*.tmp\app`).
   `packaging.test.ts` pins the boolean `true` and re-reads both installed files, so an
   electron-builder bump that changes this mapping goes red. The cost: a stub that is killed leaves
-  its `%TEMP%\ns*.tmp` behind, about 1.1 GB once its app has started (`known-limitations.md`
-  "Security & privacy").
+  its `%TEMP%\ns*.tmp` behind, about 1.1 GB once its app has started, and a sign-out, a shut-down or a restart
+  of Windows with the app open leaves about 0.5 GB of it each time (measured 2026-12-26;
+  `known-limitations.md` "Security & privacy").
 - **The Linux AppImage uses electron-builder's static runtime** (`toolsets.appimage: "1.0.3"` in
   `electron-builder.yml`, app-update T7.12, G-6 (a); [`app-updates.md`](app-updates.md) §3.6, F-21).
   Up to v0.1.66 it used the legacy FUSE 2 toolset (no `toolsets` key). Read off the v0.1.62 artifact on
@@ -774,7 +775,7 @@ The drive root ships an obvious, double-clickable launcher (spec §6 names). Sou
 | OS | File | What it does |
 |---|---|---|
 | Windows | `Start HilbertRaum.cmd` | `%~dp0` → drive root → set `HILBERTRAUM_DRIVE_ROOT` → spawn the portable `.exe`. |
-| macOS | `Start HilbertRaum.command` | `cd "$(dirname "$0")"` → export `HILBERTRAUM_DRIVE_ROOT` → exec the `.app` binary. exFAT holds no symlinks, so a drive normally carries the `HilbertRaum-<version>-mac-arm64.app.zip`: the launcher unpacks it once with `ditto` into `$HOME/Library/Caches/HilbertRaum/<zip name without .zip>/`, and runs the bundle from there. Each start unpacks into its own `<zip name without .zip>.partial.<pid>` folder beside it and publishes that folder only when the zip and the unpacked app pass two checks ("What the launcher checks before it keeps an unpacked app" below) and an `.app` with its app binary landed in it (#769, #887). Every start, also once the cache is published, first removes the partial folders of its zip whose start has ended, and only those: a PID that is no longer running, another user's, or the start's own, and a name that is no PID (empty, starting with `0`, or holding anything but digits). So a second double-click during the first unpack leaves that unpack alone, and the next start removes what a stopped one left, a copy it left nested inside the published cache included; the second start then uses whichever copy was published first, drops a copy of its own that a concurrent publish nested inside the cache, and drops its own copy when a concurrent publish won the rename (#887). A start never reuses a partial folder: one of its own PID that the sweep could not remove stops it with "An earlier unpack at '…' could not be removed", naming the folder to delete. A partial folder that cannot be created at all (a full disk, a cache folder that cannot be written) stops it with "Could not create '…'" instead (#919). A zip or an unpacked app that fails one of the two checks stops with "Could not unpack all of '…'". An archive with no `.app` stops with "found no .app inside it", an `.app` without its app binary with "the app inside it lacks its program file", and a publish that fails with no copy published with "Could not finish unpacking" (#887). An extracted `.app` at the root runs in place. |
+| macOS | `Start HilbertRaum.command` | `cd "$(dirname "$0")"` → export `HILBERTRAUM_DRIVE_ROOT` → exec the `.app` binary. Windows and Linux keep no symlinks on exFAT (macOS does in its own way), so a drive normally carries the `HilbertRaum-<version>-mac-arm64.app.zip`: the launcher unpacks it once with `ditto` into `$HOME/Library/Caches/HilbertRaum/<zip name without .zip>/`, and runs the bundle from there. Each start unpacks into its own `<zip name without .zip>.partial.<pid>` folder beside it and publishes that folder only when the zip and the unpacked app pass two checks ("What the launcher checks before it keeps an unpacked app" below) and an `.app` with its app binary landed in it (#769, #887). Every start, also once the cache is published, first removes the partial folders of its zip whose start has ended, and only those: a PID that is no longer running, another user's, or the start's own, and a name that is no PID (empty, starting with `0`, or holding anything but digits). So a second double-click during the first unpack leaves that unpack alone, and the next start removes what a stopped one left, a copy it left nested inside the published cache included; the second start then uses whichever copy was published first, drops a copy of its own that a concurrent publish nested inside the cache, and drops its own copy when a concurrent publish won the rename (#887). A start never reuses a partial folder: one of its own PID that the sweep could not remove stops it with "An earlier unpack at '…' could not be removed", naming the folder to delete. A partial folder that cannot be created at all (a full disk, a cache folder that cannot be written) stops it with "Could not create '…'" instead (#919). A zip or an unpacked app that fails one of the two checks stops with "Could not unpack all of '…'". An archive with no `.app` stops with "found no .app inside it", an `.app` without its app binary with "the app inside it lacks its program file", and a publish that fails with no copy published with "Could not finish unpacking" (#887). An extracted `.app` at the root runs in place. |
 | Linux | `start-hilbertraum.sh` | same, next to the AppImage. |
 | all | `READ ME FIRST.txt` | friendly first-run + SmartScreen/Gatekeeper instructions. |
 
@@ -1106,7 +1107,7 @@ canonical gate is `assertCommercialDrive(...)`, and since PR #271 both scripts *
 built `apps/desktop/out/tools/assert-commercial-drive.mjs`; `npm run build` produces it, `node` runs it):
 `SELLABLE` is printed only from its verdict, the scripts' own native checks are a pre-flight, not a
 second gate. (#1028: their marker pre-flight reads only the version and backend, loosely, and can pass a
-marker that is cut short or damaged; the canonical gate refuses it and is the authority.) Run by hand, the tool takes `--target <root> --platforms <list> --app-version <v> [--release-envelope <path>] [--json]`
+marker that is cut short or damaged; the canonical gate refuses it and is the authority. The pre-flight is looser in two more ways: it lets an empty folder inside `updates/` pass, which the gate refuses, and it prints file names as they are, where the gate escapes them; #1061: the gate decides.) Run by hand, the tool takes `--target <root> --platforms <list> --app-version <v> [--release-envelope <path>] [--json]`
 and exits 0 (sellable, or `--help`), 1 (not sellable) or 2 (a usage error, an unknown platform and a
 `--release-envelope` without a value or given twice included); its summary names the key set it
 embeds (`release keys: …`); `--json` prints the verdict as one `{ ok, problems, checks }` line on stdout and sends any
@@ -1258,7 +1259,8 @@ an `Unknown cli config` warning in a run log as an error.
 two ends of what the repo *claims*, and each was previously an unexercised claim: `22.x` is the
 `engines.node >= 22.12` floor the app promises to run on (raised from 22.5 by Electron 43 — wave
 DEP-4, `architecture.md` "Electron 39 → 43" record; `node:sqlite` itself only needs 22.5),
-and `24.x` is what **every** `release.yml` leg builds under — including the Windows leg that re-runs
+and `24.x` is what **every** `release.yml` leg builds under (one exact 24.x since #1077; that file's
+header says when to raise it, together with `update-walk.yml`'s) — including the Windows leg that re-runs
 the full suite on the tagged commit. Gating only one leaves the other a declaration nothing tests.
 A `npm install -g npm@11.6.2` step (right after `actions/setup-node`, before `npm ci`) makes the
 pinned `packageManager: npm@11.6.2` the npm that actually installs on every leg: Node 22 bundles
@@ -1306,10 +1308,16 @@ says so out loud when it skips for this reason; before DEP-4 it went silent, and
 dropped 6 tests with no failing signal at all.
 
 npm downloads are cached via `actions/setup-node` (`cache: npm`, keyed off the root
-`package-lock.json`); `concurrency: cancel-in-progress` cancels a superseded run when a branch/PR
-is pushed again. All third-party actions in `ci.yml` **and** `release.yml` are pinned to **full
-commit SHAs** with a `# vX.Y.Z` comment (the `cla.yml` idiom — a movable tag like `@v4` would let
-a compromised action repo inject code into CI; full-audit 2026-07-10 SC-1). This is **dev infrastructure only** — it ships nothing to users, adds no
+`package-lock.json`) in `ci.yml` and `release.yml`; `update-walk.yml` and `voice-engines.yml` turn the
+cache off by name (`package-manager-cache: false`), because setup-node caches npm on its own since its v5
+when `package.json`'s `packageManager` names npm (#1065). `concurrency: cancel-in-progress` cancels a
+superseded run when a branch/PR is pushed again. All third-party actions in every workflow are pinned to
+**full commit SHAs** with a `# vX.Y.Z` comment (a movable tag like `@v4` would let a compromised action
+repo inject code into CI; full-audit 2026-07-10 SC-1), and all but `cla.yml`'s run on Node 24 (#1065): that
+action's repository was archived in March 2026 without a Node 24 release, so it needs a replacement.
+`packaging.test.ts` holds the other workflows to `release.yml`'s commits. No test can tell offline that a
+commit is its tag's, or which Node an action runs on: whoever raises a pin reads both from the action's
+repository. This is **dev infrastructure only** — it ships nothing to users, adds no
 telemetry/analytics, and performs no network egress beyond the registry install (the "no cloud /
 no telemetry" hard rule governs the shipped app at runtime).
 
@@ -1450,6 +1458,21 @@ something, the abort can land first, and `'abort'` is not dispatched twice. `dic
 "wedged child" fake hung that way for a whole 120 s budget, and its earlier timeouts had been put
 down to starved runners.
 
+**Judge a run by the state it leaves, not by the moment its script ended (#1111).** In December 2026 the
+harness of the update's start files and apply scripts (`tests/helpers/apply-harness.ts`) failed rows on
+loaded Windows runners with nothing wrong in the scripts. A start file ends within milliseconds of starting
+the apply. Its end is read from Node's clock and the apply's creation time is the system's; where Node's
+reads behind, the apply looked made after that end, was not counted as the run's, and the row was judged
+before the apply had written a line. And a kill returns before Windows has taken the process off its list,
+so a process just ended was named as left running. The first look after the end now counts such a child, a
+row that runs a start file and then the real apply script waits for what that script must leave, and the
+harness looks again until what it ended is gone, each within a bound. **What to look for on a run:** that
+the two clocks disagreed is inferred (an end read 16 ms early gives CI's failure exactly). A Windows leg that
+meets the case prints one line,
+`apply-harness (#1111): … process(es) stamped after their script's end as Node read it, by … ms …`: up to
+about 16 ms fits one timer tick, more a step of the clock. A red row in these files is read, not re-run: its
+log says what the harness saw.
+
 **What CI does NOT cover — the manual `HILBERTRAUM_*` matrix stays a separate human gate.** A green
 CI run says **nothing** about the real-`spawn` / real-binary / real-weights surface: that is the
 `HILBERTRAUM_*` manual harness matrix below (audit M-A5), which is env-gated and skips in CI. CI is
@@ -1505,8 +1528,9 @@ and the action list on every PR):
   `Object.assign(app, …)`, `app['setPath'](…)`, and a second `package.json` brought in by
   `directories.app` or `extends` pass them, and the `localStorage` list resolves a key's constant
   by its name across the renderer's files. The step is the check on the outcome. Also fetches the win Vulkan runtime via
-  `scripts/fetch-runtime.sh` (git-bash; the SAME pinned, SHA-256-verified upstream build the
-  in-app engine installer fetches — `runtime-sources.yaml` first win/x64 match) and zips the
+  `scripts/fetch-runtime.ps1` (the SAME pinned, SHA-256-verified upstream build the
+  in-app engine installer fetches — `runtime-sources.yaml` first win/x64 match; not the `.sh`, which
+  needs `unzip`, and Git for Windows 2.56.1.windows.2, the runner's in December 2026, has none) and zips the
   extracted install tree (`Compress-Archive`; root entry `win/` incl. the
   `.hilbertraum-runtime.json` marker) as `llama-runtime-win-x64.zip` — the mac Metal zip's twin
   (issue #102 item 1): parity for the win release + an offline/air-gapped engine install path
@@ -1518,11 +1542,14 @@ and the action list on every PR):
 - **`build-mac`** — `macos-15` (Apple Silicon): `npm ci` → typecheck → the tracked-changes print →
   `npm run package` (`dir` target) → **ad-hoc sign** (`codesign --force --deep --sign -`, required to launch on Apple
   Silicon) → **ditto-zip** (`HilbertRaum-<version>-mac-arm64.app.zip` — it must STAY zipped on
-  exFAT, which can't hold the `.app`'s framework symlinks; the drive launcher extracts to a local
-  cache) → **checks the signed app's embedded update keys and build date** on
-  `release/mac*/HilbertRaum.app/Contents/Resources/app.asar`, before the zip is uploaded (app-update
-  W-3, W-17, blocking; "The update key check" below). Also fetches the mac Metal runtime via `scripts/fetch-runtime.sh` and zips it with
-  symlinks **dereferenced** (`llama-runtime-mac-arm64.zip`) so it drops straight onto exFAT under
+  exFAT, where only macOS keeps the `.app`'s framework symlinks, in its own way; the drive launcher extracts to
+  a local cache) → **checks the zip as the Mac start file does** (app-update F-7, blocking: `unzip -tqq` ends
+  with 0 or 1, and in the app that `ditto` unpacks from it each framework's `Versions/Current` is a link, and
+  the app's own program and each helper app's may run; "What the launcher checks before it keeps an unpacked
+  app" above. It runs on this job's macOS only) → **checks the signed app's embedded update keys and build date** on
+  `release/mac*/HilbertRaum.app/Contents/Resources/app.asar`, before the zip is uploaded (app-update W-3, W-17,
+  blocking; "The update key check" below). Also fetches the mac Metal runtime via `scripts/fetch-runtime.sh` and
+  zips it with symlinks **dereferenced** (`llama-runtime-mac-arm64.zip`) so it drops straight onto exFAT under
   `runtime/llama.cpp/mac/`, and prints the zip's size.
 - **`build-linux`** — `ubuntu-24.04`: `npm ci` → typecheck → the tracked-changes print →
   `npm run package` → `HilbertRaum-<version>.AppImage` (community-tested until the GPU-matrix Linux leg
@@ -1619,7 +1646,8 @@ the owner approves) runs the three build legs and the `payload` job and skips `r
 nothing and makes no draft. A sound pre-flight shows:
 - every job green and `release` skipped;
 - the four "Show tracked changes …" steps (three build legs and `payload`) print nothing;
-- the key check green on the three build legs;
+- the key check green on the three build legs, and on `build-mac` the step "Check the app zip as the Mac
+  start file does", whose line is `unzip -tqq HilbertRaum-<version>-mac-arm64.app.zip ended with 0` (or 1);
 - the three `llama-runtime-*.zip` size lines, the SBOM line and `make-payload`'s lines;
 - eleven run artifacts: the three apps, the three engine zips, the SBOM, the payload and the three
   electron-builder caches;
@@ -1642,12 +1670,15 @@ four shards since app-update Δ-96, with the update scripts' cmd rows: on the ru
 Test steps took 8 min 50 s, 9 min 34 s, 11 min 55 s and 10 min 6 s (182 files each, 728 in all), and
 the whole run 19.6 minutes (`build-win` 5 min 26 s, `build-mac` 2 min 9 s, `build-linux` 1 min 25 s,
 `payload` 33 s). The `release` job's first step is first seen on release 1's own tag run. A failed job that shows the known Windows flake (#458) is re-run once
-with `gh run rerun <run> --failed`; any other red job is read, not re-run.
+with `gh run rerun <run> --failed`; any other red job is read, not re-run. A re-run of a tag's run while its
+draft exists finds that draft and writes its notes and its pre-release flag again, over an edit made by hand
+(`action-gh-release` v3.0.6; the v2.6.2 before it left them alone; #1065): after a re-run, read the notes and
+the flag again.
 
 **The update key check: the release guard's three steps (app-update W-3, F-3;
 [`app-updates.md`](app-updates.md) §2.7, [`security-model.md`](security-model.md) "Update trust").**
 Each build leg runs one step, "Check the packaged app's embedded update keys (app-update W-3)", from
-`apps/desktop`: `npx --no-install vitest run tests/unit/updates-bundle-check.test.ts` with
+`apps/desktop`: `npm test -- tests/unit/updates-bundle-check.test.ts` with
 `HILBERTRAUM_PACKED_ASAR` naming the `app.asar` that leg just packaged. Where each runs:
 - **`build-win`**, after the #769 packaged-app check, on `release/win-unpacked/resources/app.asar`;
 - **`build-mac`**, after the ad-hoc sign and the zip and before the zip's upload, on the signed app's
@@ -1681,13 +1712,13 @@ condition in one build log line. The same row then reads git's `%cI` of the chec
 that text is found exactly once across the files under `out/main`, in a `.js`, `.mjs` or `.cjs` file,
 with the same quote directly before and after it. A failure names its reason: `expected-unreadable`,
 `date-not-found` (a build with no release date included), `date-repeated`, `date-not-in-code` or
-`date-not-quoted`. It is the same step on the same three legs: no new step and no new `npx` form. So
-that a leg whose tree a step changed shows why its check then fails with `date-not-found`, **each build
-leg first prints its tracked changes**: a plain step, "Show tracked changes before the build (app-update
-W-17)", runs `git status --porcelain --untracked-files=no` after the leg's typecheck and directly before
-its first build (`npm run build` on `build-win`, `npm run package` on `build-mac` and `build-linux`), and
-prints nothing on a clean tree. Like the key check, the date check proves the literal in the bundle, not
-what the app makes of it; a row that builds the reader through Vite holds that part.
+`date-not-quoted`. It is the same step on the same three legs, no new one. So that a leg whose tree a step
+changed shows why its check then fails with `date-not-found`, **each build leg first prints its tracked
+changes**: a plain step, "Show tracked changes before the build (app-update W-17)", runs `git status --porcelain
+--untracked-files=no` after the leg's typecheck and directly before its first build (`npm run build` on
+`build-win`, `npm run package` on `build-mac` and `build-linux`), and prints nothing on a clean tree. Like the
+key check, the date check proves the literal in the bundle, not what the app makes of it; a row that builds the
+reader through Vite holds that part.
 
 What a red one means (T4.3's step-placement decision and review R-8): that leg fails, and the
 tag-gated `release` job, which needs all three legs, does not run, so no draft release is made. What
@@ -1704,12 +1735,12 @@ alone), and `updates-bundle-check.test.ts`'s other rows run on every CI
 leg, its `out/main` row on the bundle each leg builds before its tests. A change to the steps still
 first runs at a dispatch or a tag.
 
-`--no-install` (app-update T4.5's security fixes): with it, a vitest missing from the tree fails the
-step instead of being installed, unpinned, from the registry. Two recorded limits: with no local
-vitest, npx still sends one registry request for vitest's metadata before it refuses, and it would run
-a vitest already in npm's own npx cache; the `npm test -- <file>` form sends none. CI always has its
-local vitest after `npm ci`, so neither happens there. The older #769 step above still runs plain
-`npx vitest`, which would install a missing vitest: pre-existing, a follow-up.
+The key check and the #769 step start vitest as `npm test -- <file>`, the form `ci.yml` uses, never through
+npx (#1067, #1068): it runs only the tree's own vitest, so with none installed the step fails and nothing is
+asked of the registry (npx asks it first, with or without `--no-install`). With one file named, a missing or
+renamed file fails the step ("No test files found"). With several named (#769's three), vitest runs those it
+finds and says nothing of the rest, so `packaging.test.ts` looks each named file up on every PR. It also
+refuses any `npx` in `release.yml`.
 
 By hand, after a local package build (checklist item 16 below): from `apps/desktop`, set
 `HILBERTRAUM_PACKED_ASAR` to the archive and run
@@ -1753,7 +1784,7 @@ found is in [`app-updates.md`](app-updates.md) §10.4; this section is the workf
 | | `ci.yml` | `release.yml` | `update-walk.yml` |
 |---|---|---|---|
 | Runs on | pull requests, pushes to `master` and pushes to a `ci/**` branch | a tag, or a dispatch | a push to a `walk/**` branch, or a dispatch; never a pull request, a schedule or a tag |
-| Does | the tests, on every leg | builds the release packages into a draft | builds two test versions and walks an update between them |
+| Does | the tests, on every leg | builds the release packages into a draft | builds three test versions and a stub that never opens, and walks updates between them |
 | Required for a merge | yes (`ci-success`; on a `ci/**` push the job is `ci-branch-success`, never required) | no | no |
 | Counted by | branch protection | the release ritual | `check-draft.mjs`, for a release offered to Kits |
 
@@ -1768,42 +1799,56 @@ tags' walks are found.
 
 | Job | Runner | Time limit | Walks | Rows its check wants |
 |---|---|---|---|---|
-| `windows-2025` | `windows-2025`, x64 | 225 min | parts 0, 1 and 2, whole | 23 |
-| `windows-11-arm` | `windows-11-arm`, with an x64 Node (the x64 app runs under emulation) | 165 min | part 0; `G0`, `W1`, `K1` of part 1; `G0` and `F-E` of part 3 on a stand-in stick (`subst W:` over a folder of the runner's temp folder, removed again at the job's end) | 5 |
-| `macos-15` | `macos-15`, arm64 | 270 min | part 0; `W1`, `H1`, `GB1`, `K1`, `H4-mac`; `F-E` | 6 |
-| `ubuntu-24-04` | `ubuntu-24.04`, x64 | 270 min | part 0; `W1`, `H1`, `GB1`, `K1`; `F-E`; under the walk's own Xvfb, with xdotool | 5 |
+| `windows-2025` | `windows-2025`, x64 | 360 min | parts 0, 1 and 2, whole; part 8's `G0`, `EF`, `ED`, `EI` and `EG` | 29 |
+| `windows-11-arm` | `windows-11-arm`, with an x64 Node (the x64 app runs under emulation) | 270 min | part 0; `G0`, `W1`, `K1` of part 1; `G0` and `F-E` of part 3 on a stand-in stick (`subst W:` over a folder of the runner's temp folder, removed again at the job's end); part 8's `G0`, `EF` and `ED` | 8 |
+| `macos-15` | `macos-15`, arm64 | 360 min | part 0; `W1`, `H1`, `GB1`, `K1`, `H4-mac`; `F-E`; part 8's `RN`, `EF` and `ED`, and `XF-PIN`, `XF-R5` and `XF-RM` on exFAT disk images | 12 |
+| `ubuntu-24-04` | `ubuntu-24.04`, x64 | 360 min | part 0; `W1`, `H1`, `GB1`, `K1`; `F-E`; part 8's `RN`, `EF` and `ED`, and `XF-PIN`, `XF-R5` and `XF-RM` on exFAT disk images; under the walk's own Xvfb, with xdotool | 11 |
 
-Part 0 builds the old and the new test version and the stub with `scripts/release/walk-build.mjs` and
-signs the update files with a key made in that process and never written. `W1` imports an update and
+Part 0 builds the old and the new test version, an older one with the previous AI engine (vAp) and the
+stub with `scripts/release/walk-build.mjs` and signs the update files with a key made in that process
+and never written. `W1` imports an update and
 applies it, `K1` kills an update in the middle and recovers it, `F-E` is the fallback to the previous
 version. Since app-update P8 (PR-8a) part 1 also holds the post-update rows `H1` to `H4` (the hook,
 the reconcile, a damaged app, the bundle first), `GB1` ("Go back to version {n}") and, on macOS only,
-`H4-mac` (the app skills from the bundle). The walk steps' own time limits: `windows-2025` part 0 25
-minutes, part 1 75, part 2 45; `windows-11-arm` part 0 40, part 1's rows 25, part 3's 15; `macos-15`
-part 0 40, part 1's rows 85, part 3's 25; `ubuntu-24-04` part 0 40, part 1's rows 75, part 3's 25
-(_Was:_ the job limits 200, 165, 230 and 240 minutes and the rows 18, 5, 3 and 3, before PR-8a's rows). Part 3 as a whole (a real exFAT stick) and parts 4 to 7 (sticks, a model, the AI engine, the
-owner) run on the project's own Windows PC, not here.
+`H4-mac` (the app skills from the bundle). Since P11b (PR-11b) part 1 also holds `GB2` ("Go back" writes
+saved files back), and part 8 walks the AI engine after an update: `EF` installs the newer engine from
+files, `ED` downloads it, `EI` cuts the install short, `EG` goes back after it, and on macOS and Linux
+`RN` installs the older version's own engine twice. The three `XF-` rows walk an engine install on an exFAT
+disk image the job makes, because exFAT is the Kit's file system and Linux keeps no links there (macOS kept the
+engine's 18); on Linux the image is mounted by the kernel's own exFAT driver. No job starts a model: an engine row ends at the app's own check of the installed engine.
 
-**Every job, in this order.** Checkout without a token; Node `24.23.0`, exact, with no npm cache; a
-check of Node's architecture; the runner-facts step (one `runner fact:` line per fact, the only step
-that may fail without failing the job; on macOS it also runs two full-drive states of the start file's
-counter and asserts nothing); `npm ci`; the cache step; the check of the cached Electron zip against
-the lockfile's checksum; the walk steps, each started by `node` from the tree, never `npx`; the row
-check. Every `run` step and every upload has a time limit, and each job's limit is at least the sum of
-its steps' limits.
+The walk steps' own time limits, in minutes: `windows-2025` part 0 35, part 1 90, part 2 45, part 8's
+rows 110; `windows-11-arm` part 0 55, part 1's rows 25, part 3's 15, part 8's 90; `macos-15` part 0 45,
+part 1's rows 60, part 3's 20, part 8's 45, the image rows 50; `ubuntu-24-04` part 0 45, part 1's rows
+55, part 3's 20, part 8's 45, the image rows 45 (_Was:_ the job limits 225, 165, 270 and 270 minutes and
+the rows 23, 5, 6 and 5, before P11b's engine rows). Part 3 as a whole (a real exFAT stick), parts 4 to 7
+(sticks, a model, the AI engine, the owner) and part 8's `EP`, `MS`, `MS-K`, `TC-E` and `TB-E` (a stick, a
+model, an app of each system on one drive) run on the project's own Windows PC, not here.
+
+**Every job, in this order.** Checkout without a token; Node `24.24.0`, `release.yml`'s exact version (#1077),
+with no npm cache; a check of Node's architecture; the runner-facts step (one `runner fact:` line per fact, the
+only step that may fail without failing the job; on macOS it also runs two full-drive states of the start file's
+counter and asserts nothing); `npm ci`; the cache step; the check of the cached Electron zip against the
+lockfile's checksum; the walk steps, each started by `node` from the tree, never `npx`; the row check. Every
+`run` step and every upload has a time limit, and each job's limit is at least the sum of its steps' limits.
 
 **The cache step** (app-update CF-49) is the only build with the network on: the release config's own
 build (`npm run package:win -- -- --publish never` on Windows, `npm run package -- -- --publish never`
 on macOS and Linux, never publishing) fills the Electron and electron-builder caches. The walk's own
 builds then run with every proxy variable pointed at a dead address, so a build that needs the network
-fails there. On Linux one more step installs Xvfb and xdotool when the image lacks them (their absence
-fails the job), and ImageMagick for the walk's pictures of the display (its absence does not).
+fails there. The engine rows do use the network: the archives of the two pinned llama.cpp versions come
+from GitHub. On Linux one more step installs Xvfb and xdotool when the image lacks them (their absence
+fails the job), and ImageMagick for the walk's pictures of the display (its absence does not); another
+installs `exfatprogs` when `mkfs.exfat` is missing (its absence fails nothing by itself: the image rows
+then say `NOT WALKED`).
 
 **The row check** (`scripts/release/walk-row-check.mjs <part>:<row> …`). The walk writes each row's
 result into its run marker: `passed`, `failed`, or `stopped` (cut short by one of the walk's own
 bounds, never a pass). After the last walk step the script reads the marker and fails the job unless
 every row named for that job is `passed`. This is what keeps a `-t` filter that matches no row, or a
-renamed row, from turning a job green. It reads rows of parts 0 to 7.
+renamed row, from turning a job green. It reads rows of parts 0 to 8. On Linux it also fails the job for
+an image row that says `NOT WALKED`, unless that runner lacks `mkfs.exfat` or the kernel's exFAT module
+(P11b; _Was:_ "rows of parts 0 to 7").
 
 **What is uploaded, and what never is.**
 
@@ -1817,6 +1862,9 @@ renamed row, from turning a job green. It reads rows of parts 0 to 7.
   with vAp's model manifests (P11b T11.0b: the Mac visit's day on the older engine).
   `scripts/release/walk-artifact.mjs pack` makes it and `walk-artifact.mjs check` must pass before the
   upload.
+- The same two jobs also upload part 0's app files of vB and vAp, kept one day
+  (`walk-builds-<macos-arm64|linux-x64>-vB-0.1.67-e2e-vAp-0.1.65-e2e-run-<run id>-<attempt>`, P11b), after
+  the same check. The project's own Windows PC packs them into the one update file for three systems.
 - On a failure only, those two jobs also upload the walk's logs folders, kept one day
   (`walk-diag-<system>-run-<run id>-<attempt>`: the walk log, the timing, each start's output and, on
   Linux, pictures of the display), after the same check. Every job prints the walk log, the timing and
@@ -1844,16 +1892,19 @@ that was never published). What each tool checks and refuses is in
 **Who does what.** The owner tags, signs, uploads, publishes and writes to buyers. Agents draft and
 check; they never hold a key, sign, tag or publish ([`app-updates.md`](app-updates.md) §9.8).
 
-**No release before release 1.** Until the app-update wave is merged into `master`, no version tag is
-cut anywhere (the deploy stop, plan §4 rule 6). The one exception is a files-only engine release whose tag does not
-start with `v` ("An engine release" below). (The throw-away-key dry run's local `v` tag, in a copy
-cut off from GitHub and deleted after the run, was a one-time exception the owner approved for that
-run, T5.8; T5.6 re-check, N-6.)
+**One pre-release, then release 1.** No other version tag is cut before release 1 (the deploy stop, plan
+§4 rule 6). The owner lifted the stop once, on 2026-12-22, for one unsigned DIY pre-release, `v0.1.67`,
+after the app-update wave is merged into `master` ("A DIY release" below). It is not release 1. A
+files-only engine release is not under the stop, because its tag does not start with `v` ("An engine
+release" below). (The throw-away-key dry run's local `v` tag, in a copy cut off from GitHub and deleted
+after the run, was a one-time exception the owner approved for that run, T5.8; T5.6 re-check, N-6.)
 
 #### Numbers, kinds and channels
 
-- **Release 1** is the next minor version after 0.1.66. Its release pull request on `master` sets the
-  number (plan §4 rule 12).
+- **Release 1** is 0.2.0, the next minor version after 0.1.66. Its release pull request on `master` sets
+  the number (plan §4 rule 12). It is the first tag whose `keys.json` holds a key; that is how the
+  release tools find it.
+- **0.1.67** is the one DIY pre-release before release 1. It has no key, no envelope and no update file.
 - **Patch numbers** belong to the fix line `kit/<version>`, cut at the release's tag.
 - **The next release from `master`** is the minor version after it.
 - **A tag** is `v<version>`, in lower case. `release.yml` builds no other.
@@ -1901,9 +1952,11 @@ Check each line. The signer refuses most of them by itself; the rest only you ca
 - **A clean shell.** None of `NODE_OPTIONS`, `NODE_PATH`, `NODE_COMPILE_CACHE`, `OPENSSL_CONF`,
   `OPENSSL_MODULES` is set. Start the tools with a plain `node` (`--no-warnings` is allowed).
 - **A real, full git clone of the tag.** Not a source archive, not a shallow or partial clone
-  (`--depth`, `--filter`), not a sparse checkout. A source archive builds no release date. A partial
-  clone makes `check-draft` read every tag's key set as absent, without a refusal (a follow-up issue;
-  T5.8 checklist, S-1; plan Δ-81 R10).
+  (`--depth`, `--filter`), not a sparse checkout. A source archive builds no release date. `check-draft`
+  refuses a clone that lacks the content of a tag's `keys.json` (issue #1076; T5.8 checklist, S-1; plan
+  Δ-81 R10), but only in step 10, after the signing: check the clone here.
+  `git rev-parse --is-shallow-repository` must print `false`, and
+  `git config --get remote.origin.partialclonefilter` must print nothing.
 - **A clean tree.** `git status --porcelain` prints nothing.
 - **`npm ci` done in that clone.** The engine check reads `runtime-sources.yaml` with the installed
   `yaml` package.
@@ -1935,7 +1988,7 @@ the draft, `<signed folder>` and `<update folder>` two new, empty folders, `<key
 key file, `<run id>` the release run's number, `<mirror base>` the mirror's https address.
 
 **1. The release bump pull request** (the owner; an agent may draft it).
-- `apps/desktop/package.json`: the new version.
+- `apps/desktop/package.json`, the root `package.json` and `package-lock.json` (three places): the new version.
 - `CHANGELOG.md`: rename `[Unreleased]` to the version, with its date and link.
 - `scripts/release/payload-inputs.json`: the release's decisions, in one JSON object.
   - `summary`: the text the update screen shows, per language (`en` always; 1 to 400 characters each,
@@ -1965,6 +2018,15 @@ key file, `<run id>` the release run's number, `<mirror base>` the mirror's http
   before the tag, since every copy of the release names them. No test opens them: open
   `https://hilbertraum.ai/updates/from/<version>` and the registration page, and write one message to
   the contact.
+- **The model catalog:** run `node --no-warnings scripts/check-catalog-drift.mjs` in a checkout of the bump
+  with `npm ci` done, online (a few seconds; it downloads nothing). It asks Hugging Face whether every model
+  address still serves the file its manifest pins ([`model-policy.md`](model-policy.md) "Re-verifying the
+  catalog against upstream (the drift check)" says what each line means). It is right when it ends
+  `OK: every live model address serves the file its manifest pins.`, exit 0. **STOP** on `DRIFT:` (exit 1):
+  that model cannot be downloaded from this release. Do what model-policy.md's table says for its line, in
+  this pull request, before the next bullet (a manifest is an owned file). **STOP** on `INCOMPLETE:` (exit 3)
+  too: run it again; a file that stays `NOT CHECKED` is checked by hand (the same section, the two
+  questions) before the tag.
 - `scripts/release/owned-hashes.txt`: run `node scripts/release/owned-hashes.mjs` (about 2 minutes; it
   needs the `v*` tags, so a clone that has them) and commit the table it writes ([`app-updates.md`](app-updates.md)
   §6.3 "Its build"). The table only grows. The release workflow's payload job runs
@@ -1986,7 +2048,7 @@ git push origin refs/tags/v<version>
   either kind to its commit.
 - **STOP** if the tag is not exactly `v` plus the version in `apps/desktop/package.json`: the
   `release` job fails with `tag v… != package …`.
-- (Not run in the dry run: no version tag may exist before release 1.)
+- (Not run in the dry run: no version tag was allowed at that time.)
 
 **3. Wait for the draft** (about 18 minutes).
 - Every job is green.
@@ -1995,8 +2057,10 @@ git push origin refs/tags/v<version>
 - The `release` job's first step prints `v<version> has no published release: the draft may be written`.
 - The draft holds nine files: three apps, three `llama-runtime-*.zip`, the payload, the SBOM,
   `SHA256SUMS.txt`.
-- **STOP** if a job is red. Read why. Re-run only the known Windows flake (#458), once:
-  `gh run rerun <run id> --failed`.
+- **STOP** if a job is red. Read why. Re-run only a known Windows flake, once:
+  `gh run rerun <run id> --failed`. There is one: #458. Any other red row, or the same row red twice, is a
+  stop. That now holds for `apply-joint.cmd*.test.ts` and `apply-script.addendum.test.ts` too: the test
+  harness that made them fail by chance is fixed (#1111).
 
 **4. Download** (the owner).
 ```
@@ -2099,6 +2163,9 @@ node --no-warnings scripts/release/build-hrupdate.mjs --envelope <signed folder>
 - Run it in the same clean tag checkout the signer used: it reads back what it wrote under that
   checkout's key set. The builder does not check that the tree is clean or at the tag: keeping it so
   is your step (T5.8 checklist, S-4).
+- Only when the envelope's one signature was made with `--keys-of <tag>` ("The custody case" below):
+  give the builder the same `--keys-of <tag>`. Without it the builder refuses the envelope
+  (`UPD-UNKNOWN-SIGNER` … `in the read-back`).
 - It writes four files (8 s in the dry run):
   - `HilbertRaum_Update_<version>.hrupdate`, for all systems: the one file Kit buyers get;
   - `HilbertRaum_Update_<version>_windows.hrupdate`, `…_mac.hrupdate`, `…_linux.hrupdate`: for the
@@ -2108,7 +2175,12 @@ node --no-warnings scripts/release/build-hrupdate.mjs --envelope <signed folder>
   `read back: each file through release 1's reader …` and `wrote 4 update files into …`.
 - Note the full file's size line for the size trend. In the dry run: 443,179,008 bytes (0.44 GB),
   1.59 GiB below the limit.
-- A `warning` line means a file is at or above 1.9 GiB: the next releases need the mirror.
+- A `warning` line about a file's size means it is at or above 1.9 GiB: the next releases need the mirror.
+- **A file at or above 2 GiB** is refused (`… such a file is for the project's mirror only …`). Then run the
+  command again with `--mirror-only`. The size line of such a file ends `for the project's mirror only
+  (--mirror-only; O14), never a GitHub asset`. Move each file with that line into a new, empty folder,
+  `<mirror-only folder>`, and put nothing else there. It is not uploaded in step 10. Steps 10 and 12 check it
+  only when you pass `--mirror-only <mirror-only folder>` (#1078).
 - **STOP** if it refuses. It leaves nothing behind.
 - If the tool is killed, a partial file may stay under a release name. No reader takes it (it has no
   end blocks), and the builder refuses the folder next time ("holds already"): delete the file and
@@ -2165,6 +2237,14 @@ node --no-warnings scripts/release/check-draft.mjs pre --tag v<version> --kind k
   is refused: that is why the fetch comes first (T5.3 fix round 1, Q6).
 - It takes about a minute. It stages each update file under the system's temporary folder (at least
   0.28 GB at a time) and removes it.
+- **When there is a mirror-only file** (step 8): the assets folder and the draft hold the other files only
+  (13, not 14, for one mirror-only file). Add `--mirror-only <mirror-only folder>` to the check. It reads that
+  file as it reads the draft's update files, and needs as much free space under the system's temporary
+  folder as the file is large (over 2 GiB). It is right when it also prints
+  `<file name>: for the mirror only, on no GitHub release (record §9.4): <n> bytes, sha256 …` and, below it,
+  the file's own "checks it on … and stages every member" line. Write that sha256 down for step 12. **The check
+  cannot know of a mirror-only file you do not name.** It refuses an empty folder, a file name that is on the
+  draft too, a file of another release and a file that is no `.hrupdate`.
 - What it prints when it is right, in this order:
   - the supported list read at the tag (`… no supported tag yet`, or the tags);
   - `the checkout's tags read are GitHub's commits (<n> tags, …); release 1 is …`;
@@ -2191,8 +2271,9 @@ node --no-warnings scripts/release/check-draft.mjs pre --tag v<version> --kind k
     the owner has not typed yet. The check refuses this for every kind, a DIY release included, and there is
     no flag for it. The tag cannot be changed: delete the draft, type the addresses through a pull request
     and release the next version number.
-  - `… the checkout does not hold its content (a partial clone) …`: the tag checkout is no full clone. Make
-    it again as in step 6 and run the check again; the draft and the tag stay.
+  - `… the checkout does not hold its content (a partial clone, or a damaged one) …`, or
+    `… the checkout does not hold the tag's file list (…) …`: the tag checkout is no full clone, or git
+    lost a file of it. Make it again as in step 6 and run the check again; the draft and the tag stay.
   - `… is not above Latest …`: the kind is wrong, or the number is.
   - a floor is raised: such a release is never offered to the Kit channel. It goes to a floor line.
   - no green update walk on the tag's commit. Run the walk. `--walk-waiver "<reason>"` is your
@@ -2236,6 +2317,14 @@ node --no-warnings scripts/release/check-draft.mjs pre --tag v<version> --kind k
 node --no-warnings scripts/release/check-draft.mjs post --tag v<version> --kind kit --checkout <tag checkout> --assets <assets folder> --mirror <mirror base>
 ```
 - `--assets` is the folder step 10 approved, unchanged.
+- **When there is a mirror-only file:** upload it to the mirror beside the others, under
+  `<mirror base>/v<version>/<file name>`, and add `--mirror-only <mirror-only folder>`, the folder step 10
+  read, unchanged. The check downloads the mirror's copy and compares it with your local file, since GitHub
+  states no sha256 for it. It prints
+  `the mirror …: <file name>, for the mirror only (record §9.4): the local file's <n> bytes and sha256 …`:
+  that sha256 must be the one step 10 printed. Each download may take 30 minutes: a file of 2 GiB needs a
+  line of about 10 Mbit/s. On a slower one the check ends `failed (TimeoutError)`, which says nothing about
+  the file: run it again on a faster line.
 - It checks that the release is published with the right flags, that Latest is this release, that
   `releases/latest/download/hilbertraum-release.dsse.json`, fetched without a sign-in, verifies and
   names this version, that every published file is the folder's and re-hashes to GitHub's sha256, and
@@ -2250,8 +2339,9 @@ node --no-warnings scripts/release/check-draft.mjs post --tag v<version> --kind 
 ```
 node --no-warnings scripts/release/archive-toolchain.mjs --tag v<version> --checkout <tag checkout> --node-version <x.y.z> --electron-builder-cache-win <run folder>/electron-builder-cache-win/electron-builder-cache-win.tar --electron-builder-cache-mac <run folder>/electron-builder-cache-mac/electron-builder-cache-mac.tar --electron-builder-cache-linux <run folder>/electron-builder-cache-linux/electron-builder-cache-linux.tar --build-logs <the unpacked log archive> --out <a new folder>
 ```
-- `--node-version`: the exact version the run's logs show (`node: v<x.y.z>` in a setup-node step).
-  `release.yml` asks for "24" only.
+- `--node-version`: the exact version the run's logs show (`node: v<x.y.z>` in a setup-node step). From the
+  first tag after 0.1.67 on it is the one `release.yml` names in every job (#1077), and the tool refuses
+  another; up to 0.1.67 `release.yml` asks for "24" only.
 - `--build-logs`: the unpacked log archive of step 4. The tool records each runner image the logs
   show, with a log that shows it: once per image and version, not once per job (P5 exit review A L-4).
 - It reaches every host the tag's pins name, read from the lockfile and from
@@ -2262,11 +2352,16 @@ node --no-warnings scripts/release/archive-toolchain.mjs --tag v<version> --chec
 - It took about 3 minutes and wrote 1.35 GB in the dry run: 690 npm tarballs, 3 Electron zips, 5 Node
   files, 20 engine files, the three caches, the logs and a git bundle of the tag (69 MB).
 - It is right when it ends `wrote …toolchain-archive.json: <n> files recorded, <n> parts missing`.
-- Two parts are named missing today, and that is expected: the npm that `package.json` pins by
-  version only, and the walk's test-key build (P11a builds it).
-- **STOP** on any other missing part or a refusal. `failed (TypeError); nothing left behind` is
-  usually the network (a follow-up issue makes the line say so): try again later. Do not run it
-  while a large upload is using the line.
+- One part is named missing today, and that is expected: the npm that `package.json` pins by version
+  only. The walk's test-key build is named missing too when `--walk-build <folder>` is not given (the
+  tool's line still says "P11a builds it"; the walk exists since P11a). For release 1, give it: the builds
+  of the walk on the tag's commit. The walk's macOS and Linux jobs keep theirs one day, so copy them on the
+  day of the run (T11.15); its Windows jobs upload none.
+- **STOP** on any other missing part or a refusal. `<address> could not be downloaded (<reason>); nothing
+  left behind` names the pin's address and what stopped the download (#1081). A network reason (`ENOTFOUND
+  <host>`, a failed name lookup; `ETIMEDOUT`; `ECONNRESET`; `UND_ERR_…`): try again later. The host that
+  failed may be one the address redirects to. `ENOSPC` is a full disk. Do not run it while a large upload is
+  using the line.
 - Store the out folder in two places: your offline copy and the mirror (O14). It holds no local path.
 
 **14. Tell people** (the owner).
@@ -2297,9 +2392,9 @@ The steps are the same, with these differences.
   newer line's. Edit an older line's notes by hand before publishing.
 - **The walk** "Kit tag → fix tag" passes on every sold system before the release is offered. The
   walk gate and the floor refusal apply to a fix release as to a Kit release.
-- **Runner retirements.** The kit branch's `release.yml` pins runner labels and a Node major that
-  GitHub retires in time. After a retirement, the first step is a workflow pull request on the kit
-  branch.
+- **Runner retirements.** The kit branch's `release.yml` pins runner labels, which GitHub retires in
+  time, and one exact Node version (its header says when to raise it). After a retirement, the first step is a
+  workflow pull request on the kit branch.
 - **The line follows Electron majors** (G-25, owner 2026-11-27). Electron supports its newest three
   majors only, so a line that stayed on one major would stop getting browser-engine fixes after
   months. A kit line therefore takes new Electron majors, with no feature changes, and each such bump
@@ -2314,12 +2409,44 @@ The steps are the same, with these differences.
 
 #### A DIY release
 
-- No signing, no update files, no envelope. Steps 7 to 9 and step 13 fall away.
+- No signing, no update files, no envelope. Steps 7 to 9 and step 13 fall away. No key file is read, so the
+  network stays on after step 6.
+- The catalog check of step 1 (`check-catalog-drift.mjs`) applies here too: a DIY drive gets its models by
+  download.
+- **Before the tag of `v0.1.67`**, the one DIY release before release 1 (owner 2026-12-22), all of these
+  hold:
+  - `keys.json` is the committed empty set. **Never tag with a test key:** the release tools take the
+    lowest `v*` tag that holds a key for release 1, and a tag is never deleted.
+  - The three addresses in `shared/update-address.ts` are the real ones, and `<the update
+    address>/from/0.1.67` opens in a browser and says how to move on from a copy that can't install update
+    files.
+  - `update-walk.yml` ran green by dispatch on `master` after the wave's final pull request, all four jobs
+    (owner 2026-12-22). The run may be on the commit before the bump, which changes version numbers, texts and
+    the owned-hash table only. `check-draft` asks for no walk for a DIY release, so this line is the only
+    reminder.
+  - `release.yml` ran green by dispatch on the commit to tag, its payload job included. Its artifact
+    `mac-app` holds a Mac zip built from the same commit: the zip test below can run on it here, before the
+    tag.
+  - "Immutable releases" is still off. It is turned on for release 1 (step 11).
+  - The `[0.1.67]` section of `CHANGELOG.md` says what it is: a pre-release without an update key. It cannot
+    install update files, and a drive that runs it gets the next version by hand. It also names what no person
+    has tried yet on a real Mac or at a real Linux desktop ([`app-updates.md`](app-updates.md) §10.5 "The legs
+    still open"), an AI engine install from the app onto an exFAT stick there included (#1022). `release.yml`
+    builds the draft's notes from this section.
+- In step 5's smoke test, two more looks for `v0.1.67`: **Settings → Updates** and **Updates and help…** on the
+  unlock screen both show "This copy of HilbertRaum can’t install update files." and, under "What you can do",
+  the real update address.
 - `check-draft pre --tag v<version> --kind diy --checkout <tag checkout>` (it reads no `--assets`).
   It checks that none of the owner's three addresses at the tag is still a placeholder (as for a Kit
   release, step 10), that the draft is flagged pre-release and that it carries no envelope and no update
   file.
-- Publish with "Set as a pre-release" **ticked**.
+- Test the draft's Mac zip by hand, on a Mac, on Linux or in a Git Bash that has `unzip` (Git for Windows
+  2.56.1.windows.2 has none; `command -v unzip` tells):
+  `unzip -tqq HilbertRaum-<version>-mac-arm64.app.zip; echo $?` prints 0. The Mac start file refuses a zip
+  that fails this test ("What the launcher checks before it keeps an unpacked app" above).
+- On the draft, write a first paragraph that says what the release is, above the block "Which file do I need?"
+  that `release.yml` puts first. For `v0.1.67` it says the same as its `CHANGELOG.md` section. Then publish with
+  "Set as a pre-release" **ticked**.
 - `check-draft post --tag v<version> --kind diy --checkout <tag checkout>` (it refuses `--assets`).
   It checks that the release is flagged pre-release and is not Latest, that Latest still serves a
   valid envelope, and that every published file re-hashes to GitHub's sha256.
@@ -2327,8 +2454,87 @@ The steps are the same, with these differences.
   ([`app-updates.md`](app-updates.md) §9.9). Upload its files to the mirror and add
   `--mirror <mirror base>` to the post check. Without `--mirror` the tool only prints a line and
   passes, so for a DIY release the mirror copy is yours to remember.
-- From release 1 on, this check is red until release 1 is Latest: before that, Latest serves no
-  envelope.
+- **For `v0.1.67` this check ends red, by design:** Latest is still v0.1.66, which serves no envelope. The
+  tool prints that `v0.1.67` is published as a pre-release and that Latest is v0.1.66, and then stops, before it
+  hashes the files and before it reads the mirror. Those two facts are its result. Do the rest by hand: download
+  the nine files without signing in, run `sha256sum -c SHA256SUMS.txt` (it lists the eight other files), compare
+  all nine with the sha256 GitHub shows, and check that the releases page still marks v0.1.66 as Latest. Its copy
+  in the second home may follow later, if that is not ready on the day (owner 2026-12-22). Compare that copy by
+  hand with the same nine sha256. From release 1 on, the check must pass whole.
+
+#### The first update's checklist (the first release after release 1 that Kits are offered)
+
+Release 1 froze what a sold Kit runs during an update. These duties fall on the version that updates it for
+the first time. Most have no test that reminds you. Go through them in that release's pull request, and write
+beside each row what was done, or why it does not apply. The record is [`app-updates.md`](app-updates.md).
+
+**In the new version's code, before its bump:**
+1. **Done in release 1 (`0.2.0`): #1120**, the clean-up of an engine install checks the path it removes. The owner
+   moved it there from this update on 2026-12-27, and `known-limitations.md` says so. What was left is its row on a
+   real exFAT volume, which only a Mac can run (Windows and Linux keep no links on exFAT): it belongs to the Mac's
+   late visit before release 1 (record §10.5). See that it has run.
+2. **The database code runs on release 1's SQLite.** Every `CREATE` and `ALTER` text runs on exactly that
+   version, inside the packaged release-1 app, in the walk of row 4 (record §7.6).
+3. **Release 1's own readers accept everything this release puts on a drive**: every model file, skill and
+   engine list, and the update file itself. Release 1's snapshots are committed and `RELEASE_1_TAG` is set in
+   `apps/desktop/tests/integration/reader-snapshots.test.ts`, so every release-1 row runs except the document
+   delete, which is never cut (a named limit; record §6.11, §10.1).
+4. **The update walk runs from release 1's tag to this version**, green on every system
+   ([`app-updates.md`](app-updates.md) §10.4; "The update walk workflow" above). The walk as built makes every
+   version from one checkout, so it is first changed to build the old version from release 1's tag. The rows no
+   hosted job runs (part 3 as a whole, parts 4 to 7, five rows of part 8) run again on the project's Windows PC.
+5. **"Go back" checks its target when it is pressed.** Release 1 offers the version kept in
+   `updates/previous/` without checking it (record §6.10).
+6. **The app writes its own name into `updates/update.log`**, no longer `r1-app` (record §5.3).
+7. **The duties of every later version were read**: the rows and paragraphs "Later writers" in the record's §2,
+   §4 and §5, and §6.6, §6.11, §7.4, §7.7, §8 and §10.9. Search the record for "later writer", "every later" and
+   "later start files".
+
+**In the files the update brings:**
+
+8. **The update scripts** keep the duties of "Every later apply script" (record §5.5): the same kind of lock,
+   `started` before anything else, a file release 1 does not know in `updates/applying/` before the first
+   move, and a second look at `handoff.txt` and `journal.txt` right after the lock. New in this update: where a
+   forward install writes `unconfirmed.txt`, both scripts also remove `launch-count.txt` and any
+   `launch-count-*.txt`. Today only "Go back" and the fallback do. If a drive is pulled in the middle of a
+   fallback, a full count stays behind, and the next install of the same version is undone at one of its first
+   starts although that version works (the final review, 2026-12-26). The fix of #1156 comes with these scripts:
+   in `apply.sh`, two starts that meet on a stale lock can both give way (record §5.5, "Lock, bash").
+9. **The start files** take over what release 1's leave to later ones (record §5.2, §5.6): a start count per
+   computer; a test for a running app of a second Kit, so that starts it swallows cause no fallback;
+   `updates/starting-<os>` on macOS and Linux; the `blocked` and `restored` lines.
+10. **`READ ME FIRST.txt` still answers release 1's three start-file messages**, which end "See READ ME
+    FIRST.txt on the drive." (record §5.6, §10.9). A release-1 start file can stand beside the newer READ ME.
+11. **The Mac app's zip passes the two checks of release 1's start file** on every macOS the version
+    supports: `unzip -tqq` ends with 0 or 1, and the app unpacked from it has the links and the programs the
+    start file looks for (record §5.6 "Later writers' duty"). A zip that fails is refused at every start.
+    `release.yml`'s `build-mac` makes both checks on the zip it uploads, on its own macOS only
+    (`macos-15`): the other supported versions are yours to check.
+
+**In the documents:**
+
+12. **A new line in `update.log`, a new reader of the update policy or a new read before the unlock** is added to
+    every text that lists them: `PRIVACY.md`, `docs/user-guide.md`, `docs/troubleshooting.md`,
+    `docs/security-model.md`, `docs/drive-layout.md`, `docs/data-contracts.md`,
+    `docs/update-support-runbook.md`. Then the owned-hash table is regenerated.
+
+**Before Kits are offered the update:**
+
+13. **The real signed update file was imported into the published release-1 app** on every sold system, and the
+    update ran through to the new version's confirmed start ("Manual pre-ship checklist", item 17).
+
+**Only when the release brings one of these:**
+
+14. **A newer engine:** every committed model was loaded once on it (#1083). The release decides how the app
+    tells the user about a model the new engine cannot load, and which start arguments each engine version gets
+    (record §6.5, §6.9). [`model-policy.md`](model-policy.md) "Release rules for an engine or definitions
+    change", all of them; rules 10 and 11 need code first (rule 11: the knowledge-pack programs' source files are
+    refreshed before the programs). The walk runs on a drive with two systems, each getting its engine by
+    download and from a file.
+15. **A database change that is not additive:** only after an update that already brought the migration
+    framework (record §7.8).
+16. **The online check for updates:** its own release conditions, and a test against the real, published
+    release (record §3.1).
 
 #### An engine release (files only; a tag that does not start with `v`)
 
@@ -2416,7 +2622,8 @@ These of its steps belong to the engine release:
 - The archive is not a rebuild. Only the drill shows that a Kit tag can still be built.
 - A drill that fails is filed as an issue.
 - The drill's own checklist is the owner's, drafted outside this repository. The first drill's date
-  goes into the release record. (The walk is P11a's; not built.)
+  goes into the release record. (The walk is built, "The update walk workflow" above; no drill has been run
+  yet, since no `kit/*` branch exists.)
 
 #### A dry run
 
@@ -2644,10 +2851,15 @@ node --no-warnings scripts/release/sign-release.mjs <the same options as the fir
 - The tag must be a `v*` tag of the clone and not the release's own. The signer prints which key set
   it used.
 - The signer does not check that this tag is still supported. `check-draft` stays the authority.
-- **A limit today:** the update-file builder reads its files back under the tag checkout's own
-  `keys.json`. An envelope signed only under `--keys-of <older tag>` is refused by the builder. So
-  the envelope also needs a signature by a key of the release's own set (`--add-to`). A follow-up
-  issue gives the builder the same option.
+- The update-file builder (step 8) takes the same `--keys-of <tag>` (#1074), with the same refusals, and reads
+  its files back under that tag's `keys.json`. The option changes no byte of a file. The builder prints the set
+  it used, and that this shows nothing about a supported version: `check-draft pre` refuses the release when a
+  supported tag's key set verifies no signature of it.
+- **Read the builder's `warning` line.** `no key of the checkout's own keys.json … verifies member 0` means
+  that the release's own key set holds no key that signed it. Such a release reaches older Kits, but the new
+  version cannot verify its own release after the update, and the sell gate builds no Kit from it.
+  `check-draft` does not repeat this warning. To end it, add a signature by a key of the release's own set
+  (`--add-to`, "Rotation" above) and build again without `--keys-of`.
 
 #### A lost key
 
@@ -2826,6 +3038,14 @@ both. Delete them too before that final check, or do not browse `workspace/` and
    rule is that the next start either finishes the update or returns to the old version, and the app
    starts ([`app-updates.md`](app-updates.md) §5.5). Record machine, system, date and outcome, as
    for item 9.
+   **And the short update test on a Kit's own SSD (owner 2026-12-21; the update walk measured USB sticks
+   only).** Before the first Kit is sold, on a real Kit SSD of the model that ships, never the one that
+   goes to a buyer, about one to two hours: (a) one whole update with drive content on it, timed from
+   **Restart and update** to "Unlock your workspace"; (b) a few pulls of the drive during the update, each
+   followed by a start that either finishes the update or returns to the old version; (c) one install of
+   the AI engine from inside the app, and a first answer. Record machine, system, date, the times and each
+   outcome, as for item 9. The measured times of a USB 3 stick are in [`app-updates.md`](app-updates.md)
+   §10.4 ("As built in P11b", "The measured times").
 19. **The Smart App Control and ASR rows (Windows; possible once the code-signing certificate
    exists, O6; P11c runs them on the signed artifact).** On a PC with Smart App Control on, and on
    one with the attack-surface-reduction rule "Block untrusted and unsigned processes that run from

@@ -1,0 +1,142 @@
+# P11b T11.6 round 5 walk part 6, 2026-12-21T18:44:31.7553788+01:00, 64-bit True
+# env: HILBERTRAUM_UPDATE_WALK=1 HILBERTRAUM_UPDATE_WALK_AV_EXCEPTION=in HILBERTRAUM_UPDATE_WALK_LAST=8 HILBERTRAUM_UPDATE_WALK_MODEL=<test-drive>\models\chat\qwen3-4b-instruct-q4.gguf HILBERTRAUM_UPDATE_WALK_OLD_ENGINE=<test-drive>\runtime\llama.cpp\win HILBERTRAUM_UPDATE_WALK_PART=6 HILBERTRAUM_UPDATE_WALK_RUN=9c5cef60ba91 HILBERTRAUM_UPDATE_WALK_SPEECH=E:\HR-P11a\T11.8\sources HILBERTRAUM_UPDATE_WALK_TIMING_E=E:\HR-P11a\T11.8 HILBERTRAUM_UPDATE_WALK_ZIM=E:\HR-P11a\T11.8\sources\wikipedia_en_physics_mini_2026-07.zim
+# cwd <repo>\apps\desktop; HEAD 653e9ec9; status:
+# filter: -t "(G0|PF-HOLD|PF-NEW|PF-NOTICE|PF-KILL|PF-AV|PF-CASE):"
+# before: 55612669952 bytes free on E: (51,79 GB)
+# vitest output: <papers>\r5-part6.txt.vitest.txt
+# after: 55612407808 bytes free on E: (51,79 GB)
+# exit 1 after 2228 s, 2026-12-21T19:21:40.8759197+01:00
+# part 6 G0: passed at 2026-12-21T17:44:43.560Z
+# part 6 PF-HOLD: failed at 2026-12-21T17:54:57.221Z
+# part 6 PF-NEW: passed at 2026-12-21T18:00:36.835Z
+# part 6 PF-NOTICE: passed at 2026-12-21T18:05:47.342Z
+# part 6 PF-KILL: passed at 2026-12-21T18:12:12.166Z
+# part 6 PF-AV: failed at 2026-12-21T18:21:40.157Z
+
+ RUN  v4.1.12 <repo>/apps/desktop
+2026-12-21 17:44:37.822Z F8: the builds' commit 653e9ec9cabf79d53b12d2c185a8b216e1d1c815, HEAD 653e9ec9cabf79d53b12d2c185a8b216e1d1c815; changed since in the shipped code, the start files and the build inputs: nothing
+2026-12-21 17:44:38.106Z row G0 begins
+2026-12-21 17:44:41.741Z HF: part 6: HKLM:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2026-12-21 17:44:41.750Z HF: part 6: HKLM:\Software\WOW6432Node\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2026-12-21 17:44:41.774Z HF: part 6: HKCU:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: absent (no key)
+2026-12-21 17:44:41.799Z HF: part 6: cmd.exe file version: 10.0.26100.9818 (product 10.0.26100.9818)
+2026-12-21 17:44:41.810Z HF: part 6: OS: Windows 10 Pro, 26H2, build 26300.10253, AMD64
+2026-12-21 17:44:41.967Z HF: part 6: the walk process 33036 in a job: yes
+2026-12-21 17:44:43.558Z row G0 CLEAN: clean
+2026-12-21 17:44:43.559Z time - row G0: 5455 ms
+2026-12-21 17:44:43.564Z row PF-HOLD begins
+2026-12-21 17:46:23.340Z PF-HOLD: the hook on the vAp root: ["r1-app win32 reverified version=0.1.67-e2e apps=1 starts=1 damaged=0 envelope=verified","r1-app win32 content-saved version=0.1.67-e2e saved=0 added=5 facts=written result=saved","r1-app win32 reconciled version=0.1.67-e2e written=5 removed=0 kept=0 failed=0 chat=unch […]
+2026-12-21 17:47:07.358Z PF-HOLD: the engine job 75a1f689-90c6-415f-981e-f4b7953b383e: done
+2026-12-21 17:47:09.337Z PF-HOLD: runtime\llama.cpp PF-HOLD: the first install: win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole)
+2026-12-21 17:48:09.467Z PF-HOLD: the engine job 7cc9ea30-8fc1-4ee2-aaa8-83e735f9c1d6: failed (The engine could not be replaced because another program is using one of its files (an antivirus scan, for example). Please try again in a minute.)
+2026-12-21 17:48:09.479Z PF-HOLD: the network window closes (PF-HOLD (server): win@b12110 installed again) after 28015 ms; the drive’s policy closed; the app’s switch off
+2026-12-21 17:48:09.494Z PF-HOLD: PF-HOLD (server): (c) could not remove the standing win@b12110: failed: The engine could not be replaced because another program is using one of its files (an antivirus scan, for example). Please try again in a minute.
+2026-12-21 17:48:09.524Z PF-HOLD: runtime\llama.cpp after (c) refused (server): win\ (53 files, marker b9849); win@b12110\ (103 files, no marker; cpu\ unmarked)
+2026-12-21 17:48:58.319Z PF-HOLD: a model start (the older engine at the row’s end (to health only)): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":57856,"healthy":true,"message":"llama-server ready on 127.0.0.1:57856","startRequested":true,"backend":"; running, healthy on gpu after 48060 ms (llama-server ready on 127. […]
+2026-12-21 17:49:27.002Z PF-HOLD: the engine job 8f3a54fb-117b-423b-a3a8-c8e2e6bbc735: done
+2026-12-21 17:49:28.996Z PF-HOLD: runtime\llama.cpp PF-HOLD (server): the file way heals: win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole)
+2026-12-21 17:49:51.962Z PF-HOLD: the network window closes (PF-HOLD (held DLL): win@b12110 installed again) after 69 ms; the drive’s policy closed; the app’s switch off
+2026-12-21 17:54:55.450Z HF: part 6 row PF-HOLD root TE: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-21 17:54:57.217Z row PF-HOLD CLEAN: clean
+2026-12-21 17:54:57.218Z time - row PF-HOLD: 613656 ms
+2026-12-21 17:54:57.238Z row PF-HOLD FAILED: AssertionError: PF-HOLD (held DLL): (c) could not remove the standing win@b12110: expected 'Error invoking remote method \'engine…' to contain 'The engine could not be replaced beca…'
+2026-12-21 17:54:57.246Z row PF-NEW begins
+2026-12-21 17:56:26.951Z PF-NEW: the hook on the vAp root: ["r1-app win32 reverified version=0.1.67-e2e apps=1 starts=1 damaged=0 envelope=verified","r1-app win32 content-saved version=0.1.67-e2e saved=0 added=5 facts=written result=saved","r1-app win32 reconciled version=0.1.67-e2e written=5 removed=0 kept=0 failed=0 chat=uncha […]
+2026-12-21 17:57:11.006Z PF-NEW: the engine job 57369d74-ab64-49b3-a5fe-ee743587a549: done
+2026-12-21 17:57:13.042Z PF-NEW: runtime\llama.cpp PF-NEW (clears): win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole)
+2026-12-21 17:57:36.463Z PF-NEW: the walk removed win@b12110 and its work folders from its own root (before the kept hold); the offer stands again
+2026-12-21 17:58:28.357Z PF-NEW: the engine job 11c54930-903d-4aab-be1c-0bb8123d6519: failed (The engine could not be replaced because another program is using one of its files (an antivirus scan, for example). Please try again in a minute.)
+2026-12-21 17:58:28.370Z PF-NEW: PF-NEW (kept): the hold taken 19809 ms after the file way was asked; the job ended 14637 ms after the hold
+2026-12-21 17:58:28.371Z PF-NEW: PF-NEW (kept): the rename refused after its retries: failed: The engine could not be replaced because another program is using one of its files (an antivirus scan, for example). Please try again in a minute.
+2026-12-21 17:58:28.438Z PF-NEW: runtime\llama.cpp PF-NEW (kept): after the refusal: win\ (53 files, marker b9849); win@b12110.download\ (0 files, no marker); win@b12110.new\ (105 files, marker b12110; cpu\ whole)
+2026-12-21 17:58:46.546Z PF-NEW: PF-NEW (kept): the next start’s engine status {"interrupted":true,"llama":{"family":"llama_cpp","optional":false,"installed":"b9849","installedBackend":"vulkan","pinned":"b12110","pinnedBackend":"vulkan","relation":"older","writesPinFolder":true}}
+2026-12-21 17:59:11.706Z PF-NEW: the engine job 0929d3d2-f1d3-48fc-97a3-eb3374694bef: done
+2026-12-21 17:59:13.675Z PF-NEW: runtime\llama.cpp PF-NEW (kept): the re-install: win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole)
+2026-12-21 17:59:34.704Z PF-NEW: PF-NEW: r5-3’s second family NOT WALKED (a ruling is asked: vAp and vB pin the same whisper.cpp and kiwix-tools, so only llama.cpp is offered)
+2026-12-21 17:59:34.737Z PF-NEW: runtime\llama.cpp at the row’s end: win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole)
+2026-12-21 18:00:30.486Z PF-NEW: a model start (PF-NEW: the row’s end on b12110): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":62756,"healthy":true,"message":"llama-server ready on 127.0.0.1:62756","startRequested":true,"backend":"; running, healthy on gpu after 55391 ms (llama-server ready on 127.0.0.1:62756)
+2026-12-21 18:00:35.163Z HF: part 6 row PF-NEW root TE: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-21 18:00:36.832Z row PF-NEW CLEAN: clean
+2026-12-21 18:00:36.833Z time - row PF-NEW: 339588 ms
+2026-12-21 18:00:36.838Z row PF-NOTICE begins
+2026-12-21 18:02:09.305Z PF-NOTICE: the hook on the vAp root: ["r1-app win32 reverified version=0.1.67-e2e apps=1 starts=1 damaged=0 envelope=verified","r1-app win32 content-saved version=0.1.67-e2e saved=0 added=5 facts=written result=saved","r1-app win32 reconciled version=0.1.67-e2e written=5 removed=0 kept=0 failed=0 chat=un […]
+2026-12-21 18:02:54.439Z PF-NOTICE: the engine job 33bf14ff-4369-419b-ab1b-cf91c5b6762b: done
+2026-12-21 18:03:06.087Z PF-NOTICE: PF-NOTICE (held): r1-app win32 drive-definitions written=1 kept=0 failed=1 t=2026-12-21T18:03:06Z; at the paths: {"DRIVE-NOTICES.md":"c0d97e91416e8779dcc6b180c27ba4b17b016e09e369f1dc846554bdfe5635c6","DRIVE-NOTICES.md.tmp":"absent","model-manifests/runtime-sources.yaml":"293e26d50aeddd2ca5c0bd […]
+2026-12-21 18:03:06.101Z HF: part 6 PF-NOTICE (held): the rename’s code EPERM
+2026-12-21 18:03:49.635Z PF-NOTICE: the engine job 2233c903-42fe-462a-b6ef-f945213be48b: done
+2026-12-21 18:03:49.789Z PF-NOTICE: PF-NOTICE (read-only): r1-app win32 drive-definitions written=0 kept=0 failed=1 t=2026-12-21T18:03:49Z; at the paths: {"DRIVE-NOTICES.md":"c0d97e91416e8779dcc6b180c27ba4b17b016e09e369f1dc846554bdfe5635c6","DRIVE-NOTICES.md.tmp":"absent","model-manifests/runtime-sources.yaml":"293e26d50aeddd2ca […]
+2026-12-21 18:03:49.804Z HF: part 6 PF-NOTICE (read-only): the rename’s code EEXIST
+2026-12-21 18:04:33.838Z PF-NOTICE: the engine job 4e85547e-39a6-457c-b5c7-595a668a90bd: done
+2026-12-21 18:04:33.881Z PF-NOTICE: PF-NOTICE (free): r1-app win32 drive-definitions written=1 kept=0 failed=0 t=2026-12-21T18:04:33Z; at the paths: {"DRIVE-NOTICES.md":"fb06204211eff79249c5259a69b47670126d440352ca28c868dc62890c5f5bbe","DRIVE-NOTICES.md.tmp":"absent","model-manifests/runtime-sources.yaml":"293e26d50aeddd2ca5c0bd […]
+2026-12-21 18:04:54.102Z PF-NOTICE: runtime\llama.cpp at the row’s end: win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole)
+2026-12-21 18:05:40.741Z PF-NOTICE: a model start (PF-NOTICE: the row’s end on b12110): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":62111,"healthy":true,"message":"llama-server ready on 127.0.0.1:62111","startRequested":true,"backend":"; running, healthy on gpu after 45458 ms (llama-server ready on 127.0.0.1:62111)
+2026-12-21 18:05:45.633Z HF: part 6 row PF-NOTICE root TE: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-21 18:05:47.338Z row PF-NOTICE CLEAN: clean
+2026-12-21 18:05:47.340Z time - row PF-NOTICE: 310502 ms
+2026-12-21 18:05:47.345Z row PF-KILL begins
+2026-12-21 18:07:19.302Z PF-KILL: the hook on the vAp root: ["r1-app win32 reverified version=0.1.67-e2e apps=1 starts=1 damaged=0 envelope=verified","r1-app win32 content-saved version=0.1.67-e2e saved=0 added=5 facts=written result=saved","r1-app win32 reconciled version=0.1.67-e2e written=5 removed=0 kept=0 failed=0 chat=unch […]
+2026-12-21 18:08:03.903Z PF-KILL: PF-KILL (i, free): the kill killed; DRIVE-NOTICES.md fb06204211eff79249c5259a69b47670126d440352ca28c868dc62890c5f5bbe; at the paths: {"DRIVE-NOTICES.md":"fb06204211eff79249c5259a69b47670126d440352ca28c868dc62890c5f5bbe","DRIVE-NOTICES.md.tmp":"absent","model-manifests/runtime-sources.yaml":"293e […]
+2026-12-21 18:08:03.905Z HF: part 6 PF-KILL (i, free): at the kill {"DRIVE-NOTICES.md":"fb06204211eff79249c5259a69b47670126d440352ca28c868dc62890c5f5bbe","DRIVE-NOTICES.md.tmp":"absent","model-manifests/runtime-sources.yaml":"293e26d50aeddd2ca5c0bd58f8e200c24cd2fdbc89b4c1d08f808622c4355213","model-manifests/runtime-sources.yaml. […]
+2026-12-21 18:08:03.952Z PF-KILL: runtime\llama.cpp PF-KILL (i, free): after the kill: win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole)
+2026-12-21 18:09:06.826Z PF-KILL: PF-KILL (i, held): the kill killed; DRIVE-NOTICES.md the older bytes; at the paths: {"DRIVE-NOTICES.md":"c0d97e91416e8779dcc6b180c27ba4b17b016e09e369f1dc846554bdfe5635c6","DRIVE-NOTICES.md.tmp":"fb06204211eff79249c5259a69b47670126d440352ca28c868dc62890c5f5bbe","model-manifests/runtime-sources.ya […]
+2026-12-21 18:09:06.828Z HF: part 6 PF-KILL (i, held): at the kill {"DRIVE-NOTICES.md":"c0d97e91416e8779dcc6b180c27ba4b17b016e09e369f1dc846554bdfe5635c6","DRIVE-NOTICES.md.tmp":"fb06204211eff79249c5259a69b47670126d440352ca28c868dc62890c5f5bbe","model-manifests/runtime-sources.yaml":"293e26d50aeddd2ca5c0bd58f8e200c24cd2fdbc89b4c1 […]
+2026-12-21 18:09:06.922Z PF-KILL: runtime\llama.cpp PF-KILL (i, held): after the kill: win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole)
+2026-12-21 18:09:27.644Z PF-KILL: the card: Previous versionVersion 0.1.65-e2e of HilbertRaum is still on this drive. If version 0.1.67-e2e doesn’t work as it should, you can go back to version 0.1.65-e2e.Go back to version 0.1.65-e2e
+2026-12-21 18:09:27.959Z PF-KILL: "Go back to version 0.1.65-e2e" button found 4020 ms after the window (the press waited 0 ms)
+2026-12-21 18:09:27.960Z PF-KILL: pressed "Go back to version 0.1.65-e2e"; the restart dialog's buttons: Not now | Go back to version 0.1.65-e2e
+2026-12-21 18:10:51.464Z PF-KILL: a model start (the stand-in’s verdict): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":null,"healthy":true,"message":"Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096)","startRequested":; running, healthy on mock after 40598 ms (Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096 […]
+2026-12-21 18:10:58.822Z PF-KILL: the network window closes (PF-KILL (ii) try 1: vAp’s own install of win@b9849) after 6641 ms; the drive’s policy closed; the app’s switch not read as off (null; the app ended)
+2026-12-21 18:10:58.884Z PF-KILL: runtime\llama.cpp PF-KILL (ii) try 1: after the kill: win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole); win@b12110.download\ (1 files, no marker); win@b12110.new\ (105 files, marker b12110; cpu\ whole); win@b9849.download\ (1 files, no marker); win@b9849.new\ (2  […]
+2026-12-21 18:11:19.204Z PF-KILL: PF-KILL (ii): vAp’s next start {"interrupted":true,"llama":{"family":"llama_cpp","optional":false,"installed":"b9849","installedBackend":"vulkan","pinned":"b9849","pinnedBackend":"vulkan","relation":"current","writesPinFolder":true}}
+2026-12-21 18:12:03.157Z PF-KILL: a model start (the older engine at the row’s end (to health only)): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":57367,"healthy":true,"message":"llama-server ready on 127.0.0.1:57367","startRequested":true,"backend":"; running, healthy on gpu after 42885 ms (llama-server ready on 127. […]
+2026-12-21 18:12:03.842Z PF-KILL: runtime\llama.cpp at the row’s end: win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole); win@b12110.download\ (1 files, no marker); win@b12110.new\ (105 files, marker b12110; cpu\ whole)
+2026-12-21 18:12:07.316Z HF: part 6 row PF-KILL root TE: 2 handoff-spawned, 2 handoff-started; handoff-no-ack: none
+2026-12-21 18:12:12.162Z row PF-KILL CLEAN: clean
+2026-12-21 18:12:12.163Z time - row PF-KILL: 384819 ms
+2026-12-21 18:12:12.168Z row PF-AV begins
+2026-12-21 18:13:43.419Z PF-AV: the hook on the vAp root: ["r1-app win32 reverified version=0.1.67-e2e apps=1 starts=1 damaged=0 envelope=verified","r1-app win32 content-saved version=0.1.67-e2e saved=0 added=5 facts=written result=saved","r1-app win32 reconciled version=0.1.67-e2e written=5 removed=0 kept=0 failed=0 chat=unchan […]
+2026-12-21 18:14:48.109Z PF-AV: a model start (PF-AV (a): the model with win\ short): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":null,"healthy":true,"message":"Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096)","startRequested":; running, healthy on mock after 44734 ms (Mock runtime ready for qwen3-4b-instruct- […]
+2026-12-21 18:15:05.166Z PF-AV: the engine job c9077232-9e29-489a-80d2-721f210414f9: done
+2026-12-21 18:15:05.176Z PF-AV: the network window closes (PF-AV (a): Install the AI engine again 1) after 16356 ms; the drive’s policy closed; the app’s switch off
+2026-12-21 18:15:11.430Z PF-AV: a model start (PF-AV (a): the model without a restart, after reinstall 1): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":61408,"healthy":true,"message":"llama-server ready on 127.0.0.1:61408","startRequested":true,"backend":"; running, healthy on gpu after 3775 ms (llama-server ready on  […]
+2026-12-21 18:15:35.711Z PF-AV: a model start (PF-AV (a): after the restart): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":57241,"healthy":true,"message":"llama-server ready on 127.0.0.1:57241","startRequested":true,"backend":"; running, healthy on gpu after 3263 ms (llama-server ready on 127.0.0.1:57241)
+2026-12-21 18:16:16.741Z PF-AV: the engine job 8da251b5-3346-4d82-9822-b7b712a164ea: done
+2026-12-21 18:16:16.757Z PF-AV: the network window closes (PF-AV (b): the download way) after 18904 ms; the drive’s policy closed; the app’s switch off
+2026-12-21 18:16:42.305Z PF-AV: a model start (the older engine at the row’s end (to health only)): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":51786,"healthy":true,"message":"llama-server ready on 127.0.0.1:51786","startRequested":true,"backend":"; running, healthy on gpu after 3503 ms (llama-server ready on 127.0.0 […]
+2026-12-21 18:17:12.982Z PF-AV: the engine job 3b605fd2-ac9e-4f57-9454-db93419bd9f9: failed (The engine could not be replaced because another program is using one of its files (an antivirus scan, for example). Please try again in a minute.)
+2026-12-21 18:17:12.996Z PF-AV: the network window closes (PF-AV (c): Install the AI engine again, the hold on) after 27601 ms; the drive’s policy closed; the app’s switch off
+2026-12-21 18:17:12.998Z PF-AV: PF-AV (c): the reinstall with the hold still on: failed: The engine could not be replaced because another program is using one of its files (an antivirus scan, for example). Please try again in a minute.
+2026-12-21 18:17:13.007Z PF-AV: runtime\llama.cpp PF-AV (c): after the reinstall with the hold: win\ (53 files, marker b9849); win@b12110\ (1 files, no marker)
+2026-12-21 18:17:13.061Z PF-AV: PF-AV (c): win@b12110 after it: unmarked; its library away (the moved one stays in hr-walk-aside\pf-av-c; the file way writes the folder whole)
+2026-12-21 18:17:39.016Z PF-AV: the engine job a3c366a5-2e09-4342-af3f-2a1f26e6607b: done
+2026-12-21 18:17:41.013Z PF-AV: runtime\llama.cpp PF-AV (c): the file way after the hold: win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole)
+2026-12-21 18:18:46.595Z PF-AV: the engine job ce01130f-ff93-48b3-900c-7c7aeca93ed7: done
+2026-12-21 18:18:48.494Z PF-AV: runtime\llama.cpp PF-AV (d): the file way again: win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole)
+2026-12-21 18:19:34.858Z PF-AV: a model start (PF-AV (e): the marker held): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":55037,"healthy":true,"message":"llama-server ready on 127.0.0.1:55037","startRequested":true,"backend":"; running, healthy on gpu after 3528 ms (llama-server ready on 127.0.0.1:55037)
+2026-12-21 18:19:35.069Z HF: part 6 PF-AV (e): with win@b12110’s marker held chat runs from win
+2026-12-21 18:19:58.883Z PF-AV: a model start (PF-AV (e): without the hold): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":59497,"healthy":true,"message":"llama-server ready on 127.0.0.1:59497","startRequested":true,"backend":"; running, healthy on gpu after 3262 ms (llama-server ready on 127.0.0.1:59497)
+2026-12-21 18:20:36.688Z PF-AV: the engine job cc438d91-f925-45ac-b3ed-7049058aefd9: failed
+2026-12-21 18:20:36.689Z PF-AV: PF-AV (f) try 1: the watcher removed incoming-1 3 ms after it was whole; the job failed {"reason":"install"}
+2026-12-21 18:20:36.690Z PF-AV: PF-AV (f) try 1: MOMENT MISSED (the job ended failed install, not fileMissing)
+2026-12-21 18:21:37.244Z PF-AV: BX HilbertRaum-0.1.67-e2e-portable.exe did not end within 60 s of its quit: forced
+2026-12-21 18:21:38.899Z HF: part 6 row PF-AV root TE: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-21 18:21:40.153Z row PF-AV CLEAN: clean
+2026-12-21 18:21:40.154Z time - row PF-AV: 567987 ms
+2026-12-21 18:21:40.165Z row PF-AV FAILED: Error: guard: a kill of 24160 (C:\WINDOWS\system32\conhost.exe) is outside the kill rules
+     ✓ G0: the guards and the host facts  5458ms
+     × PF-HOLD: a standing win@<P> held at the switch (a server from it, a held DLL); an older pin folder held at the prune 613682ms
+     ✓ PF-NEW: a hold on win@<P>.new at the rename, let go within its retries and kept past them  339595ms
+     ✓ PF-NOTICE: DRIVE-NOTICES.md held, read-only and free at the install’s end  310510ms
+     ✓ PF-KILL: a kill right after done; vAp’s own pin-folder install killed after Go back  384826ms
+     × PF-AV: an antivirus’ stand-ins on a new pin folder (a library away, a hold, a copy removed) 568005ms
+     × PF-CASE: the pin folder renamed Win@<P> 1ms
+ FAIL  part 6: the engine rows on the USB 3 stick (Windows only) > PF-HOLD: a standing win@<P> held at the switch (a server from it, a held DLL); an older pin folder held at the prune
+AssertionError: PF-HOLD (held DLL): (c) could not remove the standing win@b12110: expected 'Error invoking remote method \'engine…' to contain 'The engine could not be replaced beca…'
+ FAIL  part 6: the engine rows on the USB 3 stick (Windows only) > PF-AV: an antivirus’ stand-ins on a new pin folder (a library away, a hold, a copy removed)
+Error: guard: a kill of 24160 (C:\WINDOWS\system32\conhost.exe) is outside the kill rules
+ FAIL  part 6: the engine rows on the USB 3 stick (Windows only) > PF-CASE: the pin folder renamed Win@<P>
+Error: the part stopped: PF-AV: guard: a kill of 24160 (C:\WINDOWS\system32\conhost.exe) is outside the kill rules
+ Test Files  1 failed (1)
+      Tests  3 failed | 4 passed | 110 skipped (117)
+   Start at  18:44:35
+   Duration  2225.71s (transform 1.43s, setup 141ms, import 1.79s, tests 2223.33s, environment 0ms)

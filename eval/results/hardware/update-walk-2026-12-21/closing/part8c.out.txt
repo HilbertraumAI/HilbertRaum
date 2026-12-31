@@ -1,0 +1,64 @@
+# P11b T11.6 round 5 walk part 8, 2026-12-26T20:04:19.1172567+01:00, 64-bit True
+# env: HILBERTRAUM_UPDATE_WALK=1 HILBERTRAUM_UPDATE_WALK_AV_EXCEPTION=in HILBERTRAUM_UPDATE_WALK_LAST=8 HILBERTRAUM_UPDATE_WALK_MODEL=<test-drive>\models\chat\qwen3-4b-instruct-q4.gguf HILBERTRAUM_UPDATE_WALK_OLD_ENGINE=<test-drive>\runtime\llama.cpp\win HILBERTRAUM_UPDATE_WALK_PART=8 HILBERTRAUM_UPDATE_WALK_RUN=11be2612a001 HILBERTRAUM_UPDATE_WALK_STICK=E:\HR-P11b\T11.6
+# cwd <repo>\apps\desktop; HEAD 06e6e2fe; status:
+# filter: -t "(G0|MS|MS-K):"
+# before: 53587607552 bytes free on E: (49,91 GB)
+# vitest output: <papers>\part8c.txt.vitest.txt
+# after: 53587607552 bytes free on E: (49,91 GB)
+# exit 0 after 268 s, 2026-12-26T20:08:48.3753491+01:00
+# part 8 G0: passed at 2026-12-26T19:04:30.835Z
+# part 8 EF: passed at 2026-12-26T15:41:05.538Z
+# part 8 ED: passed at 2026-12-26T15:42:24.595Z
+# part 8 EI: passed at 2026-12-26T15:45:33.110Z
+# part 8 EG: failed at 2026-12-26T15:47:25.474Z
+# part 8 TC-E: passed at 2026-12-26T16:48:45.030Z
+# part 8 TB-E: passed at 2026-12-26T16:52:53.421Z
+# part 8 MS: passed at 2026-12-26T19:07:37.487Z
+# part 8 MS-K: passed at 2026-12-26T19:08:47.743Z
+
+ RUN  v4.1.12 <repo>/apps/desktop
+2026-12-26 19:04:25.120Z F8: the builds' commit 06e6e2fe9eef1ff62187cab2ea3d1894b1812f23, HEAD 06e6e2fe9eef1ff62187cab2ea3d1894b1812f23; changed since in the shipped code, the start files and the build inputs: nothing
+2026-12-26 19:04:25.417Z row G0 begins
+2026-12-26 19:04:26.062Z G0: refused a WSL start from E:: guard: W3: only a folder on C: is started in WSL (E: is never mounted): E:\HR-P11b\T11.6\x
+2026-12-26 19:04:26.063Z G0: refused a WSL kill of process group 1: guard: W3: no process group of a WSL start: 1
+2026-12-26 19:04:29.099Z HF: part 8: HKLM:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2026-12-26 19:04:29.108Z HF: part 8: HKLM:\Software\WOW6432Node\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2026-12-26 19:04:29.133Z HF: part 8: HKCU:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: absent (no key)
+2026-12-26 19:04:29.157Z HF: part 8: cmd.exe file version: 10.0.26100.9818 (product 10.0.26100.9818)
+2026-12-26 19:04:29.168Z HF: part 8: OS: Windows 10 Pro, 26H2, build 26300.10253, AMD64
+2026-12-26 19:04:29.427Z HF: part 8: the walk process 12700 in a job: yes
+2026-12-26 19:04:30.833Z row G0 CLEAN: clean
+2026-12-26 19:04:30.834Z time - row G0: 5420 ms
+2026-12-26 19:04:30.839Z row MS begins
+2026-12-26 19:05:37.818Z MS: the hook on the vAp root: ["r1-app win32 reverified version=0.1.67-e2e apps=3 starts=3 damaged=0 envelope=verified","r1-app win32 content-saved version=0.1.67-e2e saved=0 added=5 facts=written result=saved","r1-app win32 reconciled version=0.1.67-e2e written=5 removed=0 kept=0 failed=0 chat=unchanged […]
+2026-12-26 19:06:19.447Z MS: the engine job ffd55956-9077-4453-b26e-81301f391a5f: done
+2026-12-26 19:06:19.481Z MS: runtime\llama.cpp MS: the Windows install: linux\ (1 files, no marker); mac\ (1 files, no marker); win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole)
+2026-12-26 19:06:50.280Z MS: W3: 260 entries copied to %TEMP%\hr-walk-11be2612a001\ms-linux-1, byte-identical
+2026-12-26 19:07:00.579Z MS: W3: the Linux start of %TEMP%\hr-walk-11be2612a001\ms-linux-1 in WSL (Ubuntu-24.04): process group 637, home /tmp/hr-walk-11be2612a001
+2026-12-26 19:07:03.258Z MS: W3: kill -TERM of the WSL process group 637 (MS: Linux vB confirmed): exit 0
+2026-12-26 19:07:03.927Z MS: W3: the sweep of the run's Linux processes (MS: Linux vB confirmed): 0 found, 0 left
+2026-12-26 19:07:16.858Z MS: W3: 259 entries copied to %TEMP%\hr-walk-11be2612a001\ms-linux-2, byte-identical
+2026-12-26 19:07:24.745Z MS: W3: the Linux start of %TEMP%\hr-walk-11be2612a001\ms-linux-2 in WSL (Ubuntu-24.04): process group 660, home /tmp/hr-walk-11be2612a001
+2026-12-26 19:07:31.349Z MS: W3: kill -TERM of the WSL process group 660 (MS: Linux’s (2a) read): exit 0
+2026-12-26 19:07:33.577Z MS: MS: a named limit: Linux started on the C: copy through /mnt/c, not on the stick’s exFAT (W3)
+2026-12-26 19:07:35.657Z HF: part 8 row MS root E: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-26 19:07:37.486Z row MS CLEAN: clean
+2026-12-26 19:07:37.487Z time - row MS: 186649 ms
+2026-12-26 19:07:37.491Z row MS-K begins
+2026-12-26 19:08:33.171Z MS-K: W3: 88 entries copied to %TEMP%\hr-walk-11be2612a001\ms-k-linux, byte-identical
+2026-12-26 19:08:40.036Z MS-K: W3: the Linux start of %TEMP%\hr-walk-11be2612a001\ms-k-linux in WSL (Ubuntu-24.04): process group 628, home /tmp/hr-walk-11be2612a001
+2026-12-26 19:08:40.704Z MS-K: MS-K: Linux’s resume: apply-0.1.67-e2e linux result code=applied t=2026-12-26T19:08:40Z
+2026-12-26 19:08:43.157Z MS-K: W3: kill -TERM of the WSL process group 628 (MS-K: Linux vB confirmed): exit 0
+2026-12-26 19:08:43.912Z MS-K: W3: the sweep of the run's Linux processes (MS-K: Linux vB confirmed): 2 found, 0 left
+2026-12-26 19:08:44.528Z MS-K: MS-K: a named limit: Linux resumed on the C: copy through /mnt/c, not on the stick’s exFAT (W3)
+2026-12-26 19:08:46.636Z HF: part 8 row MS-K root E: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2026-12-26 19:08:47.741Z row MS-K CLEAN: clean
+2026-12-26 19:08:47.742Z time - row MS-K: 70253 ms
+ ✓ tests/manual/update-walk.test.ts (117 tests | 114 skipped) 263530ms
+     ✓ G0: the guards, vAp and the host facts  5423ms
+     ✓ MS: one root of three systems, U-F, then Linux in WSL on its copy (the box)  186653ms
+     ✓ MS-K: the Windows-to-Linux resume, a kill in place of the pull (the box)  70259ms
+ Test Files  1 passed (1)
+      Tests  3 passed | 114 skipped (117)
+   Start at  20:04:22
+   Duration  265.89s (transform 1.44s, setup 140ms, import 1.81s, tests 263.53s, environment 0ms)

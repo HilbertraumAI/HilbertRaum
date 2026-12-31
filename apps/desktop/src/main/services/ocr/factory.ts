@@ -49,6 +49,8 @@ export interface OcrSelectionDeps {
    * `'available'`. Presence still decides null-vs-engine. (#232)
    */
   probeRequired?: boolean
+  /** The app's own languages, for the engine (`TesseractOcrEngineOptions.ownLanguages`, #1137). */
+  ownLanguages?: readonly string[]
 }
 
 /**
@@ -61,7 +63,12 @@ export function createSelectedOcrEngine(deps: OcrSelectionDeps): OcrEngine | nul
   const makeEngine =
     deps.makeEngine ??
     ((langDir: string, languages: string[]) =>
-      createTesseractOcrEngine({ langDir, languages, probeRequired: deps.probeRequired === true }))
+      createTesseractOcrEngine({
+        langDir,
+        languages,
+        ownLanguages: deps.ownLanguages,
+        probeRequired: deps.probeRequired === true
+      }))
 
   const languages = listOcrLanguages(dir)
   if (languages.length === 0) {

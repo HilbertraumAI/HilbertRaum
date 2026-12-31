@@ -1,9 +1,9 @@
-import { describe, it, expect, vi, afterEach } from 'vitest'
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { DownloadManager, assertDownloadAllowed } from '../../src/main/services/downloads'
 import type { FetchFn } from '../../src/main/services/assets'
-import { applyUiLanguageSetting, tMain } from '../../src/main/services/i18n'
+import { applyUiLanguageSetting, setMainDataPlace, tMain } from '../../src/main/services/i18n'
 import { weightPath, mmprojPath, type HashStore } from '../../src/main/services/models'
 import {
   latestEffectiveRead,
@@ -31,20 +31,55 @@ import {
 //   defaults are ≥ 4 GiB, so a real body-size bracket around the cap is out of reach here.
 // - `verifyHook` holds or faults a verify, the #687 way (BE-4, F-13), calling through to the real one.
 // - `freeBytes` is the free space `statfs` reports for the drive (#768); unset, the real volume's.
+// - `length` answers for the drive when the manager sets a file of its own to 4 GiB (FAT32), and `partSize` is the
+//   size `stat` reports for a `.part`: no row writes or sets 4 GiB. The files themselves are real.
 type VerifyFn = typeof import('../../src/main/services/assets').verifyDownloadedFile
 type VerifyHook = (real: VerifyFn, ...args: Parameters<VerifyFn>) => ReturnType<VerifyFn>
+interface LengthTest {
+  /** The errno the drive gives for making the file, setting the length, and setting it back. None: it does it. */
+  refuse: { open?: string; set?: string; back?: string }
+  /** What was done with the open file, in order: a length, or its close. */
+  steps: Array<number | 'close'>
+  path: string | null
+}
 
 const seams = vi.hoisted(() => ({
   downloadCaps: [] as Array<number | undefined>,
   verifyHook: null as VerifyHook | null,
   /** Runs before each real `rm`: a row holds the delete of a bad `.part`, or faults it. */
   rmHook: null as (() => Promise<void>) | null,
-  freeBytes: null as number | 'unreadable' | null
+  freeBytes: null as number | 'unreadable' | null,
+  length: null as LengthTest | null,
+  partSize: null as number | null
 }))
 vi.mock('node:fs/promises', async (importOriginal) => {
   const orig = await importOriginal<typeof import('node:fs/promises')>()
+  const refuse = (code: string | undefined): void => {
+    if (code) throw Object.assign(new Error(`${code}: refused by the row`), { code })
+  }
   const mocked = {
     ...orig,
+    open: async (...args: Parameters<typeof orig.open>) => {
+      const drive = args[1] === 'wx' ? seams.length : null
+      if (!drive) return orig.open(...args)
+      refuse(drive.refuse.open)
+      const file = await orig.open(...args)
+      drive.path = String(args[0])
+      const close = file.close.bind(file)
+      file.truncate = async (length = 0) => {
+        drive.steps.push(length)
+        refuse(length > 0 ? drive.refuse.set : drive.refuse.back)
+      }
+      file.close = async () => {
+        drive.steps.push('close')
+        return close()
+      }
+      return file
+    },
+    stat: async (...args: Parameters<typeof orig.stat>) => {
+      const real = await orig.stat(...args)
+      return seams.partSize !== null && String(args[0]).endsWith('.part') ? Object.assign(real, { size: seams.partSize }) : real
+    },
     rm: async (...args: Parameters<typeof orig.rm>) => {
       await seams.rmHook?.()
       return orig.rm(...args)
@@ -75,6 +110,8 @@ afterEach(() => {
   seams.verifyHook = null
   seams.rmHook = null
   seams.freeBytes = null
+  seams.length = null
+  seams.partSize = null
   applyUiLanguageSetting('en') // main's language is module-global: a row that sets another must not leak it
 })
 
@@ -364,6 +401,209 @@ describe('download gates', () => {
       const mgr = new DownloadManager({ fetchImpl: fetch })
       const job = await mgr.start({ rootPath: tempRoot('downloads'), manifest: row.manifest(), gates: OPEN_GATES })
       expect((await waitForTerminal(mgr, job.jobId)).status).toBe('done')
+    })
+  })
+})
+
+// A drive in the FAT32 format ends a file at 4 GiB less one byte. Windows answers a write past that as a full drive
+// would (ENOSPC, measured), so a bigger model stopped there after 4 GB, said "check that it is not full", kept a .part
+// nothing could finish, and stopped again at once on every retry.
+describe('a drive that can hold no file of 4 GiB (FAT32)', () => {
+  const FOUR_GIB = 4_294_967_296
+  const G = 'gguf-bytes'
+  const P = 'mmproj-bytes'
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+  const onPlatform = (value: NodeJS.Platform): void => {
+    Object.defineProperty(process, 'platform', { value, configurable: true })
+  }
+  afterEach(() => {
+    Object.defineProperty(process, 'platform', platform)
+    setMainDataPlace('drive')
+  })
+
+  /** Declares `sizeBytes`; the bodies served are small, and no hash tells (a placeholder). */
+  const modelOf = (sizeBytes: number | null): ModelManifest => {
+    const m = downloadManifest()
+    return { ...m, download: { ...m.download!, sizeBytes } }
+  }
+  const bigVision = (projectorBytes: number | null): ModelManifest => {
+    const m = visionManifest(G, P)
+    return {
+      ...m,
+      download: { ...m.download!, sizeBytes: 5_000_000_000 },
+      mmproj: { ...m.mmproj!, download: { ...m.mmproj!.download!, sizeBytes: projectorBytes } }
+    }
+  }
+
+  // Asked of the drive before anything is requested, and only on Windows, where the answer was measured.
+  describe('before the download', () => {
+    let drive: LengthTest
+    beforeEach(() => {
+      onPlatform('win32')
+      seams.freeBytes = 9_000_000_000
+      drive = seams.length = { refuse: { set: 'ENOSPC' }, steps: [], path: null }
+    })
+
+    it.each<[string, LengthTest['refuse']]>([
+      ['no space, with 9 GB free', { set: 'ENOSPC' }],
+      ['file too big', { set: 'EFBIG' }],
+      ['no space, and the file then keeps its length', { set: 'ENOSPC', back: 'EIO' }]
+    ])('is refused before any job, audit or request, and leaves nothing behind (the drive says: %s)', async (_title, refuse) => {
+      drive.refuse = refuse
+      const m = modelOf(FOUR_GIB)
+      const root = tempRoot('downloads')
+      writeDriveFile(root, `${m.localPath}.part`, 'hello-')
+      const fetchSpy = vi.fn<FetchFn>()
+      const audit = vi.fn()
+      const mgr = new DownloadManager({ fetchImpl: fetchSpy, audit })
+      await expect(mgr.start({ rootPath: root, manifest: m, gates: OPEN_GATES })).rejects.toThrow(
+        tMain('main.download.fileTooBigForDrive')
+      )
+      expect(fetchSpy).not.toHaveBeenCalled()
+      expect(audit).not.toHaveBeenCalled()
+      expect(mgr.list()).toEqual([])
+      expect(mgr.activeJob()).toBeNull()
+      // Back to 0 before the close: a drive that took the length writes 4 GiB of zeros at the close, a minute on a stick.
+      expect(drive.steps).toEqual([FOUR_GIB, 0, 'close'])
+      expect(readdirSync(dirname(weightPath(root, m)))).toEqual([]) // the .part, which no retry could finish, is gone too
+    })
+
+    it('deletes only the .part of the file that is too big: the projector beside it keeps its own', async () => {
+      const m = bigVision(P.length)
+      const root = tempRoot('downloads')
+      writeDriveFile(root, `${m.localPath}.part`, 'hello-')
+      writeDriveFile(root, `${m.mmproj!.localPath}.part`, P.slice(0, 3))
+      const mgr = new DownloadManager({ fetchImpl: vi.fn<FetchFn>() })
+      await expect(mgr.start({ rootPath: root, manifest: m, gates: OPEN_GATES })).rejects.toThrow(
+        tMain('main.download.fileTooBigForDrive')
+      )
+      expect(existsSync(partOf(weightPath(root, m)))).toBe(false)
+      expect(readFileSync(partOf(mmprojPath(root, m)), 'utf8')).toBe(P.slice(0, 3))
+    })
+
+    it('a file left by a test that never finished (the app was killed) does not stop the next one, and goes', async () => {
+      const m = modelOf(FOUR_GIB)
+      const root = tempRoot('downloads')
+      const start = (): Promise<DownloadJob> =>
+        new DownloadManager({ fetchImpl: vi.fn<FetchFn>() }).start({ rootPath: root, manifest: m, gates: OPEN_GATES })
+      await expect(start()).rejects.toThrow(tMain('main.download.fileTooBigForDrive'))
+      writeFileSync(drive.path!, 'left behind')
+      await expect(start()).rejects.toThrow(tMain('main.download.fileTooBigForDrive'))
+      expect(readdirSync(dirname(weightPath(root, m)))).toEqual([])
+    })
+
+    it.each<[string, { manifest?: () => ModelManifest; given: () => void; steps: LengthTest['steps'] }]>([
+      ['the drive takes the length', { given: () => (drive.refuse = {}), steps: [FOUR_GIB, 0, 'close'] }],
+      ['the length fails for another reason', { given: () => (drive.refuse = { set: 'EINVAL' }), steps: [FOUR_GIB, 0, 'close'] }],
+      ['the length cannot be taken back', { given: () => (drive.refuse = { back: 'EIO' }), steps: [FOUR_GIB, 0, 'close'] }],
+      ['the test cannot make its file', { given: () => (drive.refuse = { open: 'EACCES', set: 'ENOSPC' }), steps: [] }],
+      // "No space" would say nothing there. The projector without a size keeps the room check out of the way.
+      ['less than 4 GiB is free', { manifest: () => bigVision(null), given: () => (seams.freeBytes = FOUR_GIB - 1), steps: [] }],
+      ['the free space cannot be read', { given: () => (seams.freeBytes = 'unreadable'), steps: [] }],
+      ['the file is one byte smaller', { manifest: () => modelOf(FOUR_GIB - 1), given: () => undefined, steps: [] }],
+      ['the manifest declares no size', { manifest: () => modelOf(null), given: () => undefined, steps: [] }],
+      ['the data is on the computer', { given: () => setMainDataPlace('computer'), steps: [] }],
+      ['the app runs on macOS', { given: () => onPlatform('darwin'), steps: [] }],
+      ['the app runs on Linux', { given: () => onPlatform('linux'), steps: [] }]
+    ])('goes on, and resumes a kept .part, when %s', async (_title, row) => {
+      row.given()
+      const m = (row.manifest ?? (() => modelOf(FOUR_GIB)))()
+      const root = tempRoot('downloads')
+      writeDriveFile(root, `${m.localPath}.part`, 'hello-')
+      const { fetch } = routedFetch({
+        'https://example.test/qwen3-4b.gguf': BODY,
+        'https://example.test/vl.gguf': G,
+        'https://example.test/vl-mmproj.gguf': P
+      })
+      const ranges: Array<string | null> = []
+      const mgr = new DownloadManager({
+        fetchImpl: (url, init) => {
+          ranges.push(new Headers(init?.headers).get('range'))
+          return fetch(url, init)
+        }
+      })
+      const job = await mgr.start({ rootPath: root, manifest: m, gates: OPEN_GATES })
+      expect((await waitForTerminal(mgr, job.jobId)).status).toBe('done')
+      expect(ranges[0]).toBe('bytes=6-')
+      expect(drive.steps).toEqual(row.steps)
+      expect(readdirSync(dirname(weightPath(root, m))).filter((name) => !name.endsWith('.gguf'))).toEqual([])
+    })
+  })
+
+  // Where nothing is asked beforehand, and for a drive that gave no answer: how the write stopped tells it.
+  describe('when the write stops at the limit', () => {
+    interface Stop {
+      error: { code?: string; path?: string }
+      partSize: number
+      free: number | 'unreadable'
+      sizeBytes?: number
+      place?: 'computer'
+    }
+    /** Runs a download whose file is on the drive when it fails as `stop` says. */
+    async function stopped(stop: Stop): Promise<{ job: DownloadJob; part: string; reasons: unknown[]; logged: unknown[] }> {
+      onPlatform('linux')
+      setMainDataPlace(stop.place ?? 'drive')
+      seams.freeBytes = 9_000_000_000
+      seams.verifyHook = async () => {
+        seams.partSize = stop.partSize
+        seams.freeBytes = stop.free
+        throw Object.assign(new Error(`${stop.error.code ?? 'connection reset'}`), stop.error)
+      }
+      const m = modelOf(stop.sizeBytes ?? 5_000_000_000)
+      const root = tempRoot('downloads')
+      const reasons: unknown[] = []
+      const logged: unknown[] = []
+      const mgr = new DownloadManager({
+        fetchImpl: bodyFetch(BODY),
+        audit: (_type, _message, meta) => reasons.push(meta.reason),
+        log: (_msg, meta) => logged.push(meta)
+      })
+      const { jobId } = await mgr.start({ rootPath: root, manifest: m, gates: OPEN_GATES })
+      return { job: await waitForTerminal(mgr, jobId), part: partOf(weightPath(root, m)), reasons, logged }
+    }
+    /** What FAT32 left on Windows, measured: 64 KiB under the limit, and gigabytes free. */
+    const FAT32: Stop = { error: { code: 'ENOSPC' }, partSize: 4_294_901_760, free: 5_129_650_176 }
+
+    it.each<[string, Stop]>([
+      ['no space, with gigabytes free (Windows)', FAT32],
+      ['file too big (macOS, Linux), whatever is free', { error: { code: 'EFBIG' }, partSize: FOUR_GIB - 1, free: 0 }]
+    ])('says what the drive cannot do and deletes the .part: %s', async (_title, stop) => {
+      const { job, part, reasons, logged } = await stopped(stop)
+      expect(job.status).toBe('failed')
+      expect(job.error).toBe(tMain('main.download.fileTooBigForDrive'))
+      expect(existsSync(part)).toBe(false)
+      expect(reasons.at(-1)).toBe('write')
+      expect(logged).toContainEqual(expect.objectContaining({ error: `Error: ${stop.error.code}` }))
+    })
+
+    it.each<[string, Stop]>([
+      ['the drive is full', { ...FAT32, free: 49_152 }],
+      ['the free space cannot be read', { ...FAT32, free: 'unreadable' }],
+      ['the file stopped further below the limit', { ...FAT32, partSize: FOUR_GIB - 1_048_577 }],
+      ['the file is past the limit already', { ...FAT32, partSize: FOUR_GIB }],
+      ['the model needs no file of that size', { ...FAT32, sizeBytes: FOUR_GIB - 1 }],
+      ['the data is on the computer', { ...FAT32, place: 'computer' }],
+      ['the .part is locked by another program', { ...FAT32, error: { code: 'EACCES', path: 'D:\\models\\w.gguf.part' } }]
+    ])('stays the general drive failure and keeps the .part when %s', async (_title, stop) => {
+      const { job, part } = await stopped(stop)
+      expect(job.error).toBe(tMain('main.download.writeFailed'))
+      expect(readFileSync(part, 'utf8')).toBe(BODY)
+    })
+
+    it('a connection that drops right there keeps the .part and its promise', async () => {
+      const { job, part } = await stopped({ ...FAT32, error: {} })
+      expect(job.error).toBe(tMain('main.download.interrupted', { reason: 'connection reset' }))
+      expect(readFileSync(part, 'utf8')).toBe(BODY)
+    })
+
+    it('a .part that cannot be deleted changes nothing in what the job says', async () => {
+      seams.rmHook = async () => {
+        throw Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' })
+      }
+      const { job, part } = await stopped(FAT32)
+      expect(job.status).toBe('failed')
+      expect(job.error).toBe(tMain('main.download.fileTooBigForDrive'))
+      expect(readFileSync(part, 'utf8')).toBe(BODY)
     })
   })
 })

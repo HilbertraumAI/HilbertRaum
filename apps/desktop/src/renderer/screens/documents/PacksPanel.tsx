@@ -189,6 +189,10 @@ export function PacksPanel({ onAskPack }: Props = {}): JSX.Element {
     }
   }
 
+  async function onInstallTools(): Promise<void> {
+    if (await toolsInstall.request()) setToolsDialogOpen(true)
+  }
+
   // The typed add-result DTO (#301 P5, finding L1, plan §9.19 (c)3): 'cancelled' does nothing;
   // 'success' toasts + refreshes; 'partial' refreshes AND banners the generic mixed-add copy
   // (the added packs are real — they just aren't the whole story); 'failure' banners the
@@ -289,6 +293,9 @@ export function PacksPanel({ onAskPack }: Props = {}): JSX.Element {
 
   // #958: the interface language's order, not SQLite's NOCASE order (A-Z only folding). Display only.
   const sortedPacks = useMemo(() => inNameOrder(packs ?? [], lang, (p) => p.title), [packs, lang])
+  const toolsReason = !toolsInstall.live && toolsInstall.blockedReason && (
+    <p className="hint">{toolsInstall.blockedReason}</p>
+  )
   const loaded = packs != null
   const hasPacks = packs != null && packs.length > 0
   const addButton = (
@@ -304,7 +311,14 @@ export function PacksPanel({ onAskPack }: Props = {}): JSX.Element {
 
       {/* First run (§11.16): the tools-missing notice is a setup card — a title, the plain
           explanation, and the one primary action. The consent dialog itself is unchanged
-          (`KnowledgePackToolsDialog`: size, license, source, the acknowledgement). */}
+          (`KnowledgePackToolsDialog`: size, license, source, the acknowledgement). #1105: the
+          action is disabled while downloads are blocked or the tools' details are missing, with
+          the hook's error and reason under it. Without a build of the tools for this computer the
+          action and the reason are left out (#1137). After a failed read it stays enabled and reads
+          the details again; a refused Cancel shows there too, while the install runs on (#1137).
+          The error's live region is always mounted: a region inserted already holding its text is
+          missed (#151 D-5). The reason moves into it only after a press that found downloads
+          blocked; from the start it would be read out at every opening. */}
       {!toolsInstalled && (
         <div className="card packs-setup">
           <div className="packs-setup-title">{t('packs.setup.title')}</div>
@@ -329,20 +343,39 @@ export function PacksPanel({ onAskPack }: Props = {}): JSX.Element {
               </Button>
             </div>
           ) : toolsInstall.job?.status === 'failed' ? (
-            <div className="download-progress">
+            <>
               <p className="hint">{t('packs.tools.failed')}</p>
               {toolsInstall.job.error && <p className="hint">{toolsInstall.job.error}</p>}
-              <Button size="sm" variant="primary" onClick={() => setToolsDialogOpen(true)}>
-                {t('models.engine.retry')}
-              </Button>
-            </div>
-          ) : (
+              {/* Below the lines, not beside them, so that the reason under it stays with it (#1137). */}
+              <div className="actions">
+                <Button
+                  size="sm"
+                  variant="primary"
+                  disabled={!toolsInstall.canRequest}
+                  title={toolsInstall.blockedReason ?? undefined}
+                  onClick={() => void onInstallTools()}
+                >
+                  {t('models.engine.retry')}
+                </Button>
+              </div>
+            </>
+          ) : toolsInstall.noBuild ? null : (
             <div className="actions">
-              <Button variant="primary" onClick={() => setToolsDialogOpen(true)}>
+              <Button
+                variant="primary"
+                disabled={!toolsInstall.canRequest}
+                title={toolsInstall.blockedReason ?? undefined}
+                onClick={() => void onInstallTools()}
+              >
                 {t('packs.tools.install')}
               </Button>
             </div>
           )}
+          <div role="status">
+            {toolsInstall.error && <p className="hint error">{toolsInstall.error}</p>}
+            {toolsInstall.reasonAnnounced && toolsReason}
+          </div>
+          {!toolsInstall.reasonAnnounced && toolsReason}
         </div>
       )}
 

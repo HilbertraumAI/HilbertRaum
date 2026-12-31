@@ -4,6 +4,7 @@ import { RUNTIME_POLL_MS } from '../lib/polling'
 import { localizeServerCopy } from '../lib/displayMap'
 import { useEngineProblems } from '../lib/useEngineProblems'
 import { useT } from '../i18n'
+import { tNodes } from '../i18nNodes'
 import type {
   AppStatus,
   DocumentInfo,
@@ -401,20 +402,10 @@ export function HomeScreen({ onNavigate, onTryImport }: Props): JSX.Element {
             <p key={i}>{localizeServerCopy(t, note)}</p>
           ))}
           {/* The "docs" folder name is a literal embedded in the localized sentence via a
-              {folder} placeholder (audit L9) — splitting on it lets us bold the name without
-              hardcoding English word order around a raw <strong>docs</strong>. */}
-          <p>
-            {(() => {
-              const [before, after = ''] = t('home.preflight.continue').split('{folder}')
-              return (
-                <>
-                  {before}
-                  <strong>docs</strong>
-                  {after}
-                </>
-              )
-            })()}
-          </p>
+              {folder} placeholder (audit L9), so that it can be bold without hardcoding English
+              word order around it. With the data on the computer there is no such folder, so that
+              form of the text has no placeholder (#1146). */}
+          <p>{tNodes(t, 'home.preflight.continue', { folder: <strong>docs</strong> })}</p>
         </Banner>
       )}
 
