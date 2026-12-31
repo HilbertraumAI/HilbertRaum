@@ -73,8 +73,9 @@ describe('the question where to keep the data (#1146)', () => {
     expect(heading()).toBeInTheDocument()
     expect(screen.queryByText(/welcome/i)).not.toBeInTheDocument()
 
-    expect(button(DRIVE)).toHaveAccessibleDescription(/^In E:\\\. HilbertRaum creates .* other Windows computers\.$/)
-    expect(button(COMPUTER)).toHaveAccessibleDescription(/^The drive then holds only the app\./)
+    // Who hears only the buttons hears with each that the choice stays.
+    expect(button(DRIVE)).toHaveAccessibleDescription(/^In E:\\\. HilbertRaum creates .* other Windows computers\. You can’t switch later/)
+    expect(button(COMPUTER)).toHaveAccessibleDescription(/^The drive then holds only the app\. .* You can’t switch later/)
     // Neither is suggested by its look.
     expect(document.querySelectorAll('.btn.primary')).toHaveLength(0)
   })

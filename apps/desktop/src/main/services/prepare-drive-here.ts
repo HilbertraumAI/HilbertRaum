@@ -14,9 +14,10 @@ import { appendUpdateLogLine } from './updates/update-log'
 // Two files make a prepared drive, the two that `prepare-drive` writes: `config/policy.json`, then `config/drive.json`,
 // the marker every later start looks for. The policy goes first: a marker without a readable policy reads as a drive that
 // lost its rules, and the app then refuses every model download (`services/policy.ts`). The rename that gives the marker
-// its name is the commit point. What fails before it leaves no prepared drive, and the next try reads what is there;
-// after it the drive's own files are copied from the app (the start files, the guides, the licence, the model list), and
-// a file that can't be written is counted, never a reason to undo the choice.
+// its name is the commit point. What fails before it leaves no prepared drive, and the next try reads what is there. A
+// marker that can't be read back is taken away again. After it the drive's own files are copied from the app (the start
+// files, the guides, the licence, the model list), and a file that can't be written is counted, never a reason to undo
+// the choice.
 //
 // Nothing of the user's is overwritten or removed: a file that is not one of the two, or not recognisably what a broken
 // write of this module left, ends the call before the first write. `config` must be a real folder, never a link, so
@@ -105,15 +106,18 @@ export async function readConfigState(
 /** `<name>.<process id>.<8 random hex digits>.tmp`: a name nothing else has. */
 const workName = (name: string): string => `${name}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`
 
-/** Takes away a file this module made. A scanner may still hold a new file on Windows, so for a second it is tried again;
- *  one that stays is a small file with a name of ours. */
+/** On Windows a scanner may still hold a file that was just made: a second in all, a tenth of one between two tries. */
+const TRIES = 10
+const PAUSE_MS = 100
+
+/** Takes away a file this module made, where it can. */
 async function removeOwn(fs: ReconcileFileSystem, path: string): Promise<void> {
-  for (let tries = 0; tries < 10; tries++) {
+  for (let tries = 0; tries < TRIES; tries++) {
     try {
       return await fs.unlink(path)
     } catch (error) {
       if (!['EPERM', 'EACCES', 'EBUSY'].includes((error as NodeJS.ErrnoException | null)?.code ?? '')) return
-      await sleep(100)
+      await sleep(PAUSE_MS)
     }
   }
 }
@@ -144,27 +148,36 @@ export async function prepareDriveHere(input: PrepareInput, fs: ReconcileFileSys
   const replaced: string[] = []
   let step: SetUpStep = 'probe'
 
-  /** Puts one of the two files in place, through a work file and a rename, unless a sound one is there. */
-  const place = async (file: ConfigFile, value: object): Promise<void> => {
+  /** Puts one of the two files in place, through a work file and a rename, unless a sound one is there. Whether it did. */
+  const place = async (file: ConfigFile, value: object): Promise<boolean> => {
     const key = file === POLICY ? 'policy' : 'marker'
     const now = async (): Promise<FileState> => (await readConfigState(input, fs))[key]
     const before = await now()
     if (before === 'other') throw new Taken()
-    if (before === 'sound') return
+    if (before === 'sound') return false
     const work = join(config, workName(file))
     await writeNew(fs, work, bytesOf(value))
     try {
       // Another account may have set the same drive up while the work file was written: what it put there stays.
-      if ((await now()) !== before) return
+      if ((await now()) !== before) return false
       await fs.rename(work, join(config, file))
       if (before === 'torn') replaced.push(file)
+      return true
     } finally {
       await removeOwn(fs, work) // after the rename there is none
     }
   }
   /** Reads a file back before anything rests on it. */
   const check = async (key: keyof ConfigState): Promise<void> => {
-    if ((await readConfigState(input, fs))[key] !== 'sound') throw new Error('not what was written')
+    for (let tries = 1; ; tries++) {
+      try {
+        if ((await readConfigState(input, fs))[key] !== 'sound') throw new Error('not what was written')
+        return
+      } catch (error) {
+        if (tries === TRIES) throw error
+        await sleep(PAUSE_MS)
+      }
+    }
   }
 
   try {
@@ -193,9 +206,16 @@ export async function prepareDriveHere(input: PrepareInput, fs: ReconcileFileSys
     }
     if (marker === 'missing' || marker === 'torn') {
       step = 'marker'
-      await place(MARKER, buildDriveJson())
+      const ours = await place(MARKER, buildDriveJson())
       step = 'marker-check'
-      await check('marker')
+      try {
+        await check('marker')
+      } catch (error) {
+        // The answer is "could not be set up", and the user may choose the computer now. With the marker left there, the
+        // next start would use the drive all the same and not open that workspace.
+        if (ours) await removeOwn(fs, join(config, MARKER))
+        throw error
+      }
     }
   } catch (error) {
     return error instanceof Taken ? { kind: 'taken' } : { kind: 'failed', step, error, replaced }

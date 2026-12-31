@@ -215,6 +215,12 @@ describe('the question at the first start: when it is asked (#1146)', () => {
       onWindows('E:\\Dropbox'),
       { files: { 'C:\\Users\\Ada\\AppData\\Roaming\\Dropbox\\info.json': '{"personal":{"path":"E:\\\\Dropbox"}}' } }
     ],
+    ['Windows: the letter Google Drive makes', onWindows('K:\\My Drive\\app'), { files: { 'K:\\.shortcut-targets-by-id/': '' } }],
+    [
+      'Windows: a folder that is a link to Google Drive’s letter',
+      onWindows('E:\\app'),
+      { links: { 'E:\\app': 'K:\\My Drive\\app' }, files: { 'K:\\.shortcut-targets-by-id/': '' } }
+    ],
     ['Linux: the home folder, a link to the other drive', onLinux('/media/ada/STICK/home/app'), { links: { '/home/ada': '/media/ada/STICK/home' } }],
     ['Linux: the desktop, moved to the other drive', onLinux('/media/ada/STICK/Desk', LINUX_APP, { knownFolder: () => '/media/ada/STICK/Desk' }), {}]
   ])('is not asked in one of the user’s own folders: %s', async (_name, input, disk) => {
@@ -225,6 +231,7 @@ describe('the question at the first start: when it is asked (#1146)', () => {
     ['the folder can’t be read', onWindows(), { refused: ['E:\\'] }],
     ['the desktop can’t be read', onWindows(), { refused: [windowsKnown.desktop] }],
     ['Dropbox’s settings can’t be read', onWindows(), { refused: ['C:\\Users\\Ada\\AppData\\Roaming\\Dropbox\\info.json'] }],
+    ['whether it is Google Drive’s letter can’t be read', onWindows('E:\\app'), { refused: ['E:\\.shortcut-targets-by-id'] }],
     [
       'the system does not say where Documents is',
       onWindows('E:\\', WINDOWS_APP, {
@@ -246,6 +253,34 @@ describe('the question at the first start: when it is asked (#1146)', () => {
     const redirected = onWindows('E:\\', WINDOWS_APP, { knownFolder: () => share })
     expect(await asked(redirected, { silent: [share] }, { timeLimitMs: hangBudgetMs(2_000) })).toMatchObject({ kind: 'ask' })
   })
+
+  // Windows answers this one while the app stands still, so a server behind the folder would hold the window up each time.
+  it.each<[string, (name: KnownFolder) => string, readonly KnownFolder[], object | null]>([
+    ['its answers', (name) => windowsKnown[name], ['desktop', 'documents', 'downloads'], { kind: 'ask' }],
+    [
+      'its failure',
+      () => {
+        throw new Error("Failed to get 'desktop' path")
+      },
+      ['desktop'],
+      null
+    ]
+  ])('asks Windows once in a run where the user’s own folders are, and keeps %s', async (_name, knownFolder, once, answer) => {
+    const names: KnownFolder[] = []
+    const input = onWindows('E:\\', WINDOWS_APP, {
+      knownFolder: (name) => {
+        names.push(name)
+        return knownFolder(name)
+      }
+    })
+    const service = createPlaceQuestion(input, madeUp({ files: { [`E:\\${WINDOWS_APP}`]: 'app' } }))!
+    for (let n = 0; n < 2; n++) {
+      const question = await service.ask()
+      if (answer === null) expect(question).toBeNull()
+      else expect(question).toMatchObject(answer)
+    }
+    expect(names).toEqual(once)
+  })
 })
 
 describe('the question at the first start: whether the drive answer can be given (#1146)', () => {
@@ -266,7 +301,14 @@ describe('the question at the first start: whether the drive answer can be given
     ['another program’s config folder', onWindows(), { 'E:\\config\\settings.ini': 'x' }],
     ['a folder where a config file goes', onWindows(), { 'E:\\config\\policy.json/': '' }],
     ['another policy', onWindows(), { 'E:\\config\\policy.json': '{"network":{"allow_model_downloads":false}}' }],
-    ['a policy file that is no JSON and not ours', onWindows(), { 'E:\\config\\policy.json': 'network: off' }]
+    ['a policy file that is no JSON and not ours', onWindows(), { 'E:\\config\\policy.json': 'network: off' }],
+    ['a file the copy of the drive’s own files would take for its work file', onWindows(), { 'E:\\LICENSE.tmp': 'x' }],
+    [
+      'the same in the other case, beside a workspace',
+      onWindows(),
+      { 'E:\\read me first.TXT.tmp': 'x', 'E:\\workspace\\hilbertraum.sqlite.enc': 'x' }
+    ],
+    ['an unencrypted database without its key file, which the app would not open', onWindows(), { 'E:\\workspace\\hilbertraum.sqlite': 'x' }]
   ])('can’t be given, and names the right app file, with %s', async (_name, input, files) => {
     expect(await drive(input, { files })).toEqual(off(WINDOWS_APP))
   })
@@ -280,7 +322,7 @@ describe('the question at the first start: whether the drive answer can be given
   })
 
   it.each<[string, PlaceQuestionInput, Record<string, string>]>([
-    ['files of the user’s own beside the app', onWindows(), { 'E:\\Holiday\\a.jpg': 'x', 'E:\\notes.txt': 'x' }],
+    ['files of the user’s own beside the app', onWindows(), { 'E:\\Holiday\\a.jpg': 'x', 'E:\\notes.txt': 'x', 'E:\\notes.tmp': 'x' }],
     ['the app files of the other systems', onWindows(), { [`E:\\${LINUX_APP}`]: 'app', [`E:\\HilbertRaum-${VERSION}-mac-arm64.app.zip`]: 'app' }],
     ['empty folders with HilbertRaum’s names', onWindows(), { 'E:\\models/': '', 'E:\\logs/': '', 'E:\\config/': '' }],
     ['what an earlier try left', onWindows(), { 'E:\\config\\policy.json': OWN_POLICY, 'E:\\config\\drive.json.4711.0a1b2c3d.tmp': '{' }],
@@ -295,13 +337,18 @@ describe('the question at the first start: whether the drive answer can be given
     expect(await drive(input, { app: `E:\\HILBERTRAUM-${VERSION}-portable.exe` })).toEqual({ offered: true })
   })
 
-  it.each(['hilbertraum.sqlite.enc', 'hilbertraum.sqlite'])('can be given beside a workspace, and says so (%s)', async (name) => {
+  it.each(['hilbertraum.sqlite.enc', 'hilbertraum.sqlite'])('can be given beside a workspace, however full the drive is, and says so (%s)', async (name) => {
     // Its folders are full, and they are HilbertRaum's own.
-    const files = { [`E:\\workspace\\${name}`]: 'x', 'E:\\workspace\\documents\\a.enc': 'x', 'E:\\models\\chat\\a.gguf': 'x' }
-    expect(await asked(onWindows(), { files })).toMatchObject({ holdsWorkspace: true, drive: { offered: true } })
+    const files = {
+      'E:\\config\\workspace.json': '{}',
+      [`E:\\workspace\\${name}`]: 'x',
+      'E:\\workspace\\documents\\a.enc': 'x',
+      'E:\\models\\chat\\a.gguf': 'x'
+    }
+    expect(await asked(onWindows(), { files, free: 0 })).toMatchObject({ holdsWorkspace: true, drive: { offered: true } })
   })
 
-  it('needs 2 GB of free space', async () => {
+  it('needs 2 GB of free space for a new workspace', async () => {
     expect(await drive(onWindows(), { free: PLACE_MIN_FREE_BYTES })).toEqual({ offered: true })
     expect(await drive(onWindows(), { free: PLACE_MIN_FREE_BYTES - 1_000 })).toEqual({
       offered: false,
