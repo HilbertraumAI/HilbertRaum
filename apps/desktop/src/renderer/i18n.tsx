@@ -13,11 +13,13 @@ import {
   t,
   tCount,
   type CountMessageKey,
+  type DataPlace,
   type MessageKey,
   type MessageParams,
   type UiLanguage,
   type UiLanguageSetting
 } from '@shared/i18n'
+import type { DataPlaceInfo } from '@shared/types'
 
 // Renderer-side language resolution (i18n record §3.2, D-L2/D-L3) — the theme.ts
 // pattern: settings live in the possibly-encrypted DB and are unreadable pre-unlock,
@@ -48,6 +50,16 @@ function writeMirror(lang: UiLanguage): void {
   }
 }
 
+// #1146: where this start's data lies, as main told it with the first workspace state. The provider holds it for every
+// screen; this copy serves the one text rendered outside the provider (main.tsx's last-resort error screen). In memory
+// only, never mirrored like the language: the same computer can start from a drive today and without one tomorrow.
+let toldPlace: DataPlace = 'drive'
+
+/** Where the data lies, for a lookup outside the provider: `drive` until main has told it. */
+export function currentDataPlace(): DataPlace {
+  return toldPlace
+}
+
 /** Pre-unlock language: the mirror if present, else the OS (browser) locale. */
 export function resolvePreUnlockLanguage(): UiLanguage {
   return readMirror() ?? resolveUiLanguage('system', navigator.language)
@@ -64,6 +76,10 @@ export interface I18n {
    * Updates `<html lang>` + the localStorage mirror alongside the rendered language.
    */
   applyLanguageSetting: (setting: UiLanguageSetting) => void
+  /** Where the data lies (#1146), or null before main has told it (`t` then words a text as on a drive). */
+  dataPlace: DataPlaceInfo | null
+  /** Take over what main told: `t`/`tCount` show the `@computer` form of a text while the data is on the computer. */
+  applyDataPlace: (info: DataPlaceInfo) => void
 }
 
 function applyResolved(setting: UiLanguageSetting): UiLanguage {
@@ -73,21 +89,34 @@ function applyResolved(setting: UiLanguageSetting): UiLanguage {
   return lang
 }
 
-function bind(lang: UiLanguage, applyLanguageSetting: (s: UiLanguageSetting) => void): I18n {
+function bind(
+  lang: UiLanguage,
+  dataPlace: DataPlaceInfo | null,
+  appliers: Pick<I18n, 'applyLanguageSetting' | 'applyDataPlace'>
+): I18n {
+  const place = dataPlace?.place
   return {
     lang,
-    t: (key, params) => t(lang, key, params),
-    tCount: (keyBase, count, params) => tCount(lang, keyBase, count, params),
-    applyLanguageSetting
+    t: (key, params) => t(lang, key, params, place),
+    tCount: (keyBase, count, params) => tCount(lang, keyBase, count, params, place),
+    dataPlace,
+    ...appliers
   }
+}
+
+function tellPlace(info: DataPlaceInfo): void {
+  toldPlace = info.place
 }
 
 // Default value so components render standalone (component tests without the
 // provider): a working ENGLISH binding. applyLanguageSetting still maintains
 // <html lang> + the mirror, but cannot re-render — only the provider can.
 const I18nContext = createContext<I18n>(
-  bind('en', (setting) => {
-    applyResolved(setting)
+  bind('en', null, {
+    applyLanguageSetting: (setting) => {
+      applyResolved(setting)
+    },
+    applyDataPlace: tellPlace
   })
 )
 
@@ -100,6 +129,7 @@ export function I18nProvider({ children }: { children: ReactNode }): JSX.Element
   // Initial language = the pre-unlock resolution, so the gate (and the first paint)
   // is already in the right language with zero stored state on a German OS.
   const [lang, setLang] = useState<UiLanguage>(resolvePreUnlockLanguage)
+  const [dataPlace, setDataPlace] = useState<DataPlaceInfo | null>(null)
 
   // Keep <html lang> in step with whatever is rendered (the pre-unlock value too).
   // The mirror is only written on an explicit applyLanguageSetting — a resolved
@@ -117,8 +147,17 @@ export function I18nProvider({ children }: { children: ReactNode }): JSX.Element
     []
   )
 
-  // `value` still re-binds on `lang` so `t`/`tCount` render in the current language; only the
-  // applier's identity is pinned.
-  const value = useMemo(() => bind(lang, applyLanguageSetting), [lang, applyLanguageSetting])
+  // #1146: identity-stable for the same reason.
+  const applyDataPlace = useCallback((info: DataPlaceInfo) => {
+    tellPlace(info)
+    setDataPlace(info)
+  }, [])
+
+  // `value` still re-binds on `lang` so `t`/`tCount` render in the current language (and on the place, told once per
+  // start); only the appliers' identity is pinned.
+  const value = useMemo(
+    () => bind(lang, dataPlace, { applyLanguageSetting, applyDataPlace }),
+    [lang, dataPlace, applyLanguageSetting, applyDataPlace]
+  )
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>
 }
