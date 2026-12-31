@@ -2682,6 +2682,43 @@ export const de: Record<keyof typeof en, string> = {
     'HilbertRaum von diesem Laufwerk startest, öffnet es stattdessen den Arbeitsbereich des ' +
     'Laufwerks. Um den anderen zu öffnen, beende HilbertRaum zuerst, kopiere dann die App-Datei ' +
     'in einen Ordner auf diesem Computer, zum Beispiel auf den Desktop, und starte sie dort.',
+  'gate.place.title': 'Wo soll HilbertRaum deine Daten speichern?',
+  'gate.place.intro':
+    'HilbertRaum speichert deine Chats, deine Dokumente und die KI-Modelle an einem Ort.',
+  'gate.place.drive.detail':
+    'In {folder}. HilbertRaum legt dort seine Ordner und Dateien an. Auf einem USB-Stick oder ' +
+    'einer externen Festplatte kommen deine Daten dann mit der App an andere {system}-Computer ' +
+    'mit.',
+  'gate.place.drive.detailHoldsWorkspace':
+    'In {folder}. In diesem Ordner liegt bereits ein HilbertRaum-Arbeitsbereich. Wenn du ihn ' +
+    'wählst, öffnet HilbertRaum diesen Arbeitsbereich.',
+  'gate.place.drive.label': 'Neben der App, auf diesem Laufwerk',
+  'gate.place.drive.off':
+    'Um deine Daten auf diesem Laufwerk zu speichern, leg die App-Datei unter dem Namen {name} ' +
+    'in einen neuen, leeren Ordner auf dem Laufwerk und starte sie dort.',
+  'gate.place.drive.tooSmall':
+    'Auf diesem Laufwerk ist zu wenig Speicherplatz frei: {free} sind frei, HilbertRaum braucht ' +
+    'mindestens {needed}.',
+  'gate.place.computer.detail':
+    'Auf dem Laufwerk liegt dann nur die App. Deine Daten bleiben auf diesem Computer und ' +
+    'wandern nicht mit dem Laufwerk mit.',
+  'gate.place.computer.label': 'In meinem Benutzerkonto auf diesem Computer',
+  'gate.place.later':
+    'Später lässt sich das in der App nicht mehr umstellen: HilbertRaum verschiebt keine Daten ' +
+    'von einem Ort an den anderen.',
+  'gate.place.working': 'Laufwerk wird eingerichtet…',
+  'gate.place.error.notWritable':
+    'HilbertRaum kann nicht in {folder} schreiben und kann deine Daten deshalb dort nicht ' +
+    'speichern. Prüf, ob das Laufwerk schreibgeschützt ist (manche USB-Sticks und SD-Karten ' +
+    'haben einen kleinen Schreibschutzschalter) und ob du dort Ordner anlegen darfst. Versuch es ' +
+    'dann noch einmal oder wähle diesen Computer.',
+  'gate.place.error.other':
+    'Das Laufwerk konnte nicht eingerichtet werden. Versuch es noch einmal oder wähle diesen ' +
+    'Computer.',
+  'gate.place.done.text':
+    'Das Laufwerk ist eingerichtet. Beende HilbertRaum und starte es noch einmal auf demselben ' +
+    'Weg. Dann speichert es deine Daten auf diesem Laufwerk.',
+  'gate.place.done.quit': 'HilbertRaum beenden',
   'gate.updates.link': 'Updates und Hilfe…',
   'gate.updates.title': 'Updates und Hilfe',
   'gate.updates.intro':

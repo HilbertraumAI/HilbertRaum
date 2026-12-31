@@ -2697,6 +2697,42 @@ export const pl: UiCatalog<'pl'> = {
     'HilbertRaum z tego dysku, zamiast niego otwiera się obszar roboczy z dysku. Aby otworzyć ' +
     'obszar roboczy z komputera, najpierw zamknij aplikację HilbertRaum, potem skopiuj plik ' +
     'aplikacji do folderu na tym komputerze, na przykład na pulpit, i uruchom aplikację stamtąd.',
+  'gate.place.title': 'Gdzie HilbertRaum ma przechowywać twoje dane?',
+  'gate.place.intro':
+    'HilbertRaum przechowuje twoje czaty i dokumenty oraz modele AI w jednym miejscu.',
+  'gate.place.drive.detail':
+    'W folderze {folder}. HilbertRaum utworzy tam swoje foldery i pliki. Jeśli ten folder jest ' +
+    'na pamięci USB lub dysku zewnętrznym, możesz zabierać swoje dane razem z aplikacją i używać ' +
+    'ich na innych komputerach z systemem {system}.',
+  'gate.place.drive.detailHoldsWorkspace':
+    'W folderze {folder}. W tym folderze jest już obszar roboczy aplikacji HilbertRaum. Jeśli ' +
+    'wybierzesz ten folder, HilbertRaum otworzy ten obszar roboczy.',
+  'gate.place.drive.label': 'Obok aplikacji, na tym dysku',
+  'gate.place.drive.off':
+    'Aby przechowywać swoje dane na tym dysku, umieść plik aplikacji pod nazwą {name} w nowym, ' +
+    'pustym folderze na dysku i uruchom aplikację stamtąd.',
+  'gate.place.drive.tooSmall':
+    'Na tym dysku jest za mało wolnego miejsca: dostępne jest {free}, a HilbertRaum potrzebuje ' +
+    'co najmniej {needed}.',
+  'gate.place.computer.detail':
+    'Na dysku jest wtedy tylko aplikacja. Twoje dane zostają na tym komputerze i nie są ' +
+    'przenoszone razem z dyskiem.',
+  'gate.place.computer.label': 'Na tym komputerze, na moim koncie użytkownika',
+  'gate.place.later':
+    'Później nie da się tego zmienić w aplikacji: HilbertRaum nie przenosi danych z jednego ' +
+    'miejsca w drugie.',
+  'gate.place.working': 'Konfigurowanie dysku…',
+  'gate.place.error.notWritable':
+    'HilbertRaum nie może zapisywać w folderze {folder}, więc nie może przechowywać tam twoich ' +
+    'danych. Sprawdź, czy dysk nie jest zabezpieczony przed zapisem (niektóre pamięci USB i ' +
+    'karty SD mają mały przełącznik blokady) i czy możesz tworzyć tam foldery, a potem spróbuj ' +
+    'ponownie albo wybierz ten komputer.',
+  'gate.place.error.other':
+    'Nie udało się skonfigurować dysku. Spróbuj ponownie albo wybierz ten komputer.',
+  'gate.place.done.text':
+    'Dysk jest skonfigurowany. Zamknij aplikację HilbertRaum i uruchom ją ponownie w ten sam ' +
+    'sposób. Będzie wtedy przechowywać twoje dane na tym dysku.',
+  'gate.place.done.quit': 'Zamknij aplikację HilbertRaum',
   'gate.updates.link': 'Aktualizacje i pomoc…',
   'gate.updates.title': 'Aktualizacje i pomoc',
   'gate.updates.intro': 'Tutaj możesz zainstalować aktualizację bez odblokowywania obszaru roboczego.',

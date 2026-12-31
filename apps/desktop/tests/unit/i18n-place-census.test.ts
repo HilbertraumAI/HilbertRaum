@@ -41,6 +41,19 @@ const KEEPS: readonly { readonly reason: string; readonly keys: readonly string[
     ]
   },
   {
+    reason: 'the question where to keep the data: it names the other drive the app was started from, with the data not there yet',
+    keys: [
+      'gate.place.drive.label',
+      'gate.place.drive.off',
+      'gate.place.drive.tooSmall',
+      'gate.place.computer.detail',
+      'gate.place.working',
+      'gate.place.error.notWritable',
+      'gate.place.error.other',
+      'gate.place.done.text'
+    ]
+  },
+  {
     reason: 'drives in general, or the drive a knowledge-pack file lies on',
     keys: [
       'models.noChecksum.hint',
@@ -113,6 +126,10 @@ const KEEPS_IN: readonly { readonly reason: string; readonly keys: Readonly<Reco
       'settings.workspace.plaintextHint': ['de'],
       'settings.workspace.encryptedHint': ['tr']
     }
+  },
+  {
+    reason: 'the question where to keep the data, English "an external disk": drives of that kind in general',
+    keys: { 'gate.place.drive.detail': ['es', 'fr', 'it', 'nl', 'pl', 'tr', 'ru', 'uk'] }
   },
   {
     reason: 'names "the drive’s policy", which only a prepared drive has, and shows only where that policy acts',

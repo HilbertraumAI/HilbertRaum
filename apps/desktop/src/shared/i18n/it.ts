@@ -2704,6 +2704,41 @@ export const it: UiCatalog<'it'> = {
     'questa unità, si apre invece l’area di lavoro dell’unità. Per aprire quella del computer, ' +
     'chiudi prima HilbertRaum, poi copia il file dell’app in una cartella di questo computer, ' +
     'per esempio sul desktop, e avvia l’app da lì.',
+  'gate.place.title': 'Dove vuoi che HilbertRaum conservi i tuoi dati?',
+  'gate.place.intro':
+    'HilbertRaum conserva le tue chat, i tuoi documenti e i modelli IA in un unico posto.',
+  'gate.place.drive.detail':
+    'In {folder}. HilbertRaum crea lì le sue cartelle e i suoi file. Su una chiavetta USB o ' +
+    'un’unità esterna, i tuoi dati seguono poi l’app su altri computer con {system}.',
+  'gate.place.drive.detailHoldsWorkspace':
+    'In {folder}. Questa cartella contiene già un’area di lavoro di HilbertRaum. Se la scegli, ' +
+    'HilbertRaum apre quell’area di lavoro.',
+  'gate.place.drive.label': 'Accanto all’app, su questa unità',
+  'gate.place.drive.off':
+    'Per conservare i tuoi dati su questa unità, metti il file dell’app, con il nome {name}, in ' +
+    'una cartella nuova e vuota dell’unità e avvia l’app da lì.',
+  'gate.place.drive.tooSmall':
+    'Su questa unità non c’è abbastanza spazio libero (libero: {free}; HilbertRaum richiede ' +
+    'almeno {needed}).',
+  'gate.place.computer.detail':
+    'In questo caso l’unità contiene solo l’app. I tuoi dati restano su questo computer e non ' +
+    'seguono l’unità.',
+  'gate.place.computer.label': 'Nel mio account utente su questo computer',
+  'gate.place.later':
+    'In seguito non potrai modificare questa scelta nell’app: HilbertRaum non sposta i dati da ' +
+    'un posto all’altro.',
+  'gate.place.working': 'Configurazione dell’unità…',
+  'gate.place.error.notWritable':
+    'HilbertRaum non riesce a scrivere in {folder}, quindi non può conservare lì i tuoi dati. ' +
+    'Controlla che l’unità non sia protetta da scrittura (alcune chiavette USB e schede SD hanno ' +
+    'un piccolo interruttore di blocco) e che tu possa creare cartelle in quella posizione, poi ' +
+    'riprova oppure scegli questo computer.',
+  'gate.place.error.other':
+    'Non è stato possibile configurare l’unità. Riprova oppure scegli questo computer.',
+  'gate.place.done.text':
+    'L’unità è configurata. Chiudi HilbertRaum e avvialo di nuovo allo stesso modo. Da quel ' +
+    'momento conserverà i tuoi dati su questa unità.',
+  'gate.place.done.quit': 'Chiudi HilbertRaum',
   'gate.updates.link': 'Aggiornamenti e aiuto…',
   'gate.updates.title': 'Aggiornamenti e aiuto',
   'gate.updates.intro': 'Qui puoi installare un aggiornamento senza sbloccare la tua area di lavoro.',
