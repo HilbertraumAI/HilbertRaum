@@ -91,6 +91,10 @@ const KEEPS: readonly { readonly reason: string; readonly keys: readonly string[
     keys: ['diag.app.driveVersion', 'diag.app.noInstallMarker', 'diag.paths.prepared']
   },
   {
+    reason: 'said only with the data on a drive: on the computer the download keeps its general text (downloads.ts)',
+    keys: ['main.download.fileTooBigForDrive']
+  },
+  {
     reason: 'shown only on a prepared drive',
     keys: [
       'main.workspace.schemaUnreadable',

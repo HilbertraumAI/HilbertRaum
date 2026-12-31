@@ -4222,6 +4222,12 @@ export const fr: UiCatalog<'fr'> = {
   'main.download.writeFailed@computer':
     'Le fichier du modèle n’a pas pu être enregistré sur cet ordinateur. Vérifiez qu’il reste de ' +
     'l’espace de stockage libre, puis réessayez.',
+  'main.download.fileTooBigForDrive':
+    'Ce disque ne peut pas stocker un fichier aussi volumineux. Cela se produit sur les disques ' +
+    'formatés en FAT32, qui ne peuvent pas contenir un seul fichier de 4\u00A0GB ou plus. ' +
+    'Choisissez un modèle plus petit si l’application en propose un. Pour ce modèle, il ' +
+    'faudrait configurer HilbertRaum sur un disque formaté en exFAT. Ne reformatez pas ce ' +
+    'disque sans une copie de tout ce qu’il contient\u00A0: le formatage efface le disque.',
   'main.download.resumeDiscarded':
     'Le serveur a envoyé la mauvaise partie du fichier\u00A0: le téléchargement partiel a donc ' +
     'été supprimé. Si vous le relancez, il recommencera depuis le début.',

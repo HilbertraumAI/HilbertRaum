@@ -3769,6 +3769,12 @@ export const tr: UiCatalog<'tr'> = {
   'main.download.writeFailed@computer':
     'Model dosyası bu bilgisayara kaydedilemedi. Boş depolama alanı olduğunu kontrol edin, ' +
     'ardından yeniden deneyin.',
+  'main.download.fileTooBigForDrive':
+    'Bu sürücü bu kadar büyük bir dosyayı saklayamaz. Bu durum, FAT32 olarak biçimlendirilmiş ' +
+    'sürücülerde olur; FAT32, 4\u00A0GB veya daha büyük tek bir dosyayı tutamaz. Daha küçük bir ' +
+    'model sunuluyorsa onu seçin. Bu model için HilbertRaum’un exFAT olarak biçimlendirilmiş ' +
+    'bir sürücüde yapılandırılması gerekirdi. Bu sürücüyü, üzerindeki her şeyin bir kopyası ' +
+    'olmadan yeniden biçimlendirmeyin: biçimlendirme sürücüdeki her şeyi siler.',
   'main.download.resumeDiscarded':
     'Sunucu dosyanın yanlış kısmını gönderdi; bu yüzden yarım kalan indirme atıldı. Yeniden ' +
     'başlatıldığında indirme baştan başlar.',

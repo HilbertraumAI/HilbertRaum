@@ -396,7 +396,7 @@ password recovery — are documented in
   - The app does not restart itself after setting the drive up; it asks the user to quit and start again.
   - The app can't tell a USB stick from a second disk built into the computer, so it asks there too. The words fit both.
   - It doesn't warn about a drive formatted as FAT32, which can't hold a file of 4 GB or more, as most models are.
-    Such a download fails.
+    Only the download of such a model says so ("Model catalog & downloads").
   - It isn't asked where a fact is not certain: a network folder, a folder on the drive of the system or of the user's
     account, a synced folder the app knows (OneDrive, Dropbox, Google Drive's drive letter), or when the system doesn't
     answer within 5 seconds.
@@ -4137,6 +4137,12 @@ are decided scope, not oversights; the record's §7 carries the reasoning.
   Copies already on a drive still verify and run. A download of one of them that an older version left
   half finished is finished from the other file, so it fails its check once more; the next try starts
   over and works.
+- **A drive formatted as FAT32 can't hold a model file of 4 GB or more, and the app says so only when you download
+  one.** On Windows it says it before the download. On macOS and Linux nothing is asked first: the download runs for
+  4 GB, stops, and then says it; the error those systems give there is not measured. The same happens on Windows when
+  less than 4 GB is free, for example when the rest of a started download still fits. The AI Model screen offers the
+  model as on any drive. Measured on a virtual disk, not on a real FAT32 stick. The scripts that fetch models
+  (`fetch-models`) and a copy by hand don't check it.
 - **A withdrawn model stays selectable on a drive that already has it.** Its manifest is kept at
   rank 0 with its dated note rather than deleted: the local file still matches the pinned hash, so it
   verifies, starts and keeps its features. The consequence is a catalog entry a fresh drive can see

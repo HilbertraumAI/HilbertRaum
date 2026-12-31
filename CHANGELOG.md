@@ -248,6 +248,11 @@ does work in 0.1.67 is told in its own section below. The ten entries about it s
 - **The warning on Home is now completely in your language.** When the check at the start found a problem, for example a
   drive that is nearly full, the last sentence of the yellow box was in English, whichever of the other nine languages
   you had chosen.
+- **A model that is too big for the drive's format is no longer downloaded for nothing.** A drive formatted as FAT32
+  can't hold a file of 4 GB or more. Such a model was downloaded up to 4 GB, then the app told you to check that the
+  drive is not full, and every new try stopped at the same place. On Windows the app now asks the drive before the
+  download and says what the format can't do and what helps. On macOS and Linux it says so when the download stops.
+  The unfinished file, which nothing could complete, is deleted from the drive.
 
 ## [0.1.67] — 2026-12-30
 

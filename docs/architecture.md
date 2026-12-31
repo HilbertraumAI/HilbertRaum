@@ -7685,6 +7685,23 @@ decimal, in the unit the size needs (GB as the confirmation dialog shows it; MB 
 the rest of a resume), and says what to do. The two never read alike: free space rounds down to the
 tenth, and the size rounds up when it would otherwise print the same tenth. Before it, a drive with 13.5 GB free took a 14.4 GB download and stopped on ENOSPC near the end.
 
+**And one for a file the drive's format can't hold (FAT32, 2026-12-31).** FAT32 ends a file at 4 GiB less one byte.
+Windows answers a write past that with `ENOSPC`, as on a full drive (measured on a virtual FAT32 disk, Windows 11, Node
+24.23 and Electron 43.10: the file ended 64 KiB below 4 GiB with 5.1 GB still free). So such a model was downloaded for
+4 GB, failed with "check that it is not full", kept a `.part` nothing could finish, and failed at once on every retry.
+- *Before the download* (Windows, right after the room check, so with no job, audit or request either): for a file
+  declared at 4 GiB or more, and with at least that much free, `start()` makes a file of its own beside the target, sets
+  its length to 4 GiB and back to 0, closes and deletes it. FAT32 refuses the length at once; NTFS and exFAT take it, all
+  of it in under 50 ms on a real exFAT stick. The length goes back **before** the close: closed at 4 GiB, that stick wrote
+  zeros for a minute. Refused with `ENOSPC` or `EFBIG`: the `.part` of that file is deleted, and the start fails with
+  `main.download.fileTooBigForDrive`. Any other error, less free space or an undeclared size gives no verdict, and the
+  download goes on.
+- *After a failed write* (macOS and Linux, and wherever nothing was asked): `ENOSPC` or `EFBIG`, a declared size of 4 GiB
+  or more, and a `.part` that ends less than 1 MiB below 4 GiB; for `ENOSPC` also 16 MiB or more still free. Then the
+  same text, and the `.part` is deleted. The audit record keeps `write` and the log the raw error.
+- Only with the data on a drive (#1146): on the computer `main.download.writeFailed` stays, as the new text is about a
+  drive to replace. Limits: `known-limitations.md` "Model catalog & downloads".
+
 **Mechanics:** `services/downloads.ts` `DownloadManager` — a job state machine over the
 REUSED `assets.ts` seams (`planModelDownloads` + optional `hashStore`; `downloadToFile`,
 extended additively with `signal`/`headers`/`append`/`onResponse`; `verifyDownloadedFile`).

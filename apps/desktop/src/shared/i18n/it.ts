@@ -4043,6 +4043,12 @@ export const it: UiCatalog<'it'> = {
   'main.download.writeFailed@computer':
     'Non è stato possibile salvare il file del modello su questo computer. Controlla che ci sia ' +
     'spazio di archiviazione libero, poi riprova.',
+  'main.download.fileTooBigForDrive':
+    'Questa unità non può memorizzare un file così grande. Succede con le unità formattate in ' +
+    'FAT32, un formato che non può contenere un singolo file da 4\u00A0GB o più. Scegli un ' +
+    'modello più piccolo, se disponibile. Per questo modello, HilbertRaum dovrebbe essere ' +
+    'configurato su un’unità formattata in exFAT. Non formattare di nuovo questa unità senza ' +
+    'una copia di tutto ciò che contiene: la formattazione cancella l’unità.',
   'main.download.resumeDiscarded':
     'Il server ha inviato la parte sbagliata del file, quindi il download parziale è stato ' +
     'scartato. Se avvii di nuovo il download, ricomincerà dall’inizio.',

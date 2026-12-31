@@ -3996,6 +3996,11 @@ export const en = {
   'main.download.writeFailed@computer':
     'The model file could not be saved on this computer. Check that there is free storage space, ' +
     'then try again.',
+  'main.download.fileTooBigForDrive':
+    'This drive can’t store a file this large. This happens on drives formatted as FAT32, which ' +
+    'can’t hold a single file of 4 GB or more. Pick a smaller model if one is offered. For this ' +
+    'model, HilbertRaum would have to be set up on a drive formatted as exFAT. Don’t reformat this ' +
+    'drive without a copy of everything on it: formatting erases the drive.',
   'main.download.resumeDiscarded':
     'The server sent the wrong part of the file, so the partial download was discarded. ' +
     'Starting it again will begin from the start.',
