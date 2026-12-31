@@ -75,6 +75,9 @@ export const it: UiCatalog<'it'> = {
   'errorBoundary.app.body':
     'È successo qualcosa di imprevisto. I tuoi dati sull’unità sono al sicuro. Ricarica per ' +
     'continuare.',
+  'errorBoundary.app.body@computer':
+    'È successo qualcosa di imprevisto. I tuoi dati su questo computer sono al sicuro. Ricarica ' +
+    'per continuare.',
   'errorBoundary.app.reload': 'Ricarica',
   // ---- Home (HomeScreen.tsx) ----
   'home.headline.ready': 'Tutto pronto per la chat.',
@@ -86,6 +89,9 @@ export const it: UiCatalog<'it'> = {
   'home.preflight.continue':
     'Puoi comunque continuare. Se l’app non si apre, consulta la guida alla risoluzione dei ' +
     'problemi nella cartella {folder} dell’unità.',
+  'home.preflight.continue@computer':
+    'Puoi comunque continuare. Se l’app non si apre, consulta la guida alla risoluzione dei ' +
+    'problemi nella documentazione di HilbertRaum.',
   'home.moved.restored':
     'Questa unità è stata usata l’ultima volta su un altro computer. I valori per questo ' +
     'computer vengono da un controllo precedente, in data {when}: questa volta non è stato ' +
@@ -166,6 +172,8 @@ export const it: UiCatalog<'it'> = {
   'chat.empty.lineDocuments': 'Le risposte provengono dai tuoi documenti e ne indicano le fonti.',
   'chat.empty.lineChat':
     'Le risposte arrivano dal modello su questa unità: nulla esce da questo dispositivo.',
+  'chat.empty.lineChat@computer':
+    'Le risposte arrivano dal modello su questo computer: nulla esce da questo dispositivo.',
   'chat.empty.fillTitle': 'Inserisci questo testo nel campo del messaggio',
   'chat.empty.addDocs': 'Aggiungi documenti per fare domande sul loro contenuto',
   'chat.exampleChat.explain': 'Spiegami un concetto in parole semplici',
@@ -234,6 +242,9 @@ export const it: UiCatalog<'it'> = {
   'chat.delete.body':
     'La conversazione «{title}» e i suoi messaggi verranno rimossi definitivamente da questa ' +
     'unità.',
+  'chat.delete.body@computer':
+    'La conversazione «{title}» e i suoi messaggi verranno rimossi definitivamente da questo ' +
+    'computer.',
   // ---- Chat: answer depth (DepthMenu.tsx; ids stay fast|balanced|deep) ----
   'chat.depth.trigger': 'Risposta: {label}',
   'chat.depth.fast': 'Rapida',
@@ -551,6 +562,10 @@ export const it: UiCatalog<'it'> = {
     'Importa documenti per fare domande sul loro contenuto. Ogni file viene copiato nella tua ' +
     'area di lavoro e preparato per la ricerca. Tutto resta su questa unità. Per le domande usa ' +
     'la modalità «Chiedi ai miei documenti» nella schermata Chat.',
+  'docs.lead@computer':
+    'Importa documenti per fare domande sul loro contenuto. Ogni file viene copiato nella tua ' +
+    'area di lavoro e preparato per la ricerca. Tutto resta su questo computer. Per le domande ' +
+    'usa la modalità «Chiedi ai miei documenti» nella schermata Chat.',
   'docs.status.queued': 'In attesa',
   'docs.status.extracting': 'Lettura',
   'docs.status.preparing': 'Preparazione',
@@ -605,6 +620,9 @@ export const it: UiCatalog<'it'> = {
   'docs.compareBtnTitle':
     'Scrivi con il modello locale un confronto tra i due documenti selezionati: nulla esce da ' +
     'questa unità',
+  'docs.compareBtnTitle@computer':
+    'Scrivi con il modello locale un confronto tra i due documenti selezionati: nulla esce da ' +
+    'questo computer',
   'docs.reindexAll': 'Reindicizza tutto ({count})',
   'docs.reindexAllTitle':
     'Reindicizza ogni documento indicizzato con un modello di ricerca diverso',
@@ -647,6 +665,8 @@ export const it: UiCatalog<'it'> = {
   'docs.empty.title': 'Ancora nessun documento',
   'docs.empty.line':
     'Importa file per fare domande sul loro contenuto. Tutto resta su questa unità.',
+  'docs.empty.line@computer':
+    'Importa file per fare domande sul loro contenuto. Tutto resta su questo computer.',
   'docs.selectAria': 'Seleziona «{title}» per le domande',
   'docs.selectTitle': 'Seleziona per fare domande solo sui documenti scelti',
   'docs.selectAllAria': 'Seleziona tutti i documenti',
@@ -700,6 +720,9 @@ export const it: UiCatalog<'it'> = {
   'docs.makeSearchableTitle':
     'Leggi le pagine scansionate con il riconoscimento del testo locale: nulla esce da questa ' +
     'unità',
+  'docs.makeSearchableTitle@computer':
+    'Leggi le pagine scansionate con il riconoscimento del testo locale: nulla esce da questo ' +
+    'computer',
   'docs.makeSearchableAgain': 'Rileggi (OCR)',
   'docs.makeSearchableAgainPhotoTitle': 'Rileggi la foto con il riconoscimento del testo locale',
   'docs.makeSearchableAgainTitle':
@@ -756,6 +779,10 @@ export const it: UiCatalog<'it'> = {
     'Il modello locale scrive una copia tradotta come nuovo documento: puoi cercare nel suo ' +
     'testo e fare domande sul suo contenuto come per ogni file importato, e nulla esce da questa ' +
     'unità. Le traduzioni automatiche possono contenere errori.',
+  'docs.translateModal.hint@computer':
+    'Il modello locale scrive una copia tradotta come nuovo documento: puoi cercare nel suo ' +
+    'testo e fare domande sul suo contenuto come per ogni file importato, e nulla esce da questo ' +
+    'computer. Le traduzioni automatiche possono contenere errori.',
   'docs.translateModal.from': 'Da',
   'docs.translateModal.to': 'A',
   'docs.translateModal.start': 'Traduci',
@@ -1557,6 +1584,11 @@ export const it: UiCatalog<'it'> = {
     'di contesto del modello, i messaggi meno recenti vengono riassunti una sola volta in una ' +
     'nota compatta, salvata su questa unità, invece di essere scartati senza avviso. Disattiva ' +
     'l’opzione per tenere solo i messaggi più recenti che rientrano nel contesto.',
+  'settings.chatCompaction.help@computer':
+    'Attivata per impostazione predefinita. Quando una conversazione lunga si avvicina al limite ' +
+    'di contesto del modello, i messaggi meno recenti vengono riassunti una sola volta in una ' +
+    'nota compatta, salvata su questo computer, invece di essere scartati senza avviso. ' +
+    'Disattiva l’opzione per tenere solo i messaggi più recenti che rientrano nel contesto.',
   'settings.developer.title': 'Sviluppatori',
   'settings.developer.toggle':
     'Modalità sviluppatori (consente un’area di lavoro non crittografata e modelli non ' +
@@ -1919,6 +1951,7 @@ export const it: UiCatalog<'it'> = {
     'sotto è una funzione separata, che attivi solo se vuoi, e non usa mai Internet.',
   'privacy.data.title': 'Dove si trovano i tuoi dati',
   'privacy.data.driveRoot': 'Radice dell’unità',
+  'privacy.data.driveRoot@computer': 'Cartella dei dati',
   'privacy.data.workspace': 'Area di lavoro',
   'privacy.data.models': 'Modelli',
   'privacy.data.logs': 'Log',
@@ -1927,6 +1960,17 @@ export const it: UiCatalog<'it'> = {
     'Tutto (documenti importati, testo estratto, embedding, cronologia delle chat, risultati ' +
     'generati, impostazioni) è salvato in locale nella tua area di lavoro. Per eliminarlo, ' +
     'rimuovi la cartella dell’area di lavoro.',
+  'privacy.data.place.drive':
+    'I tuoi dati si trovano sull’unità da cui viene eseguito HilbertRaum.',
+  'privacy.data.place.computer':
+    'I tuoi dati si trovano su questo computer, nella cartella del tuo account utente.',
+  'privacy.data.place.computerOtherDrive':
+    'I tuoi dati si trovano su questo computer, nella cartella del tuo account utente. Non si ' +
+    'trovano sull’unità da cui hai avviato HilbertRaum.',
+  'privacy.data.settingsFolder':
+    'Ogni computer su cui usi HilbertRaum conserva anche una cartella con le impostazioni di ' +
+    'visualizzazione dell’app, nel tuo account utente su quel computer. Questa cartella non ' +
+    'contiene né chat né documenti.',
   'privacy.logs.title': 'Solo log locali',
   'privacy.logs.hintBefore':
     'I log di debug e di diagnostica vengono scritti in un file a rotazione nella cartella dei ' +
@@ -2439,7 +2483,11 @@ export const it: UiCatalog<'it'> = {
   'diag.paths.title': 'Percorsi',
   'diag.paths.prepared': 'Unità configurata per HilbertRaum',
   'diag.paths.yes': 'Sì',
-  'diag.paths.noFallback': 'No (si usa la cartella dei dati dell’app)',
+  'diag.paths.noFallback':
+    'No. I tuoi dati si trovano nella cartella dei dati delle app di questo computer.',
+  'diag.paths.noStartFolder':
+    'No. I tuoi dati si trovano nella cartella che contiene il file di avvio.',
+  'diag.paths.startedFrom': 'App avviata dalla cartella',
   'diag.paths.writable': 'Scrivibile',
   'diag.paths.no': 'No',
   'diag.paths.loadFailed':
@@ -2490,6 +2538,8 @@ export const it: UiCatalog<'it'> = {
   'indicator.online': 'Locale · Download consentiti',
   'indicator.offlineDetail':
     'Tutto resta su questa unità. Non viene usata nessuna connessione a Internet.',
+  'indicator.offlineDetail@computer':
+    'Tutto resta su questo computer. Non viene usata nessuna connessione a Internet.',
   'indicator.onlineDetail': 'Download consentiti: chat e documenti restano in locale.',
   'indicator.short.offline': 'Offline',
   'indicator.short.online': 'Rete attiva',
@@ -2515,45 +2565,79 @@ export const it: UiCatalog<'it'> = {
   'gate.unlock.hint':
     'Inserisci la tua password per aprire l’area di lavoro di questa unità. Tutto resta su ' +
     'questa unità.',
+  'gate.unlock.hint@computer':
+    'Inserisci la tua password per aprire l’area di lavoro di questo computer. Tutto resta su ' +
+    'questo computer.',
   'gate.unlock.submit': 'Sblocca',
   'gate.unlock.submitBusy': 'Sblocco in corso…',
   'gate.unlock.workingCopyLost':
     'Il file di lavoro dell’area di lavoro sull’unità è stato rimosso o danneggiato. La tua area di ' +
     'lavoro resta com’era l’ultima volta che è stata bloccata o che l’app è stata chiusa; le ' +
     'modifiche fatte da allora sono andate perse.',
+  'gate.unlock.workingCopyLost@computer':
+    'Il file di lavoro dell’area di lavoro su questo computer è stato rimosso o danneggiato. La ' +
+    'tua area di lavoro resta com’era l’ultima volta che è stata bloccata o che l’app è stata ' +
+    'chiusa; le modifiche fatte da allora sono andate perse.',
   'gate.unlock.sessionNotClosed':
     'HilbertRaum non ha bloccato la tua area di lavoro l’ultima volta che l’app si è chiusa, per ' +
     'esempio perché l’unità è stata scollegata, il computer è rimasto senza corrente o l’app è stata ' +
     'chiusa forzatamente. La tua area di lavoro si apre com’era l’ultima volta che è stata bloccata; ' +
     'le eventuali modifiche fatte da allora sono andate perse. La prossima volta, chiudi HilbertRaum ' +
     'prima di scollegare l’unità.',
+  'gate.unlock.sessionNotClosed@computer':
+    'HilbertRaum non ha bloccato la tua area di lavoro l’ultima volta che l’app si è chiusa, per ' +
+    'esempio perché il computer è rimasto senza corrente o l’app è stata chiusa forzatamente. La ' +
+    'tua area di lavoro si apre com’era l’ultima volta che è stata bloccata; le eventuali ' +
+    'modifiche fatte da allora sono andate perse. La prossima volta, chiudi HilbertRaum prima di ' +
+    'spegnere il computer o di scollegare l’unità da cui hai avviato l’app.',
   'gate.unlock.sessionNotClosedFull':
     'HilbertRaum non è riuscito a bloccare la tua area di lavoro l’ultima volta che l’app si è chiusa, ' +
     'perché l’unità era piena. La tua area di lavoro si apre com’era l’ultima volta che è stata ' +
     'bloccata; le eventuali modifiche fatte da allora sono andate perse. Assicurati che sull’unità ' +
     'ci sia spazio libero prima di continuare: altrimenti anche il prossimo blocco non potrà salvare ' +
     'le tue modifiche.',
+  'gate.unlock.sessionNotClosedFull@computer':
+    'HilbertRaum non è riuscito a bloccare la tua area di lavoro l’ultima volta che l’app si è ' +
+    'chiusa, perché su questo computer non c’era più spazio di archiviazione libero. La tua area ' +
+    'di lavoro si apre com’era l’ultima volta che è stata bloccata; le eventuali modifiche fatte ' +
+    'da allora sono andate perse. Assicurati che su questo computer ci sia spazio libero prima ' +
+    'di continuare: altrimenti anche il prossimo blocco non potrà salvare le tue modifiche.',
   'gate.unlock.encryptedFileMissing':
     'Il file crittografato dell’area di lavoro mancava dall’unità, quindi HilbertRaum ha conservato ' +
     'la copia non crittografata lasciata dalla tua ultima sessione. Sblocca ora per crittografarla ' +
     'di nuovo, poi scopri cosa ha rimosso il file, per esempio uno strumento di sincronizzazione o ' +
     'di pulizia.',
+  'gate.unlock.encryptedFileMissing@computer':
+    'Il file crittografato dell’area di lavoro mancava su questo computer, quindi HilbertRaum ha ' +
+    'conservato la copia non crittografata lasciata dalla tua ultima sessione. Sblocca ora per ' +
+    'crittografarla di nuovo, poi scopri cosa ha rimosso il file, per esempio uno strumento di ' +
+    'sincronizzazione o di pulizia.',
   'gate.welcome.title': 'Ti diamo il benvenuto',
   'gate.welcome.intro':
     'Questa è la tua area di lavoro IA privata. Chatta con un modello IA e fai domande sui tuoi ' +
     'documenti: tutto viene eseguito da questa unità.',
+  'gate.welcome.intro@computer':
+    'Questa è la tua area di lavoro IA privata. Chatta con un modello IA e fai domande sui tuoi ' +
+    'documenti: tutto viene eseguito su questo computer.',
   'gate.welcome.stays': 'Tutto resta su questa unità.',
+  'gate.welcome.stays@computer': 'Tutto resta su questo computer.',
   'gate.welcome.staysRest': 'Niente Internet, niente account, niente tracciamento.',
   'gate.welcome.start': 'Inizia',
   'gate.finishing.title': 'Configurazione in corso…',
   'gate.finishing.hint':
     'Controllo dei contenuti già presenti su questa unità. La prima lettura di un file di ' +
     'modello IA di grandi dimensioni può richiedere qualche minuto.',
+  'gate.finishing.hint@computer':
+    'Controllo dei contenuti già presenti su questo computer. La prima lettura di un file di ' +
+    'modello IA di grandi dimensioni può richiedere qualche minuto.',
   'gate.finishing.progress': 'Controllo del modello IA {n} di {m}: {name} ({pct}%)',
   'gate.finishing.skip': 'Salta e vai all’app',
   'gate.starter.title': 'Un’ultima cosa',
   'gate.starter.noModel':
     'Su questa unità non è ancora installato nessun modello IA: la chat ne ha bisogno per ' +
+    'rispondere. Puoi aggiungerne uno ora o in qualsiasi momento dalla schermata Modello IA.',
+  'gate.starter.noModel@computer':
+    'Su questo computer non è ancora installato nessun modello IA: la chat ne ha bisogno per ' +
     'rispondere. Puoi aggiungerne uno ora o in qualsiasi momento dalla schermata Modello IA.',
   'gate.starter.optional':
     'Scaricare un modello è opzionale e richiede sempre prima la tua conferma. I tuoi documenti ' +
@@ -2566,10 +2650,17 @@ export const it: UiCatalog<'it'> = {
     'Questa password blocca tutto ciò che si trova nella tua area di lavoro su questa unità: ' +
     'documenti, chat e note. Non può essere recuperata né reimpostata, quindi scegline una che ' +
     'ricorderai.',
+  'gate.create.hint@computer':
+    'Questa password blocca tutto ciò che si trova nella tua area di lavoro su questo computer: ' +
+    'documenti, chat e note. Non può essere recuperata né reimpostata, quindi scegline una che ' +
+    'ricorderai.',
   'gate.create.plaintextToggle': 'Usa un’area di lavoro per sviluppatori non crittografata',
   'gate.create.plaintextWarning':
     'La modalità non crittografata salva i tuoi dati su questa unità senza crittografia. Usala ' +
     'solo per lo sviluppo.',
+  'gate.create.plaintextWarning@computer':
+    'La modalità non crittografata salva i tuoi dati su questo computer senza crittografia. ' +
+    'Usala solo per lo sviluppo.',
   'gate.create.confirmPlaceholder': 'Conferma la password',
   'gate.create.back': 'Indietro',
   'gate.create.submit': 'Crea l’area di lavoro',
@@ -2579,15 +2670,40 @@ export const it: UiCatalog<'it'> = {
     'HilbertRaum non riesce a scrivere su questa unità, quindi l’app non è riuscita ad avviarsi. Controlla che ' +
     'l’unità non sia protetta da scrittura (alcune chiavette USB e schede SD hanno un piccolo interruttore di blocco) ' +
     'e che tu possa creare cartelle al suo interno, poi riavvia l’app.',
+  'gate.startFailed.notWritable@computer':
+    'HilbertRaum non riesce a scrivere nella sua cartella dei dati su questo computer, quindi ' +
+    'l’app non è riuscita ad avviarsi. Controlla di poter creare cartelle nella cartella dei ' +
+    'dati delle app del tuo account utente, poi riavvia l’app.',
   'gate.startFailed.full':
     'L’unità è piena, quindi l’app non è riuscita ad avviarsi. Libera spazio sull’unità, poi riavvia l’app.',
+  'gate.startFailed.full@computer':
+    'Su questo computer non c’è più spazio di archiviazione libero, quindi l’app non è riuscita ' +
+    'ad avviarsi. Libera spazio, poi riavvia l’app.',
   'gate.startFailed.other':
     'Qualcosa ha interrotto l’avvio di HilbertRaum. Controlla che l’unità sia ancora collegata e che sia possibile ' +
     'scriverci, poi riavvia l’app.',
+  'gate.startFailed.other@computer':
+    'Qualcosa ha interrotto l’avvio di HilbertRaum. Controlla che su questo computer ci sia ' +
+    'spazio di archiviazione libero e che HilbertRaum possa scrivere nella sua cartella dei ' +
+    'dati, poi riavvia l’app.',
   'gate.startFailed.help':
     'Se il problema si ripete, consulta la guida alla risoluzione dei problemi nella cartella docs dell’unità.',
+  'gate.startFailed.help@computer':
+    'Se il problema si ripete, consulta la guida alla risoluzione dei problemi nella ' +
+    'documentazione di HilbertRaum.',
   'gate.startFailed.code': 'Codice di errore: {code}',
   'gate.startFailed.copyDetails': 'Copia i dettagli per l’assistenza',
+  'gate.place.onComputer':
+    'La tua area di lavoro si trova nel tuo account utente su questo computer, non sull’unità da ' +
+    'cui hai avviato HilbertRaum.',
+  'gate.place.onComputerNew':
+    'La tua area di lavoro verrà conservata nel tuo account utente su questo computer, non ' +
+    'sull’unità da cui hai avviato HilbertRaum.',
+  'gate.place.computerAlso':
+    'Anche questo computer ha una propria area di lavoro di HilbertRaum. Se avvii HilbertRaum da ' +
+    'questa unità, si apre invece l’area di lavoro dell’unità. Per aprire quella del computer, ' +
+    'copia il file dell’app in una cartella di questo computer, per esempio sul desktop, e avvia ' +
+    'l’app da lì.',
   'gate.updates.link': 'Aggiornamenti e aiuto…',
   'gate.updates.title': 'Aggiornamenti e aiuto',
   'gate.updates.intro': 'Qui puoi installare un aggiornamento senza sbloccare la tua area di lavoro.',
@@ -3570,6 +3686,9 @@ export const it: UiCatalog<'it'> = {
   'main.dialog.unsavedReview.detail':
     'Se chiudi ora, andranno perse. Controlla che l’unità sia ancora collegata e abbia spazio ' +
     'libero, poi riprova.',
+  'main.dialog.unsavedReview.detail@computer':
+    'Se chiudi ora, andranno perse. Controlla che su questo computer ci sia spazio di ' +
+    'archiviazione libero, poi riprova.',
   'main.dialog.unsavedReview.tryAgain': 'Riprova',
   'main.dialog.unsavedReview.keepOpen': 'Non chiudere',
   'main.dialog.unsavedReview.closeAnyway': 'Chiudi comunque',
@@ -3591,6 +3710,11 @@ export const it: UiCatalog<'it'> = {
     'La tua password è corretta, ma i dati dell’area di lavoro sull’unità sono danneggiati e non ' +
     'è stato possibile aprirli. Reinserire la password non serve. Non creare una nuova area di ' +
     'lavoro: lascia i file come sono e ripristina la cartella «workspace» da un backup.',
+  'main.workspace.vaultDamaged@computer':
+    'La tua password è corretta, ma i dati dell’area di lavoro su questo computer sono ' +
+    'danneggiati e non è stato possibile aprirli. Reinserire la password non serve. Non creare ' +
+    'una nuova area di lavoro: lascia i file come sono e ripristina la cartella «workspace» da ' +
+    'un backup.',
   'main.workspace.schemaUnreadable':
     'La tua password è corretta, ma questa versione di HilbertRaum non può leggere l’area di lavoro. ' +
     'Probabilmente è stata usata l’ultima volta con una versione più recente. La tua area di lavoro ' +
@@ -3605,29 +3729,59 @@ export const it: UiCatalog<'it'> = {
     'di lavoro non è stata modificata. Per aprirla, ti serve la versione più recente. Se su ' +
     'questa unità non è mai stata usata una versione più recente, lascia i file come sono e ' +
     'consulta la guida alla risoluzione dei problemi nella cartella docs dell’unità.',
+  'main.workspace.schemaUnreadableNoImport@computer':
+    'La tua password è corretta, ma questa versione di HilbertRaum non può leggere l’area di ' +
+    'lavoro. Probabilmente è stata usata l’ultima volta con una versione più recente. La tua ' +
+    'area di lavoro non è stata modificata. Per aprirla, ti serve la versione più recente. Se su ' +
+    'questo computer non è mai stata usata una versione più recente, lascia i file come sono e ' +
+    'consulta la guida alla risoluzione dei problemi nella documentazione di HilbertRaum.',
   'main.workspace.vaultMissing':
     'La tua password è corretta, ma il file crittografato dell’area di lavoro manca dall’unità e non ' +
     'è rimasta nessuna copia da cui recuperarlo. Non creare una nuova area di lavoro. Rimetti il ' +
     'file al suo posto o ripristina la cartella «workspace» da un backup.',
+  'main.workspace.vaultMissing@computer':
+    'La tua password è corretta, ma il file crittografato dell’area di lavoro manca su questo ' +
+    'computer e non è rimasta nessuna copia da cui recuperarlo. Non creare una nuova area di ' +
+    'lavoro. Rimetti il file al suo posto o ripristina la cartella «workspace» da un backup.',
   'main.workspace.descriptorMissing':
     'Il file con la chiave della tua area di lavoro (config/workspace.json) manca dall’unità o non è ' +
     'leggibile, quindi nessuna password può aprire l’area di lavoro. Non creare una nuova area di ' +
     'lavoro. Rimetti il file al suo posto o ripristinalo da un backup.',
+  'main.workspace.descriptorMissing@computer':
+    'Il file con la chiave della tua area di lavoro (config/workspace.json) manca su questo ' +
+    'computer o non è leggibile, quindi nessuna password può aprire l’area di lavoro. Non creare ' +
+    'una nuova area di lavoro. Rimetti il file al suo posto o ripristinalo da un backup.',
   'main.workspace.descriptorUnreadable':
     'Il file con la chiave della tua area di lavoro (config/workspace.json) non è leggibile e il ' +
     'file crittografato dell’area di lavoro manca dall’unità, quindi nessuna password può aprire ' +
     'l’area di lavoro. Non eliminare il file della chiave. Ripristina entrambi i file da un backup, ' +
     'oppure consulta la guida alla risoluzione dei problemi prima di ricominciare da capo.',
+  'main.workspace.descriptorUnreadable@computer':
+    'Il file con la chiave della tua area di lavoro (config/workspace.json) non è leggibile e il ' +
+    'file crittografato dell’area di lavoro manca su questo computer, quindi nessuna password ' +
+    'può aprire l’area di lavoro. Non eliminare il file della chiave. Ripristina entrambi i file ' +
+    'da un backup, oppure consulta la guida alla risoluzione dei problemi prima di ricominciare ' +
+    'da capo.',
   'main.workspace.vaultOpenFailed':
     'La tua password è corretta, ma HilbertRaum non è riuscito a completare l’apertura ' +
     'dell’area di lavoro. L’area di lavoro crittografata sull’unità è rimasta com’era. ' +
     'Assicurati che sull’unità ci sia spazio libero, poi riprova. Se il problema è iniziato ' +
     'dopo un aggiornamento, la versione precedente di HilbertRaum può ancora aprirla.',
+  'main.workspace.vaultOpenFailed@computer':
+    'La tua password è corretta, ma HilbertRaum non è riuscito a completare l’apertura dell’area ' +
+    'di lavoro. L’area di lavoro crittografata su questo computer è rimasta com’era. Assicurati ' +
+    'che su questo computer ci sia spazio di archiviazione libero, poi riprova. Se il problema è ' +
+    'iniziato dopo un aggiornamento, la versione precedente di HilbertRaum può ancora aprirla.',
   'main.workspace.recoveryBlocked':
     'Non è ancora possibile aprire l’area di lavoro: un altro programma tiene aperto un file di ' +
     'ripristino con i tuoi dati più recenti. Chiudi ciò che potrebbe analizzare l’unità ' +
     '(antivirus, indicizzazione della ricerca, una finestra aperta sulla cartella «workspace»), ' +
     'attendi un momento e riprova. Non è andato perso nulla.',
+  'main.workspace.recoveryBlocked@computer':
+    'Non è ancora possibile aprire l’area di lavoro: un altro programma tiene aperto un file di ' +
+    'ripristino con i tuoi dati più recenti. Chiudi ciò che potrebbe analizzare la cartella dei ' +
+    'dati di HilbertRaum (antivirus, indicizzazione della ricerca, una finestra aperta sulla ' +
+    'cartella «workspace»), attendi un momento e riprova. Non è andato perso nulla.',
   'main.workspace.newer':
     'Questa area di lavoro è stata usata l’ultima volta con una versione più recente di HilbertRaum, ' +
     'quindi questa versione non può aprirla. La tua area di lavoro non è stata modificata. Per ' +
@@ -3648,6 +3802,9 @@ export const it: UiCatalog<'it'> = {
   'main.workspace.exists':
     'Su questa unità esiste già un’area di lavoro, quindi non ne è stata creata una nuova. Sbloccala ' +
     'con la sua password.',
+  'main.workspace.exists@computer':
+    'Su questo computer esiste già un’area di lavoro, quindi non ne è stata creata una nuova. ' +
+    'Sbloccala con la sua password.',
   'main.workspace.plaintextNotAllowed':
     'Qui non è consentita un’area di lavoro senza password. Crea l’area di lavoro con una password.',
   'main.workspace.newPasswordTooShort': 'La nuova password deve avere almeno {min} caratteri.',
@@ -3664,6 +3821,9 @@ export const it: UiCatalog<'it'> = {
   'main.workspace.lockFailed':
     'Non è stato possibile bloccare l’area di lavoro: resta aperta e i tuoi dati sono al sicuro. ' +
     'Libera un po’ di spazio sull’unità e riprova.',
+  'main.workspace.lockFailed@computer':
+    'Non è stato possibile bloccare l’area di lavoro: resta aperta e i tuoi dati sono al sicuro. ' +
+    'Libera un po’ di spazio di archiviazione su questo computer e riprova.',
   'main.runtime.compatibilityMode':
     'Per stabilità è stata attivata la modalità di compatibilità. Tutto continua a funzionare: ' +
     'le risposte potrebbero essere un po’ più lente.',
@@ -3829,6 +3989,9 @@ export const it: UiCatalog<'it'> = {
   'main.download.notEnoughSpace':
     'Su questa unità non c’è abbastanza spazio libero (necessario per il download: {needed}; ' +
     'libero: {free}). Libera spazio sull’unità oppure scegli un modello più piccolo.',
+  'main.download.notEnoughSpace@computer':
+    'Su questo computer non c’è abbastanza spazio libero (necessario per il download: {needed}; ' +
+    'libero: {free}). Libera spazio oppure scegli un modello più piccolo.',
   'main.download.unknownJob': 'Download sconosciuto.',
   'main.download.checksumMismatch':
     'Il file scaricato non corrispondeva al checksum previsto, quindi è stato scartato. Riprova.',
@@ -3842,6 +4005,9 @@ export const it: UiCatalog<'it'> = {
   'main.download.writeFailed':
     'Non è stato possibile salvare il file del modello su questa unità. Controlla che l’unità ' +
     'non sia piena o protetta da scrittura, poi riprova.',
+  'main.download.writeFailed@computer':
+    'Non è stato possibile salvare il file del modello su questo computer. Controlla che ci sia ' +
+    'spazio di archiviazione libero, poi riprova.',
   'main.download.resumeDiscarded':
     'Il server ha inviato la parte sbagliata del file, quindi il download parziale è stato ' +
     'scartato. Se avvii di nuovo il download, ricomincerà dall’inizio.',
@@ -3893,6 +4059,9 @@ export const it: UiCatalog<'it'> = {
   'main.engine.notEnoughSpace':
     'Su questa unità non c’è abbastanza spazio libero (necessario per estrarre il motore: {needed}; ' +
     'libero: {free}). Libera spazio sull’unità, poi riprova.',
+  'main.engine.notEnoughSpace@computer':
+    'Su questo computer non c’è abbastanza spazio libero (necessario per estrarre il motore: ' +
+    '{needed}; libero: {free}). Libera spazio, poi riprova.',
   'main.engine.filesInUse':
     'Non è stato possibile sostituire il motore perché un altro programma sta usando uno dei suoi ' +
     'file (ad esempio una scansione antivirus). Riprova tra un minuto.',
@@ -3915,6 +4084,9 @@ export const it: UiCatalog<'it'> = {
   'main.ocr.writeFailed':
     'Non è stato possibile salvare i file OCR su questa unità. Controlla che l’unità non sia ' +
     'piena o protetta da scrittura, poi riprova.',
+  'main.ocr.writeFailed@computer':
+    'Non è stato possibile salvare i file OCR su questo computer. Controlla che ci sia spazio di ' +
+    'archiviazione libero, poi riprova.',
   'main.ocr.downloadFailed':
     'Non è stato possibile scaricare i file OCR. Controlla la connessione a Internet, poi ' +
     'riprova.',
@@ -4016,9 +4188,15 @@ export const it: UiCatalog<'it'> = {
   'main.preflight.readOnly':
     'Questa unità sembra essere in sola lettura, quindi l’app non può creare la sua area di ' +
     'lavoro. Prova un’altra porta USB oppure consulta la guida alla risoluzione dei problemi.',
+  'main.preflight.readOnly@computer':
+    'HilbertRaum non riesce a scrivere nella sua cartella dei dati su questo computer, quindi ' +
+    'l’app non può creare la sua area di lavoro. Consulta la guida alla risoluzione dei problemi.',
   'main.preflight.lowSpace':
     'Su questa unità c’è poco spazio libero. Puoi comunque continuare, ma l’importazione di ' +
     'documenti grandi potrebbe non riuscire finché non liberi spazio.',
+  'main.preflight.lowSpace@computer':
+    'Su questo computer c’è poco spazio di archiviazione libero. Puoi comunque continuare, ma ' +
+    'l’importazione di documenti grandi potrebbe non riuscire finché non liberi spazio.',
   'main.dialog.importDocuments': 'Importa documenti',
   'main.dialog.importFolder': 'Importa una cartella di documenti',
   'main.dialog.exportDocument': 'Esporta il documento',
@@ -4515,6 +4693,9 @@ export const it: UiCatalog<'it'> = {
   'images.history.delete.body':
     'L’immagine «{title}» e le relative risposte verranno rimosse definitivamente da questa ' +
     'unità.',
+  'images.history.delete.body@computer':
+    'L’immagine «{title}» e le relative risposte verranno rimosse definitivamente da questo ' +
+    'computer.',
   'images.history.total': 'Totale: {size}',
   'images.history.clear': 'Cancella la cronologia',
   'images.history.clear.title': 'Vuoi cancellare la cronologia delle immagini?',
@@ -4522,12 +4703,18 @@ export const it: UiCatalog<'it'> = {
   'images.history.clear.body':
     'Tutte le analisi salvate ({size}) e le relative immagini verranno rimosse definitivamente ' +
     'da questa unità.',
+  'images.history.clear.body@computer':
+    'Tutte le analisi salvate ({size}) e le relative immagini verranno rimosse definitivamente ' +
+    'da questo computer.',
   'images.history.cleared': 'Cronologia delle immagini cancellata',
   // ---- Translate screen (TranslateGemma wave, plan §2 D6, TG-4) ----
   'translate.title': 'Traduci un testo',
   'translate.lead':
     'Scrivi o incolla un testo, scegli le lingue e traducilo in locale. Nulla esce da questa ' +
     'unità.',
+  'translate.lead@computer':
+    'Scrivi o incolla un testo, scegli le lingue e traducilo in locale. Nulla esce da questo ' +
+    'computer.',
   'translate.starting': 'Preparazione del modello di traduzione…',
   'translate.avail.noModel': 'Per tradurre serve il modello di traduzione su questa unità.',
   'translate.avail.hint':
