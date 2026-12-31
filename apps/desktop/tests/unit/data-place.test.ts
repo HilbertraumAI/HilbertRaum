@@ -103,8 +103,11 @@ describe('dataPlaceFacts — started from another drive than the one with the da
     ['Windows: a network share', onWindows('\\\\server\\apps'), {}, '\\\\server\\apps', undefined],
     ['Windows: a letter that stands for a network share', onWindows('Z:\\'), { links: { 'Z:\\': '\\\\server\\apps' } }, 'Z:\\', undefined],
     [
-      'Windows: the drive of the user’s account, with the app-data folder kept elsewhere',
-      onWindows('C:\\Tools', { computerRoot: 'D:\\Profiles\\Ada\\HilbertRaum' }),
+      'Windows: the drive of the user’s account, with Windows and the app-data folder on others',
+      onWindows('C:\\Tools', {
+        env: { PORTABLE_EXECUTABLE_DIR: 'C:\\Tools', SystemRoot: 'W:\\Windows' },
+        computerRoot: 'D:\\Profiles\\Ada\\HilbertRaum'
+      }),
       {},
       'C:\\Tools',
       undefined
@@ -142,6 +145,13 @@ describe('dataPlaceFacts — started from another drive than the one with the da
       onLinux('/media/apps'),
       { mounts: { '/home': 7 } },
       '/media/apps',
+      undefined
+    ],
+    [
+      'Linux: the disk of the user’s account, with the system and the app-data folder on others',
+      onLinux('/media/ada/DISK'),
+      { mounts: { '/media/ada/DISK': 7, '/home/ada/.config': 5, '/home': 7 } },
+      '/media/ada/DISK',
       undefined
     ],
     [
@@ -185,6 +195,7 @@ describe('dataPlaceFacts — a workspace on the computer beside the drive’s', 
     ['only settings files of the window', onDrive(), { files: [`${WINDOWS_DATA}\\Preferences`] }, false],
     ['no app-data folder at all', onDrive(), { missing: [WINDOWS_DATA] }, false],
     ['a folder that cannot be read', onDrive(), { refused: [WINDOWS_DATA], files: [keyFile] }, undefined],
+    ['a config folder in it that cannot be read', onDrive(), { refused: [`${WINDOWS_DATA}\\config`] }, undefined],
     [
       'a drive root that is the app-data folder itself',
       onDrive({ paths: { rootPath: 'S:\\', isPreparedDrive: true } }),
