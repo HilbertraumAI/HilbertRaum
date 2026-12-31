@@ -4122,6 +4122,9 @@ export const en = {
   'main.models.startDamaged':
     '“{name}” failed its file check, so it wasn’t started. Download it again on the AI Model screen.',
   'main.models.startMissing': '“{name}” can’t be started: its model file isn’t on this drive yet.',
+  // #1102: another program holds the model’s file just now (a sharing violation). Nothing is remembered against the model.
+  'main.models.fileHeld':
+    "The AI model's file could not be read just now. Another program may be using it (an antivirus scan or a backup, for example). Please try again in a minute.",
   'main.models.startNeedsRam':
     '“{name}” needs at least {min} GB RAM; this computer has about {ram} GB. Pick a smaller model — ' +
     'quality stays great.',

@@ -4182,6 +4182,8 @@ export const it: UiCatalog<'it'> = {
     'Scaricalo di nuovo nella schermata Modello IA.',
   'main.models.startMissing':
     'Il modello «{name}» non può essere avviato: il suo file non è ancora su questa unità.',
+  'main.models.fileHeld':
+    'Il file del modello IA non può essere letto in questo momento. Forse un altro programma lo sta usando (ad esempio una scansione antivirus o un backup). Riprova tra un minuto.',
   'main.models.startNeedsRam':
     'Il modello «{name}» richiede almeno {min}\u00A0GB di RAM (questo computer ha circa ' +
     '{ram}\u00A0GB). Scegli un modello più piccolo: la qualità resta ottima.',

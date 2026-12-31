@@ -4370,6 +4370,8 @@ export const fr: UiCatalog<'fr'> = {
   'main.models.startMissing':
     'Le modèle «\u00A0{name}\u00A0» ne peut pas être démarré\u00A0: son fichier de modèle n’est pas ' +
     'encore sur ce disque.',
+  'main.models.fileHeld':
+    'Le fichier du modèle d’IA n’a pas pu être lu pour le moment. Un autre programme l’utilise peut-être (une analyse antivirus ou une sauvegarde, par exemple). Réessayez dans une minute.',
   'main.models.startNeedsRam':
     'Le modèle «\u00A0{name}\u00A0» nécessite au moins {min}\u00A0GB de RAM – cet ordinateur dispose ' +
     'd’environ {ram}\u00A0GB. Choisissez un modèle plus petit\u00A0: la qualité reste excellente.',

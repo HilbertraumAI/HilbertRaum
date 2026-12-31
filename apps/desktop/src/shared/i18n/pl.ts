@@ -4134,6 +4134,8 @@ export const pl: UiCatalog<'pl'> = {
     'ponownie na ekranie Model AI.',
   'main.models.startMissing':
     'Nie można uruchomić modelu „{name}” – jego pliku nie ma jeszcze na tym dysku.',
+  'main.models.fileHeld':
+    'Nie udało się teraz odczytać pliku modelu AI. Być może używa go inny program (na przykład skanowanie antywirusowe lub tworzenie kopii zapasowej). Spróbuj ponownie za minutę.',
   'main.models.startNeedsRam':
     'Model „{name}” wymaga co najmniej {min}\u00A0GB pamięci RAM – ten komputer ma około ' +
     '{ram}\u00A0GB. Wybierz mniejszy model – jakość pozostanie bardzo dobra.',

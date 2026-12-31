@@ -4077,6 +4077,8 @@ export const nl: UiCatalog<'nl'> = {
     'het opnieuw op het scherm AI-model.',
   'main.models.startMissing':
     'Het model “{name}” kan niet worden gestart: het modelbestand staat nog niet op deze schijf.',
+  'main.models.fileHeld':
+    'Het bestand van het AI-model kon op dit moment niet worden gelezen. Misschien gebruikt een ander programma het (bijvoorbeeld een virusscan of een back-up). Probeer het over een minuut opnieuw.',
   'main.models.startNeedsRam':
     'Het model “{name}” heeft minstens {min}\u00A0GB RAM nodig – deze computer heeft ongeveer ' +
     '{ram}\u00A0GB. Kies een kleiner model: de kwaliteit blijft uitstekend.',

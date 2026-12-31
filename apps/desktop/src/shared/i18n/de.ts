@@ -4212,6 +4212,10 @@ export const de: Record<keyof typeof en, string> = {
   'main.models.startMissing':
     'Das Modell „{name}“ kann nicht gestartet werden: Die Modelldatei ist noch nicht auf diesem ' +
     'Laufwerk.',
+  'main.models.fileHeld':
+    'Die Datei des KI-Modells konnte gerade nicht gelesen werden. Vielleicht verwendet ein anderes ' +
+    'Programm die Datei (zum Beispiel ein Virenscanner oder eine Datensicherung). Versuch es in einer ' +
+    'Minute noch einmal.',
   'main.models.startNeedsRam':
     'Das Modell „{name}“ braucht mindestens {min} GB RAM; dieser Computer hat etwa {ram} GB. Wähle ' +
     'ein kleineres Modell — die Qualität bleibt top.',

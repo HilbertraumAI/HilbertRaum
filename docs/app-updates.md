@@ -8008,8 +8008,8 @@ of 984,953,848 bytes.
 - **#1102, fixed after the pre-release 0.1.67 for the engine's files.** When another program took hold of an
   engine file only after the app's checks, while the model loads, the app blamed the model ("could not be loaded on
   this computer") and not the engine. Seen by D61-2. Now it is the "could not read one of its files just now"
-  notice, with nothing latched (`architecture.md` "Engine load failures" §15). The walk's rows have not been run
-  again on the fix. A held model file still blames the model: that half of #1102 is open.
+  notice, with nothing latched (`architecture.md` "Engine load failures" §15). A held model file has its own
+  sentence, and nothing is latched either (§17 there). The walk's rows have not been run again on either fix.
 - **The vault's descriptor travels with the workspace.** A copy of `workspace\` put back without
   `config\workspace.json` cannot be unlocked: that file holds the salt, the key-derivation settings and the
   wrapped key. The walk's reset now keeps both. Not a product fault.
