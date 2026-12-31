@@ -122,6 +122,23 @@ describe('ModelsScreen — download gates (plan §6.1: explain WHY, policy vs Se
     expect(screen.queryByText(/drive’s policy/)).not.toBeInTheDocument()
   })
 
+  // A read that failed used to be told as the policy's own ban, also where no policy file exists.
+  it('disables Download and says that it could not check when the policy cannot be read, and blames no policy', async () => {
+    stubModelsApi({
+      listModels: vi.fn(async () => [model()]),
+      getPolicy: vi.fn(async (): Promise<PolicyStatus> => {
+        throw new Error("Error invoking remote method 'policy:get': Error: The drive did not answer.")
+      })
+    })
+    render(<ModelsScreen />)
+    const reason = t('en', 'models.downloads.policyUnread')
+    expect(await screen.findByText(reason)).toBeInTheDocument()
+    const btn = screen.getByRole('button', { name: 'Download' })
+    expect(btn).toBeDisabled()
+    expect(btn).toHaveAttribute('title', reason)
+    expect(screen.queryByText(t('en', 'models.downloads.blockedByPolicy'))).not.toBeInTheDocument()
+  })
+
   it('shows no Download affordance for an installed model', async () => {
     stub({ models: [model({ state: 'installed' })] })
     render(<ModelsScreen />)

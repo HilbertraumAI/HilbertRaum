@@ -1221,6 +1221,9 @@ export const es: UiCatalog<'es'> = {
   'models.usesSpace': 'Ocupa {size} de espacio en la unidad',
   'models.downloads.blockedByPolicy':
     'Las descargas están desactivadas por la política de esta unidad.',
+  'models.downloads.policyUnread':
+    'HilbertRaum no pudo comprobar si las descargas están permitidas, así que por ahora están ' +
+    'desactivadas. Prueba a volver a abrir esta pantalla.',
   'models.downloads.enableInSettings':
     'Para descargar, activa «Permitir el acceso a internet para descargas y actualizaciones» en ' +
     'Ajustes.',

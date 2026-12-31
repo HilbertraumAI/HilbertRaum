@@ -1298,6 +1298,9 @@ export const fr: UiCatalog<'fr'> = {
   'models.usesSpace': 'Occupe {size} sur le disque',
   'models.downloads.blockedByPolicy':
     'Les téléchargements sont désactivés par la politique de ce disque.',
+  'models.downloads.policyUnread':
+    'HilbertRaum n’a pas pu vérifier si les téléchargements sont autorisés, ils sont donc ' +
+    'désactivés pour l’instant. Essayez de rouvrir cet écran.',
   'models.downloads.enableInSettings':
     'Pour télécharger, activez «\u00A0Autoriser l’accès à Internet pour les téléchargements et les ' +
     'mises à jour\u00A0» dans les Paramètres.',

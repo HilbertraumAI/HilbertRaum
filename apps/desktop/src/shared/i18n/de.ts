@@ -1335,6 +1335,9 @@ export const de: Record<keyof typeof en, string> = {
   'models.usesSpace': 'Belegt {size} Speicherplatz auf dem Laufwerk',
   'models.downloads.blockedByPolicy':
     'Downloads sind durch die Richtlinie dieses Laufwerks deaktiviert.',
+  'models.downloads.policyUnread':
+    'HilbertRaum konnte nicht prüfen, ob Downloads erlaubt sind, deshalb sind sie vorerst ' +
+    'deaktiviert. Öffne diesen Bildschirm noch einmal.',
   'models.downloads.enableInSettings':
     'Für Downloads schalte in den Einstellungen „Internetzugriff für Downloads und Updates erlauben“ ' +
     'ein.',

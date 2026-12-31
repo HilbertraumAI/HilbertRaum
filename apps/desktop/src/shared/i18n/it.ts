@@ -1254,6 +1254,9 @@ export const it: UiCatalog<'it'> = {
   'models.hint.large': 'Grande: le risposte migliori; richiede un computer potente.',
   'models.usesSpace': 'Occupa {size} di spazio sull’unità',
   'models.downloads.blockedByPolicy': 'I download sono disattivati dai criteri di questa unità.',
+  'models.downloads.policyUnread':
+    'HilbertRaum non è riuscito a controllare se i download sono consentiti, quindi per ora ' +
+    'sono disattivati. Prova a riaprire questa schermata.',
   'models.downloads.enableInSettings':
     'Per scaricare, attiva «Consenti l’accesso a Internet per download e aggiornamenti» nelle ' +
     'Impostazioni.',

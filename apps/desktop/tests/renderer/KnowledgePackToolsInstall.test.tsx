@@ -243,6 +243,7 @@ describe('PacksPanel — knowledge-pack tools install (#339 P8-2)', () => {
     reads[0].reject(refused)
     expect(await within(region).findByText('The drive did not answer.')).toBeInTheDocument()
     expect(screen.queryByText(tr('en', 'models.downloads.blockedByPolicy'))).toBeNull()
+    expect(screen.queryByText(tr('en', 'models.downloads.policyUnread'))).toBeNull() // the error says it already
 
     // The press reads again, a second one meanwhile does not. The line goes, so that the same error is announced
     // again, and the button stays enabled: disabling it would drop the keyboard focus.

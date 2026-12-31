@@ -1146,6 +1146,9 @@ export const tr: UiCatalog<'tr'> = {
   'models.hint.large': 'Büyük: en güçlü yanıtlar; yüksek performanslı bir bilgisayar gerektirir.',
   'models.usesSpace': 'Sürücüde {size} yer kaplar',
   'models.downloads.blockedByPolicy': 'İndirmeler bu sürücünün ilkesi gereği kapalı.',
+  'models.downloads.policyUnread':
+    'HilbertRaum indirmelere izin verilip verilmediğini kontrol edemedi, bu yüzden indirmeler ' +
+    'şimdilik kapalı. Bu ekranı yeniden açmayı deneyin.',
   'models.downloads.enableInSettings':
     'İndirme yapmak için Ayarlar ekranında “İndirmeler ve güncellemeler için internet erişimine izin ' +
     'ver” seçeneğini açın.',

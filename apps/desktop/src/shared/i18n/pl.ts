@@ -1275,6 +1275,9 @@ export const pl: UiCatalog<'pl'> = {
   'models.hint.large': 'Duży – najlepsze odpowiedzi; wymaga wydajnego komputera.',
   'models.usesSpace': 'Zajmuje {size} miejsca na dysku',
   'models.downloads.blockedByPolicy': 'Pobieranie jest wyłączone przez zasady tego dysku.',
+  'models.downloads.policyUnread':
+    'Aplikacji HilbertRaum nie udało się sprawdzić, czy pobieranie jest dozwolone, więc na ' +
+    'razie jest ono wyłączone. Spróbuj ponownie otworzyć ten ekran.',
   'models.downloads.enableInSettings':
     'Aby rozpocząć pobieranie, włącz w Ustawieniach opcję „Zezwalaj na dostęp do internetu, aby ' +
     'pobierać pliki i aktualizacje”.',

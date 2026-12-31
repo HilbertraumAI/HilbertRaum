@@ -69,7 +69,7 @@ const KEEPS: readonly { readonly reason: string; readonly keys: readonly string[
     ]
   },
   {
-    reason: 'shown only where a policy file turned something off, and only a prepared drive has one',
+    reason: 'shown only where a policy file turned something off, and only a prepared drive has one (a policy that could not be read has its own text, without a drive: models.downloads.policyUnread)',
     keys: ['models.downloads.blockedByPolicy', 'settings.localApi.policyOff', 'main.download.policyDisabled']
   },
   {

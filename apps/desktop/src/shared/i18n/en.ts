@@ -1318,6 +1318,9 @@ export const en = {
   'models.hint.large': 'Large — strongest answers; needs a powerful machine.',
   'models.usesSpace': 'Uses {size} of drive space',
   'models.downloads.blockedByPolicy': 'Downloads are disabled by this drive’s policy.',
+  'models.downloads.policyUnread':
+    'HilbertRaum couldn’t check whether downloads are allowed, so they are disabled for now. Try ' +
+    'opening this screen again.',
   'models.downloads.enableInSettings':
     'To download, turn on “Allow internet access for downloads and updates” in Settings.',
   'models.download.verifying': 'Verifying the downloaded file…',

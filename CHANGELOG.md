@@ -253,6 +253,9 @@ does work in 0.1.67 is told in its own section below. The ten entries about it s
   drive is not full, and every new try stopped at the same place. On Windows the app now asks the drive before the
   download and says what the format can't do and what helps. On macOS and Linux it says so when the download stops.
   The unfinished file, which nothing could complete, is deleted from the drive.
+- **The app no longer blames the drive's policy when it could not read it.** If that read failed, the AI Model screen
+  and the message after an update said "Downloads are disabled by this drive’s policy.", even without any such rule.
+  They now say that HilbertRaum couldn't check whether downloads are allowed, and to open the screen again (#1137).
 
 ## [0.1.67] — 2026-12-30
 

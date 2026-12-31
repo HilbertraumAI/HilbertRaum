@@ -191,8 +191,8 @@ export function useKnowledgePackToolsInstall(
     family,
     noBuild,
     downloadsEnabled: gate.downloadsEnabled,
-    // Shown beside the button from the first render on: a policy not read yet, or whose read failed
-    // (`error` says so), must not be stated as "disabled by this drive's policy" (#1105).
+    // Shown beside the button from the first render on: no reason for a policy not read yet, and none for one
+    // whose read failed, as `error` says that (#1105).
     blockedReason: policy && !noBuild ? gate.blockedReason : null,
     reasonAnnounced: reread,
     job,

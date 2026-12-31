@@ -246,6 +246,7 @@ describe('OcrInstall — Documents rows (#410)', () => {
     expect(await screen.findByText('The drive did not answer.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: en['ocr.install.action'] })).toBeDisabled()
     expect(screen.queryByText(en['models.downloads.blockedByPolicy'])).not.toBeInTheDocument()
+    expect(screen.queryByText(en['models.downloads.policyUnread'])).not.toBeInTheDocument() // the error says it already
   })
 
   it('6: with no usable source list on this drive the rows point at the offline path and offer no button', async () => {

@@ -7662,7 +7662,8 @@ all enforced in MAIN and re-checked per call:**
    an explicit license acknowledgement when `license_review.status != approved` (the in-app
    `--accept-license`). The renderer dialog is UX; enforcement is main-side. When gate 1
    or 2 fails the AI Model screen says *why* (policy vs Settings toggle), reusing the
-   `PolicyStatus` distinction.
+   `PolicyStatus` distinction; when the window could not read the policy it says that, and blames
+   none (#1137).
 
 **A fourth refusal, not a gate (issue #196, 2026-08-20):** a manifest whose `download.withdrawn`
 records that the publisher deleted the pinned file is refused BEFORE any request, with copy naming

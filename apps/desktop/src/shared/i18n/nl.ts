@@ -1189,6 +1189,9 @@ export const nl: UiCatalog<'nl'> = {
   'models.usesSpace': 'Gebruikt {size} op de schijf',
   'models.downloads.blockedByPolicy':
     'Downloads zijn uitgeschakeld door het beleid van deze schijf.',
+  'models.downloads.policyUnread':
+    'HilbertRaum kon niet controleren of downloads zijn toegestaan, dus ze zijn voorlopig ' +
+    'uitgeschakeld. Probeer dit scherm opnieuw te openen.',
   'models.downloads.enableInSettings':
     'Zet “Internettoegang toestaan voor downloads en updates” aan in Instellingen om te downloaden.',
   'models.download.verifying': 'Het gedownloade bestand wordt gecontroleerd…',
