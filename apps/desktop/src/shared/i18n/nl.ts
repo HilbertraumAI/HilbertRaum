@@ -2468,8 +2468,8 @@ export const nl: UiCatalog<'nl'> = {
   'gate.unlock.submitBusy': 'Ontgrendelen…',
   'gate.unlock.workingCopyLost':
     'Het werkbestand van de werkruimte op de schijf is verwijderd of beschadigd. Je werkruimte ' +
-    'blijft zoals hij was toen hij voor het laatst werd vergrendeld of de app werd gesloten; ' +
-    'wijzigingen sinds dat moment zijn verloren gegaan.',
+    'blijft bewaard in de staat van de laatste vergrendeling of van de laatste keer dat de app ' +
+    'werd gesloten; wijzigingen sinds dat moment zijn verloren gegaan.',
   'gate.unlock.workingCopyLost@computer':
     'Het werkbestand van de werkruimte op deze computer is verwijderd of beschadigd. Je ' +
     'werkruimte blijft bewaard in de staat van de laatste vergrendeling of van de laatste keer ' +
