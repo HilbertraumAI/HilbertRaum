@@ -19,9 +19,10 @@ import {
   type PolicyStatus,
   type RuntimeStatus
 } from '../../src/shared/types'
+import type { PreloadApi } from '../../src/preload'
 import { t, tCount } from '../../src/shared/i18n'
 import { I18nProvider, UI_LANGUAGE_STORAGE_KEY } from '../../src/renderer/i18n'
-import { ENGINE_MISSING, engineJob, enginePreview, modelInfo, stubModelsApi } from '../helpers/model-fixtures'
+import { ENGINE_MISSING, downloadJob, engineJob, enginePreview, modelInfo, stubModelsApi } from '../helpers/model-fixtures'
 import { deferred } from '../helpers/deferred'
 import { catalogOf } from '../helpers/i18n-catalogs'
 import { renderInLanguage } from '../helpers/render-language'
@@ -29,6 +30,7 @@ import { assertNoUnexpectedApiCalls, errorRegion } from '../helpers/renderer'
 import { STOPPED_RUNTIME, appStatus, makePolicyStatus } from '../helpers/status'
 import { groupModelVariants, variantGroupFace } from '../../src/renderer/lib/modelLibrary'
 import { orderPickerModels } from '../../src/renderer/lib/modelAvailability'
+import { RUNTIME_POLL_MS } from '../../src/renderer/lib/polling'
 
 // Phase 18 — the Models screen download surface: the gate states (why downloads are
 // unavailable: policy vs. Settings), the per-download confirmation (license
@@ -1706,10 +1708,10 @@ describe('ModelsScreen — per-download confirmation (plan §6.1 gate 3)', () =>
   })
 })
 
-describe('ModelsScreen — a refused start is said where the user pressed', () => {
+describe('ModelsScreen — what a card’s button could not do is said where the user pressed', () => {
   const REFUSED = 'Not enough free space on this drive.'
-  const refusal = (): Error => new Error(`Error invoking remote method 'downloads:start': Error: ${REFUSED}`)
-  const AT_THE_TOP = `${t('en', 'models.download.failed', { name: 'Second model' })} ${REFUSED}`
+  const failure = (reason: string): Error => new Error(`Error invoking remote method 'x': Error: ${reason}`)
+  const refusal = (): Error => failure(REFUSED)
   // jsdom has no layout, so scrollIntoView does not exist there: record the calls instead.
   const scrolled = vi.fn()
   beforeEach(() => {
@@ -1721,6 +1723,22 @@ describe('ModelsScreen — a refused start is said where the user pressed', () =
   })
   const cardOf = (name: string): HTMLElement => screen.getByText(name).closest<HTMLElement>('.model-card')!
   const downloadIn = (name: string): HTMLElement => within(cardOf(name)).getByRole('button', { name: 'Download' })
+
+  /** Said in this region, after the pressed button, and nowhere else; no live role inside it; brought into view once. */
+  function expectSaidIn(region: HTMLElement, reason: string, pressed: HTMLElement): void {
+    expect(region).toHaveTextContent(reason)
+    expect(screen.getAllByText(reason, { exact: false })).toHaveLength(1)
+    expect(region.querySelectorAll('[role], [aria-live]')).toHaveLength(0)
+    expect(pressed.compareDocumentPosition(region)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(scrolled.mock.calls).toEqual([[{ block: 'nearest' }]])
+    expect(region).toContainElement(scrolled.mock.contexts[0] as HTMLElement)
+  }
+  /** Said above the list, named, and nowhere else. */
+  function expectSaidAtTheTop(title: string, reason: string): void {
+    const said = screen.getByText(reason, { exact: false }).closest<HTMLElement>('.banner')!
+    expect(within(said).getByText(title)).toBeInTheDocument()
+    expect(said.compareDocumentPosition(cardOf('Third model'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  }
 
   /** Three cards, and a confirmed download of the middle one. `answers`: what each start waits for, in order. */
   async function startSecond(
@@ -1755,15 +1773,8 @@ describe('ModelsScreen — a refused start is said where the user pressed', () =
     expect(region).toBeEmptyDOMElement()
 
     await act(async () => answer.reject(refusal()))
-    expect(region).toHaveTextContent(REFUSED)
-    expect(region.querySelectorAll('[role], [aria-live]')).toHaveLength(0)
-    expect(screen.getAllByText(REFUSED, { exact: false })).toHaveLength(1)
+    expectSaidIn(region, REFUSED, downloadIn('Second model'))
     await waitFor(() => expect(downloadIn('Second model')).toHaveFocus())
-    // The text comes in above the button and could push it, or run itself, off the end of the window.
-    expect(scrolled.mock.calls).toEqual([[{ block: 'nearest' }]])
-    const shown = scrolled.mock.contexts[0] as Element
-    expect(shown).toContainElement(region)
-    expect(shown).toContainElement(downloadIn('Second model'))
 
     await user.click(within(region).getByRole('button', { name: t('en', 'common.dismiss') }))
     expect(region).toBeEmptyDOMElement()
@@ -1782,14 +1793,13 @@ describe('ModelsScreen — a refused start is said where the user pressed', () =
     const { user } = await startSecond([() => answer.promise])
     await user.type(screen.getByRole('searchbox'), 'third')
     await act(async () => answer.reject(refusal()))
-    const said = screen.getByText(AT_THE_TOP)
-    expect(said.compareDocumentPosition(cardOf('Third model'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expectSaidAtTheTop(t('en', 'models.download.failed', { name: 'Second model' }), REFUSED)
 
     // The card comes back without it: said once.
     await user.clear(screen.getByRole('searchbox'))
     expect(errorRegion(cardOf('Second model'))).toBeEmptyDOMElement()
     await user.click(screen.getByRole('button', { name: t('en', 'common.dismiss') }))
-    expect(screen.queryByText(AT_THE_TOP)).toBeNull()
+    expect(screen.queryByText(REFUSED, { exact: false })).toBeNull()
   })
 
   it('a card filtered away after the answer keeps the reason: it does not move to the top of the library', async () => {
@@ -1799,6 +1809,129 @@ describe('ModelsScreen — a refused start is said where the user pressed', () =
     expect(screen.queryByText(REFUSED, { exact: false })).toBeNull()
     await user.clear(screen.getByRole('searchbox'))
     expect(within(cardOf('Second model')).getByText(REFUSED)).toBeInTheDocument()
+  })
+
+  // The buttons that start and stop a model. Main's own texts: which step failed decides what the user does next.
+  const LOCKED = t('en', 'main.models.locked')
+  const DAMAGED = t('en', 'main.models.startDamaged', { name: 'Second model' })
+  const running = (modelId: string, over: Partial<RuntimeStatus>): RuntimeStatus => ({
+    running: true, modelId, port: 1, healthy: true, message: '', ...over
+  })
+
+  /** The three models on the drive; a `running` second one has stopped answering, so it can be restarted too. */
+  async function onDrive(
+    api: Partial<PreloadApi>,
+    opts: { activeModelId?: string; second?: ModelInfo['state'] } = {}
+  ): Promise<ReturnType<typeof userEvent.setup>> {
+    stub({
+      models: ['First', 'Second', 'Third'].map((name) =>
+        model({
+          id: name.toLowerCase(),
+          displayName: `${name} model`,
+          family: name,
+          state: name === 'Second' && opts.second ? opts.second : 'installed'
+        })
+      ),
+      activeModelId: opts.activeModelId ?? 'first'
+    })
+    Object.assign(window.api, opts.second === 'running' ? { getRuntimeStatus: async () => running('second', { unresponsive: true }) } : {}, api)
+    const user = userEvent.setup()
+    render(<ModelsScreen />)
+    await screen.findByText('Second model')
+    return user
+  }
+  const buttonIn = (name: string, key: 'models.use' | 'models.restart' | 'models.stopRuntime'): HTMLElement =>
+    within(cardOf(name)).getByRole('button', { name: t('en', key) })
+
+  it.each([
+    ['Use this model, in the list', 'useModel', 'models.use', DAMAGED, {}],
+    ['Restart, on the active model’s card', 'restartRuntime', 'models.restart', LOCKED, { second: 'running', activeModelId: 'second' }],
+    ['Stop runtime, on a card in the list', 'stopRuntime', 'models.stopRuntime', LOCKED, { second: 'running' }]
+  ] as const)('says why on the pressed card, not before it is known: %s', async (_name, method, key, reason, opts) => {
+    const answer = deferred<RuntimeStatus>()
+    const user = await onDrive({ [method]: () => answer.promise }, opts)
+    const region = errorRegion(cardOf('Second model'))
+    await user.click(buttonIn('Second model', key))
+    expect(region).toBeEmptyDOMElement()
+
+    await act(async () => answer.reject(failure(reason)))
+    expectSaidIn(region, reason, buttonIn('Second model', key))
+    await user.click(within(region).getByRole('button', { name: t('en', 'common.dismiss') }))
+    expect(region).toBeEmptyDOMElement()
+  })
+
+  // The first start of a model reads its whole file, which takes minutes for a big one: time to filter the list.
+  it('a card filtered away while its model starts: said at the top of the library, with the model’s name', async () => {
+    const answer = deferred<RuntimeStatus>()
+    const user = await onDrive({ useModel: () => answer.promise })
+    await user.click(buttonIn('Second model', 'models.use'))
+    await user.type(screen.getByRole('searchbox'), 'third')
+    await act(async () => answer.reject(failure(LOCKED)))
+    expectSaidAtTheTop('Second model', LOCKED)
+  })
+
+  it('says it on the card also while the panel above holds a failed download of the same model', async () => {
+    const user = await onDrive({
+      listDownloadJobs: async () => [downloadJob({ modelId: 'second', status: 'failed', error: 'connection reset' })],
+      useModel: () => Promise.reject(failure(DAMAGED))
+    })
+    expect(await screen.findByText('connection reset')).toBeInTheDocument()
+    await user.click(buttonIn('Second model', 'models.use'))
+    expect(await within(cardOf('Second model')).findByText(DAMAGED)).toBeInTheDocument()
+    const panel = within(screen.getByRole('region', { name: t('en', 'models.library.download') }))
+    await user.click(panel.getByRole('button', { name: t('en', 'models.download.dismiss') }))
+    expect(screen.queryByText('connection reset')).toBeNull()
+    expect(within(cardOf('Second model')).getByText(DAMAGED)).toBeInTheDocument()
+  })
+
+  it('the next card’s button takes the reason away before its answer', async () => {
+    const useModel = vi.fn<PreloadApi['useModel']>().mockRejectedValueOnce(failure(DAMAGED)).mockReturnValue(new Promise(() => {}))
+    const user = await onDrive({ useModel })
+    await user.click(buttonIn('Second model', 'models.use'))
+    expect(await within(cardOf('Second model')).findByText(DAMAGED)).toBeInTheDocument()
+    await user.click(buttonIn('Third model', 'models.use'))
+    expect(screen.queryByText(DAMAGED)).toBeNull()
+  })
+
+  // Main makes the model the active one before it starts it. While the first model writes an answer, the screen reads the
+  // runtime status, sees the start, and reads the whole list again when it has ended: the card moves above the list.
+  it('a card that becomes the active model’s after the failure takes its reason along, and is brought into view again', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    try {
+      const answering = running('first', { answering: true })
+      const poll = (): Promise<void> => act(async () => void (await vi.advanceTimersByTimeAsync(RUNTIME_POLL_MS)))
+      const answer = deferred<RuntimeStatus>()
+      let status = answering
+      let activeModelId = 'first'
+      const user = await onDrive({
+        getRuntimeStatus: async () => status,
+        getSettings: async () => ({ ...DEFAULT_SETTINGS, activeModelId }),
+        useModel: () => answer.promise
+      })
+      await user.click(buttonIn('Second model', 'models.use'))
+      activeModelId = 'second'
+      status = { ...answering, startingModelId: 'second' }
+      await poll()
+      await act(async () => answer.reject(failure(DAMAGED)))
+      expect(within(cardOf('Second model')).getByText(DAMAGED)).toBeInTheDocument()
+      expect(cardOf('Second model').closest('.model-library')).not.toBeNull()
+
+      status = answering
+      await poll()
+      expect(cardOf('Second model').closest('.model-library')).toBeNull()
+      expect(within(cardOf('Second model')).getByText(DAMAGED)).toBeInTheDocument()
+      expect(screen.getAllByText(DAMAGED)).toHaveLength(1)
+      expect(scrolled).toHaveBeenCalledTimes(2)
+      expect(cardOf('Second model')).toContainElement(scrolled.mock.contexts[1] as HTMLElement)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a failed check of one model’s file is still said', async () => {
+    const user = await onDrive({ verifyModel: () => Promise.reject(failure(LOCKED)) })
+    await user.click(within(cardOf('Second model')).getByRole('button', { name: t('en', 'models.verify') }))
+    expect(await screen.findByText(LOCKED)).toBeInTheDocument()
   })
 })
 
@@ -2365,7 +2498,7 @@ describe('ModelsScreen — terminal download results stay visible (PR #302 F2, B
     await user.click(await panel().findByRole('button', { name: RETRY }))
     await user.click(screen.getByRole('button', { name: 'Start download' }))
 
-    const why = await screen.findByText(`${t('en', 'models.download.failed', { name: entry.displayName })} start refused`)
+    const why = await screen.findByText('start refused')
     expect(panel().getByText('first attempt failed')).toBeVisible()
     const region = screen.getByRole('region', { name: REGION })
     expect(region.nextElementSibling).toContainElement(why)
@@ -2484,6 +2617,10 @@ describe('ModelsScreen — terminal download results stay visible (PR #302 F2, B
     expect(await panel().findByRole('button', { name: RETRY })).toBeDisabled()
     expect(panel().getByText(/No longer available for download/)).toBeVisible()
     expect(panel().getByText('HTTP 404')).toBeVisible()
+
+    await user.click(panel().getByRole('button', { name: DISMISS }))
+    expect(within(cardFor(entry.displayName)).getByText(/No longer available for download/)).toBeVisible()
+    expect(screen.queryByText('HTTP 404')).toBeNull()
   })
 
   // ---- A retained result must never behave like a live job --------------------------------------
