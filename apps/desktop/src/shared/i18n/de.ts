@@ -2680,8 +2680,8 @@ export const de: Record<keyof typeof en, string> = {
   'gate.place.computerAlso':
     'Auf diesem Computer liegt außerdem ein eigener HilbertRaum-Arbeitsbereich. Wenn du ' +
     'HilbertRaum von diesem Laufwerk startest, öffnet es stattdessen den Arbeitsbereich des ' +
-    'Laufwerks. Um den anderen zu öffnen, kopiere die App-Datei in einen Ordner auf diesem ' +
-    'Computer, zum Beispiel auf den Desktop, und starte sie dort.',
+    'Laufwerks. Um den anderen zu öffnen, beende HilbertRaum zuerst, kopiere dann die App-Datei ' +
+    'in einen Ordner auf diesem Computer, zum Beispiel auf den Desktop, und starte sie dort.',
   'gate.updates.link': 'Updates und Hilfe…',
   'gate.updates.title': 'Updates und Hilfe',
   'gate.updates.intro':

@@ -2695,8 +2695,8 @@ export const pl: UiCatalog<'pl'> = {
   'gate.place.computerAlso':
     'Ten komputer ma też własny obszar roboczy aplikacji HilbertRaum. Gdy uruchamiasz ' +
     'HilbertRaum z tego dysku, zamiast niego otwiera się obszar roboczy z dysku. Aby otworzyć ' +
-    'obszar roboczy z komputera, skopiuj plik aplikacji do folderu na tym komputerze, na ' +
-    'przykład na pulpit, i uruchom aplikację stamtąd.',
+    'obszar roboczy z komputera, najpierw zamknij aplikację HilbertRaum, potem skopiuj plik ' +
+    'aplikacji do folderu na tym komputerze, na przykład na pulpit, i uruchom aplikację stamtąd.',
   'gate.updates.link': 'Aktualizacje i pomoc…',
   'gate.updates.title': 'Aktualizacje i pomoc',
   'gate.updates.intro': 'Tutaj możesz zainstalować aktualizację bez odblokowywania obszaru roboczego.',
