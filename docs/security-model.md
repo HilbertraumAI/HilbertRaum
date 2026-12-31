@@ -385,7 +385,7 @@ devDependency in npm terms but the runtime of every packaged build. Dependabot f
 against the window posture: one custom scheme (`hilbertraum://app/`, `standard` + `secure` only,
 served from an allowlist, #560), no `<webview>`, every window denies
 `window.open`, every window sandboxed (preloads only in the main and OCR windows). Patch even
-when nothing is reachable, because each 43.x patch release also carries Chromium security
+when nothing is reachable, because each Electron patch release also carries Chromium security
 backports that never raise an alert. The 2026-09-29 batch is triaged in `architecture.md`
 "Electron 43.4.0 → 43.7.7" §1.
 

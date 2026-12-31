@@ -242,7 +242,7 @@ Apple Silicon and for Linux on x64. HilbertRaum builds the Mac and Linux version
 same whisper.cpp source as the Windows one. On a Kit it is already on the drive; on another drive
 the AI Model screen offers **Install voice engine** ("Add voice dictation"). What it needs:
 
-- **Mac:** Apple Silicon and macOS 12 or newer.
+- **Mac:** Apple Silicon and macOS 13 or newer.
 - **Linux:** glibc 2.34 or newer, as for the AI engine (Ubuntu 22.04, Debian 12 or Fedora 36, or
   newer), and a processor with AVX2. It needs no other system library.
 
