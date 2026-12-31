@@ -81,6 +81,7 @@ import type {
   RunnableToolSet,
   RuntimeStatus,
   SaveBeforeCloseResult,
+  SetUpDriveResult,
   VisionStatus,
   SkillInfo,
   SkillPickResult,
@@ -181,6 +182,8 @@ const api = {
   /** First-run create of an encrypted (or gated plaintext) workspace. */
   createWorkspace: (password: string, mode: WorkspaceMode): Promise<WorkspaceActionResult> =>
     ipcRenderer.invoke(IPC.createWorkspace, password, mode),
+  /** #1146: the first run's drive answer: set up the drive the app was started from. No argument. */
+  setUpDrive: (): Promise<SetUpDriveResult> => ipcRenderer.invoke(IPC.setUpDrive),
   /** Re-encrypt + shred the working DB and return to the locked state. */
   lockWorkspace: (): Promise<WorkspaceStateInfo> => ipcRenderer.invoke(IPC.lockWorkspace),
   /** Change the vault password (unlocked only). Wrong current password is a
