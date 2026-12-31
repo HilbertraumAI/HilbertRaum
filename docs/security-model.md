@@ -464,6 +464,11 @@ and the fallback for a **missing / malformed / partial** `policy.json` — depen
   every standalone install); update checks + telemetry stay denied, and the
   `workspace`/`models` blocks stay at the **strict** value — M-4/M-6 enforcement is untouched. A prepared drive whose `policy.json` went
   missing still fails closed: its `drive.json` marker keeps it in the provisioned branch above.
+  When such a start asks where to keep the data and the answer is the drive (#1146), the app writes
+  `config/policy.json` and then `config/drive.json` there, the same two files `prepare-drive` writes. The
+  running start keeps `STANDALONE_POLICY` until it ends; the next one runs under the drive's policy:
+  encryption required, model downloads allowed, update checks and the local API off
+  ([`drive-layout.md`](drive-layout.md) "A drive the app sets up itself").
 
 `isDev` is threaded from `initBackend()` into every policy read (the model/download/core IPC handlers).
 The commercial **sell gate** (`assertCommercialDrive`) deliberately keeps the DEFAULT base: a drive
@@ -3143,6 +3148,18 @@ worth naming so "everything stays on the drive" is not read as "nothing touches 
   files (`config/workspace.json`, the encrypted database, the unencrypted one), opens none, and neither
   writes nor logs the answer. So whoever starts the drive on a computer sees, before any password, that a
   workspace is there, which a look into the folder tells the same account too. On a Mac it does not look.
+- **The folders a start makes in that folder, and the question where to keep the data (#1146).** Every start
+  without a drive makes `workspace/`, `workspace/documents/`, `models/`, `logs/` and `config/` there before a
+  window shows. When the app then asked where to keep the data and no workspace was made on the computer, it
+  takes them away again as it ends: only the ones this start made, and only empty ones (`rmdir`, which refuses
+  a folder with content). An app that is killed leaves them, empty. To decide whether it may ask, the app reads
+  where the user's Desktop, Documents and Downloads folders lie, which folders OneDrive and Dropbox keep in
+  sync, the names in the folder that holds the app file, and HilbertRaum's two config files there. Its log lines
+  hold a step, an error code and counts, never a path. The drive answer writes only below the folder the card
+  names: the window can't name another
+  (`workspace:setUpDrive` takes no argument), `config` must be a real folder, never a link, and no file that
+  isn't HilbertRaum's own is replaced. It creates no unencrypted workspace: the policy it writes requires
+  encryption.
 - **The spell-check dictionary — none since #567.** Builds up to v0.1.62 could download one into
   this profile's `Dictionaries/` folder (Linux: every language; Windows: a language it cannot
   spell-check), and Chromium's saved network state (`Network Persistent State`) then names the CDN

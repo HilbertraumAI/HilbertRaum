@@ -15,7 +15,9 @@ this priority:
    executable's folder. So an app started directly on a Kit, without the launcher, still opens the
    drive's workspace. A macOS app that Gatekeeper translocates runs from elsewhere and is not found
    this way; the drive's launcher covers it.
-3. **App-data fallback** — `app.getPath('userData')` for a normal install / dev run.
+3. **App-data fallback** — `app.getPath('userData')` for a normal install / dev run. On Windows a
+   downloaded app that was started from another drive asks first where to keep the data ("A drive the app
+   sets up itself" below, #1146).
 
 On macOS the drive's launcher unpacks the app into `~/Library/Caches/HilbertRaum/` (a folder named after
 the drive's `.app.zip`) and starts it from there with `HILBERTRAUM_DRIVE_ROOT` set. A copy started from
@@ -624,6 +626,131 @@ carries ONLY the language data under `ocr/`:
   GROW its language set (e.g. `eng` added to a `deu`-only drive) take effect after a restart,
   and files **copied onto the drive by hand** while the app runs are not noticed until the next
   start.
+
+## A drive the app sets up itself — design record (#1146, §1–§8)
+
+A person who copies the downloaded app file to a USB stick and starts it there mostly wants the data on
+the stick. Until #1146 the data went to the computer without a word. Now the first start from such a drive
+asks. The rule and the drive answer are `services/place-question.ts` and `services/prepare-drive-here.ts`,
+the card is `renderer/screens/PlaceQuestionCard.tsx`.
+
+### §1 Decisions
+
+1. **One question, once.** "Where should HilbertRaum keep your data?" stands in place of the first run's
+   welcome step. Its two answers are "Next to the app, on this drive" and "In my user account on this
+   computer". Nobody who has a workspace on the computer is ever asked.
+2. **A fact that isn't known means: not asked.** The data then goes to the computer, as before. The app
+   offers no folder it is not sure of.
+3. **One switch per system** (`SWITCHED_ON`): Windows on, Linux off, macOS off. The rule and the drive
+   answer are built and tested for Linux; it stays off until its runs on real desktops have passed. macOS may
+   run a downloaded app from a place of its own, so the app doesn't know the folder it was started from.
+4. **The drive answer makes an ordinary prepared drive**: the two config files `prepare-drive` writes, then
+   the drive's own files (§4). Not a second kind of drive.
+5. **Nothing of the user's is overwritten, removed or moved**, and nothing is written outside the folder the
+   card names. A folder that holds something else under one of HilbertRaum's names is not offered.
+6. **The app doesn't restart itself.** The drive's rules, root and paths are read at the start, so the choice
+   takes effect at the next one. The card says so and has one button, which quits. A restart by the app has
+   not been measured on real sticks with a security program.
+7. **No way to change the choice in the app, and no move.** The card says it. The move by hand is in
+   [`troubleshooting.md`](troubleshooting.md) "My data is on the computer, not on my stick".
+
+### §2 When the question comes up
+
+All of this has to hold:
+
+| Condition | Read |
+|---|---|
+| a packaged app, on a system that is switched on | at the start |
+| no start file and no prepared drive decided the root (above, 1 and 2) | at the start |
+| the app file lies on another drive than the user's account, the system and the app-data folder, for certain (`services/data-place.ts`) | at the start |
+| the system names the app file, in that folder (`PORTABLE_EXECUTABLE_FILE`, `APPIMAGE`) | at the start |
+| no workspace on the computer (the state `uninitialized`) | when the window asks for the state |
+| the folder is not in the home folder, Desktop, Documents, Downloads, the temp folder or a synced folder, neither as written nor by its real path | when the window asks for the state |
+
+The last row is not read at the start, because it can block: a Documents folder can lie on a company server
+that doesn't answer. All its reads wait in the background and get 5 seconds together; no answer in time
+means not asked. A folder without a drive letter (Windows) isn't read at all: the app file has a letter, so it
+can't lie there. The synced folders are the ones the update knows (`services/updates/synced-folder.ts`).
+
+### §3 When the drive answer can be given
+
+The card always offers the computer. In place of the drive answer it shows a sentence when the folder can't
+become a sound drive:
+
+- **The folder** (the sentence asks for a new, empty folder and names the app file it needs): the app file
+  doesn't have the name the start files look for (a browser's "… (1).exe"); a second app file of the same system
+  lies beside it; one of the folder names HilbertRaum uses (`DRIVE_LAYOUT_DIRS` and `updates`, in any case of
+  letters) is taken by a file, a link or a folder with something else in it; `config` is not a real folder; or
+  `config/policy.json` isn't the app's own.
+- **The space**: less than 2,000,000,000 bytes free. A floor for the workspace and the engine, not for models.
+
+Other files in the folder are no obstacle. Empty folders with HilbertRaum's names aren't taken, and neither is
+anything in a folder that holds a HilbertRaum workspace: the card then says that this workspace opens.
+
+### §4 What the drive answer does
+
+`workspace:setUpDrive` takes no argument: main sets up the folder it was started from, whatever the window
+says. It reads §2 and §3 again first. Then, in this order:
+
+1. a small file is written into the folder, flushed and removed again;
+2. `config/` is made, or found to be a real folder. A link is refused;
+3. `config/policy.json` (`buildPolicyJson()`), read back;
+4. `config/drive.json` (`buildDriveJson()`), read back. **Its rename is the commit point**;
+5. the drive's own files from the app's bundle, by the update's reconcile (`reconcileDrive`): the start files,
+   `READ ME FIRST.txt`, `docs/`, the licence texts, the model list. A missing file is added, an older one of
+   HilbertRaum's replaced, everything else left. One that can't be written is counted and undoes nothing. The
+   count line (`reconciled …`) is the first line of the new drive's `updates/update.log`.
+
+Both config files are written under a name of their own, flushed and renamed. An existing one stays when it
+says what the app's own says. It is replaced only when it is what a broken write of ours leaves: empty, zeros,
+or the beginning of our bytes; the details for support then name it. Anything else ends the call before the
+first write.
+
+| It stops | The drive then | The next start | The next press |
+|---|---|---|---|
+| before step 4's rename | has perhaps `config/`, `policy.json`, a small `….tmp` file | asks again | goes on with what is there |
+| after it | is a prepared drive, perhaps without some of step 5's files | uses the drive | does step 5 (the card stays only when reading the marker back failed) |
+
+A press ends in one of four ways: set up; "can't write to {folder}"; "could not be set up"; or the card as the
+folder is now, when that explains it. A second press while one runs gets the first one's answer. "Copy details
+for support" copies the version, the system, the step and the system's error code, never a path.
+
+### §5 The folders on the computer
+
+Every start makes `workspace/`, `workspace/documents/`, `models/`, `logs/` and `config/` in the app-data folder
+before a window shows. When the question was shown and no workspace was made there, the app takes them away again as it
+ends. Only the ones this start made, each only when it is empty, by a call that refuses a folder with content. An app that is killed, or ended by Windows' own shutdown,
+leaves them.
+
+### §6 What such a drive lacks, compared with `prepare-drive`
+
+| `prepare-drive` gives | Here |
+|---|---|
+| the folder tree | made when it is needed, at the next start |
+| `config/drive-release.json` | written by the first update. Until then an older app beside it isn't recognized ("older than the drive", [`app-updates.md`](app-updates.md) §5.7) |
+| `app-skills/` | not there: the app reads its own bundled copy |
+| `DRIVE-NOTICES.md`, `model-manifests/runtime-sources.yaml` | come with the first engine the app installs |
+| models and the AI engine, with `--with-assets` | downloaded in the app, onto the drive. Models already on the computer are not copied |
+| the app files of the other systems | put there by hand. Until then the drive works on the system of its app file, and the card names it |
+
+### §7 The facts it rests on
+
+- **The policy goes first.** With the marker and without a readable policy a packaged app takes
+  `STRICT_POLICY`, which refuses every model download ([`security-model.md`](security-model.md) "Policy
+  precedence"). So no stop may leave the marker without its policy.
+- The next start needs only the marker: the portable exe hands over its folder, and the search upwards finds
+  `config/drive.json` at its first step, under every drive letter. Nothing on a drive holds an absolute path.
+- `script-drift.test.ts` holds the two files the app writes to the ones the scripts write.
+- The reconcile needs the root, the system, the version and the bundle, and no update.
+- The start is synchronous and the synced-folder check isn't, so the window's first question for the state is
+  the first place that can wait.
+- Without a prepared drive no log file is written before an unlock, so the card keeps a failure on screen.
+
+### §8 What it doesn't do
+
+[`known-limitations.md`](known-limitations.md) "The question where to keep the data, at the first start" lists
+the limits: the systems it is off for, removable disks and FAT32, Google Drive's letter, folders below the top
+of a drive, and what stays on the computer.
 
 ## Portability notes
 - No hardcoded absolute paths; everything derives from the resolved root (spec rule).

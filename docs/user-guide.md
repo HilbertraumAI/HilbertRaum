@@ -75,12 +75,21 @@ prepared drive:
 3. A fresh download has **no AI models yet** — the app starts in demo mode. Get the models either
    with the `prepare-drive --with-assets` script (README step 2) or from inside the app on the
    **AI Model** screen (each download asks first and is checksum-verified).
-4. **Where your data goes:** a downloaded app keeps your data and the models **on the computer**, in
-   your user account, also when you start it from a USB stick. The stick then holds only the app, and
-   the lock screen says so when the app can tell. Only on a drive set up for HilbertRaum (README step 2,
-   or a Kit) does everything lie on the drive. If your data is on the computer and you want it on a
-   stick, see "My data is on the computer, not on my stick" in
-   [`troubleshooting.md`](troubleshooting.md).
+4. **Where your data goes:** if you start the app from a folder on the computer, your data and the models
+   are kept **on the computer**, in your user account. The first time you start it on Windows from a USB
+   stick or another drive that isn't set up yet, it **asks where to keep your data**: next to the app on
+   that drive, or in your user account on this computer.
+   - **On the drive**, your chats, documents and models travel with it to other Windows computers. HilbertRaum
+     sets the drive up and asks you to quit and start it again.
+   - **On the computer**, the drive holds only the app, and your data doesn't travel with it.
+
+   HilbertRaum can't move your data to the other place later. Two things to do before you choose the drive: put the app
+   file into the folder you want to keep, under the name it was downloaded with, and use a drive formatted as
+   exFAT or NTFS, because most models don't fit on FAT32 (formatting a drive erases it).
+
+   On Linux and on a Mac HilbertRaum doesn't ask: a downloaded app keeps your data on the computer there,
+   unless the drive was set up for HilbertRaum (README step 2, or a Kit). If your data is on the computer and you want it
+   on a stick, see "My data is on the computer, not on my stick" in [`troubleshooting.md`](troubleshooting.md).
 
 ### From a normal install
 Launch the app from your Start menu / Applications folder as usual.
@@ -97,7 +106,8 @@ Launch the app from your Start menu / Applications folder as usual.
 
 ## 3. First run — guided setup
 
-The first launch walks you through a short, full-window setup:
+The first launch walks you through a short, full-window setup. (Where HilbertRaum asks where to keep your data,
+section 2, that question comes first, in place of the welcome.)
 
 1. **Welcome.** A quick orientation: everything stays on this drive (or on this computer, when
    HilbertRaum keeps your data there) — no internet, no account, no tracking. Click **Get started**.
@@ -1483,7 +1493,8 @@ until it succeeds, so you don't need to visit Performance yourself to keep it cu
 updates. This version doesn't look for updates on the internet: you install them from a file. That
 works from version 0.2.0 on. The pre-release 0.1.67 can't install update files: in the button's place it shows
 "This copy of HilbertRaum can’t install update files." To get a newer version, download it from where you got this
-copy, and use the new download in place of this one.
+copy, and use the new download in place of this one. On a drive, also one that HilbertRaum set up, delete the old app
+file when you put a new one there by hand: two versions in one folder do not start.
 **Install update from a file…** checks an update file you downloaded (its signature, and that it
 fits this drive) and **prepares** it on the drive. A prepared update shows its version and, until
 HilbertRaum is started again, its date and (when the file says) what it changes; after a new start it

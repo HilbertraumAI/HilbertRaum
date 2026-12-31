@@ -2071,7 +2071,7 @@ re-reads them. An older app ignores both keys and keeps rule C on the derived es
 - **Types** (`shared/types.ts`): `WorkspaceStateName` (`uninitialized|locked|unlocked|start_failed`; the last, #1024,
   only from the start-failure state below, never from the controller),
   `WorkspaceStateInfo { state, mode, plaintextAllowed, encryptionRequired, lockNotice?, startFailure?,
-  appVersion?, macCacheCopy?, olderThanDrive?, dataPlace? }`
+  appVersion?, macCacheCopy?, olderThanDrive?, dataPlace?, placeQuestion? }`
   (`lockNotice`: `working_copy_lost` | `session_not_closed` | `session_not_closed_full`, #892;
   `encrypted_file_missing`, #911; `startFailure`: `BackendStartFailure`, #1024; `appVersion`, app-update
   T2.6: the running version, which `getWorkspaceState` and the lock's answer carry so the gate can fill
@@ -2097,8 +2097,20 @@ re-reads them. An older app ignores both keys and keeps rule C on the derived es
   is in the app-data folder. Every other field is a fact that was read; one that is left out is **not known**, and the
   sentence that needs it does not show. `getWorkspaceState` carries it on every state and the lock's answer carries it
   too; a `start_failed` state carries `{ place }` alone; it is absent in the older-than-drive start mode, which exists
-  only on a prepared drive, and absent reads as a drive),
+  only on a prepared drive, and absent reads as a drive;
+  `placeQuestion?: PlaceQuestion`, #1146: the first run's question where to keep the data, on the `uninitialized`
+  state of `getWorkspaceState` alone and only when it is asked (`services/place-question.ts`; the rule:
+  `drive-layout.md` "A drive the app sets up itself"). `{ kind: 'ask', folder, system: 'Windows' | 'Linux',
+  holdsWorkspace, drive }`, where `drive` is `{ offered: true }`, `{ offered: false, because: 'folder',
+  appFileName }` or `{ offered: false, because: 'space', freeBytes, neededBytes }`; `{ kind: 'done' }` once the drive
+  is set up and the app has to be started again. With no workspace on the computer `getWorkspaceState` waits for
+  these facts, at most 5 s; in every other case it answers at once),
   `WorkspaceActionResult`.
+- **The drive answer** (#1146): `setUpDrive()` (`workspace:setUpDrive`, no argument: main sets up the folder it was
+  started from) → `SetUpDriveResult`: `{ ok: true, state }` with the question `done`; `{ ok: false, reason: 'changed',
+  state }` when nothing was written because the facts are no longer the ones on the card, or a workspace is there;
+  `{ ok: false, reason: 'not_writable' | 'other', details }`, `details` being what "Copy details for support" copies
+  (version, system, step, error code, never a path).
 ✅ **`AppContext.db` is now a getter** over `workspace.requireDb()` (throws while locked) +
   `AppContext.workspace: WorkspaceController`. `main/index.ts` builds the controller from
   `loadPolicy(...).policy` + `isDev`, calls `init()`, and locks on `will-quit`. `registerCoreIpc`'s
