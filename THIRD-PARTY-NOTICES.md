@@ -97,7 +97,7 @@ devlop@1.1.0
 dingbat-to-unicode@1.0.1
 duck@0.1.12
 entities@6.0.1
-entities@8.0.0
+entities@9.0.0
 escape-string-regexp@5.0.0
 estree-util-is-identifier-name@3.0.0
 extend@3.0.2
@@ -189,7 +189,7 @@ pako@1.0.11
 papaparse@5.7.2
 parse-entities@4.0.2
 parse5@7.3.0
-parse5@8.0.1
+parse5@8.1.1
 pdfjs-dist@6.5.438
 process-nextick-args@2.0.1
 property-information@7.2.0
@@ -2492,7 +2492,7 @@ THIS IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRE
 EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### entities@8.0.0
+### entities@9.0.0
 
 - License: BSD-2-Clause
 - Author: Felix Boehm <me@feedic.com>
@@ -6172,7 +6172,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### parse5@8.0.1
+### parse5@8.1.1
 
 - License: MIT
 - Author: Ivan Nikulin <ifaaan@gmail.com> (https://github.com/inikulin)
