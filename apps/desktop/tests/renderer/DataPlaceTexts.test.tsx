@@ -10,7 +10,7 @@ import { HomeScreen } from '../../src/renderer/screens/HomeScreen'
 import { DiagnosticsTab } from '../../src/renderer/screens/settings/DiagnosticsTab'
 import { PrivacyTab } from '../../src/renderer/screens/settings/PrivacyTab'
 import { WorkspaceGate } from '../../src/renderer/screens/WorkspaceGate'
-import { t } from '../../src/shared/i18n'
+import { t, type UiLanguage } from '../../src/shared/i18n'
 import { DEFAULT_SETTINGS, type DataPlaceInfo, type WorkspaceStateInfo } from '../../src/shared/types'
 import { LOCKED_ENCRYPTED_WORKSPACE, UNLOCKED_ENCRYPTED_WORKSPACE, appShellStubs, gateReadStubs } from '../helpers/app-shell'
 import { stubHomeApi } from '../helpers/home-screen'
@@ -166,11 +166,11 @@ describe('Settings → Diagnostics, "Paths"', () => {
 })
 
 describe('Home, the line below a preflight problem', () => {
-  const home = async (info: DataPlaceInfo): Promise<HTMLElement> => {
+  const home = async (info: DataPlaceInfo, line = /You can still continue/, lang: UiLanguage = 'en'): Promise<HTMLElement> => {
     stubHomeApi({ runPreflight: vi.fn(async () => preflightResult({ problems: ['A problem.'] })) })
-    renderAtPlace(<HomeScreen onNavigate={vi.fn()} />, info)
+    renderAtPlace(<HomeScreen onNavigate={vi.fn()} />, info, lang)
     await screen.findByText('A problem.')
-    return screen.getByText(/You can still continue/)
+    return screen.getByText(line)
   }
 
   it('names the drive’s docs folder on a drive only: the app-data folder has none', async () => {
@@ -181,6 +181,13 @@ describe('Home, the line below a preflight problem', () => {
     const onComputer = await home(ON_COMPUTER)
     expect(onComputer).toHaveTextContent('see the troubleshooting guide in the HilbertRaum documentation.')
     expect(onComputer.querySelector('strong')).toBeNull()
+  })
+
+  // A text shown without one of its values falls back to English, so English alone cannot tell.
+  it('stays in the chosen language on a drive, with the folder’s name in bold', async () => {
+    const onDrive = await home(ON_DRIVE, /Du kannst trotzdem fortfahren/, 'de')
+    expect(onDrive).toHaveTextContent('findest du die Anleitung zur Fehlerbehebung im Ordner docs auf dem Laufwerk.')
+    expect(within(onDrive).getByText('docs').tagName).toBe('STRONG')
   })
 })
 

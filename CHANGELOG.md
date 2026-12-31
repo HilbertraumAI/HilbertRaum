@@ -245,6 +245,9 @@ does work in 0.1.67 is told in its own section below. The ten entries about it s
   prepared drive, one line is new: if the computer also holds a HilbertRaum workspace of its own, the lock screen tells
   you, and how to open that one (not on a Mac). Some other texts, for example about documents and models, still say
   "drive". The troubleshooting guide says how to bring your data from the computer to a stick (#1146).
+- **The warning on Home is now completely in your language.** When the check at the start found a problem, for example a
+  drive that is nearly full, the last sentence of the yellow box was in English, whichever of the other nine languages
+  you had chosen.
 
 ## [0.1.67] — 2026-12-30
 
