@@ -7,7 +7,8 @@ import { resolvePaths, ensureWorkspaceDirs, locateDriveRoot, isMacCacheCopy, typ
 import { oneUpdateService, runBackendStart, runWindowStart, type OlderThanDriveStart } from './backend-start'
 import { olderThanDriveAtStart, runningBundle, updateServiceDepsFor } from './update-service-deps'
 import { safeFailureForLog } from './services/failure-for-log'
-import { applyUiLanguageSetting, initMainI18n, tMain } from './services/i18n'
+import { applyUiLanguageSetting, initMainI18n, setMainDataPlace, tMain } from './services/i18n'
+import { dataPlaceAtStart } from './services/data-place'
 import { healEngineLoadState, startEngineCheck } from './services/engine-health'
 import { recoverEngineSwaps } from './services/runtime-download'
 import { setEnginePinBundle, startEngineStageCleanup } from './services/engine-pins'
@@ -298,6 +299,10 @@ function initBackend(): OlderThanDriveStart | void {
     fallbackRoot: app.getPath('userData')
   })
   backendPaths = paths
+  // #1146: where the data lies, for every text that names the place: read here, before anything is made on the fallback
+  // root or can throw. Main's own texts take it now, so a start that fails further down names the right place too.
+  const dataPlace = dataPlaceAtStart({ app, process }, driveRoot.root, paths)
+  setMainDataPlace(dataPlace.place)
   // #975: the drive root joins the roots registered at the top of this module, before anything here touches the drive.
   addLogRedactionRoots({ driveRoot: paths.rootPath })
   // App-update T7.9 part B (docs/app-updates.md §5.7 "Older than the drive"): the start's older-than-drive answer, the
@@ -1084,6 +1089,7 @@ function initBackend(): OlderThanDriveStart | void {
   // T7.9), on a start whose back end started.
   // App-update T7.9 part B (rulings Q7): the update service checks the drive before each unlock attempt; a kept
   // older-than-drive "yes" answers the attempt and rides on the gate's states.
+  // #1146: where the data lies rides on every state, for the gate's and Settings' texts.
   registerWorkspaceIpc(ctx, {
     onUnlocked: () => {
       lifecycle.onWorkspaceUnlocked()
@@ -1091,6 +1097,7 @@ function initBackend(): OlderThanDriveStart | void {
     },
     appVersion: app.getVersion(),
     updateLog: paths,
+    dataPlace,
     macCacheCopy: macCacheCopyStart,
     olderThanDrive: updates
   })

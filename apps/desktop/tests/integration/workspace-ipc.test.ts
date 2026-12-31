@@ -464,6 +464,23 @@ describe('registerWorkspaceIpc', () => {
     }
   })
 
+  // #1146: where the data lies is on every state the window reads, the unlocked one included: a window that is opened (or
+  // reloaded) over an open workspace words Settings by it. Left out, no state has it (the rows above: exact equality).
+  it('answers where the data lies on the locked state, the unlocked one and a lock’s answer (#1146)', async () => {
+    const ctrl = startedOn(lockedVault('wsipc', PW))
+    const dataPlace = { place: 'computer', startedFrom: 'E:\\', startedFromOtherDrive: true } as const
+    const read = async (): Promise<WorkspaceStateInfo> => (await invoke(handlers, IPC.getWorkspaceState)).result as WorkspaceStateInfo
+    try {
+      registerWorkspaceIpc(workspaceIpcCtx(ctrl), { dataPlace })
+      expect(await read()).toEqual({ ...ctrl.getState(), dataPlace })
+      await invoke(handlers, IPC.unlockWorkspace, PW)
+      expect(await read()).toEqual({ ...ctrl.getState(), state: 'unlocked', dataPlace })
+      expect((await invoke(handlers, IPC.lockWorkspace)).result).toEqual({ ...ctrl.getState(), state: 'locked', dataPlace })
+    } finally {
+      ctrl.shutdown()
+    }
+  })
+
   // App-update T6.12 (F-21, W-58; docs/app-updates.md §3.6 "How it reaches the screen", "What the gate shows"): on a Mac
   // start of the cached copy with no drive root (`index.ts` hands the fact in its hooks; repo-hygiene.test.ts holds the
   // call site), the states the gate is shown carry `macCacheCopy: true`, so the gate shows the notice in place of the
