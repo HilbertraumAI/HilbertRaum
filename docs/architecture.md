@@ -17768,10 +17768,13 @@ _2026-12-20, branch `fix/1112-unlink-held-files`. Code that ships removes files 
   holds EPERM (rimraf.js), so the sticky-bit case above is open there. Another program can still swap a folder for a link
   between two steps of a removal. A link that a network server follows by itself arrives as a plain folder, and no
   program on this side can tell. A junction that `lstat` cannot see is still passed by where it is the path itself
-  (`removeSync` and `rm` answer "nothing there"), which is what blocks an engine install at a temporary name; and `rm`
-  still leaves a folder that holds one, with ENOTEMPTY. An EPERM from deep inside a folder makes every folder above it
-  walk its content a second time, as before #1141: a refused link is tried 2 to the power of its depth times
-  (measured: 256 times in 0.2 s at 8 folders down, 4,096 in 3.3 s at 12).
+  (`removeSync` and `rm` answer "nothing there"). At the engine installer's `<os>.new` and `<os>.old` it made every
+  install fail (the stage's `mkdir`: ENOENT; the swap's first rename: EPERM), so the installer now gives a name it calls
+  free one plain `rmdir` there (`freeName`); at the names of the engine folders themselves (`<os>`, its `cpu`,
+  `<os>@<P>`) and at `<os>@<P>.download` nothing does. And `rm` still leaves a folder that holds one, with ENOTEMPTY.
+  An EPERM from deep inside a folder makes every folder above it walk its content a second time, as before #1141: a
+  refused link is tried 2 to the power of its depth times (measured: 256 times in 0.2 s at 8 folders down, 4,096 in
+  3.3 s at 12).
 
 ## App scheme `hilbertraum://app/` — design record (#560)
 

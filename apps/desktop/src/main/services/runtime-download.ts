@@ -2216,6 +2216,15 @@ function present(p: string): boolean {
 }
 
 /**
+ * Free a name that {@link present} calls free (#1141). A Windows junction whose target is named by its volume or its
+ * device and is gone answers ENOENT to `lstat` and still stands there: a `mkdir` or a rename onto its name fails. A plain
+ * `rmdir` takes such a junction (or an empty folder), never a folder that holds anything.
+ */
+async function freeName(p: string): Promise<void> {
+  if (!present(p)) await rmdir(p).catch(() => undefined)
+}
+
+/**
  * A real folder at `p`: never a link (or a junction) posing as one. #1120: `lstat` reads a Windows junction whose
  * target is named by its volume or its device as a plain folder, so the system's own resolution is asked too
  * (`folderContainment`, judged from the folder `p` lies in), and `outside` is such a link. `unknown` (a drive whose
@@ -2810,6 +2819,7 @@ export async function stageEngineInstall(
   if (present(stagingDir) && !(await removeEngineFolder(stagingDir, opts.log))) {
     throw new EngineStepError('filesInUse', tMain('main.engine.filesInUse'))
   }
+  await freeName(stagingDir)
   await mkdir(stagingDir, { recursive: true })
   const staged = planInFolder(plan, stagingDir)
   await renameWithRetry(plan.zipDest, staged.zipDest)
@@ -3004,6 +3014,7 @@ async function swapEngineFolder(
   const refused = (err: unknown, keepStaging = false): EngineStepError =>
     renameMayClear(err) ? inUse(keepStaging) : new EngineStepError('install', friendlyEngineError(err), keepStaging)
   if (present(dirs.previous) && !(await removeEngineFolder(dirs.previous, log))) throw inUse()
+  await freeName(dirs.previous)
   if (signal?.aborted) throw new Error('engine install cancelled before the swap')
   // From here the step finishes: a cancel is too late (`EngineDownloadManager.cancel`).
   onFirstRename?.()

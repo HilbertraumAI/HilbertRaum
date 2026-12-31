@@ -1344,8 +1344,9 @@ password recovery — are documented in
   - on every system, another program can swap a folder for a link between two steps of a delete;
   - a link that a network server follows by itself arrives as a plain folder, and its content is deleted as such;
   - a Windows junction whose target is named by its volume and is gone looks like "nothing there" to the app: an engine
-    folder that holds one is not removed by the asynchronous `rm`, and at exactly one of the engine installer's
-    temporary names it makes every engine install fail (by reading, not seen in a run) until it is removed by hand with
+    folder that holds one is not removed by the asynchronous `rm`. At the installer's temporary names `<os>.new` and
+    `<os>.old` it no longer stops an engine install. At the name of an engine folder itself (`<os>`, its `cpu`, or
+    `<os>@<version>` and its `.download`) it still does (by reading, not seen in a run), until it is removed by hand with
     `rmdir`.
 - Sidecar port selection has a small TOCTOU window between `findFreePort()` and the spawn.
   `LlamaServer.start` retries a bind-class immediate exit ONCE on a fresh port (REL-1), and a
