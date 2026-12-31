@@ -49,6 +49,9 @@ import { join } from 'node:path'
 // and before the first statement that can throw, so the failure state words the right place. Main's texts take the place
 // there, and the workspace IPC is handed the same facts for the window. What the facts are: data-place.test.ts; what the
 // states carry: workspace-ipc.test.ts, backend-start-failure.test.ts.
+// The question where to keep the data stands on the same moment: its service notes which folders are missing on the
+// computer, so it is made before they are; the workspace IPC asks it, and the app's one ordinary exit lets it take the
+// empty ones away again. What it asks and does: place-question.test.ts, prepare-drive-here.test.ts.
 
 function stripComments(src: string): string {
   return src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
@@ -344,6 +347,44 @@ describe('wiring pin: index.ts reads where the data lies before it makes a folde
     const kept = indexSrc.replace(/\n\s*dataPlace,\n/, '\n')
     expect(kept).not.toBe(indexSrc)
     expect(readsTheDataPlaceFirst(kept)).toBe(false)
+  })
+})
+
+/** #1146: the question's service is made once, right after main's place is set and before any folder is made, from the
+ *  same facts; the workspace registration is handed it; and the lifecycle's exit tells it before the app ends. */
+function asksForThePlace(src: string): boolean {
+  const body = initBackendBody(src)
+  const made = body.match(/\n\s*setMainDataPlace\([^\n]*\n\s*placeQuestion = placeQuestionAtStart\(\{ app, process \}, dataPlace, paths\)\n/)
+  const register = callArgs(body, 'registerWorkspaceIpc')
+  const lifecycle = callArgs(src, 'createAppLifecycleHandlers')
+  return (
+    made?.index !== undefined &&
+    body.indexOf('ensureWorkspaceDirs(') > made.index &&
+    src.split('placeQuestionAtStart(').length - 1 === 1 &&
+    register !== null &&
+    /\n\s*placeQuestion,\n/.test(register.args) &&
+    lifecycle !== null &&
+    /\n\s*exit: \(code\) => \{\s*placeQuestion\?\.tidyUp\(\)\s*app\.exit\(code\)\s*\},\n/.test(lifecycle.args)
+  )
+}
+
+describe('wiring pin: index.ts makes the question where to keep the data, hands it on and tells it of the end (#1146)', () => {
+  it('before the start makes a folder, for the workspace IPC and the one exit', () => {
+    expect(asksForThePlace(indexSrc)).toBe(true)
+    const statement = /\n\s*placeQuestion = placeQuestionAtStart\([^\n]*/
+    const taken = indexSrc.match(statement)![0]
+    // Controls: made after the folders (every one then reads as there before this start, and none is taken away again) ...
+    const late = indexSrc.replace(statement, '').replace(/\n\s*ensureWorkspaceDirs\(paths\)/, (made) => `${made}${taken}`)
+    expect(late).not.toBe(indexSrc)
+    expect(asksForThePlace(late)).toBe(false)
+    // ... not handed to the window ...
+    const kept = indexSrc.replace(/\n\s*placeQuestion,\n/, '\n')
+    expect(kept).not.toBe(indexSrc)
+    expect(asksForThePlace(kept)).toBe(false)
+    // ... and an exit that leaves the folders.
+    const untold = indexSrc.replace(/\n\s*placeQuestion\?\.tidyUp\(\)[^\n]*/, '')
+    expect(untold).not.toBe(indexSrc)
+    expect(asksForThePlace(untold)).toBe(false)
   })
 })
 
