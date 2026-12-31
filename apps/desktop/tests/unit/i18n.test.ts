@@ -1431,6 +1431,23 @@ describe('a quoted label is the real one — PR-7b’s update texts (app-update 
     expect(twin).not.toContain('{')
     expect(twin).not.toContain(catalog['main.dialog.importUpdate'])
   })
+
+  // The final review's F1 (owner 2026-12-27): while a line stands in the import button's place, X01 and C01 show without
+  // their sentences on that button and on the download address. What they say about the workspace, and C01's advice for a
+  // drive no newer version ever used, stay word for word; one sentence stands between: the newer version is needed.
+  it.each(UI_LANGUAGE_CODES)('%s: X01 and C01 without the import button keep their other sentences and name no button and no address (F1)', (code) => {
+    const catalog = catalogOf(code)
+    const sentences = (value: string): string[] => value.split(/(?<=\.) /)
+    const x01 = sentences(catalog['main.workspace.newer'])
+    const c01 = sentences(catalog['main.workspace.schemaUnreadable'])
+    const newer = sentences(catalog['main.workspace.newerNoImport'])
+    const schema = sentences(catalog['main.workspace.schemaUnreadableNoImport'])
+    const need = newer[2]
+    expect(newer).toEqual([...x01.slice(0, 2), need])
+    expect(schema).toEqual([...c01.slice(0, 3), need, c01.at(-1)])
+    expect(need).not.toMatch(/[{…"“”„«»:]/)
+    expect(need).not.toContain(catalog['main.dialog.importUpdate'])
+  })
 })
 
 describe('house dashes — knowledge-pack copy (#301 P6, plan §9.23 (c)4)', () => {

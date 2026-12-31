@@ -3537,6 +3537,11 @@ export const en = {
     'newer version: choose Install update from a file… If you don’t have an update file for it, you ' +
     'can download one from {address}/from/{version}. If no newer version was ever used on this ' +
     'drive, keep the files as they are and see the troubleshooting guide in the drive’s docs folder.',
+  'main.workspace.schemaUnreadableNoImport':
+    'Your password is correct, but this version of HilbertRaum can’t read the workspace. It was ' +
+    'probably last used with a newer version. Your workspace is unchanged. To open it, you need ' +
+    'the newer version. If no newer version was ever used on this drive, keep the files as they ' +
+    'are and see the troubleshooting guide in the drive’s docs folder.',
   // #911: the password verified, but `.enc` is missing and no copy was left to restore it from. A new workspace would
   // replace the data key the stored documents need, so the copy warns against it.
   'main.workspace.vaultMissing':
@@ -3581,6 +3586,11 @@ export const en = {
     'This workspace was last used with a newer version of HilbertRaum, so this version can’t open ' +
     'it. Your workspace is unchanged. To open it, first finish the update that was started on this ' +
     'drive: choose Continue the update.',
+  // Shown instead of `newer` (and `schemaUnreadableNoImport` above instead of `schemaUnreadable`) while a line stands in
+  // the place of the button they name (the lock screen, `textWithoutImport`).
+  'main.workspace.newerNoImport':
+    'This workspace was last used with a newer version of HilbertRaum, so this version can’t open ' +
+    'it. Your workspace is unchanged. To open it, you need the newer version.',
   'main.workspace.createFailed': 'Could not create the workspace.',
   'main.workspace.passwordTooShort': 'Password must be at least {min} characters.',
   // #807: create's two refusals, each its own `reason`. A workspace appeared on the drive after the lock screen read it

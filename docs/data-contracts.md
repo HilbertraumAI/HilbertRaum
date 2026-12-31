@@ -1087,7 +1087,9 @@ re-reads them. An older app ignores both keys and keeps rule C on the derived es
   `original_path` is also kept. `<ext>` is the extension of the document's `title`, which is the
   file name without trailing spaces, and without trailing dots when a supported extension is then
   left (#918: `report.pdf.` → `report.pdf`, "Washington, D.C." unchanged); the parser, the MIME
-  type and the export names read the same title. Self-contained drive: re-index re-parses the stored copy; delete
+  type and the export names read the same title. A refused file whose extension would give its copy a
+  name the start's crash sweep removes (one that starts `.parse`, or `.tmp`) keeps its copy without an
+  extension, `<id>[.enc]` (#1053). Self-contained drive: re-index re-parses the stored copy; delete
   removes the stored copy + chunks + embeddings + row (never the original).
 - **Async-with-polling.** `importDocuments(paths, options?: ImportOptions)` (#138 D-7: `options`
   carries `destination` — `{ kind: 'conversation', conversationId }` files a chat attachment —
@@ -2003,6 +2005,8 @@ re-reads them. An older app ignores both keys and keeps rule C on the derived es
   reads "This workspace was last used with a newer version of HilbertRaum, so this version can’t open
   it. Your workspace is unchanged. To open it, install the newer version: choose Install update from a
   file… If you don’t have an update file for it, you can download one from {address}/from/{version}.";
+  while that button is not on the lock screen, the screen shows a variant that does not name it
+  ([`app-updates.md`](app-updates.md) §5.7 "The unlock card"; C01's below too);
   since #845 also the unlock refused because the vault format itself is a newer build's, see "Vault
   format versions";
   `workspace_schema_unreadable` (W-68, app-update T2.14) is the unlock only (create's table maps it to

@@ -4760,10 +4760,10 @@ short form, and the duties later versions keep are its §6.11 and §7.7.
   lands in a folder of that name (R2-3a); an import that fails between its two refreshes shows a newly
   marked row as "Files missing" until the next refresh (R2-3b).
 
-**F-27's list (T2.11)**
-- A file the app refuses whose name holds `.parse` is stored as `<id>.parse.enc`, which the next start's
-  sweep removes; the failed row then has no copy. Your original file is untouched (S-1; follow-up
-  candidate FU-P2-4).
+**The kept copy of a file the app can't read (#1053)**
+- If the file's extension starts with `.parse` (for example `notes.parse`), 0.1.67 and older versions kept
+  its copy as `<id>.parse.enc`. The next start still removes a copy with such a name, and the failed row
+  then has no copy; your original file is untouched. Copies made since then have another name and stay.
 
 **Manifests and skills of a later version (T2.7's F-23/F-25 reviews)**
 - An app skill only a later version bundles stays a "Files missing" row that cannot be deleted, after a
@@ -4774,8 +4774,6 @@ short form, and the duties later versions keep are its §6.11 and §7.7.
 - Deleting a skill row whose folder the app may not remove (a row another version wrote) says "Skill
   deleted" with no log line, and after a check that proves nothing a readable folder comes back as a new
   row, switched off (re-check R1-n2).
-- The skill export and the loader follow a stored row's folder name unchecked, for reads only: exporting a
-  row another program wrote reads the folder it names (re-check R1-n3; follow-up candidate FU-P2-7).
 - An active model this version cannot list (a newer version chose it before a "Go back") is never
   started: since P3 (W-70) the unlock's notice says so once and Home shows "Choose a model" instead of
   "Getting ready…" / "Starting"; pick another on the AI Model screen (R2 m-1; P3's limits of it are in
@@ -4797,8 +4795,6 @@ short form, and the duties later versions keep are its §6.11 and §7.7.
   its encrypted copy stays in the workspace folder, with no message. Up to 0.1.66 it was removed there too.
   The same can happen once on any drive when another program blocks the check at that moment. USB sticks,
   internal disks and network drives with a letter resolve normally (the final review, 2026-12-26).
-- The preview, the export and text recognition name their short-lived decrypted temp files after the
-  document's id, with a random suffix, and shred them afterwards (follow-up candidate FU-P2-8).
 - With a hand-set relative `HILBERTRAUM_DRIVE_ROOT` (the launchers always set a full path), an interrupted
   password change waits for the unlock (S-d).
 
@@ -5022,10 +5018,6 @@ import"). The import prepares an update on the drive; **Restart and update**, bu
 phase's second half, installs it ("App updates: the hand-off" below). What its reviews and measurements
 accepted as built, each limit also stated in the record:
 
-- **The message about a workspace from a newer version can name a button that is not there.** It says
-  "choose Install update from a file…". Where this copy cannot install update files (0.1.67 has no update
-  key; a copy started without its drive; an update setting that forbids it), a line stands in the button's
-  place and says what to do instead. The workspace is unchanged (the final review, 2026-12-26).
 - **A sweep can outlast the channels' 10 s wait on a cap-sized or hostile drive.** A start whose sweep
   must remove an `.incoming-<v>/` of thousands of members (an import of a file near the 4,096-member cap,
   cut by a kill) took 33.6 s for 4,096 members on an exFAT USB 3 stick; a drive someone filled with 2,000

@@ -150,6 +150,16 @@ does work in 0.1.67 is told in its own section below. The ten entries about it s
 
 ### Fixed
 
+- **A saved conversation now says when an answer is incomplete.** The file that **Save** in a chat writes now carries, in
+  English, what the chat shows beside each message: how much of the document an answer covers (where the app recorded it),
+  that a reply was cut off or stopped and why, and that a question got no answer. Before, such an answer read as complete
+  in the file (#1019).
+- **The message about a workspace from a newer version no longer names a button that is not there.** When you unlock such a
+  workspace in a copy that can't install update files, the lock screen used to say "choose Install update from a file…",
+  although a line stood in that button's place. It now says that you need the newer version, and the line below says what
+  to do in this copy. The same goes for the message that this version can't read the workspace.
+- **The top of the lock screen can always be reached.** When a long message made the card taller than the window, its top,
+  often with the heading, was cut off, and scrolling did not bring it back.
 - **An antivirus scan or a backup that is reading the AI engine no longer makes the app blame your AI model.** On
   Windows, if another program was using one of the engine's files at the moment a model started, the app could say the
   model "could not be loaded on this computer" and not try it again until the next restart, or switch the graphics

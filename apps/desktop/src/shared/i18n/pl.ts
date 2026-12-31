@@ -3571,6 +3571,12 @@ export const pl: UiCatalog<'pl'> = {
     'pliku aktualizacji do nowszej wersji, możesz go pobrać ze strony {address}/from/{version}. ' +
     'Jeśli na tym dysku nigdy nie używano nowszej wersji, zostaw pliki bez zmian i zajrzyj do ' +
     'instrukcji rozwiązywania problemów w folderze docs na dysku.',
+  'main.workspace.schemaUnreadableNoImport':
+    'Hasło jest prawidłowe, ale ta wersja HilbertRaum nie może odczytać obszaru roboczego. ' +
+    'Prawdopodobnie ostatnio używano go w nowszej wersji. Obszar roboczy pozostał bez zmian. Aby ' +
+    'go otworzyć, potrzebujesz nowszej wersji. Jeśli na tym dysku nigdy nie używano nowszej ' +
+    'wersji, zostaw pliki bez zmian i zajrzyj do instrukcji rozwiązywania problemów w folderze ' +
+    'docs na dysku.',
   'main.workspace.vaultMissing':
     'Hasło jest prawidłowe, ale na dysku brakuje zaszyfrowanego pliku obszaru roboczego i nie ' +
     'pozostała żadna kopia, z której można by go odzyskać. Nie twórz nowego obszaru roboczego. Odłóż ' +
@@ -3603,6 +3609,10 @@ export const pl: UiCatalog<'pl'> = {
     'Ten obszar roboczy był ostatnio używany w nowszej wersji HilbertRaum, dlatego ta wersja nie ' +
     'może go otworzyć. Obszar roboczy pozostał bez zmian. Aby go otworzyć, najpierw zakończ ' +
     'aktualizację rozpoczętą na tym dysku: wybierz „Kontynuuj aktualizację”.',
+  'main.workspace.newerNoImport':
+    'Ten obszar roboczy był ostatnio używany w nowszej wersji HilbertRaum, dlatego ta wersja nie ' +
+    'może go otworzyć. Obszar roboczy pozostał bez zmian. Aby go otworzyć, potrzebujesz nowszej ' +
+    'wersji.',
   'main.workspace.createFailed': 'Nie udało się utworzyć obszaru roboczego.',
   'main.workspace.passwordTooShort': 'Hasło musi mieć co najmniej {min} znaków.',
   'main.workspace.exists':
