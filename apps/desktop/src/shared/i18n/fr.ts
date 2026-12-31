@@ -2806,9 +2806,9 @@ export const fr: UiCatalog<'fr'> = {
   'gate.place.computerAlso':
     'Cet ordinateur contient aussi son propre espace de travail HilbertRaum. Si vous démarrez ' +
     'HilbertRaum depuis ce disque, c’est l’espace de travail du disque qui s’ouvre à la place. ' +
-    'Pour ouvrir celui de l’ordinateur, copiez le fichier de l’application dans un dossier de ' +
-    'cet ordinateur, par exemple sur le bureau, puis démarrez l’application depuis cet ' +
-    'emplacement.',
+    'Pour ouvrir celui de l’ordinateur, quittez d’abord HilbertRaum, copiez ensuite le fichier ' +
+    'de l’application dans un dossier de cet ordinateur, par exemple sur le bureau, puis ' +
+    'démarrez l’application depuis cet emplacement.',
   'gate.updates.link': 'Mises à jour et aide…',
   'gate.updates.title': 'Mises à jour et aide',
   'gate.updates.intro':

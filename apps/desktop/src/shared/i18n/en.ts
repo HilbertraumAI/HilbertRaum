@@ -2702,8 +2702,9 @@ export const en = {
     'started HilbertRaum from.',
   'gate.place.computerAlso':
     'This computer also holds a HilbertRaum workspace of its own. Started from this drive, ' +
-    'HilbertRaum opens the drive’s workspace instead. To open the other one, copy the app file ' +
-    'to a folder on this computer, for example the desktop, and start it there.',
+    'HilbertRaum opens the drive’s workspace instead. To open the other one, quit HilbertRaum ' +
+    'first, then copy the app file to a folder on this computer, for example the desktop, and ' +
+    'start it there.',
   'gate.updates.link': 'Updates and help…',
   'gate.updates.title': 'Updates and help',
   'gate.updates.intro': 'You can install an update here without unlocking your workspace.',

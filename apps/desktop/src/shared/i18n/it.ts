@@ -2702,8 +2702,8 @@ export const it: UiCatalog<'it'> = {
   'gate.place.computerAlso':
     'Anche questo computer ha una propria area di lavoro di HilbertRaum. Se avvii HilbertRaum da ' +
     'questa unità, si apre invece l’area di lavoro dell’unità. Per aprire quella del computer, ' +
-    'copia il file dell’app in una cartella di questo computer, per esempio sul desktop, e avvia ' +
-    'l’app da lì.',
+    'chiudi prima HilbertRaum, poi copia il file dell’app in una cartella di questo computer, ' +
+    'per esempio sul desktop, e avvia l’app da lì.',
   'gate.updates.link': 'Aggiornamenti e aiuto…',
   'gate.updates.title': 'Aggiornamenti e aiuto',
   'gate.updates.intro': 'Qui puoi installare un aggiornamento senza sbloccare la tua area di lavoro.',

@@ -2507,8 +2507,8 @@ export const tr: UiCatalog<'tr'> = {
   'gate.place.computerAlso':
     'Bu bilgisayarın da kendi HilbertRaum çalışma alanı var. HilbertRaum’u bu sürücüden ' +
     'başlattığınızda onun yerine sürücüdeki çalışma alanı açılır. Bilgisayardaki çalışma alanını ' +
-    'açmak için uygulama dosyasını bu bilgisayardaki bir klasöre, örneğin masaüstüne kopyalayın ' +
-    've uygulamayı oradan başlatın.',
+    'açmak için önce HilbertRaum uygulamasını kapatın, ardından uygulama dosyasını bu ' +
+    'bilgisayardaki bir klasöre, örneğin masaüstüne kopyalayın ve uygulamayı oradan başlatın.',
   'gate.updates.link': 'Güncellemeler ve yardım…',
   'gate.updates.title': 'Güncellemeler ve yardım',
   'gate.updates.intro': 'Burada çalışma alanınızın kilidini açmadan bir güncelleme kurabilirsiniz.',

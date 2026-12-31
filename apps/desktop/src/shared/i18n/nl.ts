@@ -2597,8 +2597,9 @@ export const nl: UiCatalog<'nl'> = {
   'gate.place.computerAlso':
     'Deze computer heeft ook een eigen werkruimte van HilbertRaum. Als je HilbertRaum vanaf deze ' +
     'schijf start, opent de app in plaats daarvan de werkruimte van de schijf. Wil je de ' +
-    'werkruimte van de computer openen, kopieer het appbestand dan naar een map op deze ' +
-    'computer, bijvoorbeeld naar het bureaublad, en start de app daar.',
+    'werkruimte van de computer openen, sluit HilbertRaum dan eerst af, kopieer daarna het ' +
+    'appbestand naar een map op deze computer, bijvoorbeeld naar het bureaublad, en start de app ' +
+    'daar.',
   'gate.updates.link': 'Updates en hulp…',
   'gate.updates.title': 'Updates en hulp',
   'gate.updates.intro': 'Je kunt hier een update installeren zonder je werkruimte te ontgrendelen.',
