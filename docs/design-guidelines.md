@@ -1514,8 +1514,9 @@ idiom). Entry points are quiet and progressive (spec §9): the message action ro
   "A document task is not finished yet.", the detail saying what is lost, with no count; **Keep
   open** is the default and answers Esc, **Close anyway** is never the default, and the two buttons
   read exactly as this dialog's Keep open and Close anyway. The UI voice is a quiet "Saving… /
-  Saved" line in a `role="status"` region and the failure + **Try again** in a `role="alert"`
-  region beside it — no unlabeled spinner (§6), no toast spam. Both regions (and the Outdated
+  Saved" line in a `role="status"` region and the failure + **Try again** in an assertive region
+  beside it (`ErrorRegion`, `role="alert"` only when the review comes back with the failure already
+  in it, #1137) — no unlabeled spinner (§6), no toast spam. Both regions (and the Outdated
   banner's `role="status"` region) are mounted EMPTY with the review and only their text changes
   (#837, the §6 rule; the line used to be inserted already filled, and to swap status for alert on
   one node).

@@ -203,8 +203,8 @@ does work in 0.1.67 is told in its own section below. The ten entries about it s
   policy disables downloads when the app could not read that policy (#1105).
 - **After an unlock, the Tab key goes on in the screen that opens.** The first Tab after the password used to start at the
   top of the window, in the navigation bar. It now goes to the first control of the open screen; Shift+Tab goes back to
-  the bar. Most screens also no longer send screen readers an empty alert each time they open; the lock screen and an
-  evidence review still do (#1093).
+  the bar. Most screens, an evidence review among them, also no longer send screen readers an empty alert each time they
+  open; the lock screen still does (#1093, #1137).
 - **A damaged text-recognition (OCR) language file is reported at once.** When such a file was cut short, for example
   by a broken copy, the app took 30 seconds to show text recognition as unavailable. It now does so right away (#1049).
 - **On Linux, the messages about updates now name the right start file.** They said "double-click Start HilbertRaum on

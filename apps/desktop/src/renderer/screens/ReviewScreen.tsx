@@ -3,7 +3,7 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import type { EvidenceReviewDetail, EvidenceReviewItem } from '@shared/types'
 import { AssistantMarkdown } from '../chat/AssistantMarkdownLazy'
 import { ArticleModal, type ArticleTarget } from '../chat/ArticleModal'
-import { Button, ConfirmDialog, Modal, useToast } from '../components'
+import { Button, ConfirmDialog, ErrorRegion, Modal, useToast } from '../components'
 import { formatCitationLabel, localizeServerCopy } from '../lib/displayMap'
 import { useEventCallback } from '../lib/useEventCallback'
 import {
@@ -683,7 +683,9 @@ function formatFreshnessDate(iso: string, lang: I18n['lang']): string {
  * are mounted EMPTY with the review and only their text changes (#837, the M-U1 rule): this
  * line used to be inserted already filled on the first edit, and to swap a status for an
  * alert on a failure, which some screen readers miss. "Saving… / Saved" is polite; a failure
- * is an alert carrying its Try again. Nothing inside either region carries a live role.
+ * is assertive and carries its Try again. Its region is ErrorBanner's, an alert only when the
+ * review comes back with the failure in it: an empty role="alert" raised an empty alert each
+ * time a review opened (#1093, #1137). Nothing inside either region carries a live role.
  */
 function SaveStateLine({
   state,
@@ -706,7 +708,7 @@ function SaveStateLine({
     }
   }
   return (
-    <span className="review-save-state">
+    <div className="review-save-state">
       <span role="status">
         {state === 'pending'
           ? t('review.autosave.saving')
@@ -714,9 +716,9 @@ function SaveStateLine({
             ? t('review.autosave.saved')
             : ''}
       </span>
-      <span className="review-save-error" role="alert">
+      <ErrorRegion filled={state === 'error'}>
         {state === 'error' && (
-          <>
+          <span className="review-save-error">
             {/* #807: always the lead (what it means: not saved yet), then the failed call's own message, whose
                 words (SQLite's "database is locked") don't say that, in any language. */}
             {t('review.autosave.error')}{' '}
@@ -731,10 +733,10 @@ function SaveStateLine({
             >
               {t('review.autosave.retry')}
             </button>
-          </>
+          </span>
         )}
-      </span>
-    </span>
+      </ErrorRegion>
+    </div>
   )
 }
 
