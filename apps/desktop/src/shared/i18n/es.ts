@@ -3367,6 +3367,11 @@ export const es: UiCatalog<'es'> = {
   'updates.notice.reference': 'Referencia: {code}',
   'updates.notice.moreHelp':
     'Más ayuda: {address}. Si no se puede acceder a esa página, usa {releasesAddress}.',
+  'updates.notice.linuxStartFile':
+    'En Linux, «Start HilbertRaum» es el archivo start-hilbertraum.sh de la unidad. Si con un doble ' +
+    'clic solo se abre en un editor de texto, haz clic en él con el botón derecho y elige «Ejecutar ' +
+    'como un programa». Entonces se abre también una ventana de Terminal: déjala abierta mientras ' +
+    'HilbertRaum esté en ejecución.',
   'updates.support.copy': 'Copiar los detalles de actualización para el soporte',
   'updates.support.what':
     'Los detalles son texto sin formato en inglés: la referencia del mensaje desde el que los ' +

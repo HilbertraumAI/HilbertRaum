@@ -198,6 +198,11 @@ does work in 0.1.67 is told in its own section below. The ten entries about it s
   evidence review still do (#1093).
 - **A damaged text-recognition (OCR) language file is reported at once.** When such a file was cut short, for example
   by a broken copy, the app took 30 seconds to show text recognition as unavailable. It now does so right away (#1049).
+- **On Linux, the messages about updates now name the right start file.** They said "double-click Start HilbertRaum on
+  the drive", but on Linux that file is called `start-hilbertraum.sh`, and Ubuntu's file manager opens it in a text
+  editor instead of starting it. Where a message says so, one more paragraph now appears on Linux: which file it is, and
+  that you right-click it, choose **Run as a Program** and leave the Terminal window open while HilbertRaum runs. The
+  user guide and the troubleshooting guide say the same.
 
 ## [0.1.67] — 2026-12-30
 

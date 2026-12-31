@@ -88,6 +88,15 @@ describe('preload: the update channels callable while locked (F-14, T6.3)', () =
   })
 })
 
+describe('preload: the system the app runs on (owner 2026-12-29)', () => {
+  // The update texts read it while they draw (docs/app-updates.md §5.7 "The start file on Linux"): a value, no call.
+  it('platform is Node’s own name of this system, with no call to main', async () => {
+    const api = await loadApi()
+    expect(api.platform).toBe(process.platform)
+    expect(ipc.invoke).not.toHaveBeenCalled()
+  })
+})
+
 // App-update T7.9 part C (docs/app-updates.md §5.7 "The older-than-drive notice"): "Quit HilbertRaum" in an unlocked
 // workspace's notice slot asks main for its normal quit on a channel of its own, with no argument. It is no channel of
 // F-14's locked list, which stays seven (main registers it behind its lock guard: ipc-lock-coverage.test.ts).

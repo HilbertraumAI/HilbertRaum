@@ -3184,6 +3184,11 @@ export const tr: UiCatalog<'tr'> = {
   'updates.notice.reference': 'Referans kodu: {code}',
   'updates.notice.moreHelp':
     'Daha fazla yardım: {address}. Bu sayfaya ulaşılamıyorsa {releasesAddress} adresini kullanın.',
+  'updates.notice.linuxStartFile':
+    'Linux’ta “Start HilbertRaum”, sürücüdeki start-hilbertraum.sh dosyasıdır. Çift tıkladığınızda ' +
+    'dosya yalnızca bir metin düzenleyicide açılıyorsa dosyaya sağ tıklayın ve “Program Olarak ' +
+    'Çalıştır” seçeneğini seçin. Bu durumda bir Terminal penceresi de açılır: HilbertRaum çalıştığı ' +
+    'sürece bu pencereyi açık bırakın.',
   'updates.support.copy': 'Destek için güncelleme ayrıntılarını kopyala',
   'updates.support.what':
     'Ayrıntılar İngilizce düz metindir: bunları kopyaladığınız mesajın referans kodu (varsa); ' +

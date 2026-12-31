@@ -1356,8 +1356,24 @@ describe('a quoted label is the real one — PR-7b’s update texts (app-update 
   // placeholder quotes nothing). A row's fourth entry lists labels the text may quote but need not: the stray-quote
   // check accepts them byte for byte and the naming check ignores them, as for the AI Model screen's rail word
   // (`nav.models`) that Russian and Ukrainian quote in a screen reference (design-guidelines §7; T8.7a B ruling 1).
+  // The Linux paragraph (owner 2026-12-29) names one more label, no text of ours: the entry of GNOME's file manager that
+  // runs a script, in GNOME's own words per language (nautilus' "_Run as a Program", its po files), since the user has
+  // to find it in that menu.
   const START_FILE = 'Start HilbertRaum'
-  type Label = MessageKey | typeof START_FILE
+  const GNOME_RUN = "GNOME's Run as a Program"
+  const GNOME_RUN_LABEL: Readonly<Record<UiLanguage, string>> = {
+    en: 'Run as a Program',
+    de: 'Als Anwendung ausführen',
+    fr: 'Exécuter comme un programme',
+    es: 'Ejecutar como un programa',
+    it: 'Esegui come programma',
+    nl: 'Als een programma draaien',
+    pl: 'Uruchom jako program',
+    tr: 'Program Olarak Çalıştır',
+    uk: 'Запустити як програму',
+    ru: 'Запустить как приложение'
+  }
+  type Label = MessageKey | typeof START_FILE | typeof GNOME_RUN
   const NAMES_ITS_LABELS: readonly UiLanguage[] = ['en', 'de', 'es', 'it', 'fr', 'nl', 'pl', 'tr', 'ru', 'uk']
   const PR_8A_NAMES: readonly UiLanguage[] = ['en', 'de', 'es', 'it', 'fr', 'nl', 'pl', 'tr', 'ru', 'uk']
   const TO_THE_IMPORT: readonly Label[] = ['gate.updates.title', 'updates.import.button']
@@ -1398,7 +1414,8 @@ describe('a quoted label is the real one — PR-7b’s update texts (app-update 
     ['updates.goBack.continue.textNoVersion', ['updates.goBack.continue.buttonNoVersion'], PR_8A_NAMES],
     ['updates.goBack.continue.help', [START_FILE], PR_8A_NAMES],
     ['updates.goBack.inProgress.help', ['updates.goBack.continue.button', START_FILE], PR_8A_NAMES],
-    ['updates.goBack.inProgress.helpNoVersion', ['updates.goBack.continue.buttonNoVersion', START_FILE], PR_8A_NAMES]
+    ['updates.goBack.inProgress.helpNoVersion', ['updates.goBack.continue.buttonNoVersion', START_FILE], PR_8A_NAMES],
+    ['updates.notice.linuxStartFile', [START_FILE, GNOME_RUN]]
   ]
   /** The text inside each pair of quotation marks, any house style ("…", “…”, „…“, «…», French «\u{A0}…\u{A0}»). */
   const quoted = (value: string): string[] =>
@@ -1406,7 +1423,8 @@ describe('a quoted label is the real one — PR-7b’s update texts (app-update 
 
   it.each(UI_LANGUAGE_CODES)('%s: each text quotes only the labels it names, as the catalog holds them', (code) => {
     const catalog = catalogOf(code)
-    const labelOf = (label: Label): string => (label === START_FILE ? START_FILE : catalog[label])
+    const labelOf = (label: Label): string =>
+      label === START_FILE ? START_FILE : label === GNOME_RUN ? GNOME_RUN_LABEL[code] : catalog[label]
     for (const [text, labels, names = NAMES_ITS_LABELS, mayQuote = []] of TEXTS) {
       const own = labels.map(labelOf)
       const accepted = [...own, ...mayQuote.map(labelOf)]
