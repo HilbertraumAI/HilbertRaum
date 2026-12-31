@@ -14,10 +14,11 @@ export function registerLogCopyHandlers(handle: (channel: string, handler: Guard
   // Copy text to the OS clipboard. Done in MAIN because the sandboxed preload has no access
   // to Electron's `clipboard` module and `navigator.clipboard` is unreliable in the
   // packaged renderer (it threw the "can't copy" error). Returns false on failure so
-  // the renderer can show a friendly message rather than throw.
-  handle(IPC.writeClipboard, (_e, text: string): boolean => {
+  // the renderer can show a friendly message rather than throw. From Electron 44 on the write
+  // answers with a promise: true only once it is done.
+  handle(IPC.writeClipboard, async (_e, text: string): Promise<boolean> => {
     try {
-      clipboard.writeText(String(text ?? ''))
+      await clipboard.writeText(String(text ?? ''))
       return true
     } catch {
       return false
