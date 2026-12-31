@@ -15,6 +15,7 @@ import type {
   AuditEvent,
   AuditEventType,
   BenchmarkResult,
+  DataPlaceInfo,
   DriveStatus,
   EngineProblem,
   EngineVersionInfo,
@@ -400,9 +401,16 @@ function buildBenchmarkReport(bench: BenchmarkResult, tr: LanguageBinding): stri
   return lines.join('\n')
 }
 
+/** #1146: the value of "Drive set up for HilbertRaum"; a "no" says where the data is instead, once main has told it. */
+function preparedKey(prepared: boolean, dataPlace: DataPlaceInfo | null): MessageKey {
+  if (prepared) return 'diag.paths.yes'
+  if (dataPlace === null) return 'diag.paths.no'
+  return dataPlace.place === 'computer' ? 'diag.paths.noFallback' : 'diag.paths.noStartFolder'
+}
+
 export function DiagnosticsTab(): JSX.Element {
   const i18n = useT()
-  const { t, tCount, lang } = i18n
+  const { t, tCount, lang, dataPlace } = i18n
   const [drive, setDrive] = useState<DriveStatus | null>(null)
   // App-update T6.10b (W-16, CF-11; rulings Q3): the update status, for the "Prepared update" row and the policy line.
   const [updates, setUpdates] = useState<UpdatesStatus | null>(null)
@@ -791,8 +799,15 @@ export function DiagnosticsTab(): JSX.Element {
             <dd>{drive.modelsPath}</dd>
             <dt>{t('privacy.data.logs')}</dt>
             <dd>{drive.logsPath}</dd>
+            {/* #1146: main names it only with the data on the computer: on a drive the app file is on that drive. */}
+            {dataPlace?.startedFrom !== undefined && (
+              <>
+                <dt>{t('diag.paths.startedFrom')}</dt>
+                <dd>{dataPlace.startedFrom}</dd>
+              </>
+            )}
             <dt>{t('diag.paths.prepared')}</dt>
-            <dd>{drive.isPreparedDrive ? t('diag.paths.yes') : t('diag.paths.noFallback')}</dd>
+            <dd>{t(preparedKey(drive.isPreparedDrive, dataPlace))}</dd>
             <dt>{t('diag.paths.writable')}</dt>
             <dd>{drive.writable ? t('diag.paths.yes') : t('diag.paths.no')}</dd>
           </dl>

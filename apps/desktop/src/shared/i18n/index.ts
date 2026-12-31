@@ -10,9 +10,12 @@ import { ru } from './ru'
 import { uk } from './uk'
 import {
   UI_LANGUAGE_CODES,
+  placedKeyFor,
   pluralKeyFor,
   resolveUiLanguageIn,
   uiLanguageInfo,
+  type ComputerForm,
+  type DataPlace,
   type UiCatalog,
   type UiLanguage,
   type UiLanguageSetting
@@ -36,6 +39,7 @@ export {
   cldrPlural,
   isUiLanguage,
   isUiLanguageSetting,
+  placedKeyFor,
   pluralKeyFor,
   resolveUiLanguageIn,
   uiLanguageInfo
@@ -43,6 +47,7 @@ export {
 export type {
   CatalogFor,
   CatalogKeyFor,
+  DataPlace,
   PluralCategory,
   UiCatalog,
   UiLanguage,
@@ -50,23 +55,29 @@ export type {
   UiLanguageSetting
 } from './languages'
 
-/** Every message key, derived from the English source-of-truth catalog. */
-export type MessageKey = keyof typeof en
+/** Every key a catalog holds, derived from the English source-of-truth catalog: the message keys and their second
+ *  forms (`<key>@computer`, #1146). */
+export type CatalogKey = keyof typeof en
+
+/** Every key a caller may name. The `@computer` forms are left out: only the lookups below pick them, by the place. */
+export type MessageKey = Exclude<CatalogKey, `${string}${ComputerForm}${string}`>
 
 /** Interpolation params for `{name}` placeholders. */
 export type MessageParams = Record<string, string | number>
+
+/** The bases of the complete `<base>.one` / `<base>.other` pairs among `Keys`. */
+type CountBaseOf<Keys extends string> = {
+  [K in Keys]: K extends `${infer Base}.one` ? (`${Base}.other` extends Keys ? Base : never) : never
+}[Keys]
 
 /**
  * Key bases usable with `tCount`: keys that exist as a complete
  * `<base>.one` / `<base>.other` pair in the catalog.
  */
-export type CountMessageKey = {
-  [K in MessageKey]: K extends `${infer Base}.one`
-    ? `${Base}.other` extends MessageKey
-      ? Base
-      : never
-    : never
-}[MessageKey]
+export type CountMessageKey = CountBaseOf<MessageKey>
+
+/** Every plural base a catalog holds, the `@computer` ones included. */
+export type CatalogCountKey = CountBaseOf<CatalogKey>
 
 // One catalog per registered language, each checked against its own required key set
 // (`UiCatalog`). Leaving a registered code out of this map is a compile error.
@@ -85,6 +96,14 @@ function catalogOf(lang: UiLanguage): Record<string, string> {
 function entryOf(lang: UiLanguage, key: string): string | undefined {
   const catalog = catalogOf(lang)
   return Object.hasOwn(catalog, key) ? catalog[key] : undefined
+}
+
+/**
+ * The key `base` is looked up under with the data at `place` (#1146): its `@computer` form where English has one. English
+ * decides for every language, because the typecheck holds the catalogs to its key set.
+ */
+function placed(base: string, place: DataPlace): string {
+  return placedKeyFor(base, place, (key) => Object.hasOwn(en, key))
 }
 
 /** Dev-only diagnostics for fallbacks; never throws, silent in production builds. */
@@ -118,9 +137,14 @@ function interpolate(
  * Look up `key` in `lang`'s catalog and interpolate `params`. Synchronous by design
  * (D-L8). Falls back to the English string on an unknown key or a missing param
  * (unresolved placeholders there stay literal — visible, never a crash).
+ *
+ * `place` is where the app's data lies (#1146): with `computer`, a text that has an `@computer` form shows that form.
+ * The bound lookups pass it (`tMain` in main, `useT()` in the renderer). Left out it is `drive`, the text as it stands
+ * under its key: what `t('en', …)` stores in the database never depends on the place.
  */
-export function t(lang: UiLanguage, key: MessageKey, params?: MessageParams): string {
-  return render(lang, key, key, params)
+export function t(lang: UiLanguage, key: MessageKey, params?: MessageParams, place: DataPlace = 'drive'): string {
+  const shown = placed(key, place)
+  return render(lang, shown, shown, params)
 }
 
 /**
@@ -161,17 +185,19 @@ function render(
  * for `count` (D-L1). English and German keep the exact `count === 1` rule (`.one` for
  * exactly 1, else `.other`), so two variants suffice for them; a language with more
  * forms carries them in its catalog as `<keyBase>.few` / `.many`. `{count}` is always
- * available as a param (a caller may pass its own pre-formatted `count`).
+ * available as a param (a caller may pass its own pre-formatted `count`). `place` as in `t`.
  */
 export function tCount(
   lang: UiLanguage,
   keyBase: CountMessageKey,
   count: number,
-  params?: MessageParams
+  params?: MessageParams,
+  place: DataPlace = 'drive'
 ): string {
+  const base = placed(keyBase, place)
   const keyIn = (language: UiLanguage): string => {
     const catalog = catalogOf(language)
-    return pluralKeyFor(uiLanguageInfo(language), keyBase, count, (key) =>
+    return pluralKeyFor(uiLanguageInfo(language), base, count, (key) =>
       Object.hasOwn(catalog, key)
     )
   }
