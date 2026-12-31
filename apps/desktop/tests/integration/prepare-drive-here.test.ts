@@ -21,7 +21,8 @@ import { denyNewFolders } from '../helpers/unreadable-dir'
 // question is asked, and when the answer is offered: tests/unit/place-question.test.ts.
 
 const VERSION = '0.2.0'
-const HERE = process.platform
+// The question is asked on no Mac, where the app doesn't know its own folder, so a Mac runs these rows by the Linux rule.
+const HERE = process.platform === 'win32' ? 'win32' : 'linux'
 const APP_FILE = HERE === 'win32' ? `HilbertRaum-${VERSION}-portable.exe` : `HilbertRaum-${VERSION}.AppImage`
 
 /** The packaged app's resources, laid out as electron-builder does it. */
