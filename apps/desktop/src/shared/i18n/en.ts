@@ -2705,6 +2705,42 @@ export const en = {
     'HilbertRaum opens the drive’s workspace instead. To open the other one, quit HilbertRaum ' +
     'first, then copy the app file to a folder on this computer, for example the desktop, and ' +
     'start it there.',
+  // #1146: the question at the first start, where to keep the data (PlaceQuestionCard.tsx). {folder} holds the app file;
+  // {system} is "Windows" or "Linux", not translated; {name} is the app file’s right name. Every text here says "drive"
+  // and means one: the card shows only when the app was started from another drive.
+  'gate.place.title': 'Where should HilbertRaum keep your data?',
+  'gate.place.intro':
+    'HilbertRaum keeps your chats, your documents and the AI models in one place.',
+  'gate.place.drive.detail':
+    'In {folder}. HilbertRaum creates its folders and files there. On a USB stick or an external ' +
+    'disk, your data then travels with the app to other {system} computers.',
+  'gate.place.drive.detailHoldsWorkspace':
+    'In {folder}. This folder already holds a HilbertRaum workspace. If you choose it, ' +
+    'HilbertRaum opens that workspace.',
+  'gate.place.drive.label': 'Next to the app, on this drive',
+  'gate.place.drive.off':
+    'To keep your data on this drive, put the app file into a new, empty folder on the drive, ' +
+    'under the name {name}, and start it there.',
+  'gate.place.drive.tooSmall':
+    'Too little free space on this drive: {free} is free, and HilbertRaum needs at least ' +
+    '{needed}.',
+  'gate.place.computer.detail':
+    'The drive then holds only the app. Your data stays on this computer and does not travel ' +
+    'with the drive.',
+  'gate.place.computer.label': 'In my user account on this computer',
+  'gate.place.later':
+    'You can’t switch later in the app: HilbertRaum doesn’t move data from one place to the ' +
+    'other.',
+  'gate.place.working': 'Setting up the drive…',
+  'gate.place.error.notWritable':
+    'HilbertRaum can’t write to {folder}, so it can’t keep your data there. Check that the drive ' +
+    'isn’t write-protected (some USB sticks and SD cards have a small lock switch) and that ' +
+    'you’re allowed to create folders there, then try again, or choose this computer.',
+  'gate.place.error.other': 'The drive could not be set up. Try again, or choose this computer.',
+  'gate.place.done.text':
+    'The drive is set up. Quit HilbertRaum and start it again the same way. It then keeps your ' +
+    'data on this drive.',
+  'gate.place.done.quit': 'Quit HilbertRaum',
   'gate.updates.link': 'Updates and help…',
   'gate.updates.title': 'Updates and help',
   'gate.updates.intro': 'You can install an update here without unlocking your workspace.',

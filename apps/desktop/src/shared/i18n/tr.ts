@@ -2509,6 +2509,41 @@ export const tr: UiCatalog<'tr'> = {
     'başlattığınızda onun yerine sürücüdeki çalışma alanı açılır. Bilgisayardaki çalışma alanını ' +
     'açmak için önce HilbertRaum uygulamasını kapatın, ardından uygulama dosyasını bu ' +
     'bilgisayardaki bir klasöre, örneğin masaüstüne kopyalayın ve uygulamayı oradan başlatın.',
+  'gate.place.title': 'HilbertRaum verilerinizi nerede saklasın?',
+  'gate.place.intro':
+    'HilbertRaum sohbetlerinizi, belgelerinizi ve yapay zekâ modellerini tek bir yerde saklar.',
+  'gate.place.drive.detail':
+    '{folder} klasöründe. HilbertRaum kendi klasörlerini ve dosyalarını orada oluşturur. Bu ' +
+    'klasör bir USB bellekteyse veya harici bir sürücüdeyse verilerinizi uygulamayla birlikte ' +
+    'yanınızda taşıyabilir ve {system} çalıştıran diğer bilgisayarlarda kullanabilirsiniz.',
+  'gate.place.drive.detailHoldsWorkspace':
+    '{folder} klasöründe. Bu klasörde zaten bir HilbertRaum çalışma alanı var. Bu klasörü ' +
+    'seçerseniz HilbertRaum o çalışma alanını açar.',
+  'gate.place.drive.label': 'Uygulamanın yanında, bu sürücüde',
+  'gate.place.drive.off':
+    'Verilerinizi bu sürücüde saklamak için uygulama dosyasını {name} adıyla sürücüdeki yeni, ' +
+    'boş bir klasöre koyun ve uygulamayı oradan başlatın.',
+  'gate.place.drive.tooSmall':
+    'Bu sürücüde yeterli boş alan yok (boş alan: {free}, HilbertRaum için gereken en az alan: ' +
+    '{needed}).',
+  'gate.place.computer.detail':
+    'Bu durumda sürücüde yalnızca uygulama bulunur. Verileriniz bu bilgisayarda kalır ve ' +
+    'sürücüyle birlikte taşınmaz.',
+  'gate.place.computer.label': 'Bu bilgisayardaki kullanıcı hesabımda',
+  'gate.place.later':
+    'Bunu daha sonra uygulamada değiştiremezsiniz: HilbertRaum verileri bir yerden diğerine ' +
+    'taşımaz.',
+  'gate.place.working': 'Sürücü yapılandırılıyor…',
+  'gate.place.error.notWritable':
+    'HilbertRaum {folder} klasörüne yazamıyor, bu yüzden verilerinizi orada saklayamaz. ' +
+    'Sürücünün yazmaya karşı korumalı olmadığını (bazı USB bellekler ve SD kartlarda küçük bir ' +
+    'kilit düğmesi bulunur) ve orada klasör oluşturabildiğinizi kontrol edin, ardından yeniden ' +
+    'deneyin veya bu bilgisayarı seçin.',
+  'gate.place.error.other': 'Sürücü yapılandırılamadı. Yeniden deneyin veya bu bilgisayarı seçin.',
+  'gate.place.done.text':
+    'Sürücü yapılandırıldı. HilbertRaum uygulamasını kapatın ve aynı şekilde yeniden başlatın. ' +
+    'Uygulama bundan sonra verilerinizi bu sürücüde saklar.',
+  'gate.place.done.quit': 'HilbertRaum uygulamasını kapat',
   'gate.updates.link': 'Güncellemeler ve yardım…',
   'gate.updates.title': 'Güncellemeler ve yardım',
   'gate.updates.intro': 'Burada çalışma alanınızın kilidini açmadan bir güncelleme kurabilirsiniz.',

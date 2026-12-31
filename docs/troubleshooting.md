@@ -468,9 +468,25 @@ and shows the folder. The lock screen says it too when HilbertRaum was started f
 can tell so for certain.
 
 **Why:** HilbertRaum keeps your data on a drive only when that drive was set up for it: a Kit, or a
-drive prepared with the `prepare-drive` script. An app file you copied to a stick yourself keeps your
-data in your user account on each computer you use it on, and the stick holds only the app. Chats and
-documents from one computer are then not there on the next.
+drive prepared with the `prepare-drive` script, or one you had HilbertRaum set up at its first start. Otherwise
+an app file on a stick keeps your data in your user account on each computer you use it on, and the stick
+holds only the app. Chats and documents from one computer are then not there on the next.
+
+**If you haven't created a workspace on this computer yet**, you don't need the steps below. On Windows,
+HilbertRaum asks at its first start from a stick where to keep your data: choose **Next to the app, on this drive**, quit
+and start it again the same way. It doesn't ask when a workspace is already on the computer, on Linux, on a Mac,
+and where it can't tell for certain that the app lies on another drive (a network folder, for example).
+
+**If the question shows, but not that button**, HilbertRaum can't set up this folder: it says which name the
+app file needs, and asks for a new, empty folder on the drive. The usual reasons: the browser named the download
+"… (1).exe", a second version of HilbertRaum lies beside it, or the folder already has a folder of yours
+called `models`, `docs` or `config`, for example. Put the app file alone into a new folder and start it there.
+
+**If it says that HilbertRaum can't write to the drive**, look for a lock switch on the stick, and whether you
+can make a folder there yourself. A security program can refuse it too (on Windows for example **Controlled
+folder access**): allow HilbertRaum there and try again. Until the drive is set up, nothing but a `config`
+folder and small files of HilbertRaum's own is left on it, and trying again is safe. If it keeps failing,
+**Copy details for support** has the step and the error code.
 
 **To move your data to the stick**, once, by hand:
 

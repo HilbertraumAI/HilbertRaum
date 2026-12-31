@@ -506,6 +506,9 @@ export const IPC = {
   lockWorkspace: 'workspace:lock',
   /** Change the encrypted vault's password. Runs unlocked only. */
   changeWorkspacePassword: 'workspace:changePassword',
+  /** #1146: set up the drive the app was started from (the first run's drive answer). No argument: main takes the folder
+   *  from its own start, never from the window. */
+  setUpDrive: 'workspace:setUpDrive',
   // ---- App-update F-14 (T6.3; docs/app-updates.md §3.5): the update channels callable while the workspace is locked,
   // and in a start that failed (W-82). Registered by main/ipc/registerUpdatesIpc.ts; the argument and answer shapes are
   // shared/updates/import-types.ts's. No channel takes a path: main opens the file dialog itself.

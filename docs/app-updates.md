@@ -841,7 +841,10 @@ typed code of §5.8 with its parameters (§2.10), never copy and never an addres
    a prepared drive and name the address where the new version can be downloaded. Otherwise the apply
    script, which finds its root from its own location, would plant apps in the app-data folder. The
    test is `isPreparedDrive`, never `HILBERTRAUM_DRIVE_ROOT` (that variable wins without a marker
-   check).
+   check). A drive the app set up itself at its first start (#1146; [`drive-layout.md`](drive-layout.md)
+   "A drive the app sets up itself") is a prepared drive like any other. It has no
+   `config/drive-release.json` until its first update, and its `updates/update.log` begins with the
+   `reconciled` line of that setup.
 2. **The policy**, read again from disk (§8.1): `updates.allow_user_install: false` refuses before
    anything is read ("Updates are managed by your organization"), and so does a junk value of either
    key ("the update policy on this drive has an invalid value"); `updates.max_version` is applied once
