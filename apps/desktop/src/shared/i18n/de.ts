@@ -5136,6 +5136,8 @@ export const de: Record<keyof typeof en, string> = {
     'Direkter Auszug — dem lokalen Modell für diese Antwort vorgelegt',
   'packExport.evidence.kindProvenance':
     'Herkunft aus einer Gesamtdokument-Analyse — kein satzgenauer Quellenverweis',
+  // #1140 — siehe en.ts.
+  'packExport.evidence.kindSection': 'Abschnitt des Dokuments — kein satzgenauer Quellenverweis',
   'packExport.evidence.kindStructured': 'Strukturierter Extraktionsdatensatz',
   'packExport.evidence.page': 'Seite {n}',
   'packExport.evidence.sectionLabel': 'Abschnitt',
@@ -5163,6 +5165,11 @@ export const de: Record<keyof typeof en, string> = {
     'Die gezeigten Quellen sind die Auszüge, die dem lokalen KI-Modell für diese Antwort vorgelegt wurden.',
   'packExport.coverage.modeWholeDoc':
     'Diese Antwort wurde durch eine Gesamtdokument-Analyse erstellt. Die gezeigten Abschnitte sind Herkunftsangaben, keine satzgenauen Quellenverweise.',
+  // #1140 — siehe en.ts.
+  'packExport.coverage.beginningOnly': 'Diese Antwort deckt nur den Anfang des Dokuments ab.',
+  'packExport.coverage.beginningOnlySeveral': 'Diese Antwort deckt nicht alle Dokumente vollständig ab.',
+  'packExport.coverage.modeBeginning':
+    'Die gezeigten Abschnitte sind Herkunftsangaben, keine satzgenauen Quellenverweise. Darunter können auch Abschnitte sein, die diese Antwort nicht abdeckt.',
   'packExport.coverage.modeStructured':
     'Diese Antwort ist eine strukturierte Extraktion, die deterministisch aus den Quelldokumenten erzeugt wurde.',
   'packExport.coverage.inputStatement':

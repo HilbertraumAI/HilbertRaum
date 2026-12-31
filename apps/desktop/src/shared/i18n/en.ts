@@ -5118,6 +5118,8 @@ export const en = {
   'packExport.evidence.kindDirect': 'Direct excerpt — supplied to the local model for this answer',
   'packExport.evidence.kindProvenance':
     'Whole-document provenance — not an individual sentence citation',
+  // #1140: in place of the line above when the answer covers only the beginning (see `coverage.modeBeginning`).
+  'packExport.evidence.kindSection': 'Section of the document — not an individual sentence citation',
   'packExport.evidence.kindStructured': 'Structured extraction record',
   'packExport.evidence.page': 'Page {n}',
   'packExport.evidence.sectionLabel': 'Section',
@@ -5146,6 +5148,12 @@ export const en = {
     'The sources shown are the excerpts supplied to the local AI model for this answer.',
   'packExport.coverage.modeWholeDoc':
     'This answer was derived through whole-document analysis. The sections shown are provenance, not individual sentence citations.',
+  // #1140: an answer that covers only the beginning. The first or the second line leads the section (one document, or
+  // more than one in the evidence register); the third stands in place of `modeWholeDoc`.
+  'packExport.coverage.beginningOnly': 'This answer covers only the beginning of the document.',
+  'packExport.coverage.beginningOnlySeveral': 'This answer does not fully cover all of the documents.',
+  'packExport.coverage.modeBeginning':
+    'The sections shown are provenance, not individual sentence citations. They may include sections that this answer does not cover.',
   'packExport.coverage.modeStructured':
     'This answer is a structured extraction produced deterministically from the source documents.',
   'packExport.coverage.inputStatement':
