@@ -264,7 +264,7 @@ version that still embeds the key trusts it again, §6.10, §11.3); offline cust
 
 The update file carries one signed envelope (K5), verified with `node:crypto` (Electron 43.8.10, on which
 this was measured, has Ed25519 and no BLAKE2b, so minisign's default format is out; the app ships Electron
-43.10.1 since #1113, on this branch since 2026-12-21):
+45.8.3 since wave DEP-11):
 - the DSSE pre-authentication encoding (PAE), with standard **and** URL-safe base64, as the DSSE
   specification requires;
 - caps: the envelope at most 4 MiB (4,194,304 bytes), checked before it is parsed; at most 64
@@ -3927,7 +3927,7 @@ after a `tar` that failed.
     | ggml back-ends | BLAS (Apple's Accelerate framework, on the CPU) and CPU | CPU |
     | CPU features | the compiler's default for arm64 macOS (every Apple Silicon Mac) | SSE4.2, F16C, FMA, BMI2, AVX, AVX2; no AVX-512 |
     | Links | `/usr/lib/libSystem.B.dylib`, `/usr/lib/libc++.1.dylib`, Accelerate | `libc`, `libm`, `ld-linux` only (libstdc++ and libgcc static) |
-    | Floor | `minos` 12.0 (the app's own macOS floor) | glibc 2.34: the highest symbol version measured is 2.34 |
+    | Floor | `minos` 12.0 (the app's own macOS floor on Electron 43; 13.0 since Electron 45) | glibc 2.34: the highest symbol version measured is 2.34 |
     | Signature | the linker's ad-hoc signature (`codesign -v` passes) | none |
     | Two builds in fresh folders | byte-identical | byte-identical |
 
@@ -8546,7 +8546,8 @@ changed.
   | What stood in for the person | The pull was a forced unmount of a disk image. The approval in System Settings was set as a file mark. No Dock icon was clicked, no login item set, the Mac was not restarted. The travel volume was written by the Mac itself, not by Windows | Xvfb and openbox for the desktop: no GNOME Shell, no Files, no Wayland. A disk image for the stick. No restart and no sleep. The read-only mark was written by Linux, not by Windows |
   | What only the visit can show | A real stick and a real pull; an update that Windows began; a second question of Gatekeeper; a click in the Dock; a restart and a sign-in | The start from Files; GNOME Shell with Wayland; a real stick, its re-mount and a real pull; a restart and a sleep; the times. Windows' own read-only mark stays open: the sitting's package leaves that step out |
 
-  macOS 12 to 14 were not measured anywhere, and the visit's Mac will not show them either.
+  macOS 13 and 14 were not measured anywhere, and the visit's Mac will not show them either (macOS 12 is out
+  of support since Electron 45).
 - **The legs still open**, and when each is due. The owner allowed five of them to come after the merge (C51,
   2026-12-22: the Defender-only PC's two steps, the two late visits and stage B's pull), before the first Kit is
   sold, and later the first visits to a Mac and to a Linux desktop as well (C57, 2026-12-26), before release 1 is
@@ -9200,9 +9201,11 @@ The buyer notification channel and the advisories page; `SECURITY.md` "Supported
 and the reporting runbook; the support end date on the shop page and the packaging; counsel's answers;
 for a Windows Kit, a signed release 1; the key proof (§2.8); the second home, the domain, the
 succession file and a deputy, a dry run of the withdrawal playbook; the system requirements printed with
-the Kit (G-26); release 1 on an Electron major with at least 4 months of upstream support left; and
-G-33's manifest change, so that a fresh Kit started offline on a computer without a usable graphics card
-recommends a model it carries.
+the Kit (G-26); release 1 on an Electron major with at least 4 months of upstream support left (the
+rule stays; the owner made an exception for release 1 on 2026-12-31: it ships on Electron 45, whose
+upstream support ends on 2027-04-27, a tentative date, and the first update brings a newer major before
+that day); and G-33's manifest change, so that a fresh Kit started offline on a computer without a usable
+graphics card recommends a model it carries.
 
 ---
 
