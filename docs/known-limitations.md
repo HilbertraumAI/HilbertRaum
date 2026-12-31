@@ -396,7 +396,7 @@ password recovery — are documented in
   - The app does not restart itself after setting the drive up; it asks the user to quit and start again.
   - The app can't tell a USB stick from a second disk built into the computer, so it asks there too. The words fit both.
   - It doesn't warn about a drive formatted as FAT32, which can't hold a file of 4 GB or more, as most models are.
-    Such a download fails.
+    Only the download of such a model says so ("Model catalog & downloads").
   - It isn't asked where a fact is not certain: a network folder, a folder on the drive of the system or of the user's
     account, a synced folder the app knows (OneDrive, Dropbox, Google Drive's drive letter), or when the system doesn't
     answer within 5 seconds.
@@ -4137,6 +4137,12 @@ are decided scope, not oversights; the record's §7 carries the reasoning.
   Copies already on a drive still verify and run. A download of one of them that an older version left
   half finished is finished from the other file, so it fails its check once more; the next try starts
   over and works.
+- **A drive formatted as FAT32 can't hold a model file of 4 GB or more, and the app says so only when you download
+  one.** On Windows it says it before the download. On macOS and Linux nothing is asked first: the download runs for
+  4 GB, stops, and then says it; the error those systems give there is not measured. The same happens on Windows when
+  less than 4 GB is free, for example when the rest of a started download still fits. The AI Model screen offers the
+  model as on any drive. Measured on a virtual disk, not on a real FAT32 stick. The scripts that fetch models
+  (`fetch-models`) and a copy by hand don't check it.
 - **A withdrawn model stays selectable on a drive that already has it.** Its manifest is kept at
   rank 0 with its dated note rather than deleted: the local file still matches the pinned hash, so it
   verifies, starts and keeps its features. The consequence is a catalog entry a fresh drive can see
@@ -4195,17 +4201,18 @@ inside the other silences the outer one.**
   re-verification (Narrator, on a real failure and on a wrong-password unlock) is still
   outstanding** — the DOM half is pinned, the audible half needs the hardware box.
 
-  Since #1093 `ErrorBanner`'s container, which the AI Model screen's download panel shares, is `aria-live="assertive"
-  aria-atomic="true"` and has `role="alert"` only where it comes into the page already holding a message: Chromium raises
-  an alert event for every `role="alert"` element that comes into the page, an empty one too, so opening a screen raised an
-  empty alert (one per card on the AI Model screen). Measured on Windows (UI Automation and MSAA events, no screen reader):
+  Since #1093 `ErrorBanner`'s container, which the AI Model screen's download panel and (#1137) an evidence review's save
+  line share, is `aria-live="assertive" aria-atomic="true"` and has `role="alert"` only where it comes into the page
+  already holding a message: Chromium raises an alert event for every `role="alert"` element that comes into the page, an
+  empty one too, so opening a screen raised an empty alert (one per card on the AI Model screen). Measured on Windows (UI
+  Automation and MSAA events, no screen reader):
   a message that comes into the mounted region, or changes in it, raises the same two events as before; a region that comes
   into the page with its message in it, as the chat's does when its layout comes back, raises both with the role and none
   without it, so it keeps the role there. The price of the shape without the role: UI Automation calls the region a group
-  instead of an alert, and someone who reads through the page no longer meets the word "alert" at the message. Two regions
-  always have the role and still raise one empty alert each when they come into the page: the lock screen's failure banner
-  (`WorkspaceGate.tsx`, one of the frozen files of BUILD_STATE §5 item 3) and the save line of an evidence review
-  (`ReviewScreen.tsx`; read from the code, not measured). The by-ear check above is owed for the new shape too.
+  instead of an alert, and someone who reads through the page no longer meets the word "alert" at the message. One region
+  always has the role and still raises an empty alert when it comes into the page: the lock screen's failure banner
+  (`WorkspaceGate.tsx`, one of the frozen files of BUILD_STATE §5 item 3). The by-ear check above is owed for the new
+  shape too.
 
 Accepted as-is, with reasons:
 
@@ -4257,7 +4264,10 @@ reports and phase plans were working papers; their full text lives in git histor
   manually provisioned drive is not stranded, only superseded. The
   in-app install needs **Settings → Allow internet access for downloads and updates** on
   and a drive policy that permits downloads (the same gate models and the engine use). Linux and
-  macOS builders without the in-app path use the script.
+  macOS builders without the in-app path use the script. Neither screen offers the install (#1137) when the
+  app's download list has no build of the tools for the computer (every published download has one; an app
+  you build for an ARM computer with Windows or Linux has none) or can't be read. The panel then only says
+  that the tools are missing.
 - **On Windows, an archive can only be added if its file name, and any folder it sits in outside
   the app's own folder, is made of ASCII characters.** Both pinned kiwix-tools 3.8.1 programs
   mis-read an umlaut, an accent or any other non-ASCII character on their command line. Since #787

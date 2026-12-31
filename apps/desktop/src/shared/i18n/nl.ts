@@ -1189,6 +1189,9 @@ export const nl: UiCatalog<'nl'> = {
   'models.usesSpace': 'Gebruikt {size} op de schijf',
   'models.downloads.blockedByPolicy':
     'Downloads zijn uitgeschakeld door het beleid van deze schijf.',
+  'models.downloads.policyUnread':
+    'HilbertRaum kon niet controleren of downloads zijn toegestaan, dus ze zijn voorlopig ' +
+    'uitgeschakeld. Probeer dit scherm opnieuw te openen.',
   'models.downloads.enableInSettings':
     'Zet “Internettoegang toestaan voor downloads en updates” aan in Instellingen om te downloaden.',
   'models.download.verifying': 'Het gedownloade bestand wordt gecontroleerd…',
@@ -2468,8 +2471,8 @@ export const nl: UiCatalog<'nl'> = {
   'gate.unlock.submitBusy': 'Ontgrendelen…',
   'gate.unlock.workingCopyLost':
     'Het werkbestand van de werkruimte op de schijf is verwijderd of beschadigd. Je werkruimte ' +
-    'blijft zoals hij was toen hij voor het laatst werd vergrendeld of de app werd gesloten; ' +
-    'wijzigingen sinds dat moment zijn verloren gegaan.',
+    'blijft bewaard in de staat van de laatste vergrendeling of van de laatste keer dat de app ' +
+    'werd gesloten; wijzigingen sinds dat moment zijn verloren gegaan.',
   'gate.unlock.workingCopyLost@computer':
     'Het werkbestand van de werkruimte op deze computer is verwijderd of beschadigd. Je ' +
     'werkruimte blijft bewaard in de staat van de laatste vergrendeling of van de laatste keer ' +
@@ -3932,6 +3935,13 @@ export const nl: UiCatalog<'nl'> = {
   'main.download.writeFailed@computer':
     'Het modelbestand kon niet op deze computer worden opgeslagen. Controleer of er vrije ' +
     'opslagruimte is en probeer het opnieuw.',
+  'main.download.fileTooBigForDrive':
+    'Deze schijf kan zo’n groot bestand niet opslaan. Dit gebeurt bij schijven die met FAT32 ' +
+    'zijn geformatteerd: daarop past geen enkel bestand van 4\u00A0GB of groter. Kies een ' +
+    'kleiner model als dat wordt aangeboden. Voor het model dat je hebt gekozen, zou ' +
+    'HilbertRaum moeten worden ingesteld op een schijf die met exFAT is geformatteerd. ' +
+    'Formatteer deze schijf niet opnieuw zonder een kopie van alles wat erop staat: bij het ' +
+    'formatteren wordt de schijf gewist.',
   'main.download.resumeDiscarded':
     'De server stuurde het verkeerde deel van het bestand, dus de gedeeltelijke download is ' +
     'verwijderd. Bij een nieuwe start begint de download opnieuw vanaf het begin.',

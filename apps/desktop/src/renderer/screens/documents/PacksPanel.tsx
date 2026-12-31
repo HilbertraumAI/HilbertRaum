@@ -313,9 +313,10 @@ export function PacksPanel({ onAskPack }: Props = {}): JSX.Element {
           explanation, and the one primary action. The consent dialog itself is unchanged
           (`KnowledgePackToolsDialog`: size, license, source, the acknowledgement). #1105: the
           action is disabled while downloads are blocked or the tools' details are missing, with
-          the hook's error and reason under it. After a failed read it stays enabled and reads the
-          details again; a refused Cancel shows there too, while the install runs on (#1137). The
-          error's live region is always mounted: a region inserted already holding its text is
+          the hook's error and reason under it. Without a build of the tools for this computer the
+          action and the reason are left out (#1137). After a failed read it stays enabled and reads
+          the details again; a refused Cancel shows there too, while the install runs on (#1137).
+          The error's live region is always mounted: a region inserted already holding its text is
           missed (#151 D-5). The reason moves into it only after a press that found downloads
           blocked; from the start it would be read out at every opening. */}
       {!toolsInstalled && (
@@ -358,7 +359,7 @@ export function PacksPanel({ onAskPack }: Props = {}): JSX.Element {
                 </Button>
               </div>
             </>
-          ) : (
+          ) : toolsInstall.noBuild ? null : (
             <div className="actions">
               <Button
                 variant="primary"

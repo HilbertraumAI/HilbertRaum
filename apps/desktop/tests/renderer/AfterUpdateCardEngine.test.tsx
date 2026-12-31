@@ -450,6 +450,21 @@ describe('the engine offer: the rows card-engine.json does not reach', () => {
     return within(dialog).getByRole('button', { name: en(way) })
   }
 
+  // The gate's fourth answer: ce12 with a policy whose read fails. The file way stays open, as in ce12.
+  it('a policy that cannot be read: the download button says that downloads could not be checked, and blames no policy', async () => {
+    const ce12 = byId('ce12-policy-blocks-downloads')
+    const s = await start(ce12, {
+      getPolicy: vi.fn(async (): Promise<PolicyStatus> => {
+        throw new Error('The drive did not answer.')
+      })
+    })
+    const part2Buttons = ce12.expect.part2Buttons!.map((b) =>
+      b.under === 'none' ? b : { ...b, enabled: false, under: 'models.downloads.policyUnread' as const }
+    )
+    await expectCase({ ...ce12, expect: { ...ce12.expect, part2Buttons } }, s)
+    expect(within(partTwo()!).queryByText(en('models.downloads.blockedByPolicy'))).toBeNull()
+  })
+
   it.each(WAYS)('W-1 (%s): `updates.engine.installing` shows at the confirm and is said once it has stood 300 ms (at 299 ms nothing is said)', async (way) => {
     const confirm = await toConfirm(way)
     const ear = heard()

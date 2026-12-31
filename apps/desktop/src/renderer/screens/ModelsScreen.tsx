@@ -320,6 +320,16 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
   // The per-download confirmation dialog + the polled download job.
   const [confirming, setConfirming] = useState<ModelInfo | null>(null)
   const [licenseAck, setLicenseAck] = useState(false)
+  // Why the last start was refused, said where the user pressed until the next start or its Dismiss: on the model's card
+  // (`onCard`), or under the download panel at the top of the library when the card can't say it (the panel has its
+  // download part, or the card is not on the screen). Settled when the refusal comes: a later filter must not move the text.
+  const [refused, setRefused] = useState<{ modelId: string; name: string; reason: string; onCard: boolean } | null>(null)
+  const refusedRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (refused) refusedRef.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [refused])
+  // As of the last render: does this model's card stand on the screen with its download part?
+  const cardHasDownload = useRef<(modelId: string) => boolean>(() => false)
   const [job, setJob] = useState<DownloadJob | null>(rememberedJob)
   const jobRef = useRef<DownloadJob | null>(rememberedJob)
   // F2/B1: the last known display name of the job's model, and the terminal result the user
@@ -832,6 +842,7 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
 
   async function startDownload(m: ModelInfo): Promise<void> {
     setConfirming(null)
+    setRefused(null)
     setError(null)
     try {
       const started = await window.api.downloadModel(m.id, { licenseAccepted: licenseAck })
@@ -843,7 +854,9 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
       setDismissedJob(null)
       setJob(started)
     } catch (e) {
-      if (mountedRef.current) setError(friendlyIpcError(e))
+      if (mountedRef.current) {
+        setRefused({ modelId: m.id, name: m.displayName, reason: friendlyIpcError(e), onCard: cardHasDownload.current(m.id) })
+      }
     } finally {
       if (mountedRef.current) setLicenseAck(false)
     }
@@ -954,6 +967,8 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
   // (filtered away, collapsed inside a group, or no longer listed); otherwise the row already
   // carries the identity and repeating it in the panel just above is redundant.
   const panelRowRendered = panelModel != null && renderedModelIds.has(panelModel.id)
+  cardHasDownload.current = (modelId) =>
+    panelJob?.modelId !== modelId && (activeChat?.id === modelId || renderedModelIds.has(modelId))
 
   // Download gates: the drive policy is the ceiling, the Settings toggle the
   // switch. The copy distinguishes the two — "disabled by policy" vs. "turn it on in
@@ -1076,10 +1091,15 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
         </div>
       )
     }
+    const refusedHere = refused?.onCard && refused.modelId === m.id ? refused : null
     return (
-      <div className="download-progress">
+      <div className="download-progress" ref={refusedHere ? refusedRef : undefined}>
         {/* SH-2 (#145): always-mounted so the FIRST download failure is announced. */}
-        <ErrorBanner message={mine?.status === 'failed' ? mine.error : null} t={t} />
+        <ErrorBanner
+          message={refusedHere?.reason ?? (mine?.status === 'failed' ? mine.error : null)}
+          onDismiss={refusedHere ? () => setRefused(null) : undefined}
+          t={t}
+        />
         {mine?.status === 'cancelled' && (
           <p className="hint">
             {/* #782: nobody pressed Cancel; switching internet access off stopped it. */}
@@ -2020,6 +2040,7 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
                   onClick={() => {
                     dismissedJobId = panelJob.jobId
                     setDismissedJob(panelJob.jobId)
+                    setRefused((r) => (r?.modelId === panelJob.modelId ? null : r))
                     // #314: tell the main process too, so a renderer reload does not resurrect it.
                     // Fire-and-forget — the in-session hiding above is already done.
                     void window.api.dismissDownloadJob(panelJob.jobId).catch(() => undefined)
@@ -2032,6 +2053,14 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
             </>
           )}
         </div>}
+        {/* A refused start that no card says (see `refused`). Always mounted, for its announcement. */}
+        <div ref={refused && !refused.onCard ? refusedRef : undefined}>
+          <ErrorBanner
+            message={refused && !refused.onCard ? `${t('models.download.failed', { name: refused.name })} ${refused.reason}` : null}
+            onDismiss={() => setRefused(null)}
+            t={t}
+          />
+        </div>
         <p className="hint" role="status">{tCount('models.library.results', visibleModels.length + newerRows.length)}</p>
         {visibleModels.length === 0 && newerRows.length === 0 ? (
           <div className="model-library-empty">

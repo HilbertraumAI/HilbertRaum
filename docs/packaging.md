@@ -2498,7 +2498,8 @@ beside each row what was done, or why it does not apply. The record is [`app-upd
    forward install writes `unconfirmed.txt`, both scripts also remove `launch-count.txt` and any
    `launch-count-*.txt`. Today only "Go back" and the fallback do. If a drive is pulled in the middle of a
    fallback, a full count stays behind, and the next install of the same version is undone at one of its first
-   starts although that version works (the final review, 2026-12-26).
+   starts although that version works (the final review, 2026-12-26). The fix of #1156 comes with these scripts:
+   in `apply.sh`, two starts that meet on a stale lock can both give way (record §5.5, "Lock, bash").
 9. **The start files** take over what release 1's leave to later ones (record §5.2, §5.6): a start count per
    computer; a test for a running app of a second Kit, so that starts it swallows cause no fallback;
    `updates/starting-<os>` on macOS and Linux; the `blocked` and `restored` lines.

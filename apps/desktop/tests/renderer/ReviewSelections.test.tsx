@@ -4,7 +4,7 @@ import { screen, cleanup, fireEvent, waitFor, within } from '@testing-library/re
 import { purgeReviewSession } from '../../src/renderer/lib/reviewSession'
 import { t } from '../../src/shared/i18n'
 import type { EvidenceReadyGate, EvidenceReviewItemPatch, EvidenceSelectionInput } from '../../src/shared/types'
-import { assertNoUnexpectedApiCalls } from '../helpers/renderer'
+import { assertNoUnexpectedApiCalls, errorRegion } from '../helpers/renderer'
 import { deferred } from '../helpers/deferred'
 import { makeDetail, makeItem, makeReviewHead } from '../helpers/evidenceReview'
 import { openSummary, renderReview } from '../helpers/review-screen'
@@ -170,9 +170,9 @@ describe('ReviewScreen — reviewer text selections (P5, spec §12.1)', () => {
     expect(await screen.findByText(t('en', 'review.selection.refused'))).toBeInTheDocument()
     // Still two review items — nothing was added, and the screen kept working.
     expect(screen.getAllByRole('listitem')).toHaveLength(2)
-    // Never rendered as a save failure (the hint is a retry nudge, not an error state): the auto-save line's alert region
+    // Never rendered as a save failure (the hint is a retry nudge, not an error state): the auto-save line's error region
     // is mounted empty with the screen (#837) and stays empty.
-    for (const alert of screen.queryAllByRole('alert')) expect(alert).toBeEmptyDOMElement()
+    expect(errorRegion()).toBeEmptyDOMElement()
     assertNoUnexpectedApiCalls()
   })
 

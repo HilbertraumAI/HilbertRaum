@@ -146,8 +146,8 @@ export function useOcrInstall(active: boolean, onFinished: (job: OcrInstallJob) 
   }, [])
 
   const gate = computeDownloadGate(policy, t)
-  // A policy not read yet, or whose read failed (`error` says so), must not be stated as "disabled by
-  // this drive's policy" (#1105, the rule of `useKnowledgePackToolsInstall.ts`).
+  // No reason for a policy not read yet, and none for one whose read failed, as `error` says that
+  // (#1105, the rule of `useKnowledgePackToolsInstall.ts`).
   const blockedReason = policy ? gate.blockedReason : null
   // Memoized so a Documents row that receives this object keeps its memo while nothing changed.
   return useMemo(

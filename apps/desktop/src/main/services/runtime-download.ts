@@ -2230,9 +2230,9 @@ function isRealFolder(p: string): boolean {
 
 /**
  * Remove what stands at `p` and is no real folder ({@link isRealFolder}): a link of any kind, or a file (#1120). By its
- * own name alone, `unlink` and then `rmdir` (for a junction that `lstat` reads as a folder), and never listed: when
- * Windows refuses to remove a link (an access rule on it), the app's synchronous recursive remove (`removeSync`) goes on
- * and empties the folder behind it. `rmdir` takes no folder that holds anything, so a copy misjudged here keeps its
+ * own name alone, `unlink` and then `rmdir` (for a junction that `lstat` reads as a folder), and never listed: until
+ * #1141 the app's synchronous recursive remove (`removeSync`) emptied the folder behind a link that Windows refused to
+ * remove (an access rule on it). `rmdir` takes no folder that holds anything, so a copy misjudged here keeps its
  * files. Throws the refusal when `p` still stands.
  */
 async function removeNonFolder(p: string): Promise<void> {

@@ -69,7 +69,7 @@ const KEEPS: readonly { readonly reason: string; readonly keys: readonly string[
     ]
   },
   {
-    reason: 'shown only where a policy file turned something off, and only a prepared drive has one',
+    reason: 'shown only where a policy file turned something off, and only a prepared drive has one (a policy that could not be read has its own text, without a drive: models.downloads.policyUnread)',
     keys: ['models.downloads.blockedByPolicy', 'settings.localApi.policyOff', 'main.download.policyDisabled']
   },
   {
@@ -89,6 +89,10 @@ const KEEPS: readonly { readonly reason: string; readonly keys: readonly string[
   {
     reason: 'a Diagnostics row about a drive’s own record, whose value says so where there is none',
     keys: ['diag.app.driveVersion', 'diag.app.noInstallMarker', 'diag.paths.prepared']
+  },
+  {
+    reason: 'said only with the data on a drive: on the computer the download keeps its general text (downloads.ts)',
+    keys: ['main.download.fileTooBigForDrive']
   },
   {
     reason: 'shown only on a prepared drive',

@@ -22,6 +22,7 @@ import {
 import { t, tCount } from '../../src/shared/i18n'
 import { I18nProvider, UI_LANGUAGE_STORAGE_KEY } from '../../src/renderer/i18n'
 import { ENGINE_MISSING, engineJob, enginePreview, modelInfo, stubModelsApi } from '../helpers/model-fixtures'
+import { deferred } from '../helpers/deferred'
 import { catalogOf } from '../helpers/i18n-catalogs'
 import { renderInLanguage } from '../helpers/render-language'
 import { assertNoUnexpectedApiCalls, errorRegion } from '../helpers/renderer'
@@ -120,6 +121,23 @@ describe('ModelsScreen — download gates (plan §6.1: explain WHY, policy vs Se
       screen.getByText(t('en', 'models.downloads.enableInSettings'))
     ).toBeInTheDocument()
     expect(screen.queryByText(/drive’s policy/)).not.toBeInTheDocument()
+  })
+
+  // A read that failed used to be told as the policy's own ban, also where no policy file exists.
+  it('disables Download and says that it could not check when the policy cannot be read, and blames no policy', async () => {
+    stubModelsApi({
+      listModels: vi.fn(async () => [model()]),
+      getPolicy: vi.fn(async (): Promise<PolicyStatus> => {
+        throw new Error("Error invoking remote method 'policy:get': Error: The drive did not answer.")
+      })
+    })
+    render(<ModelsScreen />)
+    const reason = t('en', 'models.downloads.policyUnread')
+    expect(await screen.findByText(reason)).toBeInTheDocument()
+    const btn = screen.getByRole('button', { name: 'Download' })
+    expect(btn).toBeDisabled()
+    expect(btn).toHaveAttribute('title', reason)
+    expect(screen.queryByText(t('en', 'models.downloads.blockedByPolicy'))).not.toBeInTheDocument()
   })
 
   it('shows no Download affordance for an installed model', async () => {
@@ -1688,6 +1706,102 @@ describe('ModelsScreen — per-download confirmation (plan §6.1 gate 3)', () =>
   })
 })
 
+describe('ModelsScreen — a refused start is said where the user pressed', () => {
+  const REFUSED = 'Not enough free space on this drive.'
+  const refusal = (): Error => new Error(`Error invoking remote method 'downloads:start': Error: ${REFUSED}`)
+  const AT_THE_TOP = `${t('en', 'models.download.failed', { name: 'Second model' })} ${REFUSED}`
+  // jsdom has no layout, so scrollIntoView does not exist there: record the calls instead.
+  const scrolled = vi.fn()
+  beforeEach(() => {
+    scrolled.mockClear()
+    Element.prototype.scrollIntoView = scrolled
+  })
+  afterEach(() => {
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView
+  })
+  const cardOf = (name: string): HTMLElement => screen.getByText(name).closest<HTMLElement>('.model-card')!
+  const downloadIn = (name: string): HTMLElement => within(cardOf(name)).getByRole('button', { name: 'Download' })
+
+  /** Three cards, and a confirmed download of the middle one. `answers`: what each start waits for, in order. */
+  async function startSecond(
+    answers: (() => Promise<DownloadJob>)[],
+    opts: { activeModelId?: string } = {}
+  ): Promise<{ user: ReturnType<typeof userEvent.setup> }> {
+    const user = userEvent.setup()
+    stub({
+      models: ['First', 'Second', 'Third'].map((name) =>
+        model({ id: name.toLowerCase(), displayName: `${name} model`, family: name })
+      ),
+      downloadModel: vi.fn(() => answers.shift()!()),
+      ...opts
+    })
+    render(<ModelsScreen />)
+    await screen.findByText('Second model')
+    await startAgain(user)
+    return { user }
+  }
+  async function startAgain(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+    await user.click(downloadIn('Second model'))
+    await user.click(screen.getByRole('button', { name: 'Start download' }))
+  }
+
+  it.each([
+    ['a card of the list', {}],
+    ['the active model’s card above the list', { activeModelId: 'second' }]
+  ])('says why on the pressed card, in a region that stood empty before: %s', async (_name, opts) => {
+    const answer = deferred<DownloadJob>()
+    const { user } = await startSecond([() => answer.promise], opts)
+    const region = errorRegion(cardOf('Second model'))
+    expect(region).toBeEmptyDOMElement()
+
+    await act(async () => answer.reject(refusal()))
+    expect(region).toHaveTextContent(REFUSED)
+    expect(region.querySelectorAll('[role], [aria-live]')).toHaveLength(0)
+    expect(screen.getAllByText(REFUSED, { exact: false })).toHaveLength(1)
+    await waitFor(() => expect(downloadIn('Second model')).toHaveFocus())
+    // The text comes in above the button and could push it, or run itself, off the end of the window.
+    expect(scrolled.mock.calls).toEqual([[{ block: 'nearest' }]])
+    const shown = scrolled.mock.contexts[0] as Element
+    expect(shown).toContainElement(region)
+    expect(shown).toContainElement(downloadIn('Second model'))
+
+    await user.click(within(region).getByRole('button', { name: t('en', 'common.dismiss') }))
+    expect(region).toBeEmptyDOMElement()
+  })
+
+  it('the next start takes the reason away before its answer', async () => {
+    const { user } = await startSecond([() => Promise.reject(refusal()), () => deferred<DownloadJob>().promise])
+    expect(await within(cardOf('Second model')).findByText(REFUSED)).toBeInTheDocument()
+    await startAgain(user)
+    expect(screen.queryByText(REFUSED, { exact: false })).toBeNull()
+  })
+
+  // Main can take a while to answer: a vision model whose main file is already there has that file checked first.
+  it('a card filtered away before the answer: said at the top of the library, with the model’s name, until dismissed', async () => {
+    const answer = deferred<DownloadJob>()
+    const { user } = await startSecond([() => answer.promise])
+    await user.type(screen.getByRole('searchbox'), 'third')
+    await act(async () => answer.reject(refusal()))
+    const said = screen.getByText(AT_THE_TOP)
+    expect(said.compareDocumentPosition(cardOf('Third model'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+
+    // The card comes back without it: said once.
+    await user.clear(screen.getByRole('searchbox'))
+    expect(errorRegion(cardOf('Second model'))).toBeEmptyDOMElement()
+    await user.click(screen.getByRole('button', { name: t('en', 'common.dismiss') }))
+    expect(screen.queryByText(AT_THE_TOP)).toBeNull()
+  })
+
+  it('a card filtered away after the answer keeps the reason: it does not move to the top of the library', async () => {
+    const { user } = await startSecond([() => Promise.reject(refusal())])
+    await within(cardOf('Second model')).findByText(REFUSED)
+    await user.type(screen.getByRole('searchbox'), 'third')
+    expect(screen.queryByText(REFUSED, { exact: false })).toBeNull()
+    await user.clear(screen.getByRole('searchbox'))
+    expect(within(cardOf('Second model')).getByText(REFUSED)).toBeInTheDocument()
+  })
+})
+
 describe('ModelsScreen — the licence link names its host and is https-only (#236)', () => {
   async function openConfirm(m: ModelInfo): Promise<ReturnType<typeof within>> {
     stub({ models: [m] })
@@ -2226,7 +2340,7 @@ describe('ModelsScreen — terminal download results stay visible (PR #302 F2, B
     expect(panel().getByText('retry me')).toBeVisible()
   })
 
-  it('a rejected retry keeps the result and surfaces the friendly error', async () => {
+  it('a rejected retry keeps the result and says why right under it; Dismiss takes both away', async () => {
     const user = userEvent.setup()
     const entry = variant('retry-reject', 'Retry reject Q4')
     let current = jobOf('retry-reject-job', entry.id)
@@ -2251,8 +2365,43 @@ describe('ModelsScreen — terminal download results stay visible (PR #302 F2, B
     await user.click(await panel().findByRole('button', { name: RETRY }))
     await user.click(screen.getByRole('button', { name: 'Start download' }))
 
-    expect(await screen.findByText('start refused')).toBeInTheDocument()
+    const why = await screen.findByText(`${t('en', 'models.download.failed', { name: entry.displayName })} start refused`)
     expect(panel().getByText('first attempt failed')).toBeVisible()
+    const region = screen.getByRole('region', { name: REGION })
+    expect(region.nextElementSibling).toContainElement(why)
+    expect(within(cardFor(entry.displayName)).queryByText('start refused', { exact: false })).toBeNull()
+
+    await user.click(panel().getByRole('button', { name: DISMISS }))
+    expect(screen.queryByText('start refused', { exact: false })).toBeNull()
+  })
+
+  it('Dismiss leaves the reason of a start refused on another card', async () => {
+    const user = userEvent.setup()
+    const failed = variant('kept-result', 'Kept result Q4', { family: 'kept' })
+    const other = variant('other-refused', 'Other refused Q4', { family: 'other' })
+    let current = jobOf('kept-result-job', failed.id)
+    stubLive({
+      models: () => [failed, other],
+      job: () => current,
+      downloadModel: async (id) => {
+        if (id === other.id) throw new Error('start refused')
+        return current
+      }
+    })
+    render(<ModelsScreen />)
+    await screen.findByText(failed.displayName)
+    await user.click(within(cardFor(failed.displayName)).getByRole('button', { name: 'Download' }))
+    await user.click(screen.getByRole('button', { name: 'Start download' }))
+    current = { ...current, status: 'failed', error: 'first attempt failed' }
+    await panel().findByText('first attempt failed')
+
+    await user.click(within(cardFor(other.displayName)).getByRole('button', { name: 'Download' }))
+    await user.click(screen.getByRole('button', { name: 'Start download' }))
+    expect(await within(cardFor(other.displayName)).findByText('start refused')).toBeInTheDocument()
+    expect(panel().getByText('first attempt failed')).toBeVisible()
+
+    await user.click(panel().getByRole('button', { name: DISMISS }))
+    expect(within(cardFor(other.displayName)).getByText('start refused')).toBeInTheDocument()
   })
 
   it('a successful retry re-asks for the licence, reuses the exact id and replaces the panel', async () => {
@@ -3433,9 +3582,9 @@ describe('cancelling "Check all model files" (#420)', () => {
       ).not.toBeInTheDocument()
     )
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
-    // The live region always exists; what matters is that it stays EMPTY — cancelling is
-    // not a failure, so no error copy lands in it.
-    expect(errorRegion()).toBeEmptyDOMElement()
+    // The live regions always exist; what matters is that they stay EMPTY — cancelling is
+    // not a failure, so no error copy lands in one.
+    expect(document.querySelectorAll('.banner-error')).toHaveLength(0)
     expect(screen.getByRole('button', { name: 'Check all model files' })).toBeEnabled()
     expect(screen.getByText('Big weight')).toBeVisible()
   })

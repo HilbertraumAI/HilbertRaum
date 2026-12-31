@@ -1275,6 +1275,9 @@ export const pl: UiCatalog<'pl'> = {
   'models.hint.large': 'Duży – najlepsze odpowiedzi; wymaga wydajnego komputera.',
   'models.usesSpace': 'Zajmuje {size} miejsca na dysku',
   'models.downloads.blockedByPolicy': 'Pobieranie jest wyłączone przez zasady tego dysku.',
+  'models.downloads.policyUnread':
+    'Aplikacji HilbertRaum nie udało się sprawdzić, czy pobieranie jest dozwolone, więc na ' +
+    'razie jest ono wyłączone. Spróbuj ponownie otworzyć ten ekran.',
   'models.downloads.enableInSettings':
     'Aby rozpocząć pobieranie, włącz w Ustawieniach opcję „Zezwalaj na dostęp do internetu, aby ' +
     'pobierać pliki i aktualizacje”.',
@@ -4004,6 +4007,13 @@ export const pl: UiCatalog<'pl'> = {
   'main.download.writeFailed@computer':
     'Nie udało się zapisać pliku modelu na tym komputerze. Sprawdź, czy jest na nim wolne ' +
     'miejsce, i spróbuj ponownie.',
+  'main.download.fileTooBigForDrive':
+    'Ten dysk nie może przechowywać tak dużego pliku. Dzieje się tak na dyskach sformatowanych ' +
+    'w systemie plików FAT32, który nie może przechowywać pojedynczego pliku o rozmiarze ' +
+    '4\u00A0GB lub większym. Wybierz mniejszy model, jeśli jest dostępny. Aby użyć wybranego ' +
+    'wcześniej modelu, trzeba by skonfigurować HilbertRaum na dysku sformatowanym w systemie ' +
+    'exFAT. Nie formatuj ponownie tego dysku bez kopii wszystkiego, co się na nim znajduje: ' +
+    'formatowanie wymazuje cały dysk.',
   'main.download.resumeDiscarded':
     'Serwer wysłał niewłaściwą część pliku, więc częściowo pobrany plik został usunięty. Po ' +
     'ponownym rozpoczęciu pobieranie zacznie się od początku.',

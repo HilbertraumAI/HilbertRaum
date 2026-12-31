@@ -203,8 +203,8 @@ does work in 0.1.67 is told in its own section below. The ten entries about it s
   policy disables downloads when the app could not read that policy (#1105).
 - **After an unlock, the Tab key goes on in the screen that opens.** The first Tab after the password used to start at the
   top of the window, in the navigation bar. It now goes to the first control of the open screen; Shift+Tab goes back to
-  the bar. Most screens also no longer send screen readers an empty alert each time they open; the lock screen and an
-  evidence review still do (#1093).
+  the bar. Most screens, an evidence review among them, also no longer send screen readers an empty alert each time they
+  open; the lock screen still does (#1093, #1137).
 - **A damaged text-recognition (OCR) language file is reported at once.** When such a file was cut short, for example
   by a broken copy, the app took 30 seconds to show text recognition as unavailable. It now does so right away (#1049).
 - **On Linux, the messages about updates now name the right start file.** They said "double-click Start HilbertRaum on
@@ -245,6 +245,20 @@ does work in 0.1.67 is told in its own section below. The ten entries about it s
   prepared drive, one line is new: if the computer also holds a HilbertRaum workspace of its own, the lock screen tells
   you, and how to open that one (not on a Mac). Some other texts, for example about documents and models, still say
   "drive". The troubleshooting guide says how to bring your data from the computer to a stick (#1146).
+- **The warning on Home is now completely in your language.** When the check at the start found a problem, for example a
+  drive that is nearly full, the last sentence of the yellow box was in English, whichever of the other nine languages
+  you had chosen.
+- **A model that is too big for the drive's format is no longer downloaded for nothing.** A drive formatted as FAT32
+  can't hold a file of 4 GB or more. Such a model was downloaded up to 4 GB, then the app told you to check that the
+  drive is not full, and every new try stopped at the same place. On Windows the app now asks the drive before the
+  download and says what the format can't do and what helps. On macOS and Linux it says so when the download stops.
+  The unfinished file, which nothing could complete, is deleted from the drive.
+- **The app no longer blames the drive's policy when it could not read it.** If that read failed, the AI Model screen
+  and the message after an update said "Downloads are disabled by this drive’s policy.", even without any such rule.
+  They now say that HilbertRaum couldn't check whether downloads are allowed, and to open the screen again (#1137).
+- **When a model's download can't start, the reason is now where you pressed.** It appeared only below the whole list of
+  models, so after **Start download** nothing seemed to happen, for example when the drive did not have enough free
+  space. It now stands on the model's card, right above its **Download** button.
 
 ## [0.1.67] — 2026-12-30
 

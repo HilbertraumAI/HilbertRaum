@@ -1254,6 +1254,9 @@ export const it: UiCatalog<'it'> = {
   'models.hint.large': 'Grande: le risposte migliori; richiede un computer potente.',
   'models.usesSpace': 'Occupa {size} di spazio sull’unità',
   'models.downloads.blockedByPolicy': 'I download sono disattivati dai criteri di questa unità.',
+  'models.downloads.policyUnread':
+    'HilbertRaum non è riuscito a controllare se i download sono consentiti, quindi per ora ' +
+    'sono disattivati. Prova a riaprire questa schermata.',
   'models.downloads.enableInSettings':
     'Per scaricare, attiva «Consenti l’accesso a Internet per download e aggiornamenti» nelle ' +
     'Impostazioni.',
@@ -4043,6 +4046,12 @@ export const it: UiCatalog<'it'> = {
   'main.download.writeFailed@computer':
     'Non è stato possibile salvare il file del modello su questo computer. Controlla che ci sia ' +
     'spazio di archiviazione libero, poi riprova.',
+  'main.download.fileTooBigForDrive':
+    'Questa unità non può memorizzare un file così grande. Succede con le unità formattate in ' +
+    'FAT32, un formato che non può contenere un singolo file da 4\u00A0GB o più. Scegli un ' +
+    'modello più piccolo, se disponibile. Per il modello che hai scelto, HilbertRaum dovrebbe ' +
+    'essere configurato su un’unità formattata in exFAT. Non formattare di nuovo questa unità ' +
+    'senza una copia di tutto ciò che contiene: la formattazione cancella l’unità.',
   'main.download.resumeDiscarded':
     'Il server ha inviato la parte sbagliata del file, quindi il download parziale è stato ' +
     'scartato. Se avvii di nuovo il download, ricomincerà dall’inizio.',

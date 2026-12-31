@@ -243,6 +243,7 @@ describe('PacksPanel — knowledge-pack tools install (#339 P8-2)', () => {
     reads[0].reject(refused)
     expect(await within(region).findByText('The drive did not answer.')).toBeInTheDocument()
     expect(screen.queryByText(tr('en', 'models.downloads.blockedByPolicy'))).toBeNull()
+    expect(screen.queryByText(tr('en', 'models.downloads.policyUnread'))).toBeNull() // the error says it already
 
     // The press reads again, a second one meanwhile does not. The line goes, so that the same error is announced
     // again, and the button stays enabled: disabling it would drop the keyboard focus.
@@ -283,10 +284,27 @@ describe('PacksPanel — knowledge-pack tools install (#339 P8-2)', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  // Downloads allowed, but no build of the tools for this computer: there is nothing the dialog could state.
-  it('#1105: Install stays disabled when the status carries no details of the tools', async () => {
+  // Until the read answers, Install stands disabled as ever. The switch is off, so that a reason is there to leave out.
+  it('#1137: without a build of the tools for this computer the card offers no Install, and no reason for a button that is not there', async () => {
+    const status = deferred<EngineStatus>()
+    stubApi(packToolsStubs({
+      getKnowledgePackStatus: async () => ({ toolsInstalled: false, refreshing: false, revision: 0 }),
+      listKnowledgePacks: async () => [],
+      getEngineStatus: () => status.promise,
+      getPolicy: async () => makePolicyStatus({ network: { allowModelDownloads: true }, allowNetworkSetting: false })
+    }))
+    render(<PacksPanel />)
+    expect(await screen.findByRole('button', { name: 'Install the knowledge-pack tools…' })).toBeDisabled()
+    status.resolve(engineStatusWithMissingTools({ missingOptionalFamilies: [], optionalFamilies: [] }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Install the knowledge-pack tools…' })).toBeNull())
+    expect(screen.queryByText(tr('en', 'models.downloads.enableInSettings'))).toBeNull()
+    expect(screen.getByText(tr('en', 'packs.toolsMissing'))).toBeInTheDocument()
+  })
+
+  // A build there is, but nothing the dialog could state: the tools have just arrived, and the panel does not know it yet.
+  it('#1105: Install stays, disabled, when the status says the tools are installed', async () => {
     const getEngineStatus = vi.fn(async () =>
-      engineStatusWithMissingTools({ missingOptionalFamilies: [], optionalFamilies: [] })
+      engineStatusWithMissingTools({ missingOptionalFamilies: [], optionalFamilies: [engineOptionalFamily({ installed: true })] })
     )
     stubApi(packToolsStubs({
       getKnowledgePackStatus: async () => ({ toolsInstalled: false, refreshing: false, revision: 0 }),
@@ -294,15 +312,11 @@ describe('PacksPanel — knowledge-pack tools install (#339 P8-2)', () => {
       getEngineStatus,
       getPolicy: async () => allowedPolicy()
     }))
-    render(
-      <I18nProvider>
-        <PacksPanel />
-      </I18nProvider>
-    )
-    const button = await screen.findByRole('button', { name: 'Install the knowledge-pack tools…' })
+    render(<PacksPanel />)
+    await screen.findByText(tr('en', 'packs.setup.title'))
     await waitFor(() => expect(getEngineStatus).toHaveBeenCalled())
     await act(async () => {}) // the answered read has landed
-    expect(button).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Install the knowledge-pack tools…' })).toBeDisabled()
   })
 
   // #894: the dialog's link is a fixed GNU URL offered only for the licence it knows; any other licence name

@@ -1514,8 +1514,9 @@ idiom). Entry points are quiet and progressive (spec §9): the message action ro
   "A document task is not finished yet.", the detail saying what is lost, with no count; **Keep
   open** is the default and answers Esc, **Close anyway** is never the default, and the two buttons
   read exactly as this dialog's Keep open and Close anyway. The UI voice is a quiet "Saving… /
-  Saved" line in a `role="status"` region and the failure + **Try again** in a `role="alert"`
-  region beside it — no unlabeled spinner (§6), no toast spam. Both regions (and the Outdated
+  Saved" line in a `role="status"` region and the failure + **Try again** in an assertive region
+  beside it (`ErrorRegion`, `role="alert"` only when the review comes back with the failure already
+  in it, #1137) — no unlabeled spinner (§6), no toast spam. Both regions (and the Outdated
   banner's `role="status"` region) are mounted EMPTY with the review and only their text changes
   (#837, the §6 rule; the line used to be inserted already filled, and to swap status for alert on
   one node).
@@ -1827,8 +1828,12 @@ as their tooltip and in a hint line under them (#1105; on the Models screen in t
 `.engine-install` group): a user must not open a dialog that cannot be confirmed. After a failed install
 "Try again" stands under the lines that say what happened, so the reason stays directly under it at every
 width (#1137). No reason is
-stated until the policy is read, and none when that read fails; the OCR row keeps the same rule.
-They are also disabled while the tools' details are missing; after a failed read they stay enabled, and a
+stated until the policy is read, and none when that read fails, because the hook's error says that; the OCR
+row keeps the same rule. The AI Model screen's own downloads and the "After the update" card have no such error
+line: there the reason is `models.downloads.policyUnread`, that downloads could not be checked (#1137).
+They are also disabled while the tools' details are missing. Once the status is read and lists no build of the
+tools for this computer, the panel leaves Install and its reason out (#1137), as the row on the AI Model screen
+is. After a failed read they stay enabled, and a
 press reads the details again and then opens the dialog, or names the reason if downloads turn out to be
 blocked (#1137). After such a press the reason stands in the status region below: the pressed button is
 disabled, and nothing else would tell a screen reader why. At mount it stays outside, or it would be read
@@ -2993,6 +2998,15 @@ screen now keeps the active chat model pinned above a compact library of alterna
   entirely, is recovered on mount (#314): the screen asks the main process which downloads still
   need the user — adopting the live job, else the most recent unresolved result — and **Dismiss**
   tells the main process too, so a dismissal made before the reload stays dismissed.
+- **A refused start is said where the user pressed.** The confirmation closes on **Start download**, and the main
+  process can still refuse (not enough free space, a file the drive's format can't hold, another download). The reason
+  stands on that model's card, in the error region right above its **Download**, until the next start or its ✕. It used
+  to go to the screen's general error banner, which stands below the whole list: 770 px below the pressed button on a
+  list of twelve models. The card can't say it when the download panel has the model's download part (**Retry
+  download**) or when the card is not rendered at that moment (filtered away, collapsed in its group): then it stands
+  right under the panel's place at the top of the library, led by the model's name. The place is settled when the
+  refusal comes, so a filter used later does not move the text. The block with the text and its button is scrolled into
+  view only as far as needed (`block: 'nearest'`), and the focus goes back to the pressed button, as before.
 - **#933 amendment — the Performance rows say the same.** On "Models on this computer", a model on the
   drive that every start refuses reads, in place of its "not loaded" pill, "failed its file check" (a
   check found a file damaged; the card's "Can't verify") or "no checksum on record" (the card's "No

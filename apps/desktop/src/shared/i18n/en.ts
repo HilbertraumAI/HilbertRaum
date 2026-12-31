@@ -1318,6 +1318,9 @@ export const en = {
   'models.hint.large': 'Large — strongest answers; needs a powerful machine.',
   'models.usesSpace': 'Uses {size} of drive space',
   'models.downloads.blockedByPolicy': 'Downloads are disabled by this drive’s policy.',
+  'models.downloads.policyUnread':
+    'HilbertRaum couldn’t check whether downloads are allowed, so they are disabled for now. Try ' +
+    'opening this screen again.',
   'models.downloads.enableInSettings':
     'To download, turn on “Allow internet access for downloads and updates” in Settings.',
   'models.download.verifying': 'Verifying the downloaded file…',
@@ -3996,6 +3999,11 @@ export const en = {
   'main.download.writeFailed@computer':
     'The model file could not be saved on this computer. Check that there is free storage space, ' +
     'then try again.',
+  'main.download.fileTooBigForDrive':
+    'This drive can’t store a file this large. This happens on drives formatted as FAT32, which ' +
+    'can’t hold a single file of 4 GB or more. Pick a smaller model if one is offered. For the ' +
+    'model you chose, HilbertRaum would have to be set up on a drive formatted as exFAT. Don’t ' +
+    'reformat this drive without a copy of everything on it: formatting erases the drive.',
   'main.download.resumeDiscarded':
     'The server sent the wrong part of the file, so the partial download was discarded. ' +
     'Starting it again will begin from the start.',
