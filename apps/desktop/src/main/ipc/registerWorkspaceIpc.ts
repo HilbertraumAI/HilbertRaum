@@ -36,6 +36,7 @@ import { workspaceFailureParams } from '../../shared/workspace-failure-keys'
 import { perfMark, perfMs } from '../services/perf'
 import {
   MIN_PASSWORD_LENGTH,
+  type DataPlaceInfo,
   type WorkspaceActionResult,
   type WorkspaceMode,
   type WorkspaceStateInfo
@@ -305,6 +306,10 @@ export interface WorkspaceIpcHooks {
    *  kept "yes" rides on the states the gate is shown (`WorkspaceStateInfo.olderThanDrive`). Left out (the test
    *  contexts), nothing is checked and no state carries it. */
   olderThanDrive?: Pick<UpdateService, 'checkOlderThanDrive' | 'keptOlderThanDrive'>
+  /** #1146: where this start's data lies (`index.ts` passes what `initBackend` read; backend-start-wiring.test.ts holds
+   *  the call site). It rides on every state the gate is shown, the unlocked one included: Settings words its paths by it.
+   *  Left out (the test contexts), no state carries it. */
+  dataPlace?: DataPlaceInfo
 }
 
 export function registerWorkspaceIpc(ctx: AppContext, hooks: WorkspaceIpcHooks = {}): void {
@@ -331,12 +336,14 @@ export function registerWorkspaceIpc(ctx: AppContext, hooks: WorkspaceIpcHooks =
     }
   }
   /** A state the gate is shown, with this version on it (T2.6), the macOS notice's fact until the first unlock (T6.12),
-   *  and the update service's kept older-than-drive "yes" while the workspace is not unlocked (T7.9 part B). */
+   *  the update service's kept older-than-drive "yes" while the workspace is not unlocked (T7.9 part B), and where the
+   *  data lies (#1146). */
   const forGate = (state: WorkspaceStateInfo): WorkspaceStateInfo => {
     if (state.state === 'unlocked') macCacheCopyNotice = false
     const versioned = hooks.appVersion === undefined ? state : { ...state, appVersion: hooks.appVersion }
+    const placed = hooks.dataPlace === undefined ? versioned : { ...versioned, dataPlace: hooks.dataPlace }
     const older = state.state === 'unlocked' ? null : keptOlderThanDrive()
-    const shown = older === null ? versioned : { ...versioned, olderThanDrive: older }
+    const shown = older === null ? placed : { ...placed, olderThanDrive: older }
     return macCacheCopyNotice ? { ...shown, macCacheCopy: true } : shown
   }
   ipcHandle(IPC.getWorkspaceState, (): WorkspaceStateInfo => forGate(ctx.workspace.getState()))

@@ -1,8 +1,10 @@
-import { describe, it, expect } from 'vitest'
+import { afterEach, describe, it, expect } from 'vitest'
 import {
   applyUiLanguageSetting,
   initMainI18n,
+  mainDataPlace,
   mainUiLanguage,
+  setMainDataPlace,
   tMain
 } from '../../src/main/services/i18n'
 import { t, UI_LANGUAGE_CODES } from '../../src/shared/i18n'
@@ -42,6 +44,31 @@ describe('main-process i18n cache', () => {
     )
     // Reset for any later test in this worker (module-level cache).
     initMainI18n('en-US')
+  })
+
+  // #1146: main's own texts (refusals, dialogs) name the place the start found, in whatever language is set later.
+  describe('where the data lies', () => {
+    afterEach(() => {
+      setMainDataPlace('drive')
+      initMainI18n('en-US')
+    })
+
+    it('until the start has decided it, a text reads as on a drive', () => {
+      expect(mainDataPlace()).toBe('drive')
+      expect(tMain('main.workspace.exists')).toBe(t('en', 'main.workspace.exists', undefined, 'drive'))
+    })
+
+    it('with the data on the computer, tMain names the computer, through a change of language too', () => {
+      setMainDataPlace('computer')
+      expect(tMain('main.workspace.exists')).toBe(
+        'A workspace already exists on this computer, so no new one was created. Unlock it with its password.'
+      )
+      applyUiLanguageSetting('de')
+      expect(tMain('main.download.notEnoughSpace', { needed: '5 GB', free: '1 GB' })).toBe(
+        t('de', 'main.download.notEnoughSpace', { needed: '5 GB', free: '1 GB' }, 'computer')
+      )
+      expect(tMain('main.workspace.exists')).toContain('Auf diesem Computer')
+    })
   })
 
   // Chromium's `app.getLocale()` can report a bare language ('ru'), the way the main process
