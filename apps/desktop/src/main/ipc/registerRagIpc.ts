@@ -58,7 +58,7 @@ import {
 } from '../services/analysis/classify'
 import { makeQueryExpander } from '../services/zim/expand'
 import { asksForSummary, isAggregationShaped, isTotalAsk, routeQuestion, type RouteDecision } from '../services/analysis/router'
-import { buildListingAnswer } from '../services/analysis/listing-answer'
+import { buildListingAnswer, listingCoverage } from '../services/analysis/listing-answer'
 import { getSettings } from '../services/settings'
 import { tMain } from '../services/i18n'
 import { resolveRerankProfile, rerankScopeFor, type RerankScope } from '../services/rag/rerank-profile'
@@ -1165,6 +1165,8 @@ export function registerRagIpc(ctx: AppContext): void {
               skillId: skill?.installId,
               autoFired: skill?.autoFired === true,
               skillOffer: offer,
+              // #1152: how much was read, so the label under the answer shows. It gets no citations and no review.
+              coverage: listingCoverage(listing),
               // #734 (#301 P4): the listing is built from the documents' extract and never queries a
               // pack, so every ticked pack gets `skipped / mode` rather than looking like it found nothing.
               packOutcomes: modePackOutcomes(ctx.db, scope.packIds)

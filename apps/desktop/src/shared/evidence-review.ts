@@ -21,6 +21,7 @@ import type { MessageKey, UiLanguageInfo } from './i18n'
  * (follow-ups wave 6, owner call G-7) dropped the spec's third leg, "or lives in a documents
  * conversation": a small-talk reply, the fixed no-context reply, a routing answer and a
  * refusal sit in a documents conversation too, and a review of them has no sources to check.
+ * The deterministic list answer is the same: it carries coverage since #1152, for its label only.
  * An answer that already HAS a review keeps its entry whatever it carries (the renderer's
  * `reviewSummary != null`, not this predicate), so no existing review is orphaned.
  *
@@ -31,7 +32,16 @@ import type { MessageKey, UiLanguageInfo } from './i18n'
 export function isReviewEligible(message: Pick<Message, 'role' | 'citations' | 'coverage'>): boolean {
   if (message.role !== 'assistant') return false
   if (message.citations && message.citations.length > 0) return true
-  return message.coverage != null
+  return message.coverage != null && !isListingCoverage(message.coverage)
+}
+
+/**
+ * Is this the coverage of a deterministic list answer ("list all invoices", #1152)? It is the one answer that counts
+ * the sections its extract pass could not read, so the stored count tells it from a skill's answer, which has mode
+ * `extract` too. A list answer stored before #1152 has no coverage at all.
+ */
+export function isListingCoverage(coverage: CoverageInfo | null | undefined): coverage is CoverageInfo {
+  return coverage?.mode === 'extract' && typeof coverage.unparsedChunks === 'number'
 }
 
 /**

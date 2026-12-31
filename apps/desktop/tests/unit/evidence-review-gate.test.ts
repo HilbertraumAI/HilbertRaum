@@ -194,6 +194,15 @@ describe('isReviewEligible (spec §9.1 — the shared entry-point rule)', () => 
     expect(isReviewEligible({ role: 'assistant', citations: [] })).toBe(false)
   })
 
+  // #1152: a list answer stores how much was read, for the label. It still has no sources to check, so it still gets
+  // no review. A skill's answer over the whole document stores the same mode without the unread count.
+  it('a list answer with its coverage is not eligible; another answer read by extraction is', () => {
+    const read: CoverageInfo = { mode: 'extract', chunksCovered: 4, chunksTotal: 4, fullyChunked: true }
+    expect(isReviewEligible({ role: 'assistant', coverage: { ...read, unparsedChunks: 0 } })).toBe(false)
+    expect(isReviewEligible({ role: 'assistant', coverage: { ...read, unparsedChunks: 1, fullyChunked: false } })).toBe(false)
+    expect(isReviewEligible({ role: 'assistant', coverage: read })).toBe(true)
+  })
+
   // #976 (follow-ups wave 6, G-7): living in a documents conversation was the third leg and is gone. The rows a documents
   // chat writes with neither field (a small-talk reply, the fixed no-context reply, a routing answer, a refusal, the
   // deterministic listing) have nothing to review. The predicate no longer takes a conversation at all.

@@ -2218,13 +2218,16 @@ export interface CoverageInfo {
   /**
    * Sections scanned but unparseable by the extract pass (mode `extract`, Phase 3). Surfaced
    * in the listing coverage line ("across N sections scanned (k unparsed)") so an item missed
-   * in an unparsed section is never silently dropped from a "list every X" answer (H7).
+   * in an unparsed section is never silently dropped from a "list every X" answer (H7). Since #1152 the list
+   * answer stores it, 0 included, and no other answer does: that is how the two are told apart
+   * (`isListingCoverage`, shared/evidence-review.ts).
    */
   unparsedChunks?: number
   /**
    * True when EVERY in-scope document is fully chunked (the `fully_chunked` invariant). Gates
    * the "whole document" wording of an extract listing — a legacy truncated doc says "sections
-   * scanned", never "whole document" (mode `extract`; H7/C4).
+   * scanned", never "whole document" (mode `extract`; H7/C4). A list answer (#1152) stores true only when it
+   * may say "the whole document" (`listingCoverage`): the label reads this field alone.
    */
   fullyChunked?: boolean
   /**
@@ -2308,7 +2311,9 @@ export interface ExtractionListing {
   unparsedChunks: number
   /** Total sections in scope (the coverage denominator). */
   totalChunks: number
-  /** True when every in-scope document is fully chunked (gates "whole document" wording). */
+  /** Documents in scope, whatever their state: "the whole document" is said of one only (#1152). */
+  documents: number
+  /** True when every in-scope document is indexed and fully chunked (gates "whole document" wording). */
   fullyChunked: boolean
 }
 

@@ -7,7 +7,7 @@ import {
   extractDocument,
   SCAN_MARKER_TYPE
 } from '../../src/main/services/analysis/extract'
-import { buildListingAnswer } from '../../src/main/services/analysis/listing-answer'
+import { buildListingAnswer, listingCoverage } from '../../src/main/services/analysis/listing-answer'
 import { ModelSlotArbiter } from '../../src/main/services/analysis/model-slot-arbiter'
 import { t, type MessageKey, type MessageParams } from '../../src/shared/i18n'
 import { EXTRACT_RECORD_TYPES, type ExtractionListing, type RetrievalScope } from '../../src/shared/types'
@@ -19,6 +19,7 @@ import {
   importWords,
   userPromptOf,
   waitTerminal,
+  wordsText,
   type DocRuntime,
   type DocRuntimeCall,
   type DocRuntimeOptions,
@@ -411,6 +412,110 @@ describe('aggregateExtractions', () => {
     expect(soloAnswer).toMatch(/whole document/)
   })
 
+  // #1152: the answer stores what its first line says, and the label under it reads only that. "The whole document"
+  // needs ONE document, all of it indexed, every section scanned and one readable at least: `whole` is the claim both
+  // make. Two sections per document (600 words) unless a row says otherwise.
+  const TWO_SECTIONS = 600
+  /** The state a re-index over the section limit leaves behind (ingestion-limits.test.ts): the old sections and their
+   *  extract rows stay, the document is failed and no longer whole. */
+  const failReindex = (id: string): void => {
+    db.prepare("UPDATE documents SET status = 'failed', fully_chunked = NULL WHERE id = ?").run(id)
+  }
+  it.each<{
+    name: string
+    /** Imports and extracts; returns the documents in scope. */
+    seed: () => Promise<string[]>
+    want: { chunksCovered: number; chunksTotal: number; unparsedChunks: number; fullyChunked: boolean }
+    first: RegExp
+  }>([
+    {
+      name: 'one document, every section read',
+      seed: async () => {
+        const id = await importText(w, `@@alice@@ ${wordsText(TWO_SECTIONS)}`)
+        await extractOf(id)
+        return [id]
+      },
+      want: { chunksCovered: 2, chunksTotal: 2, unparsedChunks: 0, fullyChunked: true },
+      first: /^Searched the whole document — .*sections scanned: 2:$/
+    },
+    {
+      name: 'nothing found',
+      seed: async () => {
+        const id = await importWords(w, TWO_SECTIONS)
+        await extractOf(id)
+        return [id]
+      },
+      want: { chunksCovered: 2, chunksTotal: 2, unparsedChunks: 0, fullyChunked: true },
+      first: /^No parties found — sections scanned: 2\.$/
+    },
+    {
+      name: 'a section that could not be read',
+      seed: async () => {
+        const id = await importText(w, `@@BADJSON@@ ${wordsText(TWO_SECTIONS)} @@bob@@`)
+        await extractOf(id)
+        return [id]
+      },
+      want: { chunksCovered: 2, chunksTotal: 2, unparsedChunks: 1, fullyChunked: true },
+      first: /^Searched the whole document — .*sections scanned: 2 \(1 could not be read\):$/
+    },
+    {
+      name: 'no section could be read',
+      seed: async () => {
+        const id = await importText(w, '@@BADJSON@@')
+        await extractOf(id)
+        return [id]
+      },
+      want: { chunksCovered: 1, chunksTotal: 1, unparsedChunks: 1, fullyChunked: false },
+      first: /^No parties found — sections scanned: 1 \(1 could not be read\)\.$/
+    },
+    {
+      name: 'a run cancelled after the first section',
+      seed: async () => {
+        const id = await importText(w, `@@alice@@ ${wordsText(TWO_SECTIONS)}`)
+        const m = mgr(
+          extractRuntime({
+            reply: (call, index) => {
+              if (index === 1) m.cancelDocTask(jobId)
+              return extractReply(call)
+            }
+          })
+        )
+        const { jobId } = m.startDocTask({ kind: 'extract', documentIds: [id] })
+        expect((await waitTerminal(m, jobId)).state).toBe('cancelled')
+        return [id]
+      },
+      want: { chunksCovered: 1, chunksTotal: 2, unparsedChunks: 0, fullyChunked: false },
+      first: /^Search result — .*sections scanned: 1:$/
+    },
+    {
+      name: 'two documents, both read in full',
+      seed: async () => {
+        const a = await importText(w, 'Pay @@alice@@.', { name: 'a.txt' })
+        const b = await importText(w, 'Pay @@bob@@.', { name: 'b.txt' })
+        await extractOf(a)
+        await extractOf(b)
+        return [a, b]
+      },
+      want: { chunksCovered: 2, chunksTotal: 2, unparsedChunks: 0, fullyChunked: false },
+      first: /^Search result — .*sections scanned: 2:$/
+    },
+    {
+      name: 'a document whose last re-index failed',
+      seed: async () => {
+        const id = await importText(w, 'Pay @@alice@@.')
+        await extractOf(id)
+        failReindex(id)
+        return [id]
+      },
+      want: { chunksCovered: 1, chunksTotal: 1, unparsedChunks: 0, fullyChunked: false },
+      first: /^Search result — .*sections scanned: 1:$/
+    }
+  ])('what a list answer stores and says first agree: $name (#1152)', async ({ seed, want, first }) => {
+    const listing = aggregateExtractions(db, { documentIds: await seed() }, 'party')
+    expect(buildListingAnswer(db, listing, tr).split('\n')[0]).toMatch(first)
+    expect(listingCoverage(listing)).toEqual({ mode: 'extract', ...want })
+  })
+
   it('an unparsed section is surfaced in the listing answer, never silently dropped [H7]', async () => {
     const id = await importText(w, '@@BADJSON@@')
     await extractOf(id)
@@ -483,6 +588,7 @@ describe('aggregateExtractions', () => {
       scannedChunks: scanned,
       unparsedChunks: 0,
       totalChunks: scanned,
+      documents: 1,
       fullyChunked: line !== 'coverageSections'
     }
     const answer = buildListingAnswer(db, listing, (k, p) => t(code, k, p))

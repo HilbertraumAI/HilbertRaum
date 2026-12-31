@@ -1808,7 +1808,8 @@ aggregation answered at **zero query-time model calls** — exhaustive **over in
   surprise CPU spend at import).
 - **Aggregate:** `aggregateExtractions` GROUPs BY `normalized_value` through the shared
   `buildScopeFilter(scope, 'document_id')` (M3 — membership/id UNION + archived exclusion), **0** model calls;
-  returns items+counts+source-chunk provenance + scanned/total/unparsed + `fullyChunked`.
+  returns items+counts+source-chunk provenance + scanned/total/unparsed + the number of documents in scope +
+  `fullyChunked` (every one of them indexed and fully chunked).
 - **Router** ([`router.ts`](../apps/desktop/src/main/services/analysis/router.ts), pure): EN+DE
   classification (list/every/each/how many/count + jede/alle/wie viele/sämtliche/liste/zähl — since #641
   only over a typed {X} and without an explain intent, since #644 a quantifier only at the head of
@@ -2239,14 +2240,24 @@ aggregation answered at **zero query-time model calls** — exhaustive **over in
   fence-only offer (a skill with no analysis handler) is then dropped, since accepting it re-runs the same
   top-k search and the same fixed reply; an offer of a skill with an analysis engine stays (architecture.md
   §5.2 "as built", the #733 / #779 notes).
-- **"Whole document" wording gate (RAG-1, backend audit 2026-06-27):** `buildListingAnswer` says
-  *"Searched the whole document"* only when **`fullyChunked && scannedChunks >= totalChunks`** — i.e. the
-  chunking invariant holds AND every in-scope chunk actually carries a `__scan__` marker. `fullyChunked`
-  alone proves "stored chunks are complete," NOT "we scanned every in-scope document": in a multi-document
-  scope where extraction ran on only some docs, `fullyChunked` is true but `scannedChunks < totalChunks`,
-  so the wording honestly falls back to *"Search result — … found: N; sections scanned: N"* (the
-  over-claim H7 forbids). A single fully-extracted document still satisfies both conditions, so its
-  wording is unchanged.
+- **"Whole document" wording gate (RAG-1, backend audit 2026-06-27; one rule for the answer and its label since
+  #1152):** `buildListingAnswer` says *"Searched the whole document"* only when `readsWholeDocument` holds:
+  **one document in scope, `fullyChunked`, `scannedChunks >= totalChunks`, and at least one section that could be
+  read**. `fullyChunked` alone proves "stored chunks are complete," NOT "we scanned every in-scope document":
+  with extraction run on only some docs of a scope, or cancelled part-way, `scannedChunks < totalChunks`, and
+  the wording honestly falls back to *"Search result — … found: N; sections scanned: N"* (the over-claim H7
+  forbids). Until #1152 several fully scanned documents were called "the whole document", and so was one whose
+  last re-index failed at the section limit: its old sections and their extract rows stay, but they are no longer
+  the document, and the query looked at indexed documents only.
+- **The list answer stores how much was read (#1152).** Until then nothing was stored and no label stood under
+  the answer. `listingCoverage` writes `{ mode: 'extract', chunksCovered: scanned, chunksTotal, unparsedChunks,
+  fullyChunked }`, where `fullyChunked` is `readsWholeDocument`: the label reads that field alone, so it and the
+  first line go by one rule. The answer still has no citations (each item names its sections in the text), so
+  the transcript shows the label by itself, and only for this answer: `isListingCoverage` knows it by the stored
+  `unparsedChunks`, which no other answer has. A skill that could not read a document also stores `extract`
+  coverage without citations and gets no label. The answer offers no review (`isReviewEligible`), and a saved
+  conversation has no "Note:" line for it: that line stands with the sources (`exportTranscript`), and the
+  answer's first line carries the numbers. An answer stored before #1152 has no coverage: no label, no review.
 
 ### 14.6 Symmetric compare + lazy node vectors (Phase 4, plan §4.3/§3.1, H4/H5/H8/L6)
 
@@ -6739,9 +6750,9 @@ and the other acceptance words read the documents with the conversation. A quest
 keeps the reply with its question mark. The reply sees no earlier turn. **Review (#976, owner call G-7):**
 "Review evidence" is not offered under it: the action shows only under an answer with citations or a
 coverage line, or one that already has a review. The same holds for the fixed no-context reply, a routing
-answer, a refusal and a "use the button" pointer. The deterministic "list every …" answer carries neither
-field and loses the action too (its review had no sources to link); an existing review under any of these
-keeps "Continue review".
+answer, a refusal and a "use the button" pointer. The deterministic "list every …" answer has no sources to
+link and loses the action too; since #1152 it stores a coverage for its label, and `isReviewEligible` leaves that
+one out. An existing review under any of these keeps "Continue review".
 
 **Not taken.** (a1) a plain chat turn (`generateAssistantMessage`): its prompt tells the model to answer
 from its own knowledge, so "ok" after an offer could continue from the history without the documents, and
