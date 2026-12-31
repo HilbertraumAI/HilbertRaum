@@ -2071,7 +2071,7 @@ re-reads them. An older app ignores both keys and keeps rule C on the derived es
 - **Types** (`shared/types.ts`): `WorkspaceStateName` (`uninitialized|locked|unlocked|start_failed`; the last, #1024,
   only from the start-failure state below, never from the controller),
   `WorkspaceStateInfo { state, mode, plaintextAllowed, encryptionRequired, lockNotice?, startFailure?,
-  appVersion?, macCacheCopy?, olderThanDrive? }`
+  appVersion?, macCacheCopy?, olderThanDrive?, dataPlace? }`
   (`lockNotice`: `working_copy_lost` | `session_not_closed` | `session_not_closed_full`, #892;
   `encrypted_file_missing`, #911; `startFailure`: `BackendStartFailure`, #1024; `appVersion`, app-update
   T2.6: the running version, which `getWorkspaceState` and the lock's answer carry so the gate can fill
@@ -2090,7 +2090,14 @@ re-reads them. An older app ignores both keys and keeps rule C on the derived es
   screen; present in the start mode that a "yes" at the start gives (`{ state: 'locked', mode: null,
   plaintextAllowed: false, encryptionRequired: true, olderThanDrive }`, nothing written) and, after a "yes" the
   update service kept later in the run, on the states the gate is shown (`getWorkspaceState`, the lock's
-  answer), as `macCacheCopy` rides; never on a `start_failed` state),
+  answer), as `macCacheCopy` rides; never on a `start_failed` state;
+  `dataPlace?: DataPlaceInfo { place: 'drive' | 'computer', startedFrom?, startedFromOtherDrive?,
+  computerHoldsWorkspace? }`, #1146: where this start's data is, read once in `initBackend`
+  (`services/data-place.ts`), before anything is made on the computer. `computer` = no drive root was found, the data
+  is in the app-data folder. Every other field is a fact that was read; one that is left out is **not known**, and the
+  sentence that needs it does not show. `getWorkspaceState` carries it on every state and the lock's answer carries it
+  too; a `start_failed` state carries `{ place }` alone; it is absent in the older-than-drive start mode, which exists
+  only on a prepared drive, and absent reads as a drive),
   `WorkspaceActionResult`.
 ✅ **`AppContext.db` is now a getter** over `workspace.requireDb()` (throws while locked) +
   `AppContext.workspace: WorkspaceController`. `main/index.ts` builds the controller from

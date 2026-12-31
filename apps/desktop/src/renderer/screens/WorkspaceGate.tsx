@@ -270,7 +270,7 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
   const [verifyProgress, setVerifyProgress] = useState<ModelVerifyProgress | null>(null)
   const finished = useRef(false)
   const i18n = useT()
-  const { t } = i18n
+  const { t, dataPlace } = i18n
   // App-update T6.12: "Use a workspace on this computer instead" closes the macOS notice for this run, in this gate's
   // memory only (the gate stays mounted until the first unlock, so a state handed in again does not bring it back). A
   // reload of the page before the first unlock mounts the gate again and shows the notice again (docs/app-updates.md
@@ -324,6 +324,13 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
     olderNotice && olderRunning !== null
       ? refusalMessage({ code: 'UPD-OLDER-THAN-DRIVE', params: { version: state.olderThanDrive!.version, runningVersion: olderRunning } }, i18n)
       : null
+  // #1146: where the data is, said only without a doubt. With the data on the computer: that it is not on the drive the
+  // app was started from. On a prepared drive: that this computer holds a workspace of its own too, which stays closed
+  // (on the welcome step and on the lock screen, the first screen either way).
+  const startedFromOtherDrive = dataPlace?.place === 'computer' && dataPlace.startedFromOtherDrive === true
+  const computerAlso = dataPlace?.place === 'drive' && dataPlace.computerHoldsWorkspace === true && (
+    <p className="hint">{t('gate.place.computerAlso')}</p>
+  )
   // The password card's banner holds the import for a refusal an update can fix, and keeps it there after a password
   // sent again while the import holds a run or an answer (T6.9b F1b).
   const bannerImport = (failedReason !== null && UPDATE_CAN_FIX.includes(failedReason)) || importKept
@@ -690,6 +697,7 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
           <p className="hint">
             <strong>{t('gate.welcome.stays')}</strong> {t('gate.welcome.staysRest')}
           </p>
+          {computerAlso}
           <Button variant="primary" autoFocus onClick={() => setPhase('password')}>
             {t('gate.welcome.start')}
           </Button>
@@ -787,6 +795,10 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
         {brand}
         <h1>{creating ? t('gate.create.title') : t('gate.unlock.title')}</h1>
         <p className="hint">{creating ? t('gate.create.hint') : t('gate.unlock.hint')}</p>
+        {startedFromOtherDrive && (
+          <p className="hint">{creating ? t('gate.place.onComputerNew') : t('gate.place.onComputer')}</p>
+        )}
+        {!creating && computerAlso}
 
         {creating
           ? state.plaintextAllowed && (

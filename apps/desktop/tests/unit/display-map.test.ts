@@ -486,16 +486,31 @@ describe('a stored string longer than 4,096 units is no persisted message (F-26)
 // R2 M-6: release 1 reads a code only for a key and placeholders of the code's shape. A later key such as `Main.x`, or a
 // placeholder such as `{file_name}` (which `t()` allows), could never be coded for release 1, so every key of this
 // catalog and every placeholder of its English must have that shape.
+// #1146: a text's second form (`<key>@computer`) is the opposite. The lookup picks it when the text is shown, by the place
+// of the data, so its key must never be a code: a text stored on one computer would name the wrong place on the next.
 describe('every key of the catalog can be written as a code (F-26)', () => {
+  const catalog = en as Record<string, string>
+  const isForm = (key: string): boolean => key.includes('@')
+  const paramsOf = (key: string): Record<string, string> =>
+    Object.fromEntries([...catalog[key]!.matchAll(/\{(\w+)\}/g)].map(([, name]) => [name!, 'x']))
+
   it('each key, with every placeholder of its English supplied, reads back as that key', () => {
-    const outside = Object.entries(en as Record<string, string>).flatMap(([key, value]) => {
-      const params = Object.fromEntries([...value.matchAll(/\{(\w+)\}/g)].map(([, name]) => [name!, 'x']))
+    const keys = Object.keys(catalog).filter((key) => !isForm(key))
+    const outside = keys.flatMap((key) => {
+      const params = paramsOf(key)
       const read = parsePersistedMessage(coded(key, params))
       return read?.kind === 'message' && read.key === key
         ? []
         : [`${key} {${Object.keys(params).join('}, {')}}: a key or placeholder outside the code's shape can never be coded for release 1`]
     })
     expect(outside).toEqual([])
+  })
+
+  it('the key of a second form is no code: a stored one is shown as it is, like any text the map does not know (#1146)', () => {
+    const forms = Object.keys(catalog).filter(isForm)
+    expect(forms.length).toBeGreaterThan(0)
+    const read = forms.filter((key) => parsePersistedMessage(coded(key, paramsOf(key))) !== null)
+    expect(read).toEqual([])
   })
 })
 

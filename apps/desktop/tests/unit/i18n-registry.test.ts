@@ -6,14 +6,16 @@ import {
   en,
   isUiLanguage,
   isUiLanguageSetting,
+  placedKeyFor,
   pluralKeyFor,
   resolveUiLanguage,
   resolveUiLanguageIn,
   tCount,
   uiLanguageInfo,
+  type CatalogCountKey,
   type CatalogFor,
+  type CatalogKey,
   type CatalogKeyFor,
-  type CountMessageKey,
   type MessageKey,
   type UiCatalog,
   type UiLanguageInfo,
@@ -266,6 +268,29 @@ describe('pluralKeyFor — the form a language renders for a count', () => {
   })
 })
 
+// #1146: with the data on the computer a text that has a second form is looked up under it. The mark stands on the base, so
+// the plural rule then picks among the second form's own plural forms.
+describe('placedKeyFor — which form of a text names the right place', () => {
+  const has = (key: string): boolean =>
+    ['docs.lead', 'docs.lead@computer', 'docs.count.other', 'docs.count@computer.one', 'docs.count@computer.other'].includes(key)
+
+  it.each([
+    ['docs.lead', 'computer', 'docs.lead@computer'],
+    ['docs.lead', 'drive', 'docs.lead'],
+    ['docs.count', 'computer', 'docs.count@computer'],
+    ['docs.count', 'drive', 'docs.count'],
+    ['nav.home', 'computer', 'nav.home']
+  ] as const)('%s with the data on: %s → %s', (base, place, key) => {
+    expect(placedKeyFor(base, place, has)).toBe(key)
+  })
+
+  it('the language’s plural rule applies to the computer form too', () => {
+    const base = placedKeyFor('docs.count', 'computer', has)
+    expect(pluralKeyFor(RU, base, 2, () => true)).toBe('docs.count@computer.few')
+    expect(pluralKeyFor(FR, base, 0, () => true)).toBe('docs.count@computer.one')
+  })
+})
+
 describe('resolveUiLanguageIn — setting + OS locale against a set of languages (D-L2)', () => {
   const CODES = ['en', 'de', 'ru', 'fr', 'es', 'it'] as const
 
@@ -320,8 +345,8 @@ describe('resolveUiLanguageIn — setting + OS locale against a set of languages
 type Equal<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
 type Assert<T extends true> = T
-type PackKey = Extract<MessageKey, `packExport.${string}`>
-/** A `packExport.*` plural base (`CountMessageKey` holds bases, which are not message keys). */
+type PackKey = Extract<CatalogKey, `packExport.${string}`>
+/** A `packExport.*` plural base (`CatalogCountKey` holds bases, which are not catalog keys). */
 type PackBase = `packExport.${string}`
 
 type RuKey = CatalogKeyFor<typeof RU>
@@ -329,20 +354,23 @@ type FrKey = CatalogKeyFor<typeof FR>
 
 type CatalogTypeRows = [
   // English and German: exactly the English key set, as before the registry.
-  Assert<Equal<UiCatalog<'en'>, Record<MessageKey, string>>>,
-  Assert<Equal<UiCatalog<'de'>, Record<MessageKey, string>>>,
+  Assert<Equal<UiCatalog<'en'>, Record<CatalogKey, string>>>,
+  Assert<Equal<UiCatalog<'de'>, Record<CatalogKey, string>>>,
+  // #1146: a caller cannot name a computer form; every other catalog key is a message key.
+  Assert<Equal<Exclude<CatalogKey, MessageKey>, Extract<CatalogKey, `${string}@computer${string}`>>>,
+  Assert<Equal<Extract<MessageKey, `${string}@${string}`>, never>>,
   // Russian: one .few and one .many key per plural base on top of the English keys, except
   // the packExport.* bases: a language without evidence packs has none of their forms.
-  Assert<Equal<Exclude<RuKey, MessageKey>, `${Exclude<CountMessageKey, PackBase>}.${'few' | 'many'}`>>,
+  Assert<Equal<Exclude<RuKey, CatalogKey>, `${Exclude<CatalogCountKey, PackBase>}.${'few' | 'many'}`>>,
   // French: one .many key per plural base (packExport.* bases excluded), and no .few.
-  Assert<Equal<Exclude<FrKey, MessageKey>, `${Exclude<CountMessageKey, PackBase>}.many`>>,
+  Assert<Equal<Exclude<FrKey, CatalogKey>, `${Exclude<CatalogCountKey, PackBase>}.many`>>,
   // A language that writes no evidence packs: every English key except packExport.*.
-  Assert<Equal<Exclude<MessageKey, RuKey>, PackKey>>,
-  Assert<Equal<Exclude<MessageKey, FrKey>, PackKey>>,
+  Assert<Equal<Exclude<CatalogKey, RuKey>, PackKey>>,
+  Assert<Equal<Exclude<CatalogKey, FrKey>, PackKey>>,
   // A language that does write them needs those keys too, every plural form included.
-  Assert<Equal<Exclude<MessageKey, CatalogKeyFor<typeof RU_WITH_PACKS>>, never>>,
+  Assert<Equal<Exclude<CatalogKey, CatalogKeyFor<typeof RU_WITH_PACKS>>, never>>,
   Assert<
-    Equal<Exclude<CatalogKeyFor<typeof RU_WITH_PACKS>, MessageKey>, `${CountMessageKey}.${'few' | 'many'}`>
+    Equal<Exclude<CatalogKeyFor<typeof RU_WITH_PACKS>, CatalogKey>, `${CatalogCountKey}.${'few' | 'many'}`>
   >
 ]
 

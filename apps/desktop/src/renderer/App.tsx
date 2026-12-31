@@ -213,7 +213,7 @@ function AppShell(): JSX.Element {
   // error banner; the session stores are deliberately NOT purged and the shell stays usable
   // (the workspace really is still unlocked), so the user can free space and retry.
   const [lockError, setLockError] = useState<string | null>(null)
-  const { t, applyLanguageSetting } = useT()
+  const { t, applyLanguageSetting, applyDataPlace } = useT()
 
   useEffect(() => {
     const unsubscribe = window.api?.onRuntimeNotice?.((message, target) => setNotice({ message, target }))
@@ -238,12 +238,17 @@ function AppShell(): JSX.Element {
     let active = true
     window.api
       ?.getWorkspaceState()
-      .then((s) => active && setWorkspace(s))
+      .then((s) => {
+        if (!active) return
+        // #1146: with the first state, so the first screen already names the right place. It holds for the whole run.
+        if (s.dataPlace !== undefined) applyDataPlace(s.dataPlace)
+        setWorkspace(s)
+      })
       .catch((e) => active && setFatalError(String(e instanceof Error ? e.message : e)))
     return () => {
       active = false
     }
-  }, [])
+  }, [applyDataPlace])
 
   const unlocked = workspace?.state === 'unlocked'
 

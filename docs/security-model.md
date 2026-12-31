@@ -3133,9 +3133,16 @@ worth naming so "everything stays on the drive" is not read as "nothing touches 
   real-Electron print smoke no file in its profile holds the pack's text (#563). Until #563 the
   print also put a temporary plaintext copy of the pack next to the exported file, wherever the
   user saved it. When no prepared drive is found, the workspace itself falls
-  back to this same folder (`PRIVACY.md` says so). Nothing here is cleared on lock: owner decision
+  back to this same folder (`PRIVACY.md` says so, and since #1146 the app does: its texts say "on this
+  computer", and Settings → Privacy & data shows the folder). Nothing here is cleared on lock: owner decision
   #231 keeps "document only" as the default and records clearing the profile on lock as the
   alternative.
+- **The look for a workspace in that folder (#1146).** Started from a prepared drive on Windows or
+  Linux, the app looks once per start whether that folder also holds a workspace, for the lock screen's
+  line "This computer also holds a HilbertRaum workspace of its own". It asks for the existence of three
+  files (`config/workspace.json`, the encrypted database, the unencrypted one), opens none, and neither
+  writes nor logs the answer. So whoever starts the drive on a computer sees, before any password, that a
+  workspace is there, which a look into the folder tells the same account too. On a Mac it does not look.
 - **The spell-check dictionary — none since #567.** Builds up to v0.1.62 could download one into
   this profile's `Dictionaries/` folder (Linux: every language; Windows: a language it cannot
   spell-check), and Chromium's saved network state (`Network Persistent State`) then names the CDN

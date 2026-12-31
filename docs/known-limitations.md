@@ -355,9 +355,10 @@ password recovery — are documented in
     opened for reading or writing, and the start mostly reads (a `config/policy.json` behind a deny-read rule), so a
     refused write through `open` gets the general text, which also says to check that the drive can be written to.
   - There is no "Try again" on the card: starting the app again is the retry.
-  - The help line and the fatal screen point at the troubleshooting guide in the drive's `docs` folder. A drive
-    prepared for HilbertRaum has one; the app-data folder a standalone install falls back to does not, and the guide
-    is in English only.
+  - The help line points at the troubleshooting guide in the drive's `docs` folder, or, with the data on the
+    computer (no `docs` folder there), at "the HilbertRaum documentation" without a link (#1146). The guide is in
+    English only. The fatal screen, which shows when the window could not even read the workspace's state, does not
+    know where the data is and always speaks of the drive.
   - A throw after the back end's start (the app's own renderer files, the menu, the window) has no window to show the
     card in: the app shows a native error box with the card's title and its general text in main's language (the
     computer's language before an unlock), logs the error's code, and ends (review M-2). A throw before the app is
@@ -373,6 +374,20 @@ password recovery — are documented in
     two animation frames). Still owed: a by-ear Narrator listen of the card, and Electron's own removal and
     re-registration of handlers after a throw that comes after some registrations (the dev app's start failed before
     any; the rows use the IPC harness, which models Electron's refusal of a second handler).
+- **What the app says about the place of your data, and what it does not (#1146).** With no prepared drive, the
+  workspace and the models are on the computer, in the app-data folder of the user's account, and the texts about it
+  say so. What is left:
+  - 88 texts still say "drive" there, most of them on the Documents, AI Model, Performance and Chat screens, and
+    the note on what the details copied for support hold. They are listed as "still owed" in `tests/unit/i18n-place-census.test.ts`.
+  - The app cannot move a workspace from the computer to a drive. `troubleshooting.md` ("My data is on the
+    computer, not on my stick") describes the move by hand.
+  - "Not on the drive you started HilbertRaum from" shows only when that is certain. It is left out on a Mac (macOS
+    may run a downloaded app from a place of its own), from a network folder, when the app file is on the drive of the
+    system or of the user's account or in the temp folder, and on Linux when the app file is not below `/media` or
+    `/run/media`.
+  - "This computer also holds a HilbertRaum workspace of its own" is not said on a Mac.
+  - The app-data folder is part of a Windows roaming profile. Where a company uses such profiles, Windows copies the
+    folder, and with it an encrypted workspace, to the company's server. The app neither notices nor prevents it.
 - **Shredding never follows a link, so it cannot reach a file another name shares (#1014).** A
   symbolic link, a junction or a file with more than one hard link at a name the app shreds is
   only unlinked: a plaintext file someone hard-linked keeps its bytes under the other name. Mounts

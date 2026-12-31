@@ -1,6 +1,7 @@
 import {
   resolveUiLanguage,
   t,
+  type DataPlace,
   type MessageKey,
   type MessageParams,
   type UiLanguage,
@@ -21,6 +22,8 @@ import {
 
 let osLocale = 'en'
 let language: UiLanguage = 'en'
+// #1146: where this start's data lies. Until `initBackend` has decided it, the texts read as on a drive.
+let dataPlace: DataPlace = 'drive'
 
 /** Set the OS locale (from `app.getLocale()`, valid after whenReady) and resolve as 'system'. */
 export function initMainI18n(locale: string | null | undefined): void {
@@ -38,7 +41,17 @@ export function mainUiLanguage(): UiLanguage {
   return language
 }
 
-/** Translate a main-side EMISSION (D-L5). Persisted strings must NOT go through this. */
+/** Set where the data lies (#1146): `initBackend` calls it once per start, before anything there can throw. */
+export function setMainDataPlace(place: DataPlace): void {
+  dataPlace = place
+}
+
+/** Where the data lies: what `tMain` words its texts by, and what the failure state tells the gate. */
+export function mainDataPlace(): DataPlace {
+  return dataPlace
+}
+
+/** Translate a main-side EMISSION (D-L5), worded for where the data lies. Persisted strings must NOT go through this. */
 export function tMain(key: MessageKey, params?: MessageParams): string {
-  return t(language, key, params)
+  return t(language, key, params, dataPlace)
 }

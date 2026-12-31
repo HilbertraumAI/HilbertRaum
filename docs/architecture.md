@@ -6958,7 +6958,8 @@ named reads as a topic, where the glossary and the mode label say «по … д�
 
 `apps/desktop/src/shared/i18n/` (importable from both processes): `en.ts` is the
 source-of-truth catalog (~600 keys at the Phase-39 record; ~1,700 by 2026-08 — #151 AR-2;
-`MessageKey = keyof typeof en`), `de.ts` the typed
+`CatalogKey = keyof typeof en`, and `MessageKey`, the keys a caller may name, is the same without
+the `@computer` forms below), `de.ts` the typed
 German catalog with the §3.5 glossary pinned on top, and `es.ts`, `fr.ts`, `it.ts` and `ru.ts`
 (2026-11-12) and `nl.ts`, `pl.ts`, `tr.ts` and `uk.ts` (2026-11-13) the Spanish, French,
 Italian, Russian, Dutch, Polish, Turkish and Ukrainian catalogs, each with its glossary pinned
@@ -6966,9 +6967,9 @@ on top the same way (D-L7). `languages.ts` is the registry (D-L9)
 with the plural rules, the catalog types (`CatalogFor`, `UiCatalog<code>`) and two pure
 cores that take the registry data as arguments, `pluralKeyFor` and `resolveUiLanguageIn`.
 `index.ts` holds the explicit `CATALOGS` map (leaving a registered language out is a
-compile error) and exports `t(lang, key, params?)` (synchronous lookup + `{name}`
+compile error) and exports `t(lang, key, params?, place?)` (synchronous lookup + `{name}`
 interpolation; unknown key/missing param falls back to English — never a crash),
-`tCount(lang, keyBase, n, params?)` (the form the language's plural rule selects for `n`;
+`tCount(lang, keyBase, n, params?, place?)` (the form the language's plural rule selects for `n`;
 English and German: `.one` for exactly 1, else `.other`; a missing form falls back to
 `.other`, and the English fallback uses the English form for the same count), and
 `resolveUiLanguage(setting, osLocale)`. A new language's catalog is declared
@@ -6977,6 +6978,23 @@ have fails `npm run typecheck`. All catalogs are static imports, bundled into th
 renderer and preview builds (220–340 KB of source per language, the Cyrillic ones largest; each
 of the second wave's four added about 243 KB to the main and to the renderer bundle; the tools
 build tree-shakes them).
+
+**A text with two forms (#1146).** Most texts were written for a prepared drive and say "this drive".
+When no drive root is found, the data is on the computer, and those sentences are untrue. Such a text
+has a second form under `<key>@computer` (a plural: `<base>@computer.one`). The base text never
+changes. The last argument of `t`/`tCount` names the place, `'drive'` by default, so a call that
+does not know the place, and every English text that is stored, gets the base text. Callers never name
+a form (`MessageKey` leaves the forms out): `placedKeyFor` picks it, and only when the place is
+`'computer'` and the English catalog has the form, so a language cannot have one the others lack.
+`tests/unit/i18n.test.ts` holds the promise that a drive reads as before: over all keys and all ten
+languages, the place `'drive'` gives the base text, and `'computer'` gives another text exactly where
+a form exists. `tests/unit/i18n-place-census.test.ts` holds the other half: a text that names the
+drive has a form, or is on the list of texts that rightly name it (a prepared drive's policy, updates),
+or is on the list "still owed" (88 texts, most of them about documents, models and performance). A new text that says "drive"
+fails there until it is decided, except under `updates.`: that group is excused as a whole, because the
+update's texts about a drive show on a prepared drive only. The one that shows everywhere,
+`updates.support.what`, is named there and still owed. Rejected: a `{place}` parameter (the word bends with case and
+preposition in most of the ten languages) and a text per place at each call.
 
 ### §3.2 The setting and its resolution
 
@@ -6992,6 +7010,13 @@ build tree-shakes them).
 - Main: `services/i18n.ts` holds the cached resolved language — initialized from
   `app.getLocale()` after `whenReady`, updated when settings become readable and inside
   `updateSettings()`. Every main-side emission calls `tMain(key, params)`. No new IPC.
+- The data place (#1146) is no setting: `initBackend` reads it once per start
+  (`services/data-place.ts`) and tells `services/i18n.ts` (`setMainDataPlace`) before the first
+  message can go out. The renderer gets it with the workspace state (`dataPlace`), and
+  `I18nProvider` hands it to every `t`/`tCount` of `useT()`, so no screen passes it on. It is not
+  mirrored to `localStorage`: a stored answer could be wrong at the next start. Until the state has
+  arrived, and on the fatal screen when it never does, the texts read as on a drive.
+  `currentDataPlace()` serves the last-resort error screen, which stands outside the provider.
 - The setting's write gate (`updateSettings`) and the mirror read accept exactly the registered
   languages, through the registry guards `isUiLanguageSetting` / `isUiLanguage` (D-L9). The
   settings read path stays tolerant on purpose: a stored value this build does not know (a newer

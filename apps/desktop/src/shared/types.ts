@@ -2,7 +2,7 @@
 // the React renderer. This is the typed surface referenced by BUILD_STATE.md §4.
 // Keep these in sync with the IPC handlers in src/main/ipc and the spec §9.1.
 
-import { t, type UiLanguageSetting } from './i18n'
+import { t, type DataPlace, type UiLanguageSetting } from './i18n'
 import type { SkillKind, SkillNoteRef, SkillPermissions, SkillTrustedLevel } from './skill-manifest'
 import type { RuntimeFamily } from './runtime-sources'
 export type { SkillNoteRef } from './skill-manifest'
@@ -360,6 +360,23 @@ export interface BackendStartFailure {
   code: string | null
 }
 
+/**
+ * #1146: where this start's data lies, for the texts that name the place. Decided once per start
+ * (`main/services/data-place.ts`), before anything is made on the computer. A fact that is left out is not known, and a
+ * sentence that needs it does not show.
+ */
+export interface DataPlaceInfo {
+  /** `computer`: no drive root was found, so the data lies in the app-data folder of the user's account. `drive`: every
+   *  other root, a prepared drive or the folder a start file named. Picks the `@computer` form of the texts that have one. */
+  place: DataPlace
+  /** With the data on the computer: the folder that holds the app file, where the system tells it (not on a Mac). */
+  startedFrom?: string
+  /** With the data on the computer: whether `startedFrom` is on another drive than the data. True only without a doubt. */
+  startedFromOtherDrive?: boolean
+  /** On a prepared drive (not on a Mac): whether this computer's own app-data folder holds a workspace as well. */
+  computerHoldsWorkspace?: boolean
+}
+
 /** What `getWorkspaceState()` returns — drives the onboarding/unlock gate. */
 export interface WorkspaceStateInfo {
   state: WorkspaceStateName
@@ -414,6 +431,12 @@ export interface WorkspaceStateInfo {
    * `lockWorkspace`'s answer), as `macCacheCopy` rides. Never on a failed start's state (`start_failed`).
    */
   olderThanDrive?: { version: string }
+  /**
+   * #1146: where this start's data lies. On what `getWorkspaceState` and `lockWorkspace` answer, unlocked or not; a
+   * failed start's state (`start_failed`) carries the place alone. Absent in the third start mode, which exists on a
+   * prepared drive only: absent reads as `drive`.
+   */
+  dataPlace?: DataPlaceInfo
 }
 
 /** Result of an unlock/create action (a wrong password is a normal, non-throwing result).

@@ -4,6 +4,10 @@ Quick answers to common situations. Everything here is local, and almost every s
 offline: the few that need the internet say so (downloading an AI model, an AI engine or an update
 file).
 
+Most entries are written for a prepared drive. When HilbertRaum keeps your data on the computer
+(**Settings → Privacy & data** says which), the same messages say "on this computer" instead of "on
+this drive"; the steps are the same, in the folder shown there as **Data folder**.
+
 ---
 
 ## Starting the app
@@ -453,6 +457,50 @@ until **both** the AI engine and a model are on your drive. Two ways to get them
 
 On **macOS**, keep the `.app` **zipped** when copying it onto an exFAT (USB) drive and extract it
 on the computer you run it from — exFAT cannot hold the symlinks inside a `.app` bundle.
+
+---
+
+## My data is on the computer, not on my stick
+
+**How to tell:** open **Settings → Privacy & data**. The card "Where your data lives" says "Your
+data is on this computer, in your user account" or "Your data is on the drive HilbertRaum runs from",
+and shows the folder. The lock screen says it too when HilbertRaum was started from another drive and
+can tell so for certain.
+
+**Why:** HilbertRaum keeps your data on a drive only when that drive was set up for it: a Kit, or a
+drive prepared with the `prepare-drive` script. An app file you copied to a stick yourself keeps your
+data in your user account on each computer you use it on, and the stick holds only the app. Chats and
+documents from one computer are then not there on the next.
+
+**To move your data to the stick**, once, by hand:
+
+1. Lock the workspace and quit HilbertRaum.
+2. Set the stick up with the `prepare-drive` script (README step 2). It has to be able to hold large
+   files: format it as exFAT if it isn't yet (formatting erases what is on it). Then put the app file at the
+   top of the stick, and beside it the start file for your system from the repository's `launchers` folder.
+   On a Mac the app stays zipped on the stick, and `Start HilbertRaum.command` unpacks it on the Mac.
+3. On the computer, open the folder that **Settings → Privacy & data** showed as **Data folder**. On
+   Windows it is `%APPDATA%\@hilbertraum\desktop`, on Linux `~/.config/@hilbertraum/desktop`, on a Mac
+   `~/Library/Application Support/@hilbertraum/desktop`.
+4. Copy its `workspace` folder to the top of the stick, **and** its file `config/workspace.json` into the
+   stick's `config` folder. The two belong together: `config/workspace.json` holds the key, and without it
+   no password opens the workspace. Do this only when the stick holds no workspace of its own yet; if it
+   does, don't replace it, because its chats and documents would be lost. Then copy what else you use:
+   `user-skills` if you added skills of your own, `zim` if you keep knowledge packs there, and `models` if
+   you don't want to download the models again. What you leave out stays on the computer. From the stick,
+   HilbertRaum then shows "Files missing" for a skill, and "File missing" for a knowledge pack as soon as you
+   use the stick on another computer.
+5. Start HilbertRaum from the stick with that start file and unlock with the same password. Check that your
+   chats and documents are there, **and** that **Settings → Privacy & data** now says "Your data is on the
+   drive HilbertRaum runs from". If it says "on this computer", HilbertRaum opened the old copy: quit it and
+   start it from the stick again. The AI engine and the files for reading scans are not part of the move; if a
+   screen says that they are missing, install them there.
+6. The copy on the computer is still there, locked with the same password. While it is, the lock screen
+   says "This computer also holds a HilbertRaum workspace of its own" (not on a Mac). Remove it only when
+   you are sure that you don't need it any more: delete `workspace` and `config/workspace.json` in the
+   folder from step 3.
+
+HilbertRaum has no button that moves a workspace.
 
 ---
 
@@ -1314,6 +1362,11 @@ so the screen has no password field. Under the title it says what went wrong and
 - **"Something stopped HilbertRaum while it was starting"**: check that the drive is still
   connected and that it can be written to, then start the app again.
 
+When HilbertRaum keeps your data on the computer, the same three say "its data folder on this computer",
+"This computer has no free storage space left" and "Check that this computer has free storage space".
+The folder is then in your user account (on Windows `%APPDATA%\@hilbertraum\desktop`), and the table
+below is about that folder instead of a drive.
+
 The **error code** under the text says more:
 
 | Code | What it means |
@@ -2094,7 +2147,11 @@ pack server, which has no password of its own; locking or quitting stops it.
 
 ## Where are my data and logs?
 
-Everything is on the drive:
+**Settings → Privacy & data** shows the folder. With a prepared drive everything is on the drive. When
+HilbertRaum keeps your data on the computer, the same folders are in its folder in your user account (on
+Windows `%APPDATA%\@hilbertraum\desktop`); see "My data is on the computer, not on my stick" above.
+
+In that folder, or at the top of the drive:
 - `workspace/` — your encrypted/plaintext database (chats, documents, embeddings).
 - `logs/app.log` (`app.log.enc` on an encrypted workspace — the diagnostics log is encrypted at
   rest, same as your data) — local logs only; never uploaded. When you copy or save the log for
