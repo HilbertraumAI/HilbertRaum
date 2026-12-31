@@ -1,6 +1,6 @@
 import { afterEach, describe, it, expect, vi } from 'vitest'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { writeFile } from 'node:fs/promises'
+import { stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { stringify } from 'yaml'
 import { bodyFetch, OPEN_GATES, runToEnd } from '../helpers/download-fixtures'
@@ -75,6 +75,7 @@ const { OcrInstallManager } = await import('../../src/main/services/ocr-install'
 const { EngineDownloadManager, hostRuntimeArch, hostRuntimeOs } = await import('../../src/main/services/runtime-download')
 const { llamaServerBinaryName } = await import('../../src/main/services/runtime/sidecar')
 const { weightPath } = await import('../../src/main/services/models')
+const { tMain } = await import('../../src/main/services/i18n')
 
 afterEach(() => {
   seen.flushHook = null
@@ -92,8 +93,9 @@ async function startModel(staged: boolean, fetchImpl: FetchFn = bodyFetch(BODY))
   seen.events.length = 0
   const fetchSpy = vi.fn(fetchImpl)
   const mgr = new DownloadManager({ fetchImpl: fetchSpy as unknown as FetchFn })
-  const { jobId } = await mgr.start({ rootPath: root, manifest: m, gates: OPEN_GATES })
-  return { mgr, jobId, dest, part, fetchSpy }
+  const start = () => mgr.start({ rootPath: root, manifest: m, gates: OPEN_GATES })
+  const { jobId } = await start()
+  return { mgr, jobId, start, dest, part, fetchSpy }
 }
 
 /** Holds the NEXT flush on the thread pool (one shot), as a device that is still taking the bytes does. */
@@ -206,8 +208,7 @@ describe('the flush leaves the main thread free (#1016)', () => {
     expect(readFileSync(part, 'utf8')).toBe(BODY)
   })
 
-  // #782: switching internet access off stops the network part only. The flush comes after the last byte, so a job
-  // there has everything it needs, in each of the three managers over `downloadToFile`.
+  // The three managers over `downloadToFile`, each with one file to fetch on a fresh drive.
   const url = 'https://example.test/file'
   const sources = {
     llama_cpp: {
@@ -232,8 +233,10 @@ describe('the flush leaves the main thread free (#1016)', () => {
         fetchImpl: bodyFetch(BODY),
         extractImpl: async (_archive, destDir) => writeFile(join(destDir, llamaServerBinaryName()), 'binary')
       })
-      const { jobId } = await mgr.start({ ...driveWithSources(), gates: OPEN_GATES })
-      return { mgr, jobId }
+      const drive = driveWithSources()
+      const start = () => mgr.start({ ...drive, gates: OPEN_GATES })
+      const { jobId } = await start()
+      return { mgr, jobId, start, dest: join(drive.rootPath, 'runtime', 'llama.cpp', hostRuntimeOs(), llamaServerBinaryName()) }
     },
     OCR: async () => {
       const mgr = new OcrInstallManager({
@@ -241,16 +244,45 @@ describe('the flush leaves the main thread free (#1016)', () => {
         pins: [{ lang: 'deu', sha256: sha256(BODY), sizeBytes: BODY.length }]
       })
       const { rootPath, manifestsDir } = driveWithSources()
-      const { jobId } = await mgr.start({
-        rootPath,
-        overlayManifestsDir: manifestsDir,
-        bundledManifestsDir: null,
-        gates: OPEN_GATES,
-        activate: async () => 'activated'
-      })
-      return { mgr, jobId }
+      const start = () =>
+        mgr.start({
+          rootPath,
+          overlayManifestsDir: manifestsDir,
+          bundledManifestsDir: null,
+          gates: OPEN_GATES,
+          activate: async () => 'activated'
+        })
+      const { jobId } = await start()
+      return { mgr, jobId, start, dest: join(rootPath, 'ocr', 'deu.traineddata.gz') }
     }
   }
+  // A flush can't be stopped, so its job holds the manager until it ends (#752): a second writer on that file, in a
+  // start after the cancel, is what a job that left its flush behind would let in.
+  it.each([
+    ['model', 'main.download.alreadyRunning'],
+    ['engine', 'main.engine.alreadyRunning'],
+    ['OCR', 'main.ocr.alreadyRunning']
+  ] as const)('the %s downloader: a cancel during the flush stands, and no other start gets in before the flush has ended', async (which, refusal) => {
+    const flush = holdNextFlush()
+    const { mgr, jobId, start, dest } = await downloaders[which]()
+    await within(flush.entered, 'the flush')
+    await expect(start(), 'a second start').rejects.toThrow(tMain(refusal))
+
+    mgr.cancel(jobId)
+    // The time a job needs that does not wait for its flush: it settles within some file operations.
+    for (let i = 0; i < 200; i++) await stat('.')
+    await expect(start(), 'a start after the cancel').rejects.toThrow(tMain(refusal))
+
+    flush.release()
+    expect((await runToEnd<{ status: string }>(mgr, jobId)).status).toBe('cancelled')
+    expect(existsSync(dest)).toBe(false)
+    const { jobId: next } = await start()
+    expect((await runToEnd<{ status: string }>(mgr, next)).status).toBe('done')
+    expect(existsSync(dest)).toBe(true)
+  })
+
+  // #782: switching internet access off stops the network part only. The flush comes after the last byte, so a job
+  // there has everything it needs.
   it.each(['model', 'engine', 'OCR'] as const)(
     'the %s downloader finishes when internet access goes off during the flush, and nothing is told (#782)',
     async (which) => {

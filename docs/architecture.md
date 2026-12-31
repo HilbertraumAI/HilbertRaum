@@ -7725,11 +7725,15 @@ latch alone would have refused every restart for the rest of the hash. A complet
 settles in place (F-13) is fsynced before its rename, like a fresh download (F-34, #752): the
 hash reads the page cache, so it says nothing about the device. Both flushes run on the thread pool
 (`flushToDeviceAsync`, #1016), so the app keeps answering while the device takes the bytes; the
-synchronous flush of a 2 GB file held the main thread for 430 ms on an NVMe disk (on a removable exFAT
-stick under Windows nothing was left to flush: 1 ms). A job reads `verifying` from the
-last written byte on (`downloadToFile`'s `onBodyWritten`, in the engine and OCR managers too), so the
-flush belongs to the check: a cancel there keeps the `.part` and renames nothing. The flush itself
-cannot be stopped, so a start right after that cancel is refused until it ends. One download at a time; jobs are
+synchronous flush of a 2 GB file held the main thread for 0.4 to 0.9 s on an NVMe disk, under Node and in
+Electron 43's main process alike (on a removable exFAT stick under Windows nothing was left to flush: 1 ms).
+A job reads `verifying` from the last written byte on (`downloadToFile`'s `onBodyWritten`, in the engine and
+OCR managers too), so the flush belongs to the check: a cancel there keeps the `.part` and renames nothing. The flush
+itself cannot be stopped, so a start right after that cancel is refused until it ends. A quit does not stop it either: the
+process ends only when the flush has (measured in Electron 43 on Windows and Linux), the complete `.part` stays,
+and the next start of that download checks and settles it. An app update handed off in that moment counts the flush
+against the time its script waits for the app to end (30 s on macOS and Linux, at least that on Windows): a longer
+flush ends that try with `timeout`, and nothing has moved. One download at a time; jobs are
 in-memory, polled over `downloads:start/get/cancel` (the Phase-4 import precedent — no new
 event channels; since #314 `downloads:list`/`downloads:dismiss` let a reloaded renderer re-attach). On a VERIFIED success the checksum cache is **primed** with the hash just
 computed (`models.ts` `primeChecksum`, keyed by the file's size+mtime) so the Models screen's
