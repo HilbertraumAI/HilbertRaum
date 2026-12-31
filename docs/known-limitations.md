@@ -3121,9 +3121,10 @@ _The **`audit §N.M`** citations in the skills/extraction residuals below refer 
 - **The voice engine exists for three computers only.** The pin lists upstream's Windows x64
   build and, since app-update T5.14, the project's macOS arm64 build (macOS 12 or later) and
   Linux x64 build (glibc 2.34 or later, and a processor with AVX2: one without it cannot run
-  it, and the app then reports only its generic transcription failure, since a program killed
-  by an illegal instruction is not classified as "cannot run"; app-update T5.14's smoke). On
-  any other computer (an Intel Mac, Linux arm64) audio import fails friendly unless a
+  it. The first recording fails, and from then on the app says why, #1079, `architecture.md`
+  "Engine load failures" §18). The Windows build needs AVX2 too, and there the app reports only
+  its generic transcription failure, each time (read from the program and the code,
+  not run). On any other computer (an Intel Mac, Linux arm64) audio import fails friendly unless a
   DIY drive carries a copy compiled from the pinned tag (see `drive-layout.md`). Since #527
   the app says this rather than blaming the speech model. The import failure reads "not
   available on this operating system yet" (its English is stored with the document, F-26), the

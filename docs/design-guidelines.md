@@ -2131,6 +2131,11 @@ Engineering record: `architecture.md` "Engine load failures" §8.
    voiceReinstalled}`, `diag.engine.reason.filesDamagedAfterInstall`, `main.engine.nothingToRepair`.
    **Tests:** `EngineProblem.test.tsx` "Install the engine again (#532)".
 
+**#1079 amendment — a processor without AVX2 (2026-12-31).** The one reason with no action. The speech-model
+card's hint says "It needs a processor with AVX2. This computer's processor doesn't support it." and shows no
+button: nothing the user can install changes the processor, and Check again would report success wrongly.
+Diagnostics says "the processor has no AVX2". Engineering record: `architecture.md` "Engine load failures" §18.
+
 ### 11.18 A file attached in a chat that can't be read yet — design record (IMPLEMENTED 2026-10-05, #570–#573)
 
 _What the chat says when an attached file fails because it needs OCR, where it sends the user,

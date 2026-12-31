@@ -23,6 +23,7 @@ import { rearmStartRefusals } from '../services/model-start-check'
 import { probeAndPersistGpu } from './registerBenchmarkIpc'
 import { startModelRuntime } from './registerModelIpc'
 import { isModelStarting } from '../../shared/runtime-status'
+import { engineProblemCanBeRechecked } from '../../shared/engine-problem'
 
 // "Check again" (#530, `engine:recheck`; architecture.md "Engine load failures"): the user
 // installed the missing library (or the Visual C++ runtime) and wants the engine back without a
@@ -199,5 +200,8 @@ async function recheckFamily(
         : resolveLlamaServerPath(ctx.paths.rootPath, process.platform, process.env, { isDev: ctx.isDev })
   // The program is gone (deleted, or the drive changed).
   if (!binPath) return 'gone'
+  // #1079: the program starts with `--help` on a processor that cannot run it, so a check would say "runs again".
+  const problem = engineProblemFor(family)
+  if (problem !== null && !engineProblemCanBeRechecked(problem)) return 'unchecked'
   return checkProgramLoads(family, binPath, args, deps)
 }

@@ -1292,6 +1292,9 @@ export const nl: UiCatalog<'nl'> = {
   'models.engineProblem.blocked':
     'De Windows-beveiliging heeft de engine geblokkeerd (Slim app-beheer of je ' +
     'antivirusprogramma). In de handleiding voor probleemoplossing staat wat je kunt doen.',
+  'models.engineProblem.processorUnsupported':
+    'De engine heeft een processor met AVX2 nodig. De processor van deze computer ondersteunt dat ' +
+    'niet.',
   'models.engineProblem.demoNote':
     'Tot dan antwoorden modellen in demomodus: de antwoorden worden gesimuleerd.',
   'models.engineProblem.check': 'Opnieuw controleren',
@@ -2073,6 +2076,7 @@ export const nl: UiCatalog<'nl'> = {
     'enginebestanden zijn vlak na een nieuwe installatie als beschadigd gemeld',
   'diag.engine.reason.vcRuntimeMissing': 'de Visual C++-runtime ontbreekt',
   'diag.engine.reason.blocked': 'geblokkeerd door de Windows-beveiliging',
+  'diag.engine.reason.processorUnsupported': 'de processor heeft geen AVX2',
   'diag.accel.cpu': 'CPU',
   'diag.accel.gpuAvailable': '{name} (GPU beschikbaar)',
   'diag.app.title': 'App en engine',

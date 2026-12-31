@@ -150,6 +150,9 @@ line. A manual start of such a model keeps `main.models.unknown`. Settings gaine
 `gpuAutoDisabledEngine` (under "Settings storage").
 The engine-downloader additions are listed under the downloader below. No new channel, no schema
 change.
+#1079 (`architecture.md` "Engine load failures" §18): `EngineProblem.reason` gained `'processor-unsupported'`
+(`family` `'whisper_cpp'`, `os` `'linux'`, no `name`, `exit` `'signal SIGILL'`): the processor has no AVX2, which
+the voice engine needs. Not dropped by `recheckEngine()`; a transcription that works drops it.
 #1012 (`security-model.md` "Re-hash sidecar binaries before spawn"): a `'files-damaged'` verdict can
 also come from the pre-spawn check — a file the engine copy's install marker records is missing, or
 (code review round 6) changed, and the program was never started. Its `exit` is then `'not started'` and it carries no `name`. Same shape,

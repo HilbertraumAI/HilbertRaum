@@ -1323,6 +1323,8 @@ export const es: UiCatalog<'es'> = {
   'models.engineProblem.blocked':
     'La seguridad de Windows bloqueó el motor (Control inteligente de aplicaciones o tu ' +
     'antivirus). La guía de solución de problemas explica qué puedes hacer.',
+  'models.engineProblem.processorUnsupported':
+    'El motor necesita un procesador con AVX2. El procesador de este equipo no lo admite.',
   'models.engineProblem.demoNote':
     'Hasta entonces, los modelos responden en modo de demostración: las respuestas son simuladas.',
   'models.engineProblem.check': 'Volver a comprobar',
@@ -2115,6 +2117,7 @@ export const es: UiCatalog<'es'> = {
     'archivos del motor marcados como dañados justo después de una instalación nueva',
   'diag.engine.reason.vcRuntimeMissing': 'falta Microsoft Visual C++ Redistributable',
   'diag.engine.reason.blocked': 'bloqueado por la seguridad de Windows',
+  'diag.engine.reason.processorUnsupported': 'el procesador no tiene AVX2',
   'diag.accel.cpu': 'Procesador (CPU)',
   'diag.accel.gpuAvailable': '{name} (GPU disponible)',
   'diag.app.title': 'Aplicación y motor',

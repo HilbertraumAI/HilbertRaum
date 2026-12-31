@@ -5260,6 +5260,7 @@ caller's old handling byte for byte.
 | exit 0xC0E90002 | `blocked` (code integrity / Smart App Control) |
 | exit 0xC0000022 (#1102, §15) | `blocked` (the loader was denied a library: security software, a file permission) |
 | exit 0xC0000043, Windows spawn error EBUSY (#1102, §15) | none, null: another program holds the file; `noteEngineFileHeld` answers it as `unreadable` |
+| the voice engine on Linux ends with SIGILL and `/proc/cpuinfo` lists no `avx2` (`classifyMissingAvx2`, #1079, §18) | `processor-unsupported` (no refusal at the start: the program runs until its first AVX2 instruction) |
 | Windows spawn error EPERM / `UNKNOWN` / EACCES (`classifySpawnError` — policy, security software, quarantine); only an error of the spawn (`syscall` `spawn…`), never a failed `kill()` the child's `'error'` event also reports (#658 review) | `blocked` |
 
 `classifyLoadFailureMessage` applies the same classifier to a stored message (the `exited before
@@ -6141,6 +6142,48 @@ on NVMe; the engine ends with exit code 1 each time):
   - A hold by a byte lock that ends before the app looks. The engine's line is then the one of a damaged file.
 - **Tests:** `model-file-held.test.ts` (each state of the table through the ladder and the runtime manager, the
   extra attempt, the IPC handlers, the list, the start after unlock and the crash restarts).
+
+### §18 #1079 — a Linux processor without AVX2 is named (2026-12-31)
+
+The Linux voice engine this project builds keeps ggml's non-native x64 baseline (AVX2, FMA, F16C;
+`scripts/build-voice-engine.sh`), in one program with no variant for older processors. On a processor without
+AVX2 it dies at every run. The app said "Could not transcribe that — try again." each time and recorded
+nothing.
+
+**Measured** with the published Linux archive, 2026-12-31. No computer without AVX2 was at hand. So a small
+virtual machine (KVM on an i7-8700, WSL's own kernel) ran it on a processor whose AVX state the kernel can
+never switch on: there the processor itself refuses every AVX and AVX2 instruction, and the kernel lists
+neither. A processor that has AVX and lacks AVX2 cannot be made that way. For it a tracer put a breakpoint on
+each of the program's instructions such a processor lacks and ended it with SIGILL at the first one reached.
+
+| The published `whisper-cli` | The list names `avx2` | `--help` | A transcription |
+|---|---|---|---|
+| virtual machine, the processor as it is | yes | exit 0 | works |
+| virtual machine, no AVX and no AVX2 | no | exit 0 | SIGILL at once, before the model file is read; the app's transcriber answers with this verdict |
+| virtual machine, AVX2 only left out of the list | no | exit 0 | works; no verdict |
+| tracer, AVX without AVX2 (7,395 places) | not asked | exit 0 | SIGILL at the same point |
+
+- **Two facts together, after a run that failed.** `classifyMissingAvx2` answers yes only when the program
+  ended with SIGILL and the kernel's list of what the processor has (`flags` in `/proc/cpuinfo`) names no
+  `avx2`. A broken program can end with SIGILL on any computer, and the list says nothing about the program on
+  the drive, which may be one compiled without AVX2 (`drive-layout.md`). No list, no `flags` line (ARM),
+  another signal, another system: the old message stays.
+- **Not asked before the first run**, so the first recording still fails before the app can say why. The
+  verdict lasts for the session, as every other one, because the drive can be in another computer tomorrow.
+- **It joins the verdict store** as the reason `processor-unsupported`. So the dictation, the import, the
+  speech-model card and Diagnostics speak without a change of their own.
+- **No "Check again".** The check starts the program with `--help`, which works on such a processor, so it
+  would say "The voice engine runs again." The card has no button for this reason
+  (`engineProblemCanBeRechecked`), and `recheckFamily` leaves the verdict alone when the chat engine's button
+  checks every engine. A transcription that works clears it, and so does a voice engine installed anew.
+- **Not measured:** a real computer of that age, with its own kernel and its own desktop.
+- **Not covered.** The Windows voice engine (upstream's build) needs AVX2 as well and has no variant either (977
+  such instructions in its one `ggml-cpu.dll`; read from the program, not run on such a processor). It would
+  end with an exit code that nothing here classifies, and Windows gives the app no list to read. The Mac's is built for Apple Silicon. The
+  AI engine (chat, search, reranking, translation, images) picks one of several processor variants it carries
+  and needs no AVX2.
+- **Tests:** `transcriber.test.ts` "a processor without AVX2 (#1079)" (the verdict and each case without one),
+  `engine-recheck.test.ts`, `EngineProblem.test.tsx`.
 
 ## In-app engine updates — design record (#516, 2026-10-05)
 

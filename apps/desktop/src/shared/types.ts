@@ -55,6 +55,9 @@ export type TranscriberMissing = 'model' | 'engine' | 'model-and-engine' | 'engi
  *   - `'files-damaged'`      — a library the ENGINE ships next to its program is missing or broken;
  *   - `'vc-runtime-missing'` — Windows lacks the Microsoft Visual C++ runtime every engine imports;
  *   - `'blocked'`            — Windows code integrity (Smart App Control) refused the program.
+ * One reason is no refusal at its start (#1079):
+ *   - `'processor-unsupported'` — the program ran into an instruction this computer's processor does not have
+ *                              (Linux: the voice engine needs AVX2). Nothing the user can install changes that.
  */
 export type EngineProblemReason =
   | 'library-missing'
@@ -62,6 +65,7 @@ export type EngineProblemReason =
   | 'files-damaged'
   | 'vc-runtime-missing'
   | 'blocked'
+  | 'processor-unsupported'
 
 /**
  * The engine families an {@link EngineProblem} can name (#530). The knowledge-pack tools are

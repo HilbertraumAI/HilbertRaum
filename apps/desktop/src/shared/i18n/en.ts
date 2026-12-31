@@ -1399,6 +1399,8 @@ export const en = {
   'models.engineUpdate.voiceDone': 'The voice engine was updated.',
   'models.engineUpdate.bothDone': 'The AI engine and the voice engine were updated.',
   'models.engineProblem.blocked': 'Windows security blocked it (Smart App Control or your antivirus program). The troubleshooting guide explains what you can do.',
+  // #1079: no action goes with it: nothing the user can install changes the processor.
+  'models.engineProblem.processorUnsupported': "It needs a processor with AVX2. This computer's processor doesn't support it.",
   'models.engineProblem.demoNote': 'Until then, models answer in demo mode — the replies are simulated.',
   'models.engineProblem.check': 'Check again',
   'models.engineProblem.checking': 'Checking…',
@@ -2134,6 +2136,7 @@ export const en = {
   'diag.engine.reason.filesDamagedAfterInstall': 'engine files reported damaged right after a fresh install',
   'diag.engine.reason.vcRuntimeMissing': 'Visual C++ runtime missing',
   'diag.engine.reason.blocked': 'blocked by Windows security',
+  'diag.engine.reason.processorUnsupported': 'the processor has no AVX2',
   'diag.accel.cpu': 'CPU',
   'diag.accel.gpuAvailable': '{name} (GPU available)',
   'diag.app.title': 'App & runtime',

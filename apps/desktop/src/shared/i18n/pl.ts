@@ -1372,6 +1372,8 @@ export const pl: UiCatalog<'pl'> = {
   'models.engineProblem.blocked':
     'Zabezpieczenia Windows zablokowały go (Inteligentna kontrola aplikacji lub program ' +
     'antywirusowy). Instrukcja rozwiązywania problemów wyjaśnia, co możesz zrobić.',
+  'models.engineProblem.processorUnsupported':
+    'Wymaga procesora z obsługą AVX2. Procesor tego komputera nie obsługuje AVX2.',
   'models.engineProblem.demoNote':
     'Do tego czasu modele odpowiadają w trybie demo – odpowiedzi są symulowane.',
   'models.engineProblem.check': 'Sprawdź ponownie',
@@ -2161,6 +2163,7 @@ export const pl: UiCatalog<'pl'> = {
     'sprawdzenie zaraz po nowej instalacji wykazało uszkodzone pliki silnika',
   'diag.engine.reason.vcRuntimeMissing': 'brak bibliotek uruchomieniowych Visual C++',
   'diag.engine.reason.blocked': 'zablokowany przez Zabezpieczenia Windows',
+  'diag.engine.reason.processorUnsupported': 'procesor nie ma AVX2',
   'diag.accel.cpu': 'CPU',
   'diag.accel.gpuAvailable': '{name} (można użyć GPU)',
   'diag.app.title': 'Aplikacja i silnik',
