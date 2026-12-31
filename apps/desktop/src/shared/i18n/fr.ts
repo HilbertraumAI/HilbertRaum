@@ -2809,6 +2809,43 @@ export const fr: UiCatalog<'fr'> = {
     'Pour ouvrir celui de l’ordinateur, quittez d’abord HilbertRaum, copiez ensuite le fichier ' +
     'de l’application dans un dossier de cet ordinateur, par exemple sur le bureau, puis ' +
     'démarrez l’application depuis cet emplacement.',
+  'gate.place.title': 'Où HilbertRaum doit-il conserver vos données\u00A0?',
+  'gate.place.intro':
+    'HilbertRaum conserve vos conversations, vos documents et les modèles d’IA au même endroit.',
+  'gate.place.drive.detail':
+    'Dans {folder}. HilbertRaum y crée ses dossiers et ses fichiers. Sur une clé USB ou un ' +
+    'disque externe, vos données suivent alors l’application sur d’autres ordinateurs sous ' +
+    '{system}.',
+  'gate.place.drive.detailHoldsWorkspace':
+    'Dans {folder}. Ce dossier contient déjà un espace de travail HilbertRaum. Si vous le ' +
+    'choisissez, HilbertRaum ouvre cet espace de travail.',
+  'gate.place.drive.label': 'À côté de l’application, sur ce disque',
+  'gate.place.drive.off':
+    'Pour conserver vos données sur ce disque, placez le fichier de l’application, sous le nom ' +
+    '{name}, dans un nouveau dossier vide du disque, puis démarrez l’application depuis ce ' +
+    'dossier.',
+  'gate.place.drive.tooSmall':
+    'Il n’y a pas assez d’espace libre sur ce disque (disponible\u00A0: {free}\u00A0; ' +
+    'HilbertRaum a besoin d’au moins {needed}).',
+  'gate.place.computer.detail':
+    'Dans ce cas, le disque ne contient que l’application. Vos données restent sur cet ' +
+    'ordinateur et ne suivent pas le disque.',
+  'gate.place.computer.label': 'Dans mon compte d’utilisateur sur cet ordinateur',
+  'gate.place.later':
+    'Vous ne pourrez plus modifier ce choix par la suite dans l’application\u00A0: HilbertRaum ' +
+    'ne déplace pas les données d’un emplacement à l’autre.',
+  'gate.place.working': 'Configuration du disque…',
+  'gate.place.error.notWritable':
+    'HilbertRaum ne peut pas écrire dans {folder}, il ne peut donc pas y conserver vos données. ' +
+    'Vérifiez que le disque n’est pas protégé en écriture (certaines clés USB et cartes SD ont ' +
+    'un petit bouton de verrouillage) et que vous pouvez créer des dossiers à cet endroit, puis ' +
+    'réessayez ou choisissez cet ordinateur.',
+  'gate.place.error.other':
+    'Le disque n’a pas pu être configuré. Réessayez ou choisissez cet ordinateur.',
+  'gate.place.done.text':
+    'Le disque est configuré. Quittez HilbertRaum, puis démarrez-le de nouveau de la même façon. ' +
+    'Il conservera alors vos données sur ce disque.',
+  'gate.place.done.quit': 'Quitter HilbertRaum',
   'gate.updates.link': 'Mises à jour et aide…',
   'gate.updates.title': 'Mises à jour et aide',
   'gate.updates.intro':

@@ -295,6 +295,11 @@ button { min-width: 24px; min-height: 24px; }
 .gate-actions-main { display: flex; gap: 10px; align-items: center; }
 /* #1024: the start-failure card's one secondary action, centred under the text, with its status line below it. */
 .gate-start-failed-actions { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-top: 12px; }
+/* #1146: the question where to keep the data: each answer is a description with its button right below it, set apart
+   from what stands above by a hairline, so no description reads as the other button's. */
+.gate-place-answer { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
+.gate-place-answer .hint { margin: 0; text-align: center; overflow-wrap: anywhere; }
+.gate-card > .gate-place-later { margin: 16px 0 0; }
 /* App-update T6.5: the password card's one quiet "Updates and help…" link, centred in its footer. */
 .gate-footer { display: flex; justify-content: center; margin-top: 12px; }
 /* The reveal toggle lives INSIDE the field (the expected pattern): the input reserves

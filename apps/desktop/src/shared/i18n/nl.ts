@@ -2600,6 +2600,40 @@ export const nl: UiCatalog<'nl'> = {
     'werkruimte van de computer openen, sluit HilbertRaum dan eerst af, kopieer daarna het ' +
     'appbestand naar een map op deze computer, bijvoorbeeld naar het bureaublad, en start de app ' +
     'daar.',
+  'gate.place.title': 'Waar moet HilbertRaum je gegevens bewaren?',
+  'gate.place.intro': 'HilbertRaum bewaart je chats, je documenten en de AI-modellen op één plek.',
+  'gate.place.drive.detail':
+    'In {folder}. HilbertRaum maakt daar de eigen mappen en bestanden aan. Op een USB-stick of ' +
+    'een externe schijf gaan je gegevens dan met de app mee naar andere computers met {system}.',
+  'gate.place.drive.detailHoldsWorkspace':
+    'In {folder}. In deze map staat al een werkruimte van HilbertRaum. Als je deze map kiest, ' +
+    'opent HilbertRaum die werkruimte.',
+  'gate.place.drive.label': 'Naast de app, op deze schijf',
+  'gate.place.drive.off':
+    'Om je gegevens op deze schijf te bewaren, zet je het appbestand onder de naam {name} in een ' +
+    'nieuwe, lege map op de schijf en start je de app daar.',
+  'gate.place.drive.tooSmall':
+    'Er is te weinig vrije ruimte op deze schijf: er is {free} vrij en HilbertRaum heeft ' +
+    'minstens {needed} nodig.',
+  'gate.place.computer.detail':
+    'Op de schijf staat dan alleen de app. Je gegevens blijven op deze computer en gaan niet met ' +
+    'de schijf mee.',
+  'gate.place.computer.label': 'In mijn gebruikersaccount op deze computer',
+  'gate.place.later':
+    'Later kun je dit niet meer wijzigen in de app: HilbertRaum verplaatst geen gegevens van de ' +
+    'ene plek naar de andere.',
+  'gate.place.working': 'Schijf instellen…',
+  'gate.place.error.notWritable':
+    'HilbertRaum kan niet schrijven naar {folder} en kan je gegevens daar dus niet bewaren. ' +
+    'Controleer of de schijf niet tegen schrijven is beveiligd (sommige USB-sticks en SD-kaarten ' +
+    'hebben een klein schuifje voor schrijfbeveiliging) en of je daar mappen mag maken. Probeer ' +
+    'het daarna opnieuw of kies deze computer.',
+  'gate.place.error.other':
+    'De schijf kon niet worden ingesteld. Probeer het opnieuw of kies deze computer.',
+  'gate.place.done.text':
+    'De schijf is ingesteld. Sluit HilbertRaum af en start de app opnieuw op dezelfde manier. ' +
+    'HilbertRaum bewaart je gegevens dan op deze schijf.',
+  'gate.place.done.quit': 'HilbertRaum afsluiten',
   'gate.updates.link': 'Updates en hulp…',
   'gate.updates.title': 'Updates en hulp',
   'gate.updates.intro': 'Je kunt hier een update installeren zonder je werkruimte te ontgrendelen.',

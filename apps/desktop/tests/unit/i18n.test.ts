@@ -2515,7 +2515,8 @@ const NON_GRAMMATICAL: Readonly<Record<string, { reason: string; keys: readonly 
       'review.progress',
       'review.summary.gateHint',
       'main.download.notEnoughSpace',
-      'main.engine.notEnoughSpace'
+      'main.engine.notEnoughSpace',
+      'gate.place.drive.tooSmall'
     ]
   }
 }
