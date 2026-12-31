@@ -190,7 +190,7 @@ describe('App takes the place over from main’s first answer', () => {
     renderInLanguage(<App />, 'en')
   }
 
-  it('the gate, and the last-resort error screen outside the provider, name the computer', async () => {
+  it('the gate names the computer, and the place is kept for the error screen outside the provider', async () => {
     start({ ...LOCKED_ENCRYPTED_WORKSPACE, dataPlace: FROM_OTHER_DRIVE })
     expect(await screen.findByText(t('en', 'gate.place.onComputer'))).toBeInTheDocument()
     expect(currentDataPlace()).toBe('computer')
