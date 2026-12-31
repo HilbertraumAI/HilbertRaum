@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
@@ -113,6 +113,7 @@ import {
 } from '../../src/main/services/ingestion'
 import { createPlaintextOps } from '../../src/main/services/ingestion/plaintext-ops'
 import { t } from '../../src/shared/i18n'
+import { applyUiLanguageSetting } from '../../src/main/services/i18n'
 import {
   conversationAttachmentIds,
   createCollection,
@@ -1734,6 +1735,8 @@ describe('registerDocsIpc — #90 export original (docs:exportOriginal)', () => 
 // audit-ipc's success path: the cancelled dialog, the suggested name, the BOM, the ids-only audit, the text-only refusal,
 // the no-summary answer. Plus the original export's untrusted-id guard (#90's describe drives its success paths).
 describe('registerDocsIpc — the text and summary exports (#682)', () => {
+  afterEach(() => applyUiLanguageSetting('en'))
+
   async function importNotes(workspacePath: string, name = 'Quarterly notes.txt'): Promise<string> {
     const p = join(workspacePath, name)
     writeFileSync(p, 'alpha beta gamma delta epsilon — the notes as imported')
@@ -1788,6 +1791,23 @@ describe('registerDocsIpc — the text and summary exports (#682)', () => {
     expect((await invoke(handlers, IPC.exportSummary, id)).result).toBe(dest)
     expect(readFileSync(dest, 'utf8')).toBe('\ufeffThe notes, summarized.')
     expect(audit).toHaveBeenCalledExactlyOnceWith('summary_exported', expect.any(String), { documentId: id })
+  })
+
+  // #1139: the preview says in a banner that a long document's summary covers only its beginning; the file is read
+  // without the app, so it has to say it itself, in the language the app is in.
+  it.each([
+    { lang: 'en', note: 'Note: this summary covers only the beginning of the document.' },
+    { lang: 'de', note: 'Hinweis: Diese Zusammenfassung deckt nur den Anfang des Dokuments ab.' }
+  ] as const)('docs:exportSummary starts a beginning-only summary with a line that says so ($lang)', async ({ lang, note }) => {
+    const { db, workspacePath } = freshWorkspace()
+    registerDocsIpc(ctxWith(db, workspacePath))
+    applyUiLanguageSetting(lang)
+    const id = await importNotes(workspacePath)
+    setDocumentSummary(db, id, { text: '- The first half.', modelId: 'm', createdAt: new Date().toISOString(), truncated: true })
+    const dest = join(workspacePath, 'summary.md')
+    saveDialog.result = { canceled: false, filePath: dest }
+    await invoke(handlers, IPC.exportSummary, id)
+    expect(readFileSync(dest, 'utf8')).toBe(`\ufeff${note}\n\n- The first half.`)
   })
 
   // #899: the three document exports name the file through the shared rule (file-name-stem.test.ts owns it). Import

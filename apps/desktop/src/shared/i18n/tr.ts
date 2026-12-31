@@ -747,6 +747,7 @@ export const tr: UiCatalog<'tr'> = {
   'docs.previewModal.truncated':
     'Bu belge uzun; özet belgenin başlangıcını kapsar. Geri kalanında yine arama yapılabilir ve ' +
     'sohbette soru sorulabilir.',
+  'docs.previewModal.beginningNote': 'Not: bu özet yalnızca belgenin başını kapsıyor.',
   'docs.previewModal.regenerate': 'Yeniden oluştur',
   'docs.previewModal.copy': 'Kopyala',
   'docs.previewModal.save': 'Kaydet',

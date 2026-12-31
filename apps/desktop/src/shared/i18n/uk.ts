@@ -869,6 +869,7 @@ export const uk: UiCatalog<'uk'> = {
   'docs.previewModal.truncated':
     'Цей документ довгий — підсумок охоплює його початок. Решта тексту й далі доступна для ' +
     'пошуку та запитань у чаті.',
+  'docs.previewModal.beginningNote': 'Примітка: цей підсумок охоплює лише початок документа.',
   'docs.previewModal.regenerate': 'Згенерувати ще раз',
   'docs.previewModal.copy': 'Скопіювати',
   'docs.previewModal.save': 'Зберегти',

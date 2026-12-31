@@ -833,6 +833,8 @@ export const de: Record<keyof typeof en, string> = {
   'docs.previewModal.truncated':
     'Dieses Dokument ist lang — die Zusammenfassung deckt den Anfang ab. Der Rest bleibt ' +
     'durchsuchbar und im Chat befragbar.',
+  'docs.previewModal.beginningNote':
+    'Hinweis: Diese Zusammenfassung deckt nur den Anfang des Dokuments ab.',
   'docs.previewModal.regenerate': 'Neu erstellen',
   'docs.previewModal.copy': 'Kopieren',
   'docs.previewModal.save': 'Speichern',

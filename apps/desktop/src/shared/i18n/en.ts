@@ -826,6 +826,8 @@ export const en = {
   'docs.previewModal.truncated':
     'This document is long — the summary covers its beginning. The rest is still ' +
     'searchable and answerable in chat.',
+  'docs.previewModal.beginningNote':
+    'Note: this summary covers only the beginning of the document.',
   'docs.previewModal.regenerate': 'Regenerate',
   'docs.previewModal.copy': 'Copy',
   'docs.previewModal.save': 'Save',

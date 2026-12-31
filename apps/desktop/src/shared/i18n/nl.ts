@@ -777,6 +777,8 @@ export const nl: UiCatalog<'nl'> = {
   'docs.previewModal.truncated':
     'Dit document is lang: de samenvatting gaat over het begin. In de rest kun je nog steeds ' +
     'zoeken, en in de chat kun je er vragen over stellen.',
+  'docs.previewModal.beginningNote':
+    'Let op: deze samenvatting gaat alleen over het begin van het document.',
   'docs.previewModal.regenerate': 'Opnieuw genereren',
   'docs.previewModal.copy': 'Kopiëren',
   'docs.previewModal.save': 'Opslaan',

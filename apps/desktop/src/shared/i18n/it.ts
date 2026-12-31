@@ -838,6 +838,7 @@ export const it: UiCatalog<'it'> = {
   'docs.previewModal.truncated':
     'Questo documento è lungo: il riassunto ne copre l’inizio. Puoi comunque cercare nel resto ' +
     'del testo e fare domande sul suo contenuto in chat.',
+  'docs.previewModal.beginningNote': 'Nota: questo riassunto copre solo l’inizio del documento.',
   'docs.previewModal.regenerate': 'Rigenera',
   'docs.previewModal.copy': 'Copia',
   'docs.previewModal.save': 'Salva',

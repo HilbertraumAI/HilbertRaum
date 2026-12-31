@@ -2916,7 +2916,8 @@ deu+eng `best_int`, tesseract.js 7.0.0, DesktopDiT i7-8700):
   10 windows, and the reduce belt cuts the joined partials' tail and flags the summary
   `truncated`, #682 — it was stored as complete until then). Hard
   ceiling: **12 map calls** (≈ a ~50-page document at the default context); beyond it the
-  summary covers the beginning and is flagged `truncated` (the UI says so honestly).
+  summary covers the beginning and is flagged `truncated` (the UI says so honestly, and since
+  #1139 a copied or saved summary starts with a line that says it: `shared/summary-export.ts`).
 - **Persistence (D25):** additive nullable `documents.summary_json`
   (`{ text, modelId, createdAt, truncated }`, `ensureColumn` migration). Cleared FIRST by
   `reindexDocument` (content may have changed — even a failed re-parse clears it); gone

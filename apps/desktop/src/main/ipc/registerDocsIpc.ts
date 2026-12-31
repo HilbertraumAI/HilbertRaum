@@ -21,6 +21,7 @@ import type {
   SmartListView
 } from '../../shared/types'
 import { matchesSmartView } from '../../shared/types'
+import { summaryTextToPassOn } from '../../shared/summary-export'
 import {
   createQueuedDocuments,
   deleteDocument,
@@ -906,7 +907,7 @@ export function registerDocsIpc(ctx: AppContext): void {
           { name: 'Text', extensions: ['txt'] }
         ]
       },
-      summary.text
+      summaryTextToPassOn(summary, tMain)
     )
     if (!filePath) return null
     log.info('Summary exported', { documentId })

@@ -1661,8 +1661,11 @@ _The **`audit §N.M`** citations in the skills/extraction residuals below refer 
 - **Very long documents get a beginning-only summary (the map-call ceiling).** The
   budgeted map-reduce caps at **12 map calls** (≈ a ~50-page document at the default
   4096-token context) — Deep map-reduce over a 1000-chunk corpus on a CPU laptop is not a
-  v1 promise (D25). The summary is flagged `truncated` and the UI says so honestly; the
-  whole document remains searchable/answerable in RAG. A smaller `contextTokens` setting
+  v1 promise (D25). The summary is flagged `truncated` and the UI says so honestly; a copied or
+  saved summary starts with a line that says the same (#1139); the whole document remains
+  searchable/answerable in RAG. "Copy" under a chat answer needs no such line: an answer from the
+  beginning of a long document starts with one of its own (#996); a comparison with a shortened list of
+  changes has none. A smaller `contextTokens` setting
   shrinks the per-call budget and hits the ceiling sooner.
 - **Summary input is the stored chunks, not a re-parse (D25).** Adjacent chunks overlap by
   ~80 tokens, so stitched windows repeat a little text (harmless for summarization).

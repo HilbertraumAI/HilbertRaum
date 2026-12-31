@@ -227,17 +227,24 @@ describe('DocumentsScreen — Summarize action (Phase 33)', () => {
     expect(exportSummary).toHaveBeenCalledWith('d1')
   })
 
-  it('shows the honest truncation note for a long document (the map-call ceiling)', async () => {
+  // #1139: Copy hands the text to another program, where the banner is gone, so the line goes with it.
+  it('says that a long document\'s summary covers only the beginning, in the preview and in what Copy hands on', async () => {
     const user = userEvent.setup()
+    const copyToClipboard = vi.fn(async () => true)
     stubApi(documentsScreenStubs({
       documentCoverage: vi.fn(async () => null),
-      listDocuments: vi.fn(async () => [doc({ summary: summary({ truncated: true }) })]),
-      previewDocument: vi.fn(async () => preview)
+      listDocuments: vi.fn(async () => [doc({ summary: summary({ text: 'The first half.', truncated: true }) })]),
+      previewDocument: vi.fn(async () => preview),
+      copyToClipboard
     }))
     render(<DocumentsScreen />)
     await screen.findByText('contract.pdf')
     await user.click(screen.getByRole('button', { name: /^preview$/i }))
     expect(await screen.findByText(/covers its beginning/i)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /^copy$/i }))
+    expect(copyToClipboard).toHaveBeenCalledWith(
+      'Note: this summary covers only the beginning of the document.\n\nThe first half.'
+    )
   })
 
   it('offers no Summarize action for unready documents', async () => {

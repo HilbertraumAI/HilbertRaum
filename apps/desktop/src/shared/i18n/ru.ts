@@ -852,6 +852,8 @@ export const ru: UiCatalog<'ru'> = {
   'docs.previewModal.truncated':
     'Документ длинный — краткое содержание охватывает его начало. Остальной текст по-прежнему ' +
     'доступен для поиска и вопросов в чате.',
+  'docs.previewModal.beginningNote':
+    'Примечание: это краткое содержание охватывает только начало документа.',
   'docs.previewModal.regenerate': 'Создать заново',
   'docs.previewModal.copy': 'Копировать',
   'docs.previewModal.save': 'Сохранить',

@@ -865,6 +865,7 @@ export const pl: UiCatalog<'pl'> = {
   'docs.previewModal.truncated':
     'Ten dokument jest długi – streszczenie obejmuje jego początek. Pozostałą część nadal można ' +
     'przeszukiwać i pytać o nią w czacie.',
+  'docs.previewModal.beginningNote': 'Uwaga: to streszczenie obejmuje tylko początek dokumentu.',
   'docs.previewModal.regenerate': 'Wygeneruj ponownie',
   'docs.previewModal.copy': 'Kopiuj',
   'docs.previewModal.save': 'Zapisz',
