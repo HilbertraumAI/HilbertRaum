@@ -6,7 +6,7 @@
 // KnowledgePacks.test.tsx / GermanSmoke.test.tsx already do.
 
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest'
-import { render, screen, cleanup, within, act, fireEvent } from '@testing-library/react'
+import { render, screen, cleanup, waitFor, within, act, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { DocumentsScreen } from '../../src/renderer/screens/DocumentsScreen'
 import { ModelsScreen, __resetModelsScreenMemoryForTests } from '../../src/renderer/screens/ModelsScreen'
@@ -355,6 +355,95 @@ describe('OcrInstall — Documents rows (#410)', () => {
     expect(screen.queryByText(byText(en['docs.scan.ocrMissing']))).not.toBeInTheDocument()
     expect(screen.queryByText(byText(en['docs.photo.ocrMissing']))).not.toBeInTheDocument()
     expect(installOcr).not.toHaveBeenCalled()
+  })
+
+  // #1137: the recognizer cannot start because one of the app's own language files is damaged. The banner alone left the
+  // user to find the AI Model screen's row.
+  it('8d (#1137): under the "could not start" banner a damaged language file is offered for download, and OCR works afterwards', async () => {
+    const user = userEvent.setup()
+    let installed = false
+    stubApi(documentsScreenStubs({
+      getAppStatus: vi.fn(async () =>
+        appStatusFixture(installed ? { ocrAvailable: true, ocrState: 'available' } : { ocrAvailable: false, ocrState: 'unavailable' })
+      ),
+      getOcrInstallStatus: vi.fn(async () =>
+        ocrStatus([
+          { lang: 'deu', role: 'language', sizeBytes: DEU_SIZE, installed },
+          { lang: 'eng', role: 'language', sizeBytes: ENG_SIZE, installed: true }
+        ])
+      ),
+      getPolicy: vi.fn(async () => allowedPolicy()),
+      installOcr: vi.fn(async () => queuedJob()),
+      getOcrInstallJob: vi.fn(async () => {
+        installed = true
+        return queuedJob({ status: 'done', outcome: 'activated' })
+      })
+    }))
+    render(
+      <ToastProvider>
+        <DocumentsScreen />
+      </ToastProvider>
+    )
+
+    expect(await screen.findByText(en['docs.ocr.unavailableBanner'])).toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: en['ocr.install.action'] }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText(en['ocr.install.lang.deu'])).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: en['ocr.install.confirm.start'] }))
+
+    expect(await screen.findByText(en['ocr.install.outcome.activated'])).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByText(en['docs.ocr.unavailableBanner'])).not.toBeInTheDocument())
+    expect(screen.queryByRole('button', { name: en['ocr.install.action'] })).not.toBeInTheDocument()
+  })
+
+  // Whole language files: a download would not help the recognizer, whatever stops it. The orientation file alone is
+  // the AI Model screen's offer.
+  it('8e (#1137): with the language files whole, the "could not start" banner comes with no download', async () => {
+    const getOcrInstallStatus = vi.fn(async () =>
+      ocrStatus([
+        { lang: 'deu', role: 'language', sizeBytes: DEU_SIZE, installed: true },
+        { lang: 'eng', role: 'language', sizeBytes: ENG_SIZE, installed: true },
+        { lang: 'osd', role: 'orientation', sizeBytes: 4_320_130, installed: false }
+      ])
+    )
+    stubApi(documentsScreenStubs({
+      listDocuments: vi.fn(async () => [scanDoc()]),
+      getAppStatus: vi.fn(async () => appStatusFixture({ ocrAvailable: false, ocrState: 'unavailable' })),
+      getOcrInstallStatus,
+      getPolicy: vi.fn(async () => allowedPolicy())
+    }))
+    render(<DocumentsScreen />)
+    expect(await screen.findByText(en['docs.ocr.unavailableBanner'])).toBeInTheDocument()
+    await waitFor(() => expect(getOcrInstallStatus).toHaveBeenCalled())
+    await act(async () => {}) // the answered read has landed
+    expect(screen.queryByRole('button', { name: en['ocr.install.action'] })).not.toBeInTheDocument()
+    expect(screen.queryByText(en['ocr.install.alreadyPresent'])).not.toBeInTheDocument()
+  })
+
+  // The recognizer that stands was built for other languages (a drive with only a file added by hand): the files are in
+  // place, but only a restart uses them, and the toast that said so is gone.
+  it('8f (#1137): when the download needs a restart, the line stays under the banner', async () => {
+    const user = userEvent.setup()
+    let installed = false
+    const languages = (): OcrInstallLanguage[] => [
+      { lang: 'deu', role: 'language', sizeBytes: DEU_SIZE, installed },
+      { lang: 'eng', role: 'language', sizeBytes: ENG_SIZE, installed }
+    ]
+    stubApi(documentsScreenStubs({
+      getAppStatus: vi.fn(async () => appStatusFixture({ ocrAvailable: false, ocrState: 'unavailable' })),
+      getOcrInstallStatus: vi.fn(async () => ocrStatus(languages())),
+      getPolicy: vi.fn(async () => allowedPolicy()),
+      installOcr: vi.fn(async () => queuedJob()),
+      getOcrInstallJob: vi.fn(async () => {
+        installed = true
+        return queuedJob({ status: 'done', outcome: 'restartRequired' })
+      })
+    }))
+    render(<DocumentsScreen />) // no toast provider: the line can only be the one on the screen
+    await user.click(await screen.findByRole('button', { name: en['ocr.install.action'] }))
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: en['ocr.install.confirm.start'] }))
+    expect(await screen.findByText(en['ocr.install.outcome.restartRequired'])).toBeInTheDocument()
+    expect(screen.getByText(en['docs.ocr.unavailableBanner'])).toBeInTheDocument()
   })
 
   it('9: a done "activated" job toasts, re-reads app status, and the scan row offers OCR without a remount', async () => {

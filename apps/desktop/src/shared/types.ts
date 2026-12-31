@@ -28,7 +28,8 @@ export type OcrState = 'available' | 'probing' | 'unavailable' | 'missing'
  *                           restart;
  *   - `'unchanged'`       — nothing to activate (the engine already serves this language set, or
  *                           the folder still holds no language files);
- *   - `'startFailed'`     — an engine exists but could not start in this build (the #232 verdict).
+ *   - `'startFailed'`     — an engine exists but could not start (the #232 verdict): a gap in this build, or
+ *                           a language file that is still damaged.
  */
 export type OcrRefreshOutcome = 'activated' | 'restartRequired' | 'unchanged' | 'startFailed'
 

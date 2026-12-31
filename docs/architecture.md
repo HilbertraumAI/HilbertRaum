@@ -2749,15 +2749,35 @@ deu+eng `best_int`, tesseract.js 7.0.0, DesktopDiT i7-8700):
   turn. An image with nothing to say passes through untouched. `tests/unit/ocr-orientation.test.ts`
   runs tesseract.js's own `setImage` against the markers, so a tesseract.js bump that changes how
   orientation is found reds in CI.
+- **A language file without language data** (`ocr/language-data.ts`, #1137): tesseract.js starts with the
+  languages it could load and only prints that another one failed, so with a damaged `deu` beside a whole
+  `eng`, German pages were read with English alone and nothing said so. Each start of the recognizer now
+  looks at the language files first: the table a `traineddata` file starts with must name the LSTM entry,
+  which an empty file, zeros, a web page saved under the name and data for the legacy engine alone do not.
+  What follows depends on whose file it is:
+  - *The app's own* (`deu`, `eng`, from `OCR_PINS`; judged by the first 4 KB): the start fails, like that of
+    a file that does not unpack (#1049). German and English are both off meanwhile. The engine reads
+    `unavailable`, the log names the language, and Documents (under its banner) and the AI Model screen offer
+    the files again, after which `refreshOcrSlot` probes the same engine.
+  - *Added by hand* (any other language; unpacked as a whole): it is left out of the start and of
+    `engine.languages`, one log line names it, and the rest is read with. The app has no copy to offer, and
+    tesseract.js always skipped such a file. The start fails only when no other file is left.
+    `refreshOcrSlot` leaves it out of its comparison too, or it would ask for a restart.
+
+  Measured with the real library on all of these files, and on a cut-short added file, which had failed the
+  whole start before. Data that unpacks but is wrong further in is not seen; an added file the core cannot run
+  (`tessdata_best`, R-O3) still ends the start.
 - **OSD worker** (`ocr/tesseract.ts`): a second worker, `createWorker('osd', 0, { legacyCore,
   legacyLang })`, started lazily on the first unsure page, serialized on the recognizer's chain,
   same per-page timeout, torn down with it (lock, quit). Optional in every sense: no file → no
   detection (the file is looked for at each call until the worker starts, so an in-app install is
   used at once and `refreshOcrSlot` reports `activated`); a failed start, a timeout or a death
-  switches detection off for the engine's life and never changes `availability()`. Worker starts
+  switches detection off for the file the worker was started on (told apart by its size and time)
+  and never changes `availability()`. A file put in its place gets its own try, so an install that
+  replaces a damaged one works without a restart, as the screen says (#1137). Worker starts
   are serialized (the `process.on('worker')` capture window would otherwise see both threads).
   `listOcrLanguages` leaves `osd` out — before, a dropped-in `osd.traineddata.gz` became a
-  "language" and failed the LSTM-only start.
+  "language" the recognizer cannot read with (beside a whole one it was skipped, alone it failed the start).
 - **Reading policy** (`ocr/upright.ts`, `readUpright`): read at the expected turn; a reading at
   confidence ≥ 75 is kept (clean scans cost exactly one reading, the bytes untouched); otherwise
   OSD, and if it names another turn (or declines while the first turn was not upright) read there
@@ -15558,7 +15578,9 @@ they rest on._
   set grew is not replaced or stopped — the job reports "restart required". The outcome
   (`OcrRefreshOutcome`) flows back to the UI.
 - **D3 — at the point of need** (the failed scan row and the failed photo row in Documents) plus a
-  quiet row on the AI Model screen. No always-on Documents banner.
+  quiet row on the AI Model screen. No always-on Documents banner. Since #1137 also under the banner that
+  says the recognizer could not start, while `deu` or `eng` does not match its pin: that is the one cause the
+  download removes. With both files whole the banner stands alone.
 - **D4 — a facts-only confirmation** (languages, total size, licence, source host, "checked
   before use"); no acknowledgement checkbox — the Apache-2.0 data licence is approved.
 - **D5 — sha256 and exact size anchored in CODE** (`OCR_PINS`), drift-tested against the committed

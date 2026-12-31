@@ -3111,24 +3111,39 @@ describe('ModelsScreen — knowledge-pack tools row (#339 P8-2)', () => {
     const install = within(row).getByRole('button', { name: 'Install…' })
     expect(install).toBeDisabled() // before the row's own read of the policy too
     expect(await within(row).findByText(reason)).toBeInTheDocument()
+    expect(within(row).getByRole('status')).toBeEmptyDOMElement() // nothing was pressed: not read out at every opening (#1137)
     expect(install).toBeDisabled()
     expect(install).toHaveAccessibleDescription(reason)
   })
 
   // The screen's own read names the tools as missing; the row's own read of their details then fails (#1105).
-  it('#1105: when the tools’ details cannot be read, Install… stays disabled and the row says why, blaming no policy', async () => {
+  it('#1137: when the tools’ details cannot be read, the row says why, and Install… reads them again: a policy that blocks downloads is then named, with no dialog', async () => {
+    const user = userEvent.setup()
     const getEngineStatus = vi.fn(async () => engineWithMissingTools())
     getEngineStatus
       .mockImplementationOnce(async () => engineWithMissingTools())
       .mockImplementationOnce(async () => {
         throw new Error("Error invoking remote method 'engine:status': Error: The drive did not answer.")
       })
-    stubModelsApi({ getEngineStatus })
+    stubModelsApi({
+      getEngineStatus,
+      getPolicy: vi.fn(async () => policyStatus({ downloadsAllowed: false, settingOn: true }))
+    })
     render(<ModelsScreen />)
     const row = (await screen.findByText('Knowledge-pack tools: not installed')).parentElement!
-    expect(await within(within(row).getByRole('status')).findByText('The drive did not answer.')).toBeInTheDocument()
-    expect(within(row).getByRole('button', { name: 'Install…' })).toBeDisabled()
-    expect(within(row).queryByText(t('en', 'models.downloads.blockedByPolicy'))).not.toBeInTheDocument()
+    const region = within(row).getByRole('status')
+    const install = within(row).getByRole('button', { name: 'Install…' })
+    const reason = t('en', 'models.downloads.blockedByPolicy')
+    expect(await within(region).findByText('The drive did not answer.')).toBeInTheDocument()
+    expect(within(row).queryByText(reason)).not.toBeInTheDocument()
+
+    expect(install).toBeEnabled()
+    await user.click(install)
+    // In the live region, once: the pressed button is disabled now, and nothing else would say why.
+    expect(await within(region).findByText(reason)).toBeInTheDocument()
+    expect(within(row).getAllByText(reason)).toHaveLength(1)
+    expect(install).toBeDisabled()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
   it('#1105: a refused start is announced in the row, and Install… can be pressed again', async () => {

@@ -43,13 +43,14 @@ export interface OcrOrientation {
 }
 
 /**
- * Whether the engine can actually run in this build (#232). Asset presence decides whether an
+ * Whether the engine can actually run here (#232). Asset presence decides whether an
  * engine exists (the factory's null rule); this decides whether it is honest to offer:
  *   - `'available'`   — last worker start was healthy (dev builds start here; packaged builds
  *                       reach it when the startup probe passes);
  *   - `'probing'`     — packaged build, probe not settled yet (recognitions still attempt);
- *   - `'unavailable'` — the worker failed to load, died or timed out: recognitions are skipped
- *                       with the per-document "could not run in this build" note.
+ *   - `'unavailable'` — the worker could not start: a gap in this build, or a damaged language
+ *                       file on the drive (#1049, #1137). Recognitions are skipped with the
+ *                       per-document "could not run in this build" note.
  */
 export type OcrAvailability = 'available' | 'probing' | 'unavailable'
 
@@ -57,7 +58,8 @@ export type OcrAvailability = 'available' | 'probing' | 'unavailable'
 export interface OcrEngine {
   /** Engine id for diagnostics/metadata (e.g. 'tesseract.js-7.0.0') — never content. */
   readonly id: string
-  /** Traineddata languages this engine recognizes with (e.g. ['deu', 'eng']). */
+  /** Traineddata languages this engine recognizes with (e.g. ['deu', 'eng']); a start may leave out one that was added by
+   *  hand and holds no data (#1137), so read it after a recognition, not before. */
   readonly languages: readonly string[]
   /** Recognize one image (PNG/JPEG file bytes). Reuses one warm worker across calls. */
   recognize(image: Buffer, opts?: OcrRecognizeOptions): Promise<OcrResult>
