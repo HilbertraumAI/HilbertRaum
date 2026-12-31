@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { Badge, Banner, Button, Chip, ConfirmDialog, EmptyState, ErrorBanner, Icon, Modal, OcrInstallDialog, Progress, SegmentedControl, Spinner, ocrInstallOutcomeText, useToast, type BadgeTone } from '../components'
+import { Badge, Banner, Button, Chip, ConfirmDialog, EmptyState, ErrorBanner, Icon, Modal, OcrInstallControl, OcrInstallDialog, Progress, SegmentedControl, Spinner, ocrInstallOutcomeText, useToast, type BadgeTone } from '../components'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import type {
   Collection,
@@ -369,18 +369,26 @@ export function DocumentsScreen({
   // #410: the in-app OCR files install, offered on a failed scan/photo row while the files are
   // missing. Lazy — the hook fetches its status/policy only once such a row is on screen. A
   // finished job re-reads the app status (an activated engine flips the scan rows to "Make
-  // searchable"); a completed one also toasts its outcome.
+  // searchable"); a completed one also toasts its outcome. Read as well while the recognizer cannot
+  // start: a damaged language file of the app's own is one reason, and the download replaces it (#1137).
   // Memoized on the list (PF-5: a large library re-renders on every 400 ms import tick).
   const hasOcrRemedyRow = useMemo(() => (docs ?? []).some((d) => ocrRemedyKind(d) != null), [docs])
   const needsOcrInstall = ocrState === 'missing' && hasOcrRemedyRow
   const [ocrDialogOpen, setOcrDialogOpen] = useState(false)
-  const ocrInstall = useOcrInstall(needsOcrInstall, (job) => {
+  const ocrInstall = useOcrInstall(needsOcrInstall || ocrState === 'unavailable', (job) => {
     readStatus()
     if (job.status === 'done' && job.outcome && mountedRef.current) {
       showToast(ocrInstallOutcomeText(job.outcome, t))
     }
   })
   const openOcrDialog = useCallback(() => setOcrDialogOpen(true), [])
+  // Never with whole language files (a download would not help), and not for the orientation file alone. An install that
+  // needs a restart keeps its line: the toast that said so goes.
+  const offerOcrRepair =
+    ocrState === 'unavailable' &&
+    (ocrInstall.live ||
+      ocrInstall.job?.outcome === 'restartRequired' ||
+      (ocrInstall.status?.languages.some((l) => l.role === 'language' && !l.installed) ?? false))
 
   // Poll the import job until ingestion settles (FE-7). The 400 ms tick reads ONLY the small
   // `getImportJob` status; the full `listDocuments` + collections refresh (which re-derives the whole
@@ -1501,9 +1509,10 @@ export function DocumentsScreen({
 
       {/* Always-mounted alert region (audit M-U1) — announced on first appearance. */}
       <ErrorBanner message={error} t={t} />
-      {/* The OCR files are on the drive but the recognizer could not start in this build — say so
-          here instead of offering OCR that would fail (#232). */}
+      {/* The OCR files are on the drive but the recognizer could not start — say so here instead of
+          offering OCR that would fail (#232), with the download if one of its files is damaged (#1137). */}
       {ocrState === 'unavailable' && <Banner tone="warning">{t('docs.ocr.unavailableBanner')}</Banner>}
+      {offerOcrRepair && <OcrInstallControl install={ocrInstall} onRequestInstall={openOcrDialog} t={t} />}
 
       {/* DR-8: first-mount loading state. With `docs === null` (the initial `listDocuments` still
           in flight) `empty` is false and the list area was simply blank — on a large/slow encrypted
