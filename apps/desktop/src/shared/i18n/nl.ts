@@ -3299,6 +3299,11 @@ export const nl: UiCatalog<'nl'> = {
   'updates.notice.reference': 'Referentie: {code}',
   'updates.notice.moreHelp':
     'Meer hulp: {address}. Is die pagina niet bereikbaar, gebruik dan {releasesAddress}.',
+  'updates.notice.linuxStartFile':
+    'Op Linux is “Start HilbertRaum” het bestand start-hilbertraum.sh op de schijf. Opent een ' +
+    'dubbelklik het alleen in een teksteditor, klik er dan met de rechtermuisknop op en kies “Als een ' +
+    'programma draaien”. Er gaat dan ook een Terminal-venster open: laat het open zolang HilbertRaum ' +
+    'draait.',
   'updates.support.copy': 'Updatedetails voor ondersteuning kopiëren',
   'updates.support.what':
     'De details zijn gewone tekst in het Engels: de referentie van de melding waaruit je ze ' +

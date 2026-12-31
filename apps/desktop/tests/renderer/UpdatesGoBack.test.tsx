@@ -567,9 +567,12 @@ describe('a refused press: the lead line above the approved text, or the go-back
 describe('the "Go back" dialog (answers.json ga17)', () => {
   const ga17 = ANSWERS.cases.find((c) => c.id === 'ga17-dialog')!
   /** The dialog after a `confirm` with `mac`; the paragraphs in order. */
-  async function dialogOf(mac: boolean): Promise<{ dialog: HTMLElement; user: UserEvent; handoff: ReturnType<typeof handoffAnswering> }> {
+  async function dialogOf(
+    mac: boolean,
+    over: Partial<PreloadApi> = {}
+  ): Promise<{ dialog: HTMLElement; user: UserEvent; handoff: ReturnType<typeof handoffAnswering> }> {
     const handoff = handoffAnswering([{ kind: 'confirm', token: 'tok-17', version: TO, mac }, { kind: 'quitting' }])
-    const { user } = await settings(offered(), { updatesHandoff: handoff })
+    const { user } = await settings(offered(), { updatesHandoff: handoff, ...over })
     await user.click(goBackButton(document.body))
     return { dialog: await screen.findByRole('alertdialog'), user, handoff }
   }
@@ -587,6 +590,16 @@ describe('the "Go back" dialog (answers.json ga17)', () => {
     expect(within(dialog).getAllByRole('button').map((b) => b.textContent)).toEqual([en('updates.restart.dialog.notNow'), en(OFFERED.keys.button, params)])
     expect(dialog.textContent).not.toContain('Reference:')
     expect(within(dialog).getByRole('button', { name: en('updates.restart.dialog.notNow') })).toHaveFocus()
+  })
+
+  // Owner 2026-12-29 (docs/app-updates.md §5.7 "The start file on Linux").
+  it('on Linux: the paragraph on the start file last, under the help that names it', async () => {
+    const { dialog } = await dialogOf(true, { platform: 'linux' })
+    expect(paragraphs(dialog).slice(-3)).toEqual([
+      en('updates.goBack.dialog.mac'),
+      en('updates.restart.dialog.help'),
+      en('updates.notice.linuxStartFile')
+    ])
   })
 
   it('no Mac app on the drive: no Mac sentence', async () => {

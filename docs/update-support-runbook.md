@@ -17,6 +17,16 @@ Release 1 has no way back to an earlier version from inside the app: never offer
 user on it. A later version offers **Go back to version {version}** after an update, while the version
 before it is still on the drive (S14, S15, S17).
 
+**On Linux** the start file is `start-hilbertraum.sh`, and Ubuntu's file manager opens it in a text
+editor on a double-click. When the user is on Linux, add this to every reply below that says
+"double-click Start HilbertRaum" (the app's own text, `updates.notice.linuxStartFile`): "On Linux,
+Start HilbertRaum is the file start-hilbertraum.sh on the drive. If a double-click only opens it in a
+text editor, right-click it and choose Run as a Program. A Terminal window then opens as well: leave it
+open while HilbertRaum runs." / "Unter Linux ist „Start HilbertRaum“ die Datei start-hilbertraum.sh auf
+dem Laufwerk. Wenn ein Doppelklick sie nur in einem Texteditor öffnet, klicke mit der rechten Maustaste
+darauf und wähle „Als Anwendung ausführen“. Dabei öffnet sich auch ein Terminal-Fenster: Lass es
+geöffnet, solange HilbertRaum läuft."
+
 ## What the user can send
 
 **"Copy update details for support"** puts a block of plain ASCII text on the clipboard. The button is

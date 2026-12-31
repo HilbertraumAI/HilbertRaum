@@ -39,7 +39,10 @@ type or import ever leaves the drive.
    each system your kit is made for):
    - **Windows:** `Start HilbertRaum`
    - **macOS:** `Start HilbertRaum.command`
-   - **Linux:** `start-hilbertraum.sh`
+   - **Linux:** `start-hilbertraum.sh`. If a double-click only opens it in a text editor, right-click
+     it and choose **Run as a Program** (German: **Als Anwendung ausführen**). A Terminal window then
+     opens as well: leave it open while HilbertRaum runs. Where this guide or the app says
+     **Start HilbertRaum** on the drive, this is the file on Linux.
 3. **First-time security warning?** The very first time you run an app from a USB drive, your
    computer may show a warning ("Windows protected your PC" / "macOS cannot open the app"). This is
    normal. On Windows click **More info → Run anyway**; on macOS **right-click the app → Open**. You

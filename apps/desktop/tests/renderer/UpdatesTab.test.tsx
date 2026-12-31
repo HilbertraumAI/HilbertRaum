@@ -2299,6 +2299,24 @@ describe('Settings → Updates — the restart dialog (T7.1 part C; token.json `
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
+  // Owner 2026-12-29 (docs/app-updates.md §5.7 "The start file on Linux"): its help names the start file, which is
+  // another file on Linux.
+  it.each<[NodeJS.Platform, boolean]>([
+    ['linux', true],
+    ['win32', false]
+  ])('on %s: the paragraph on the start file under the help, before the Mac sentence: %s', async (platform, shown) => {
+    const user = renderTab(READY, { platform, updatesHandoff: vi.fn(async () => confirmAnswer(true)) })
+    await pressRestart(user)
+    const dialog = await screen.findByRole('alertdialog', { name: DIALOG_TITLE })
+    expect(Array.from(dialog.querySelectorAll('.modal-body > p'), (p) => p.textContent)).toEqual([
+      DIALOG_TEXT,
+      DIALOG_HELP,
+      ...(shown ? [en('updates.notice.linuxStartFile')] : []),
+      DIALOG_MAC
+    ])
+    expect(dialog).toHaveAccessibleDescription(DIALOG_TEXT)
+  })
+
   it.each([
     ['a drive that carries the Mac app (`mac` true)', true],
     ['a drive with no Mac app (`mac` false)', false]
@@ -3259,6 +3277,31 @@ describe('Settings → Updates — “Continue the update” beside a line befor
     expect(partOf(help).querySelector('summary')?.textContent).toBe('What you can do')
     expect(within(line).queryByText(en(absentKey))).not.toBeInTheDocument()
     expect(within(line).getByText(`Reference: ${code}`)).toBeInTheDocument()
+  })
+
+  // Owner 2026-12-29 (record §5.7 "The start file on Linux"): Continue's help names the start file, the line's own not.
+  it.each<[string, UpdatesStatus, MessageKey, boolean]>([
+    [
+      'Continue’s help in the line’s frame: the paragraph under it',
+      updatesStatus({ drive: preparedDrive({ policy: MANAGED, inProgress: true, offer: CONTINUE_OFFER }) }),
+      'updates.offer.continue.help',
+      true
+    ],
+    [
+      'no `continue` offered, the line’s own help: none',
+      updatesStatus({ drive: preparedDrive({ policy: MANAGED, inProgress: true, offer: null }) }),
+      'updates.policy.managed.help',
+      false
+    ]
+  ])('on Linux, beside UPD-POLICY-MANAGED, %s', async (_title, status, helpKey, shown) => {
+    renderTab(status, { platform: 'linux' })
+    await tabSettled()
+    const line = within(installSection()).getByText('Reference: UPD-POLICY-MANAGED').closest('.banner') as HTMLElement
+    expect(Array.from(partOf(within(line).getByText(en(helpKey))).querySelectorAll('p'), (p) => p.textContent)).toEqual([
+      en(helpKey),
+      ...(shown ? [en('updates.notice.linuxStartFile')] : []),
+      en('updates.notice.moreHelp', { releasesAddress: RELEASES_ADDRESS })
+    ])
   })
 })
 

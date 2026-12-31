@@ -117,6 +117,12 @@ import type {
 // The single, typed bridge between renderer and main. The renderer has no
 // direct Node or network access — it can only call what is exposed here.
 const api = {
+  /**
+   * The system the app runs on, as Node spells it (`win32`, `darwin`, `linux`): a constant, there before the first
+   * paint and before any call is answered, for a text that differs by system (the start file's name on Linux). Compare
+   * it with `===`: the renderer tests' stub answers an unknown name with a spy, which is truthy.
+   */
+  platform: process.platform,
   getAppStatus: (): Promise<AppStatus> => ipcRenderer.invoke(IPC.getAppStatus),
   /** One-way timing mark for opt-in measurement runs; main enforces an event allowlist. */
   perfMark: (event: string): void => ipcRenderer.send(IPC.perfMark, event),
