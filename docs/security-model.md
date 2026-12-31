@@ -3154,9 +3154,9 @@ worth naming so "everything stays on the drive" is not read as "nothing touches 
   takes them away again as it ends: only the ones this start made, and only empty ones (`rmdir`, which refuses
   a folder with content). An app that is killed leaves them, empty. To decide whether it may ask, the app reads
   where the user's Desktop, Documents and Downloads folders lie, which folders OneDrive and Dropbox keep in
-  sync, the names in the folder that holds the app file, and HilbertRaum's two config files there. Its log lines
-  hold a step, an error code and counts, never a path. The drive answer writes only below the folder the card
-  names: the window can't name another
+  sync, whether the drive is Google Drive's (one name at its top), the names in the folder that holds the app
+  file, and HilbertRaum's two config files there. Its log lines hold a step, an error code and counts, never a
+  path. The drive answer writes only below the folder the card names: the window can't name another
   (`workspace:setUpDrive` takes no argument), `config` must be a real folder, never a link, and no file that
   isn't HilbertRaum's own is replaced. It creates no unencrypted workspace: the policy it writes requires
   encryption.

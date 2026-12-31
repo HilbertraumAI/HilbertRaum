@@ -668,9 +668,15 @@ All of this has to hold:
 | the folder is not in the home folder, Desktop, Documents, Downloads, the temp folder or a synced folder, neither as written nor by its real path | when the window asks for the state |
 
 The last row is not read at the start, because it can block: a Documents folder can lie on a company server
-that doesn't answer. All its reads wait in the background and get 5 seconds together; no answer in time
+that doesn't answer. Its reads of the disk wait in the background and get 5 seconds together; no answer in time
 means not asked. A folder without a drive letter (Windows) isn't read at all: the app file has a letter, so it
-can't lie there. The synced folders are the ones the update knows (`services/updates/synced-folder.ts`).
+can't lie there. One question can't wait in the background: Windows says where Desktop, Documents and Downloads
+are (`app.getPath`) while the app stands still, and no time limit covers that. So it is asked once in a run, and
+its answer or its failure is kept.
+
+The synced folders are the ones the update knows (`services/updates/synced-folder.ts`), and Google Drive's drive
+letter: at its top lies an entry named `.shortcut-targets-by-id` (seen on Windows 11, which reports the letter as a
+fixed FAT32 disk). The app looks for that one name and doesn't list the drive. Other cloud drives aren't recognized.
 
 ### §3 When the drive answer can be given
 
@@ -680,12 +686,17 @@ become a sound drive:
 - **The folder** (the sentence asks for a new, empty folder and names the app file it needs): the app file
   doesn't have the name the start files look for (a browser's "… (1).exe"); a second app file of the same system
   lies beside it; one of the folder names HilbertRaum uses (`DRIVE_LAYOUT_DIRS` and `updates`, in any case of
-  letters) is taken by a file, a link or a folder with something else in it; `config` is not a real folder; or
-  `config/policy.json` isn't the app's own.
-- **The space**: less than 2,000,000,000 bytes free. A floor for the workspace and the engine, not for models.
+  letters) is taken by a file, a link or a folder with something else in it; `config` is not a real folder;
+  `config/policy.json` isn't the app's own; or an entry is named like a file of §4's step 5 at the top of the drive,
+  with `.tmp` behind it (`LICENSE.tmp`): the reconcile would take it for its own work file and remove it.
+- **The space**: less than 2,000,000,000 bytes free. A floor for the workspace and the engine, not for models. A
+  folder that already holds a workspace needs none.
 
-Other files in the folder are no obstacle. Empty folders with HilbertRaum's names aren't taken, and neither is
-anything in a folder that holds a HilbertRaum workspace: the card then says that this workspace opens.
+Other files in the folder are no obstacle. Empty folders with HilbertRaum's names aren't taken, and neither are the
+folders beside a HilbertRaum workspace: the card then says that this workspace opens. A workspace is the encrypted
+database, or an unencrypted one with its key file (`config/workspace.json`). An unencrypted database alone, a
+development build's, is not: a packaged app doesn't open it and sets it aside when a workspace is created there, so
+the drive answer is off beside it.
 
 ### §4 What the drive answer does
 
@@ -695,7 +706,9 @@ says. It reads §2 and §3 again first. Then, in this order:
 1. a small file is written into the folder, flushed and removed again;
 2. `config/` is made, or found to be a real folder. A link is refused;
 3. `config/policy.json` (`buildPolicyJson()`), read back;
-4. `config/drive.json` (`buildDriveJson()`), read back. **Its rename is the commit point**;
+4. `config/drive.json` (`buildDriveJson()`), read back. **Its rename is the commit point**. If it can't be read back,
+   this run's marker is taken away again: the card then says "try again, or choose this computer", and with the marker
+   left there the next start would use the drive and not open a workspace made on the computer;
 5. the drive's own files from the app's bundle, by the update's reconcile (`reconcileDrive`): the start files,
    `READ ME FIRST.txt`, `docs/`, the licence texts, the model list. A missing file is added, an older one of
    HilbertRaum's replaced, everything else left. One that can't be written is counted and undoes nothing. The
@@ -704,12 +717,14 @@ says. It reads §2 and §3 again first. Then, in this order:
 Both config files are written under a name of their own, flushed and renamed. An existing one stays when it
 says what the app's own says. It is replaced only when it is what a broken write of ours leaves: empty, zeros,
 or the beginning of our bytes; the details for support then name it. Anything else ends the call before the
-first write.
+first write. Reading back and taking away are tried for about a second, because a virus scanner may hold a new file.
 
 | It stops | The drive then | The next start | The next press |
 |---|---|---|---|
 | before step 4's rename | has perhaps `config/`, `policy.json`, a small `….tmp` file | asks again | goes on with what is there |
-| after it | is a prepared drive, perhaps without some of step 5's files | uses the drive | does step 5 (the card stays only when reading the marker back failed) |
+| after it, the marker can't be read back | is as before the rename | asks again | goes on with what is there |
+| the same, and it can't be taken away either (the stick is gone) | is a prepared drive without step 5's files, although the card says it was not set up | uses the drive | does step 5 |
+| in step 5 | is a prepared drive, perhaps without some of these files | uses the drive | (the app was ended) |
 
 A press ends in one of four ways: set up; "can't write to {folder}"; "could not be set up"; or the card as the
 folder is now, when that explains it. A second press while one runs gets the first one's answer. "Copy details
@@ -749,7 +764,7 @@ leaves them.
 ### §8 What it doesn't do
 
 [`known-limitations.md`](known-limitations.md) "The question where to keep the data, at the first start" lists
-the limits: the systems it is off for, removable disks and FAT32, Google Drive's letter, folders below the top
+the limits: the systems it is off for, removable disks and FAT32, cloud drives, folders below the top
 of a drive, and what stays on the computer.
 
 ## Portability notes

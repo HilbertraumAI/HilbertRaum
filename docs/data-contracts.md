@@ -2104,7 +2104,7 @@ re-reads them. An older app ignores both keys and keeps rule C on the derived es
   holdsWorkspace, drive }`, where `drive` is `{ offered: true }`, `{ offered: false, because: 'folder',
   appFileName }` or `{ offered: false, because: 'space', freeBytes, neededBytes }`; `{ kind: 'done' }` once the drive
   is set up and the app has to be started again. With no workspace on the computer `getWorkspaceState` waits for
-  these facts, at most 5 s; in every other case it answers at once),
+  these facts, at most 5 s for what is read from the disk; in every other case it answers at once),
   `WorkspaceActionResult`.
 - **The drive answer** (#1146): `setUpDrive()` (`workspace:setUpDrive`, no argument: main sets up the folder it was
   started from) → `SetUpDriveResult`: `{ ok: true, state }` with the question `done`; `{ ok: false, reason: 'changed',
