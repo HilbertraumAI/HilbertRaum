@@ -1353,6 +1353,8 @@ export const en = {
   // #532: a fresh, SHA-256-checked copy still does not load — so no second reinstall is suggested.
   'models.engineProblem.filesDamagedAfterInstall': "It was just installed and still can't start, so its files are probably not the cause. The troubleshooting guide explains what else to check.",
   'models.engineProblem.filesDamagedAfterInstallWin': "It was just installed and still can't start, so its files are probably not the cause. An outdated Microsoft Visual C++ Redistributable (x64) can cause this too: install the current one, then choose Check again.",
+  // #1026: a fresh copy that lost a file since; the reinstall is offered again.
+  'models.engineProblem.filesMissingAfterInstall': "It was just installed, and one of its files is already missing or damaged. A security program on this computer (an antivirus program, for example) may have removed or changed it. If so, first allow the engine's files in that program. Then install the engine again.",
   'models.engineProblem.reinstall': 'Install the AI engine again',
   'models.engineProblem.voiceReinstall': 'Install the voice engine again',
   'models.engineProblem.reinstalled': 'The AI engine was installed again.',

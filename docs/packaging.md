@@ -2469,8 +2469,10 @@ the first time. Most have no test that reminds you. Go through them in that rele
 beside each row what was done, or why it does not apply. The record is [`app-updates.md`](app-updates.md).
 
 **In the new version's code, before its bump:**
-1. **#1120 is fixed**: the clean-up of an engine install checks the path it removes. Its test includes a row on
-   a real exFAT volume. Then the entry in `known-limitations.md` says from which version on it is fixed.
+1. **Done in release 1 (`0.2.0`): #1120**, the clean-up of an engine install checks the path it removes. The owner
+   moved it there from this update on 2026-12-27, and `known-limitations.md` says so. What was left is its row on a
+   real exFAT volume, which only a Mac can run (Windows and Linux keep no links on exFAT): it belongs to the Mac's
+   late visit before release 1 (record §10.5). See that it has run.
 2. **The database code runs on release 1's SQLite.** Every `CREATE` and `ALTER` text runs on exactly that
    version, inside the packaged release-1 app, in the walk of row 4 (record §7.6).
 3. **Release 1's own readers accept everything this release puts on a drive**: every model file, skill and

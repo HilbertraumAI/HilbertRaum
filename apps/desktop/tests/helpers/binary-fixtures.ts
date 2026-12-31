@@ -92,6 +92,11 @@ export function restoreEngineLibrary(bin: string): void {
   writeFileSync(p, LIBRARY_BYTES)
 }
 
+/** #1026: a security program takes that library away. */
+export function takeEngineLibrary(bin: string): void {
+  rmSync(join(dirname(bin), LIBRARY_NAME))
+}
+
 /** A real on-disk binary `name` under a real install marker, in a fresh dir. Returns the binary's path. */
 export async function binaryWithMarker(name: string, verdict: MarkerVerdict): Promise<string> {
   const dir = tempRoot('binary-marker')

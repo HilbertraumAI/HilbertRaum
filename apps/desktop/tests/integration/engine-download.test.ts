@@ -269,7 +269,24 @@ describe('EngineDownloadManager install flow', () => {
     const started = await mgr.start({ rootPath, manifestsDir, gates: ALLOW })
     const job = await runToEnd(mgr, started.jobId)
     expect(job.status).toBe('done')
-    expect(existsSync(join(rootPath, 'runtime', 'llama.cpp', HOST_OS, BIN_NAME))).toBe(true)
+    // #1052: the archive's two files and the marker: the release folder the flatten emptied is gone.
+    expect(readdirSync(join(rootPath, 'runtime', 'llama.cpp', HOST_OS)).sort()).toEqual(['.hilbertraum-runtime.json', BIN_NAME, 'libllama.so'].sort())
+  })
+
+  // #1052: the folders above the program go one by one while they are empty; one that holds more stays with it.
+  it('the flatten removes each emptied folder above the program, and keeps a folder that still holds a file (#1052)', async () => {
+    const { rootPath, manifestsDir } = makeDrive()
+    const deepExtract: ExtractFn = async (_archive, destDir) => {
+      await mkdir(join(destDir, 'llama-btest', 'build', 'bin'), { recursive: true })
+      await writeFile(join(destDir, 'llama-btest', 'build', 'bin', BIN_NAME), 'binary')
+      await writeFile(join(destDir, 'llama-btest', 'LICENSE'), 'licence')
+    }
+    const mgr = new EngineDownloadManager({ fetchImpl: okFetch, extractImpl: deepExtract })
+    const job = await runToEnd(mgr, (await mgr.start({ rootPath, manifestsDir, gates: ALLOW })).jobId)
+    expect(job.status).toBe('done')
+    const dir = join(rootPath, 'runtime', 'llama.cpp', HOST_OS)
+    const entries = (readdirSync(dir, { recursive: true }) as string[]).map((p) => p.split(/[\\/]/).join('/'))
+    expect(entries.sort()).toEqual(['.hilbertraum-runtime.json', BIN_NAME, 'llama-btest', 'llama-btest/LICENSE'].sort())
   })
 
   // #729: every llama.cpp archive since v0.8.0 carries `llama-connect`, the program `llama-server
@@ -291,9 +308,7 @@ describe('EngineDownloadManager install flow', () => {
     const job = await runToEnd(mgr, (await mgr.start({ rootPath, manifestsDir, gates: ALLOW })).jobId)
     expect(job.status).toBe('done')
     const dir = join(rootPath, 'runtime', 'llama.cpp', HOST_OS)
-    // Every file under the install (the flatten leaves its emptied release folder, as it always has).
-    const files = readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => e.name)
-    expect(files.sort()).toEqual(['.hilbertraum-runtime.json', BIN_NAME, 'ggml.dll'].sort())
+    expect((readdirSync(dir, { recursive: true }) as string[]).sort()).toEqual(['.hilbertraum-runtime.json', BIN_NAME, 'ggml.dll'].sort())
     const marker = JSON.parse(readFileSync(runtimeMarkerPath(dir), 'utf8'))
     const sha = (s: string): string => createHash('sha256').update(s).digest('hex')
     expect(marker.binaries).toEqual({ [BIN_NAME]: sha('binary'), 'ggml.dll': sha('lib') })
@@ -1364,9 +1379,8 @@ describe.skipIf(!isAbsolute(OS_TAR))('a one-program .tar.gz with a top folder (T
     expect(job.binaryPath).toBe(join(dir, WHISPER_BIN))
     expect(readFileSync(join(dir, WHISPER_BIN)).equals(program)).toBe(true)
     expect(readFileSync(join(dir, 'LICENSE')).equals(license)).toBe(true)
-    // Every file of the copy: the two the archive holds and the marker (the flatten leaves its emptied folder).
-    const files = readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => e.name)
-    expect(files.sort()).toEqual(['.hilbertraum-runtime.json', 'LICENSE', WHISPER_BIN].sort())
+    // The whole copy: the two files the archive holds and the marker.
+    expect((readdirSync(dir, { recursive: true }) as string[]).sort()).toEqual(['.hilbertraum-runtime.json', 'LICENSE', WHISPER_BIN].sort())
     const marker = JSON.parse(readFileSync(runtimeMarkerPath(dir), 'utf8'))
     expect(marker).toMatchObject({ version: 'v1.8.6', backend: 'cpu', os: HOST_OS, arch: HOST_ARCH })
     expect(marker.binaries).toEqual({ [WHISPER_BIN]: sha(program), LICENSE: sha(license) })
