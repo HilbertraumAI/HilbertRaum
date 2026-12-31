@@ -77,8 +77,8 @@ prepared drive:
    **AI Model** screen (each download asks first and is checksum-verified).
 4. **Where your data goes:** if you start the app from a folder on the computer, your data and the models
    are kept **on the computer**, in your user account. The first time you start it on Windows from a USB
-   stick or another drive that isn't set up yet, it **asks where to keep your data**: next to the app on
-   that drive, or in your user account on this computer.
+   stick or another drive that isn't set up yet, and this computer holds no workspace yet, it **asks where to
+   keep your data**: next to the app on that drive, or in your user account on this computer.
    - **On the drive**, your chats, documents and models travel with it to other Windows computers. HilbertRaum
      sets the drive up and asks you to quit and start it again.
    - **On the computer**, the drive holds only the app, and your data doesn't travel with it.

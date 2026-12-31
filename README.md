@@ -172,9 +172,10 @@ start, see [Linux: the AppImage does not start](docs/troubleshooting.md#linux-th
   (OCR) files — each one only after you confirm it, each one verified before use. Repo users can
   instead provision everything up front with step 2 below.
 - **Windows:** the build is unsigned for now, so SmartScreen shows "Windows protected your PC".
-  Click **More info → Run anyway**. Started for the first time from a USB stick or another drive, the app asks
-  where to keep your data: next to the app on that drive, or in your user account on this computer. (On macOS and
-  Linux it doesn't ask: without a drive prepared in step 2, your data is on the computer.)
+  Click **More info → Run anyway**. Started for the first time from a USB stick or another drive, when
+  this computer holds no workspace yet, the app asks where to keep your data: next to the app on that drive, or in
+  your user account on this computer. (On macOS and Linux it doesn't ask: without a drive prepared in step 2, your
+  data is on the computer.)
 - **macOS:** the `.app` is unsigned too. If Gatekeeper blocks the first launch, allow it under
   **System Settings → Privacy & Security → "Open Anyway"**. Keep the `.app` zipped when copying
   it onto an exFAT drive (the launcher extracts it).

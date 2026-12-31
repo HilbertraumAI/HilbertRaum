@@ -398,10 +398,21 @@ password recovery — are documented in
   - It doesn't warn about a drive formatted as FAT32, which can't hold a file of 4 GB or more, as most models are.
     Such a download fails.
   - It isn't asked where a fact is not certain: a network folder, a folder on the drive of the system or of the user's
-    account, a synced folder the app knows (OneDrive, Dropbox), or when the system doesn't answer within 5
-    seconds. Google Drive's own drive letter is not recognized as synced, so there the question does show.
-  - Where a company keeps the Desktop, Documents or Downloads folder on a server, HilbertRaum doesn't ask that
-    server. Windows itself is asked where these folders are; that call can't be given a time limit.
+    account, a synced folder the app knows (OneDrive, Dropbox, Google Drive's drive letter), or when the system doesn't
+    answer within 5 seconds.
+  - Google Drive's letter is recognized by a folder Google keeps at its top. Other cloud drives with a letter of their
+    own are not, and neither is a folder that another program keeps in sync. There the question does show, and after
+    the drive answer that program uploads what HilbertRaum keeps in the folder: the workspace, the models and, while the
+    workspace is open, its unencrypted working database.
+  - Where a company keeps the Desktop, Documents or Downloads folder on a server, HilbertRaum doesn't ask that server
+    when the folder has a network path (`\\server\…`). Under a drive letter it does, within the 5 seconds. Windows itself
+    is asked once in a run where these folders are; that call has no time limit, so it could hold up the first screen.
+  - When the stick is pulled right after `config/drive.json` was written and before it was read back, the card says that
+    the drive could not be set up, although it is. If you then choose the computer, the next start from that stick uses
+    the drive, and its lock screen or first screen says that the computer holds a workspace too.
+  - Where the folder holds a workspace and the drive answer is off, because the app file has another name or a second one
+    lies beside it, the card doesn't mention the workspace. It asks for a new, empty folder, but it is enough to leave one
+    app file there, under its own name. "The drive then holds only the app" isn't true in a folder with a workspace.
   - A folder below the top of a stick works too. The start then looks in the app file's folder and up to five folders
     above it, so it doesn't see a drive set up in another folder beside it.
   - After the choice nothing can be switched or moved in the app. Models downloaded to the computer before are not used
