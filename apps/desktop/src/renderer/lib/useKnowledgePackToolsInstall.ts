@@ -25,8 +25,10 @@ let rememberedJob: EngineDownloadJob | null = null
 export interface KnowledgePackToolsInstall {
   /** The `kiwix_tools` entry of `optionalFamilies` — null while loading, absent, or installed. */
   family: EngineOptionalFamily | null
+  /** The status is read and lists no build of the tools for this computer: there is no install to offer (#1137). */
+  noBuild: boolean
   downloadsEnabled: boolean
-  /** Why downloads are blocked, or null when they are allowed or the policy is not read (#1105). */
+  /** Why downloads are blocked, or null when they are allowed, the policy is not read (#1105) or there is `noBuild`. */
   blockedReason: string | null
   /** `blockedReason` answers a press: it belongs in the live region, or a screen reader hears nothing (#1137). */
   reasonAnnounced: boolean
@@ -59,6 +61,7 @@ export function useKnowledgePackToolsInstall(
 ): KnowledgePackToolsInstall {
   const { t } = useT()
   const [family, setFamily] = useState<EngineOptionalFamily | null>(null)
+  const [noBuild, setNoBuild] = useState(false)
   const [policy, setPolicy] = useState<PolicyStatus | null>(null)
   const [job, setJob] = useState<EngineDownloadJob | null>(rememberedJob)
   // Two errors: a job's end drops a refused start or cancel, never the read failure, which Install is there to repeat.
@@ -100,6 +103,8 @@ export function useKnowledgePackToolsInstall(
       // same defensive shape as ModelsScreen's own `getEngineStatus?.()` degrade.
       const missing = engine?.optionalFamilies?.find((f) => f.family === 'kiwix_tools' && !f.installed) ?? null
       setFamily(missing)
+      // The list names every optional tool with a build here, installed or not; a status without the list says nothing.
+      setNoBuild(engine?.optionalFamilies?.some((f) => f.family === 'kiwix_tools') === false)
       setPolicy(p ?? null)
       setReadError(null)
       return missing != null && computeDownloadGate(p ?? null, t).downloadsEnabled
@@ -184,10 +189,11 @@ export function useKnowledgePackToolsInstall(
   const live = job != null && JOB_LIVE.has(job.status)
   return {
     family,
+    noBuild,
     downloadsEnabled: gate.downloadsEnabled,
     // Shown beside the button from the first render on: a policy not read yet, or whose read failed
     // (`error` says so), must not be stated as "disabled by this drive's policy" (#1105).
-    blockedReason: policy ? gate.blockedReason : null,
+    blockedReason: policy && !noBuild ? gate.blockedReason : null,
     reasonAnnounced: reread,
     job,
     live,

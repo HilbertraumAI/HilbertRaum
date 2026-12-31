@@ -4257,7 +4257,10 @@ reports and phase plans were working papers; their full text lives in git histor
   manually provisioned drive is not stranded, only superseded. The
   in-app install needs **Settings → Allow internet access for downloads and updates** on
   and a drive policy that permits downloads (the same gate models and the engine use). Linux and
-  macOS builders without the in-app path use the script.
+  macOS builders without the in-app path use the script. Neither screen offers the install (#1137) when the
+  app's download list has no build of the tools for the computer (every published download has one; an app
+  you build for an ARM computer with Windows or Linux has none) or can't be read. The panel then only says
+  that the tools are missing.
 - **On Windows, an archive can only be added if its file name, and any folder it sits in outside
   the app's own folder, is made of ASCII characters.** Both pinned kiwix-tools 3.8.1 programs
   mis-read an umlaut, an accent or any other non-ASCII character on their command line. Since #787

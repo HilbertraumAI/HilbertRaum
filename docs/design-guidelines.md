@@ -1828,7 +1828,9 @@ as their tooltip and in a hint line under them (#1105; on the Models screen in t
 "Try again" stands under the lines that say what happened, so the reason stays directly under it at every
 width (#1137). No reason is
 stated until the policy is read, and none when that read fails; the OCR row keeps the same rule.
-They are also disabled while the tools' details are missing; after a failed read they stay enabled, and a
+They are also disabled while the tools' details are missing. Once the status is read and lists no build of the
+tools for this computer, the panel leaves Install and its reason out (#1137), as the row on the AI Model screen
+is. After a failed read they stay enabled, and a
 press reads the details again and then opens the dialog, or names the reason if downloads turn out to be
 blocked (#1137). After such a press the reason stands in the status region below: the pressed button is
 disabled, and nothing else would tell a screen reader why. At mount it stays outside, or it would be read
