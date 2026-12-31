@@ -166,7 +166,9 @@ interface ExactKeyException {
 
 /**
  * The full classifier: literal uses, plural-base expansion, bounded dynamic matches, and
- * reviewed exact-key exceptions, unioned into one used-key set.
+ * reviewed exact-key exceptions, unioned into one used-key set. The computer form of a text
+ * (`<key>@computer`, #1146) is used exactly when the text itself is: the lookup picks it, and
+ * no call site may name it (`MessageKey` leaves it out).
  */
 function classifyUsedKeys(
   literals: ReadonlySet<string>,
@@ -185,6 +187,9 @@ function classifyUsedKeys(
   }
   for (const key of boundedDynamicMatches(dynamics, catalogKeys)) used.add(key)
   for (const { key } of exceptions) used.add(key)
+  for (const key of catalogKeys) {
+    if (key.includes('@computer') && used.has(key.replace('@computer', ''))) used.add(key)
+  }
   return used
 }
 
@@ -563,6 +568,22 @@ describe('i18n unused-key guard — classifier (fixtures)', () => {
     expect(used.has('docs.count.one')).toBe(true)
     expect(used.has('docs.count.other')).toBe(true)
     expect(used.has('docs.unrelated')).toBe(false) // unrelated key stays correctly unused
+  })
+
+  it('a computer form counts as used with its text, plural forms included, and as unused without it (#1146)', () => {
+    const catalog = new Set([
+      'docs.lead',
+      'docs.lead@computer',
+      'docs.count.one',
+      'docs.count.other',
+      'docs.count@computer.one',
+      'docs.count@computer.other',
+      'docs.gone',
+      'docs.gone@computer', // its text has no caller any more
+      'docs.removed@computer' // its text left the catalog
+    ])
+    const used = classifyUsedKeys(new Set(['docs.lead', 'docs.count', 'docs.removed']), [], catalog, [])
+    expect([...catalog].filter((k) => !used.has(k))).toEqual(['docs.gone', 'docs.gone@computer', 'docs.removed@computer'])
   })
 
   it('accepts a bounded dynamic key (specific prefix) without exempting an unrelated key', () => {
