@@ -256,6 +256,9 @@ does work in 0.1.67 is told in its own section below. The ten entries about it s
 - **The app no longer blames the drive's policy when it could not read it.** If that read failed, the AI Model screen
   and the message after an update said "Downloads are disabled by this drive’s policy.", even without any such rule.
   They now say that HilbertRaum couldn't check whether downloads are allowed, and to open the screen again (#1137).
+- **When a model's download can't start, the reason is now where you pressed.** It appeared only below the whole list of
+  models, so after **Start download** nothing seemed to happen, for example when the drive did not have enough free
+  space. It now stands on the model's card, right above its **Download** button.
 
 ## [0.1.67] — 2026-12-30
 

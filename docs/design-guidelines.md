@@ -2997,6 +2997,15 @@ screen now keeps the active chat model pinned above a compact library of alterna
   entirely, is recovered on mount (#314): the screen asks the main process which downloads still
   need the user — adopting the live job, else the most recent unresolved result — and **Dismiss**
   tells the main process too, so a dismissal made before the reload stays dismissed.
+- **A refused start is said where the user pressed.** The confirmation closes on **Start download**, and the main
+  process can still refuse (not enough free space, a file the drive's format can't hold, another download). The reason
+  stands on that model's card, in the error region right above its **Download**, until the next start or its ✕. It used
+  to go to the screen's general error banner, which stands below the whole list: 770 px below the pressed button on a
+  list of twelve models. The card can't say it when the download panel has the model's download part (**Retry
+  download**) or when the card is not rendered at that moment (filtered away, collapsed in its group): then it stands
+  right under the panel's place at the top of the library, led by the model's name. The place is settled when the
+  refusal comes, so a filter used later does not move the text. The block with the text and its button is scrolled into
+  view only as far as needed (`block: 'nearest'`), and the focus goes back to the pressed button, as before.
 - **#933 amendment — the Performance rows say the same.** On "Models on this computer", a model on the
   drive that every start refuses reads, in place of its "not loaded" pill, "failed its file check" (a
   check found a file damaged; the card's "Can't verify") or "no checksum on record" (the card's "No
