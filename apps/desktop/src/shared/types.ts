@@ -377,6 +377,41 @@ export interface DataPlaceInfo {
   computerHoldsWorkspace?: boolean
 }
 
+/**
+ * #1146: the question at the first start, where HilbertRaum keeps the data, as the gate shows it. `ask`: the card with its
+ * two answers. `done`: the drive the app was started from is set up in this run, and the app has to be started again.
+ */
+export type PlaceQuestion =
+  | {
+      kind: 'ask'
+      /** The folder that holds the app file: where the drive answer would put the data. */
+      folder: string
+      /** The one system the drive then works on (its app file is the only one there). Not translated. */
+      system: 'Windows' | 'Linux'
+      /** `folder` already holds a HilbertRaum workspace: the drive answer opens that one at the next start. */
+      holdsWorkspace: boolean
+      drive: PlaceDriveAnswer
+    }
+  | { kind: 'done' }
+
+/** #1146: whether the drive answer can be given, or which sentence stands in its place. */
+export type PlaceDriveAnswer =
+  | { offered: true }
+  /** The folder can't become a sound drive as it is; `appFileName` is the name the app file needs in a folder of its own. */
+  | { offered: false; because: 'folder'; appFileName: string }
+  | { offered: false; because: 'space'; freeBytes: number; neededBytes: number }
+
+/**
+ * #1146: the answer of the call that sets the drive up. `ok`: it is set up; `state` carries the question as `done`.
+ * `changed`: nothing was written, because the facts are no longer the ones on the card; `state` carries the new ones.
+ * `not_writable` and `other`: it is not set up and the card stays; `details` is what "Copy details for support" copies:
+ * version, system, the step that failed and the system's error code, never a path.
+ */
+export type SetUpDriveResult =
+  | { ok: true; state: WorkspaceStateInfo }
+  | { ok: false; reason: 'changed'; state: WorkspaceStateInfo }
+  | { ok: false; reason: 'not_writable' | 'other'; details: string }
+
 /** What `getWorkspaceState()` returns — drives the onboarding/unlock gate. */
 export interface WorkspaceStateInfo {
   state: WorkspaceStateName
@@ -437,6 +472,11 @@ export interface WorkspaceStateInfo {
    * prepared drive only: absent reads as `drive`.
    */
   dataPlace?: DataPlaceInfo
+  /**
+   * #1146: the question where to keep the data, on the `uninitialized` state alone and only where main's rule holds
+   * (`main/services/place-question.ts`). The gate shows it in place of the first-run welcome. Absent: nothing is asked.
+   */
+  placeQuestion?: PlaceQuestion
 }
 
 /** Result of an unlock/create action (a wrong password is a normal, non-throwing result).
