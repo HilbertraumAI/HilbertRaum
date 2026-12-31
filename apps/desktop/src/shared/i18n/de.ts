@@ -4072,9 +4072,10 @@ export const de: Record<keyof typeof en, string> = {
   'main.download.fileTooBigForDrive':
     'Dieses Laufwerk kann keine so große Datei speichern. Das passiert bei Laufwerken im Format ' +
     'FAT32, das keine einzelne Datei ab 4 GB speichern kann. Wähle ein kleineres Modell, wenn ' +
-    'eines angeboten wird. Für dieses Modell müsste HilbertRaum auf einem Laufwerk im Format exFAT ' +
-    'eingerichtet werden. Formatiere dieses Laufwerk nicht neu, bevor du alles, was darauf ' +
-    'gespeichert ist, an einen anderen Ort kopiert hast: Beim Formatieren wird das Laufwerk gelöscht.',
+    'eines angeboten wird. Für das Modell, das du gewählt hast, müsste HilbertRaum auf einem ' +
+    'Laufwerk im Format exFAT eingerichtet werden. Formatiere dieses Laufwerk nicht neu, bevor du ' +
+    'alles, was darauf gespeichert ist, an einen anderen Ort kopiert hast: Beim Formatieren wird ' +
+    'das Laufwerk gelöscht.',
   'main.download.resumeDiscarded':
     'Der Server hat den falschen Teil der Datei geschickt, deshalb wurde der bisherige ' +
     'Download verworfen. Beim nächsten Start beginnt er von vorn.',

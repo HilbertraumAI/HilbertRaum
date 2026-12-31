@@ -3938,10 +3938,10 @@ export const nl: UiCatalog<'nl'> = {
   'main.download.fileTooBigForDrive':
     'Deze schijf kan zo’n groot bestand niet opslaan. Dit gebeurt bij schijven die met FAT32 ' +
     'zijn geformatteerd: daarop past geen enkel bestand van 4\u00A0GB of groter. Kies een ' +
-    'kleiner model als dat wordt aangeboden. Voor dit model zou HilbertRaum moeten worden ' +
-    'ingesteld op een schijf die met exFAT is geformatteerd. Formatteer deze schijf niet ' +
-    'opnieuw zonder een kopie van alles wat erop staat: bij het formatteren wordt de schijf ' +
-    'gewist.',
+    'kleiner model als dat wordt aangeboden. Voor het model dat je hebt gekozen, zou ' +
+    'HilbertRaum moeten worden ingesteld op een schijf die met exFAT is geformatteerd. ' +
+    'Formatteer deze schijf niet opnieuw zonder een kopie van alles wat erop staat: bij het ' +
+    'formatteren wordt de schijf gewist.',
   'main.download.resumeDiscarded':
     'De server stuurde het verkeerde deel van het bestand, dus de gedeeltelijke download is ' +
     'verwijderd. Bij een nieuwe start begint de download opnieuw vanaf het begin.',
