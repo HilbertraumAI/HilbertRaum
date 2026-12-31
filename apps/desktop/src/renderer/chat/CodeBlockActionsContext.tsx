@@ -28,7 +28,7 @@ export interface CodeBlockActions {
   onSave: (content: string, language: string) => void
 }
 
-/** Null (the default) ⇒ no toolbar: the code block renders exactly as Streamdown's default. */
+/** Null (the default) ⇒ no toolbar: the code block renders as Streamdown draws it. */
 export const CodeBlockActionsContext = createContext<CodeBlockActions | null>(null)
 
 /** The block actions for the surrounding transcript turn, or null when there are none. */

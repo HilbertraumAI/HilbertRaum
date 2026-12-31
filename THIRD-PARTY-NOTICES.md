@@ -31,7 +31,7 @@ node scripts/generate-third-party-notices.mjs
 @floating-ui/dom@1.7.6
 @floating-ui/react-dom@2.1.8
 @floating-ui/utils@0.2.11
-@noble/hashes@2.5.0
+@noble/hashes@2.5.1
 @radix-ui/primitive@1.1.4
 @radix-ui/react-arrow@1.1.9
 @radix-ui/react-collection@1.1.9
@@ -63,8 +63,8 @@ node scripts/generate-third-party-notices.mjs
 @radix-ui/react-visually-hidden@1.2.5
 @radix-ui/rect@1.1.2
 @streamdown/math@1.1.0
-@tanstack/react-virtual@3.14.32
-@tanstack/virtual-core@3.19.17
+@tanstack/react-virtual@3.15.4
+@tanstack/virtual-core@3.22.2
 @types/debug@4.1.13
 @types/estree@1.0.9
 @types/estree-jsx@1.0.5
@@ -186,7 +186,7 @@ node-fetch@2.7.0
 opencollective-postinstall@2.0.3
 option@0.2.4
 pako@1.0.11
-papaparse@5.7.1
+papaparse@5.7.2
 parse-entities@4.0.2
 parse5@7.3.0
 parse5@8.0.1
@@ -207,12 +207,12 @@ remark-gfm@4.0.1
 remark-parse@11.0.0
 remark-rehype@11.1.2
 remark-stringify@11.0.0
-remend@1.5.1
+remend@1.5.2
 safe-buffer@5.1.2
 scheduler@0.23.2
 setimmediate@1.0.5
 space-separated-tokens@2.0.2
-streamdown@2.8.1
+streamdown@2.8.3
 string_decoder@1.1.1
 stringify-entities@4.0.5
 style-to-object@2.0.2
@@ -373,7 +373,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### @noble/hashes@2.5.0
+### @noble/hashes@2.5.1
 
 - License: MIT
 - Author: Paul Miller (https://paulmillr.com)
@@ -1418,7 +1418,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### @tanstack/react-virtual@3.14.32
+### @tanstack/react-virtual@3.15.4
 
 - License: MIT
 - Author: Tanner Linsley
@@ -1450,7 +1450,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### @tanstack/virtual-core@3.19.17
+### @tanstack/virtual-core@3.22.2
 
 - License: MIT
 - Author: Tanner Linsley
@@ -6078,7 +6078,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### papaparse@5.7.1
+### papaparse@5.7.2
 
 - License: MIT
 - Author: Matthew Holt
@@ -7483,7 +7483,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### remend@1.5.1
+### remend@1.5.2
 
 - License: Apache-2.0
 - Author: Hayden Bleasel <hayden.bleasel@vercel.com>
@@ -7634,7 +7634,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### streamdown@2.8.1
+### streamdown@2.8.3
 
 - License: Apache-2.0
 - Author: Hayden Bleasel <hayden.bleasel@vercel.com>
