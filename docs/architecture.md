@@ -17281,7 +17281,8 @@ branch as Dependabot wrote it: the pinned npm 11.6.2 writes the same 21 lockfile
   handler (10) still runs after `htmlTags` and before links and emphasis (§13).
 - **Not taken.** streamdown 2.8.2 (2026-12-09) and 2.8.3 (2026-12-14) are newer than #1098. 2.8.2 wraps
   every code block in an unstyled `<div>` for its fade and applies prop changes without a content
-  change; Dependabot's next production group brings them, and this review with them.
+  change. **Taken in wave DEP-10** (its record, §3): the `<div>` sits in Streamdown's default `pre`,
+  which the app overrides, so it never reaches the app.
 - **`@noble/hashes` 2.5.0.** Unrolled hot loops (upstream: Argon2id 1.7× faster), ES2021, TypeScript
   5.7 or later (the repo has 5.9.3; typecheck clean). The app imports only `argon2.js`. Its
   `DEFAULT_KDF` (argon2id, m 19,456 KiB, t 2, p 1, 32 bytes) gives the same key on 2.4.0 and 2.5.0, in
@@ -17641,10 +17642,105 @@ copies that build and test tools download with move with it, lockfile only, at t
 ### §8 Follow-ups
 
 - streamdown 2.8.2 and 2.8.3, and `@noble/hashes` 2.5.1: with Dependabot's next production group
-  (DEP-6 §15).
+  (DEP-6 §15). **Done in wave DEP-10** (next record).
 - tar 8, glob 14 and minimatch 11 wait until electron-builder and `@electron/asar` accept them; the
   §5 dismissals until then.
-- The `rmSync` gap of §7: #1112, fixed (next record).
+- The `rmSync` gap of §7: #1112, fixed (its own record below).
+
+## Dependabot triage — design record (wave DEP-10)
+
+_Wave DEP-10 (2026-12-31) covers Dependabot's two open PRs (#1143 and #1144) and the parse5 alert (#175)
+in one branch (`deps/dependabot-2026-12b`) with one commit per bump, before 0.2.0. No `overrides`, no
+parent moved across a major, no version younger than the seven-day cooldown._
+
+### §1 What moved
+
+| PR | Moves | CI | Taken as |
+|---|---|---|---|
+| #1143 | development group: `@testing-library/user-event` 14.6.14 → 14.6.15, `@types/node` 24.19.4 → 24.19.5, `@types/papaparse` 5.5.2 → 5.5.3, `@types/react` 18.3.32 → 18.3.33 | red: the macOS job never got a machine | its own commit |
+| #1144 | production group: streamdown 2.8.1 → 2.8.3 (remend 1.5.2), `@tanstack/react-virtual` 3.14.32 → 3.15.4 (virtual-core 3.22.2), papaparse 5.7.1 → 5.7.2, `@noble/hashes` 2.5.0 → 2.5.1 | red: stale notices on four legs; the macOS job as above | repaired |
+| none | parse5 8.0.1 → 8.1.1 with its `entities` 8.0.0 → 9.0.0, lockfile only | | its own commit |
+
+- **What was red and why.** On the four red test legs of #1144 one file failed, `third-party-notices.test.ts`
+  (three tests, all "the committed notices are stale"). The macOS job of both PRs was cancelled after 15 minutes
+  with "The job was not acquired by Runner of type hosted": no step ran, so it says nothing about the packages.
+- **The lockfile.** The pinned npm 11.6.2 writes the same lockfile as Dependabot for both groups. The
+  notices keep 218 packages; only version labels change.
+
+### §2 parse5 and alert #175
+
+GHSA-wp8c-jm64-5g84 (high): certain HTML makes parse5 throw, which ends a process that does not catch it.
+Fixed in 8.1.1; there is no fixed 7.x.
+
+- **Two copies are installed, and both are packed.** 8.x (jsdom in the tests; `hast-util-from-html` under
+  `@streamdown/math`) and 7.3.0 (`hast-util-raw` 9.1.0 under streamdown's `rehype-raw`). `app.asar` holds both
+  because electron-builder packs every production package. Only 7.3.0 is in code the app loads: the renderer chunk
+  that carries Streamdown. 8.x is in no built file, because the bundle takes the browser entry of
+  `hast-util-from-html-isomorphic`, which uses Chromium's own parser. The main process has neither.
+- **No text reaches it.** `AssistantMarkdown` is the only importer of streamdown and passes
+  `[sanitize, undoubleClobberPrefix]` as `rehypePlugins`, without streamdown's `raw`, the step that calls parse5.
+  Counted: 110 renders of 55 samples (raw HTML and the advisory's lone surrogates among them) run
+  parse5 0 times. The control, Streamdown with its own defaults, runs it 158 times and fails on the
+  surrogate sample with `RangeError: Invalid code point 1114112`. **So `raw` must stay out of the app's plugin
+  list while parse5 7 is installed.**
+- **What is left of #175.** `hast-util-raw` 9.1.0 asks for parse5 `^7.0.0`. Its 9.2.1 and later ask for `^8.1.0` and are
+  inside `rehype-raw` 7.0.0's `^9.0.0`, so a lockfile-only move closes the alert (§6).
+
+### §3 streamdown 2.8.3 and remend 1.5.2
+
+- **The render comparison** (DEP-6 §15's method, rebuilt, not committed): 55 samples of reply Markdown,
+  mounted finished, streamed in 3-character steps, and switched from streaming to finished in one bubble: 1,940
+  renders per stack. 1,812 are byte-identical, class names included. The 128 others are all streamed frames; the
+  finished output is identical in all 55 samples.
+- **What changes while an answer streams.** An opened `**`, `*`, `__` or `~~` before a link, a citation such
+  as `[S1]` or an image is closed while the rest arrives, so its markers no longer show. A link or image
+  whose address holds balanced parentheses, a title or `<…>` shows its label instead of its raw source.
+- **2.8.2's unstyled `<div>` around code blocks** sits in Streamdown's default `pre`, which the app overrides, so
+  it never reaches the app (corrects DEP-6 §15's "Not taken").
+- **Cost.** Streaming a long reply takes about 20 % longer in jsdom with React's development build (160
+  blocks: 1.6 s → 1.9 s over the whole reply), with the same growth as before. Not measured in the packaged app.
+
+### §4 The others
+
+- **react-virtual 3.15.4 / virtual-core 3.22.2.** The Documents list is the only user. Fixes that reach it: a row
+  whose measured height equals the estimate is remembered, a row that changes height outside the visible range
+  is compensated, a resize re-lays out faster, and a container that is already scrolled when the list mounts
+  keeps its position. In Electron 43.10.1's Chromium with 240 documents, both stacks give the same scroll positions
+  and rows in every step (open, sweep down and up, narrow window, leave and return, filter, long names), with no
+  blank area.
+- **papaparse 5.7.2.** Linear instead of quadratic time on a malformed quoted field reaches `parsers/csv.ts`; the
+  empty-delimiter and duplicate-header fixes do not (the app sets the delimiter and reads no header).
+- **`@noble/hashes` 2.5.1.** `argon2.js`, the one module the app imports, is byte-identical.
+  Argon2id gives the same key on 2.5.0, 2.5.1 and Node's own `argon2Sync` for 20 inputs (16 with the app's
+  `DEFAULT_KDF`), and both match RFC 9106's vector.
+- **Development group.** user-event handles radio arrow keys where `CSS.escape` is missing; the rest is types.
+
+### §5 Dismissal texts (the owner posts them)
+
+DEP-9 §5's texts for tar and minimatch were never posted; on 2026-12-31 those alerts were still open. They
+hold for the new numbers as well: tar #176–#186 (2026-12-30) are fixed only in 8.x, and `app-builder-lib` 26.18.0 still
+asks for `^7.5.7`. glob #166 was withdrawn, so its text is not needed. #175: see §6 before dismissing it.
+
+### §6 What stays
+
+- **`hast-util-raw` 9.1.0 → 9.2.2** (2026-12-05), lockfile only. Tried in a scratch copy with the pinned npm
+  (`npm update hast-util-raw --package-lock-only`): that one entry changes, its nested parse5 7.3.0 and `entities` 6.0.1
+  leave, both `package.json` files stay. It closes #175 without a dismissal. Outside this round's list, so not done; the
+  owner's call.
+- streamdown 2.8.4 (2026-12-22) came after #1144, and react-virtual 3.15.6 (2026-12-30) is inside the cooldown:
+  Dependabot's next production group brings them.
+- tar 8 and minimatch 11 wait for electron-builder (DEP-9 §8).
+
+### §7 Gates
+
+- A fresh `npm ci --offline` leaves the lockfile byte-identical; `npm run typecheck` and `npm run build` clean.
+- On host Node (24.23, Windows), the 211 test files that touch a moved package or the docs: 7,171 passed, 60 skipped, 1
+  failed: in `walk-build-apps.test.ts` a link in the test's own temp folder was gone when the test looked for it. Alone
+  the file passes three times out of three (32 tests). No moved package is in that test's path, and older folders in
+  the PC's temp folder changed in the same second, so most likely a clean-up program took it; not proven.
+- A `--win dir` package: the packed-artifact gates (asar closure, packaging, both notice suites) pass, 121 passed, 6
+  skipped. The packaged app was not started.
+- Not run here: macOS, Linux, the full suite (CI on the PR), the vault suites under Electron's Node.
 
 ## File removal under Electron's Node — design record (#1112)
 

@@ -156,6 +156,9 @@ does work in 0.1.67 is told in its own section below. The ten entries about it s
 - **For Kit builders:** `build-commercial-drive` now also needs the release's signed file,
   `-ReleaseEnvelope` (`--release-envelope`): a Kit is built only from a published, signed release's own apps and
   start files, and no drive passes the final check before the project's release keys exist.
+- **Answers that are still being written show fewer stray characters.** Bold, italic or struck-through text that holds a
+  link or a source mark such as `[S1]` no longer shows its `**`, `*` or `~~` while the rest of it arrives, and a link
+  whose address holds brackets or a title shows its label at once (#1144).
 
 ### Fixed
 
