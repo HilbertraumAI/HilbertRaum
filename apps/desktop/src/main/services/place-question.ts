@@ -9,7 +9,7 @@ import { resolveBundledManifestsDir } from './models'
 import { isOwnConfigName, isSetUp, prepareDriveHere, readConfigState, type SetUpStep } from './prepare-drive-here'
 import { startFailureFrom } from './start-failure'
 import { rootArtifactOf, type RootEntryKind } from './updates/drive-release'
-import { NODE_RECONCILE_FS, readRegular, type ReconcileFileSystem } from './updates/reconcile'
+import { NODE_RECONCILE_FS, ownedPaths, readRegular, type ReconcileFileSystem } from './updates/reconcile'
 import { testRealFolder } from './updates/staging'
 import { isSyncedFolder, SYNC_INFO_MAX_BYTES } from './updates/synced-folder'
 import { resolvePaths, type ResolvedPaths } from './workspace'
@@ -43,6 +43,17 @@ export const PLACE_MIN_FREE_BYTES = 2_000_000_000
 
 /** The folder names a drive of HilbertRaum's uses at its top, `updates` among them (the update makes it). */
 const OWN_FOLDER_NAMES: ReadonlySet<string> = new Set([...DRIVE_LAYOUT_DIRS.map((dir) => dir.split('/')[0]!), 'updates'])
+
+/** The work files of the drive's own files at the top of the folder. The reconcile takes such a file for a left-over of its
+ *  own and removes it (`writeOwnedFile`), so one that is there before the folder is a drive is the user's. */
+const WORK_FILE_NAMES: ReadonlySet<string> = new Set(
+  ownedPaths(null, [])
+    .filter((path) => !path.includes('/'))
+    .map((path) => `${path.toLowerCase()}.tmp`)
+)
+
+/** What Google Drive keeps at the top of the drive letter it makes. Windows reports that letter as a fixed disk. */
+const GOOGLE_DRIVE_MARK = '.shortcut-targets-by-id'
 
 /** The user's own folders the app file must not lie in, by Electron's names. */
 const KNOWN_FOLDERS = ['desktop', 'documents', 'downloads'] as const
@@ -142,6 +153,22 @@ function within<T>(ms: number, work: Promise<T>): Promise<T> {
   })
 }
 
+/** `work`, done at the first call only: what it returned or threw is every later call's answer. */
+function once<T>(work: () => T): () => T {
+  let kept: { value: T } | { error: unknown } | null = null
+  return () => {
+    if (kept === null) {
+      try {
+        kept = { value: work() }
+      } catch (error) {
+        kept = { error }
+      }
+    }
+    if ('error' in kept) throw kept.error
+    return kept.value
+  }
+}
+
 /** The app file's name in `folder`, where the system tells it. */
 function appFileName({ platform, env, dataPlace }: PlaceQuestionInput): string | undefined {
   const paths = platform === 'win32' ? win32 : posix
@@ -172,9 +199,23 @@ export function createPlaceQuestion(input: PlaceQuestionInput, host: PlaceQuesti
   ].filter(isAbsent)
   let shown = false
   let done = false
-  /** The marker was written, and could not be read back: the next press has the drive's own files still to copy. */
+  /** The marker was written and could not be read back. It is taken away again; with the stick gone it is still there, and
+   *  the next press has the drive's own files still to copy. */
   let unfinished = false
   let running: Promise<SetUpAnswer> | null = null
+
+  // The one question here that can't wait in the background, so no time limit covers it: Windows is asked once in a run.
+  const knownFolders = once(() => KNOWN_FOLDERS.map(input.knownFolder))
+
+  /** What is at `path`, or null when nothing is. Throws when that is not known. */
+  async function entryAt(path: string): Promise<{ isFile: () => boolean } | null> {
+    try {
+      return await fs.lstat(path)
+    } catch (error) {
+      if (isMissing(error)) return null
+      throw error
+    }
+  }
 
   /** Whether the app file lies in `place` or below it, as the paths are written or as they really are. */
   async function liesIn(place: string, folders: readonly string[]): Promise<boolean> {
@@ -198,8 +239,11 @@ export function createPlaceQuestion(input: PlaceQuestionInput, host: PlaceQuesti
   async function mayAsk(): Promise<boolean> {
     const realFolder = await fs.realpath(folder!)
     const folders = [folder!, realFolder]
-    for (const place of [input.home, input.temp, ...KNOWN_FOLDERS.map(input.knownFolder)]) {
+    for (const place of [input.home, input.temp, ...knownFolders()]) {
       if (await liesIn(place, folders)) return false
+    }
+    for (const top of new Set(folders.map((path) => names.parse(path).root))) {
+      if ((await entryAt(names.join(top, GOOGLE_DRIVE_MARK))) !== null) return false
     }
     const realHome = await fs.realpath(input.home)
     let unread = false
@@ -219,18 +263,14 @@ export function createPlaceQuestion(input: PlaceQuestionInput, host: PlaceQuesti
     return !synced
   }
 
-  /** Whether the folder holds a workspace of HilbertRaum's: its database, encrypted or not, in a real `workspace` folder. */
+  /** Whether the folder holds a workspace the next start opens: the encrypted database, or an unencrypted one with the key
+   *  file (its encrypted one is gone, #911). An unencrypted database alone is not one: a packaged app doesn't open it, and
+   *  sets it aside when a workspace is created there. */
   async function holdsWorkspace(entries: readonly FolderEntry[]): Promise<boolean> {
     if (!entries.some((entry) => entry.name.toLowerCase() === 'workspace' && entry.isDirectory())) return false
-    const { encPath, dbPath } = vaultPathsFrom(resolvePaths({ fallbackRoot: folder! }))
-    for (const path of [encPath, dbPath]) {
-      try {
-        if ((await fs.lstat(path)).isFile()) return true
-      } catch (error) {
-        if (!isMissing(error)) throw error
-      }
-    }
-    return false
+    const { descriptorPath, encPath, dbPath } = vaultPathsFrom(resolvePaths({ fallbackRoot: folder! }))
+    const isFile = async (path: string): Promise<boolean> => (await entryAt(path))?.isFile() === true
+    return (await isFile(encPath)) || ((await isFile(dbPath)) && (await isFile(descriptorPath)))
   }
 
   /** Whether one of HilbertRaum's folder names is taken in the folder by something else: a file or a link, or a folder with
@@ -255,7 +295,7 @@ export function createPlaceQuestion(input: PlaceQuestionInput, host: PlaceQuesti
   }
 
   async function driveAnswer(entries: readonly FolderEntry[], ownWorkspace: boolean, policyIsOther: boolean): Promise<PlaceDriveAnswer> {
-    let fits = !policyIsOther && appFileFits(entries)
+    let fits = !policyIsOther && appFileFits(entries) && !entries.some((entry) => WORK_FILE_NAMES.has(entry.name.toLowerCase()))
     for (const entry of entries) if (fits && (await isTaken(entry, ownWorkspace))) fits = false
     if (fits && entries.some((entry) => entry.name.toLowerCase() === 'config')) {
       fits = (await testRealFolder({ root: folder!, platform, fs }, join(folder!, 'config'))) === 'real'
@@ -264,6 +304,7 @@ export function createPlaceQuestion(input: PlaceQuestionInput, host: PlaceQuesti
       const file = platform === 'win32' ? `HilbertRaum-${input.appVersion}-portable.exe` : `HilbertRaum-${input.appVersion}.AppImage`
       return { offered: false, because: 'folder', appFileName: file }
     }
+    if (ownWorkspace) return { offered: true } // it is already there: nothing new has to fit
     const { bavail, bsize } = await fs.statfs(folder!)
     const freeBytes = bavail * bsize
     return freeBytes < PLACE_MIN_FREE_BYTES

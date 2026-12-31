@@ -80,10 +80,19 @@ function contents(root: string, below = ''): Record<string, string> {
   return out
 }
 
-/** The real file system, with every call that changes something handed to `before` first (a throw is the call's own). */
-function watched(before: (call: string, path: string) => void): ReconcileFileSystem {
+/** The real file system, with every call that changes something handed to `before` first, and every one that reads by name
+ *  to `read` (a throw is the call's own). */
+function watched(before: (call: string, path: string) => void, read: (path: string) => void = () => undefined): ReconcileFileSystem {
   return {
     ...NODE_RECONCILE_FS,
+    lstat: async (path) => {
+      read(path)
+      return NODE_RECONCILE_FS.lstat(path)
+    },
+    realpath: async (path) => {
+      read(path)
+      return NODE_RECONCILE_FS.realpath(path)
+    },
     mkdir: async (path) => {
       before('mkdir', path)
       await NODE_RECONCILE_FS.mkdir(path)
@@ -97,7 +106,10 @@ function watched(before: (call: string, path: string) => void): ReconcileFileSys
       await NODE_RECONCILE_FS.rename(from, to)
     },
     open: async (path, flags) => {
-      if (flags !== 'wx') return NODE_RECONCILE_FS.open(path, flags)
+      if (flags !== 'wx') {
+        read(path)
+        return NODE_RECONCILE_FS.open(path, flags)
+      }
       before('create', path)
       const handle = await NODE_RECONCILE_FS.open(path, flags)
       return {
@@ -237,37 +249,102 @@ describe('prepareDriveHere: stopped at any of its writes (#1146)', () => {
   })
 
   it.each([
-    ['one call fails', (at: number) => (n: number) => n === at],
-    ['the stick is gone from then on', (at: number) => (n: number) => n >= at]
-  ])('leaves either no prepared drive or a sound one, and the next try succeeds: %s', async (_name, failsFrom) => {
+    ['one call fails', false],
+    ['the stick is gone from then on, for reads as well', true]
+  ])('leaves either no prepared drive or a sound one, and the next try succeeds: %s', async (_name, staysAway) => {
     const calls = await undisturbed()
     const ends: string[] = []
     for (let at = 0; at < calls.length; at++) {
       const root = stick({ 'workspace/hilbertraum.sqlite.enc': 'mine' })
-      const fails = failsFrom(at)
       let n = 0
+      let away = false
       const result = await prepareDriveHere(
         input(root),
-        watched(() => {
-          if (fails(n++)) throw gone()
-        })
+        watched(
+          () => {
+            const fails = n++ === at
+            away ||= fails && staysAway
+            if (fails || away) throw gone()
+          },
+          () => {
+            if (away) throw gone()
+          }
+        )
       )
       const where = `stopped at "${calls[at]}"`
       const start = nextStart(root)
       if (start.prepared) expect(start, where).toEqual(aPreparedDrive(root))
       else expect(start.root, where).toBeUndefined()
-      expect(start.prepared, `${where}: the answer and the drive agree`).toBe(result.kind === 'done')
+      // The one stop where they can't: the stick went between the marker's rename and its read-back, so the marker can
+      // neither be read nor taken away (known-limitations.md).
+      const outOfReach = staysAway && calls[at] === 'unlink drive.json.tmp'
+      expect(start.prepared, `${where}: the answer and the drive agree`).toBe(result.kind === 'done' || outOfReach)
       ends.push(result.kind === 'failed' ? result.step : result.kind)
 
       expect(await prepareDriveHere(input(root)), `${where}, then tried again`).toMatchObject({ kind: 'done' })
       expect(nextStart(root), `${where}, then tried again`).toEqual(aPreparedDrive(root))
       expect(contents(root), where).toMatchObject({ 'workspace/hilbertraum.sqlite.enc': 'mine' })
     }
-    // The step the details name, by the call of the row above that failed (the removals stop nothing).
-    expect(ends.slice(0, 3)).toEqual(['probe', 'probe', 'probe'])
-    expect(ends[4]).toBe('config')
-    expect(ends.slice(5, 9)).toEqual(['policy', 'policy', 'policy', 'policy'])
-    expect(ends.slice(10, 15)).toEqual(['marker', 'marker', 'marker', 'marker', 'done'])
+    // The step the details name, by the call of the row above that failed. A removal that fails stops nothing by itself.
+    const probe = ['probe', 'probe', 'probe', staysAway ? 'config' : 'done']
+    const policy = ['policy', 'policy', 'policy', 'policy', staysAway ? 'policy-check' : 'done']
+    const marker = ['marker', 'marker', 'marker', 'marker', staysAway ? 'marker-check' : 'done']
+    expect(ends).toEqual([...probe, 'config', ...policy, ...marker])
+  })
+
+  it.each([
+    ['policy.json', 'policy-check'],
+    ['drive.json', 'marker-check']
+  ])('leaves no prepared drive when a file can’t be read once it has its name (%s), and the next try succeeds', async (file, step) => {
+    const root = stick()
+    const unreadable = watched(
+      () => undefined,
+      (path) => {
+        if (basename(path) === file && existsSync(path)) throw gone()
+      }
+    )
+    expect(await prepareDriveHere(input(root), unreadable)).toMatchObject({ kind: 'failed', step })
+    expect(nextStart(root)).toMatchObject({ root: undefined, prepared: false })
+    expect(await prepareDriveHere(input(root))).toMatchObject({ kind: 'done' })
+    expect(nextStart(root)).toEqual(aPreparedDrive(root))
+  })
+
+  it('reads a file back again when a scanner holds it for a moment', async () => {
+    const held: Record<string, number> = { 'policy.json': 2, 'drive.json': 2 }
+    const root = stick()
+    const scanned = watched(
+      () => undefined,
+      (path) => {
+        const file = basename(path)
+        if (existsSync(path) && (held[file] ?? 0) > 0) {
+          held[file]!--
+          throw Object.assign(new Error('held'), { code: 'EPERM' })
+        }
+      }
+    )
+    expect(await prepareDriveHere(input(root), scanned)).toMatchObject({ kind: 'done' })
+    expect(held).toEqual({ 'policy.json': 0, 'drive.json': 0 })
+  })
+
+  it('takes away no marker another account wrote in the meantime, when it can’t read that one back', async () => {
+    const root = stick()
+    const theirs = join(root, 'config', 'drive.json')
+    let unreadable = false
+    const result = await prepareDriveHere(
+      input(root),
+      watched(
+        (call, path) => {
+          if (!basename(path).startsWith('drive.json.')) return
+          if (call === 'sync') writeFileSync(theirs, '{"theirs":true}')
+          if (call === 'unlink') unreadable = true
+        },
+        (path) => {
+          if (unreadable && path === theirs) throw gone()
+        }
+      )
+    )
+    expect(result).toMatchObject({ kind: 'failed', step: 'marker-check' })
+    expect(readFileSync(theirs, 'utf8')).toBe('{"theirs":true}')
   })
 
   // On Windows a virus scanner often still holds a file that was made a moment ago.
@@ -427,21 +504,43 @@ describe('the drive answer, from the press to the end of the app (#1146)', () =>
     expect(existsSync(join(root, 'config'))).toBe(false)
   })
 
-  // The marker is on the drive, so the next start uses it; but the files the app copies come after it.
-  it('goes on where it stopped when the marker could not be read back', async () => {
+  // The card then says "Try again, or choose this computer", so both must be true: with the marker left on the drive, the
+  // next start would use the drive and not open the workspace the person made on the computer.
+  it('leaves both answers open when the marker can’t be read back', async () => {
     let refuse = true
-    const fs: ReconcileFileSystem = {
-      ...NODE_RECONCILE_FS,
-      lstat: async (path) => {
+    const fs = watched(
+      () => undefined,
+      (path) => {
         if (refuse && basename(path) === 'drive.json' && existsSync(path)) throw gone()
-        return NODE_RECONCILE_FS.lstat(path)
       }
-    }
+    )
     const { root, service } = started({}, { fs })
     expect(await service.setUpDrive()).toMatchObject({ kind: 'failed', details: expect.stringContaining('step: marker-check') })
     refuse = false
+    expect(nextStart(root)).toMatchObject({ root: undefined, prepared: false })
+    expect(await service.ask()).toMatchObject({ kind: 'ask', drive: { offered: true } })
     expect(await service.setUpDrive()).toEqual({ kind: 'done' })
     expect(nextStart(root)).toEqual(aPreparedDrive(root))
+  })
+
+  // Nothing can take the marker away then: the drive is set up, but the files the app copies come after the marker.
+  it('goes on where it stopped when the stick was pulled before the marker could be read back', async () => {
+    let pulled = false
+    const fs = watched(
+      (call, path) => {
+        if (call === 'unlink' && basename(path).startsWith('drive.json.')) pulled = true
+        if (pulled) throw gone()
+      },
+      () => {
+        if (pulled) throw gone()
+      }
+    )
+    const { root, service } = started({}, { fs })
+    expect(await service.setUpDrive()).toMatchObject({ kind: 'failed', details: expect.stringContaining('step: marker-check') })
+    expect(nextStart(root)).toEqual(aPreparedDrive(root))
+    expect(readdirSync(root)).not.toContain('READ ME FIRST.txt')
+    pulled = false
+    expect(await service.setUpDrive()).toEqual({ kind: 'done' })
     expect(readdirSync(root)).toContain('READ ME FIRST.txt')
   })
 

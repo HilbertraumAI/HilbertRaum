@@ -101,7 +101,7 @@ export function PlaceQuestionCard({ question, brand, onComputer, onStateChange }
         </p>
         {/* Marked disabled while it works, so the pressed button keeps the focus (`SupportCopy.tsx`). */}
         <Button
-          aria-describedby={`${id}-drive`}
+          aria-describedby={`${id}-drive ${id}-later`}
           aria-disabled={working ? true : undefined}
           className={working ? HELD_BUTTON_CLASS : undefined}
           onClick={() => void setUpDrive(folder)}
@@ -145,11 +145,13 @@ export function PlaceQuestionCard({ question, brand, onComputer, onStateChange }
               <p className="hint" id={`${id}-computer`}>
                 {t('gate.place.computer.detail')}
               </p>
-              <Button aria-describedby={`${id}-computer`} disabled={working} onClick={onComputer}>
+              <Button aria-describedby={`${id}-computer ${id}-later`} disabled={working} onClick={onComputer}>
                 {t('gate.place.computer.label')}
               </Button>
             </div>
-            <p className="hint gate-place-later">{t('gate.place.later')}</p>
+            <p className="hint gate-place-later" id={`${id}-later`}>
+              {t('gate.place.later')}
+            </p>
           </>
         )}
       </div>
