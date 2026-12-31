@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { EventEmitter } from 'node:events'
+import { writeFileSync } from 'node:fs'
 import {
   createSelectingRuntimeFactory,
   createGpuCrashAutoFallback,
@@ -14,9 +15,11 @@ import { emergencyLock } from '../../src/main/shutdown'
 import type { AppContext } from '../../src/main/services/context'
 import { workspaceStandIn } from '../helpers/workspace-stand-in'
 import type { EngineProblem, GpuDevice } from '../../src/shared/types'
-import { initBinaryVerification } from '../../src/main/services/binary-verifier'
-import { resetEngineProblemsForTest } from '../../src/main/services/runtime/engine-load'
-import { binaryWithMarker, verifierInert } from '../helpers/binary-fixtures'
+import { initBinaryVerification, verifyBinaryBeforeSpawn } from '../../src/main/services/binary-verifier'
+import { checkProgramLoads } from '../../src/main/services/engine-health'
+import { engineInstalled, engineProblemFor, resetEngineProblemsForTest } from '../../src/main/services/runtime/engine-load'
+import { engineProblemCopy, engineProblemOffersReinstall } from '../../src/shared/engine-problem'
+import { binaryWithMarker, restoreEngineLibrary, takeEngineLibrary, verifierInert } from '../helpers/binary-fixtures'
 import { t } from '../../src/shared/i18n'
 import { sseBody } from '../helpers/fake-sidecar'
 import { hangBudgetMs } from '../helpers/hang-budget'
@@ -355,6 +358,203 @@ describe('#1012 — a walk whose engine copy has a changed library blames neithe
       expect(modelFailures).toEqual([])
       expect(gpuFailures).toEqual([])
       expect(modelLoadLatchReason('m')).toBeNull()
+    } finally {
+      verifierInert()
+      resetEngineProblemsForTest()
+    }
+  })
+})
+
+// #1102: another program holds one of the engine's libraries when a model starts, after the session's check said `ok`.
+// The loader ends every rung with 0xC0000043, which read as "the GPU rung and its CPU control died alike": the MODEL was
+// blamed and latched for the session. The REAL LlamaServer over a real copy, as above; the second start is the next
+// "Use this model" in the same session, with the file free again.
+describe('#1102 — an engine library held by another program blames neither the model nor the GPU', () => {
+  it('the files-unreadable notice and no latch; once the file is free the same session starts the model', async () => {
+    initBinaryVerification(false)
+    try {
+      const bin = await binaryWithMarker('llama-server.exe', 'ok')
+      let held = true
+      let spawns = 0
+      const spawn = (): ChildProcessLike => {
+        spawns++
+        const child = new FakeServerChild()
+        if (held) {
+          queueMicrotask(() => {
+            child.emit('exit', 0xc0000043, null)
+            child.emit('close', 0xc0000043, null)
+          })
+        }
+        return child
+      }
+      const fetchImpl = (async (url: string | URL) =>
+        held ? ({ ok: false, status: 503 } as Response) : healthOkFetch(url)) as typeof fetch
+      const told: string[] = []
+      const factory = createSelectingRuntimeFactory({
+        rootPath: '/root',
+        resolveBin: () => bin,
+        modelExists: () => true,
+        makeLlama: (o, binPath, rung) =>
+          createLlamaRuntime(o, {
+            binPath,
+            extraArgs: rung?.extraArgs,
+            onUnexpectedExit: rung?.onUnexpectedExit,
+            spawn,
+            fetchImpl,
+            findPort: async () => 50_000,
+            healthIntervalMs: 1
+          }),
+        onModelLoadFailure: () => told.push('model'),
+        onEngineCannotRun: () => told.push('engine'),
+        onEngineFilesUnreadable: () => told.push('files unreadable'),
+        gpu: {
+          getGpuMode: () => 'auto',
+          probeDevices: async () => [RTX],
+          resolveCpuBin: () => null,
+          onGpuFailure: () => told.push('gpu')
+        }
+      })
+      const first = factory(opts)
+      await first.start()
+      expect(first.backend).toBe('mock')
+      expect(told).toEqual(['files unreadable'])
+      expect(modelLoadLatchReason('m')).toBeNull()
+
+      held = false
+      const spawnsWhileHeld = spawns
+      const second = factory(opts)
+      await second.start()
+      expect(second.backend).toBe('gpu')
+      expect(spawns).toBe(spawnsWhileHeld + 1)
+      expect(told).toEqual(['files unreadable'])
+    } finally {
+      verifierInert()
+      resetEngineProblemsForTest()
+    }
+  })
+})
+
+// #1026: the check before the start keeps its `ok` for the session, and after an engine install it runs at once. When a
+// security program takes a library of that fresh copy later, the loader refuses the program, which reads as the refusal of
+// a WHOLE fresh copy: on Windows the Visual C++ sentence, and no reinstall until the app restarts. A refusal over the
+// engine's own files now drops the kept `ok`, so the same start's next rung reads the copy again. The REAL LlamaServer
+// over the REAL verifier, as above. The refusal is glibc's line, which the classifier reads on every system: Windows'
+// 0xC0000135 would need the Visual C++ runtime on the machine that runs this.
+describe('#1026 — an engine library taken after the session’s check', () => {
+  const LIBRARY_GONE = {
+    exit: 127,
+    stderr: 'llama-server: error while loading shared libraries: libggml-base.so: cannot open shared object file: No such file or directory\n'
+  }
+  function ladderOver(bin: string, refuses: () => boolean, refusal: { exit: number; stderr: string } = LIBRARY_GONE) {
+    let spawns = 0
+    const spawn = (): ChildProcessLike => {
+      spawns++
+      const child = new FakeServerChild()
+      if (refuses()) {
+        queueMicrotask(() => {
+          child.stderr.emit('data', refusal.stderr)
+          child.emit('exit', refusal.exit, null)
+          child.emit('close', refusal.exit, null)
+        })
+      }
+      return child
+    }
+    const factory = createSelectingRuntimeFactory({
+      rootPath: '/root',
+      resolveBin: () => bin,
+      modelExists: () => true,
+      makeLlama: (o, binPath, rung) =>
+        createLlamaRuntime(o, {
+          binPath,
+          extraArgs: rung?.extraArgs,
+          onUnexpectedExit: rung?.onUnexpectedExit,
+          spawn,
+          fetchImpl: (async (url: string | URL) => (refuses() ? ({ ok: false, status: 503 } as Response) : healthOkFetch(url))) as typeof fetch,
+          findPort: async () => 50_000,
+          healthIntervalMs: 1
+        }),
+      gpu: { getGpuMode: () => 'auto', probeDevices: async () => [RTX], resolveCpuBin: () => null }
+    })
+    return { factory, spawn, spawns: () => spawns }
+  }
+
+  it('the same start says a file is missing and offers the reinstall, and so does "Check again"', async () => {
+    initBinaryVerification(false)
+    try {
+      const bin = await binaryWithMarker('llama-server.exe', 'missing')
+      restoreEngineLibrary(bin) // the whole copy, as the install left it
+      engineInstalled('llama_cpp', [bin])
+      expect(await verifyBinaryBeforeSpawn(bin)).toBe('ok')
+
+      takeEngineLibrary(bin)
+      const { factory, spawn, spawns } = ladderOver(bin, () => true)
+      const runtime = factory(opts)
+      await runtime.start()
+      const shown = (): unknown => {
+        const problem = engineProblemFor('llama_cpp')
+        return problem && { text: engineProblemCopy(problem, { reinstall: true }).key, reinstall: engineProblemOffersReinstall(problem) }
+      }
+      expect(shown()).toEqual({ text: 'models.engineProblem.filesMissingAfterInstall', reinstall: true })
+      expect(spawns()).toBe(1) // the next rung read the copy again and did not start it
+
+      expect(await checkProgramLoads('llama_cpp', bin, ['--version'], { spawn })).toBe('refused')
+      expect(shown()).toEqual({ text: 'models.engineProblem.filesMissingAfterInstall', reinstall: true })
+      expect(spawns()).toBe(1)
+    } finally {
+      verifierInert()
+      resetEngineProblemsForTest()
+    }
+  })
+
+  it('an engine that starts is not read again: the next start goes by the session’s first check', async () => {
+    initBinaryVerification(false)
+    try {
+      const bin = await binaryWithMarker('llama-server.exe', 'ok')
+      const { factory, spawns } = ladderOver(bin, () => false)
+      const first = factory(opts)
+      await first.start()
+      writeFileSync(bin, 'other bytes') // a second hash of the copy would refuse it
+      const second = factory(opts)
+      await second.start()
+      expect(second.backend).toBe('gpu')
+      expect(spawns()).toBe(2)
+    } finally {
+      verifierInert()
+      resetEngineProblemsForTest()
+    }
+  })
+
+  // The two limits of the drop: only a refusal over the engine's own files, and only when the program was started.
+  it('a refusal that is not over the engine’s files (Windows security) keeps the ok: the next start is not a new check', async () => {
+    initBinaryVerification(false)
+    try {
+      const bin = await binaryWithMarker('llama-server.exe', 'ok')
+      const { factory, spawns } = ladderOver(bin, () => true, { exit: 0xc0000022, stderr: '' })
+      await factory(opts).start()
+      expect(engineProblemFor('llama_cpp')).toMatchObject({ reason: 'blocked' })
+      expect(spawns()).toBe(2) // both rungs
+      writeFileSync(bin, 'other bytes') // a second hash of the copy would refuse it before the start
+      await factory(opts).start()
+      expect(engineProblemFor('llama_cpp')).toMatchObject({ reason: 'blocked' })
+      expect(spawns()).toBe(4)
+    } finally {
+      verifierInert()
+      resetEngineProblemsForTest()
+    }
+  })
+
+  it('a changed file the check itself refused stays refused for the session, also once it is put back', async () => {
+    initBinaryVerification(false)
+    try {
+      const bin = await binaryWithMarker('llama-server.exe', 'library-changed')
+      const { factory, spawns } = ladderOver(bin, () => false)
+      await factory(opts).start()
+      restoreEngineLibrary(bin)
+      const second = factory(opts)
+      await second.start()
+      expect(second.backend).toBe('mock')
+      expect(engineProblemFor('llama_cpp')).toMatchObject({ reason: 'files-damaged', exit: 'not started' })
+      expect(spawns()).toBe(0)
     } finally {
       verifierInert()
       resetEngineProblemsForTest()

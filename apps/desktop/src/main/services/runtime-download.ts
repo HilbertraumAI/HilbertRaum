@@ -6,9 +6,11 @@ import {
   lstatSync,
   mkdirSync,
   readFileSync,
-  renameSync
+  renameSync,
+  rmdirSync,
+  unlinkSync
 } from 'node:fs'
-import { copyFile, lstat, mkdir, readdir, readlink, rm, stat, statfs } from 'node:fs/promises'
+import { copyFile, lstat, mkdir, readdir, readlink, rm, rmdir, stat, statfs, unlink } from 'node:fs/promises'
 import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -66,6 +68,7 @@ import { freeBytes } from './disk-space'
 import { removeSync } from './fs-remove'
 import { removeRetry, renameMayClear, renameWithRetry } from './fs-retry'
 import { sha256File } from './models'
+import { folderContainment } from './workspace-vault'
 import { invalidateBinaryVerification } from './binary-verifier'
 import { assertDownloadAllowed, NetworkSwitch, type DownloadGates } from './downloads'
 import { holdEngineSpawns } from './runtime/spawn-gate'
@@ -1757,8 +1760,9 @@ export class EngineDownloadManager {
           })
         }
         for (const step of steps.filter((s) => s.family === family)) {
+          // #1017: the stage found every file a moment ago, so a scanner took one, as at the swap's own check below.
           if (!engineFolderComplete(planInFolder(step.plan, step.main ? pin.staging : join(pin.staging, 'cpu')))) {
-            return await failed(new EngineStepError('incomplete', tMain('main.engine.binaryMissing')))
+            return await failed(new EngineStepError('incomplete', tMain('main.engine.extractFailed')))
           }
         }
       }
@@ -2107,7 +2111,8 @@ export class EngineDownloadManager {
           ? engineFolderComplete(plan, dirs.staging)
           : requiredInstallFiles(planInFolder(plan, dirs.staging)).every((p) => existsSync(p)))
       if (!whole) {
-        throw new EngineStepError('incomplete', tMain('main.engine.binaryMissing'))
+        // #1017: not `binaryMissing`: the stage found every file, so the archive's layout is not the cause.
+        throw new EngineStepError('incomplete', tMain('main.engine.extractFailed'))
       }
       try {
         await swapEngineFolder(dirs, this.deps.log, controller.signal, () => {
@@ -2207,12 +2212,49 @@ function present(p: string): boolean {
   }
 }
 
-/** A real folder at `p`: never a link (or a junction) posing as one. */
+/**
+ * A real folder at `p`: never a link (or a junction) posing as one. #1120: `lstat` reads a Windows junction whose
+ * target is named by its volume or its device as a plain folder, so the system's own resolution is asked too
+ * (`folderContainment`, judged from the folder `p` lies in), and `outside` is such a link. `unknown` (a drive whose
+ * paths the system cannot resolve) keeps `lstat`'s answer: a whole copy must not read as none there. For the app's own
+ * lower-case names only (`<os>`, `cpu`, each with `.new` and `.old`): the resolution answers with the spelling on the
+ * disk, and only Windows compares it without case, so a name typed otherwise could read as a link on a Mac.
+ */
 function isRealFolder(p: string): boolean {
   try {
-    return lstatSync(p).isDirectory()
+    return lstatSync(p).isDirectory() && folderContainment(dirname(p), p) !== 'outside'
   } catch {
     return false
+  }
+}
+
+/**
+ * Remove what stands at `p` and is no real folder ({@link isRealFolder}): a link of any kind, or a file (#1120). By its
+ * own name alone, `unlink` and then `rmdir` (for a junction that `lstat` reads as a folder), and never listed: when
+ * Windows refuses to remove a link (an access rule on it), the app's synchronous recursive remove (`removeSync`) goes on
+ * and empties the folder behind it. `rmdir` takes no folder that holds anything, so a copy misjudged here keeps its
+ * files. Throws the refusal when `p` still stands.
+ */
+async function removeNonFolder(p: string): Promise<void> {
+  try {
+    await unlink(p)
+  } catch (err) {
+    await rmdir(p).catch(() => undefined)
+    if (present(p)) throw err
+  }
+}
+
+/** {@link removeNonFolder}, synchronous (the start path). */
+function removeNonFolderSync(p: string): void {
+  try {
+    unlinkSync(p)
+  } catch (err) {
+    try {
+      rmdirSync(p)
+    } catch {
+      /* the refusal of `unlink` is the one to report */
+    }
+    if (present(p)) throw err
   }
 }
 
@@ -2257,13 +2299,17 @@ function deleteEngineFolderLater(dir: string, log: EngineLog): void {
  * Delete an engine copy, its marker FIRST (#986 gap 3): on exFAT a folder lists in creation order and
  * the marker is written last, so a delete cut short by a kill or an unplug would otherwise keep the
  * marker over missing files, and the start would take the copy for whole. A link (or junction) at
- * `dir` is unlinked, never entered. False, and logged, when anything is left.
+ * `dir` is unlinked, never entered (`removeNonFolder`). False, and logged, when anything is left.
  */
 async function removeEngineFolder(dir: string, log: EngineLog): Promise<boolean> {
   try {
     if (!present(dir)) return true
+    if (!isRealFolder(dir)) {
+      await removeNonFolder(dir)
+      return true
+    }
     // `recursive`: whatever sits at the marker's name goes, a folder posing as it too.
-    if (isRealFolder(dir)) await rm(runtimeMarkerPath(dir), { force: true, recursive: true, ...removeRetry() })
+    await rm(runtimeMarkerPath(dir), { force: true, recursive: true, ...removeRetry() })
     // On Windows a scanner still reading a just-failed copy makes the delete EBUSY/EPERM for a moment:
     // Node retries within the rename's budget (`removeRetry`).
     await rm(dir, { recursive: true, force: true, ...removeRetry() })
@@ -2294,7 +2340,11 @@ function unmarkEngineFolder(dir: string, log: EngineLog): void {
 function removeEngineFolderSync(dir: string, log: EngineLog): boolean {
   try {
     if (!present(dir)) return true
-    if (isRealFolder(dir)) removeSync(runtimeMarkerPath(dir), { force: true, recursive: true })
+    if (!isRealFolder(dir)) {
+      removeNonFolderSync(dir)
+      return true
+    }
+    removeSync(runtimeMarkerPath(dir), { force: true, recursive: true })
     removeSync(dir, { recursive: true, force: true })
     return true
   } catch (err) {
@@ -3037,8 +3087,9 @@ function carryCpuNetSync(
  * `<live>.new` and `<live>.old` (never a pattern: the app-update plan's `<os>@<pin>/` folders beside them
  * are not this code's). "Complete" means the marker parses and every file it records is there
  * (`engineFolderComplete`, each copy by its own marker), never mere existence.
- *  - The install folder is complete: carry `.old/cpu` into it when it has no whole net (main build), then
- *    delete `.new` and `.old` (an update killed before its first rename keeps the old engine).
+ *  - The install folder is complete: carry `.old/cpu` into it when it has no whole net (main build; here and below
+ *    only when `.old` is a real folder, #1120), then delete `.new` and `.old` (an update killed before its first
+ *    rename keeps the old engine).
  *  - Else `.new` is complete: move the incomplete install folder to `.old`, move `.new` in, carry `cpu/`,
  *    delete `.old` (the swap is finished).
  *  - Else `.old` is complete: move the incomplete install folder to `.new`, move `.old` back, delete
@@ -3147,11 +3198,11 @@ function recoverEngineFolder(
   /**
    * Carry the `cpu/` net of `from` into `into` (main build only). A net swap left unfinished INSIDE `from`
    * (`from/cpu.new`, `from/cpu.old`) is finished or rolled back there first, so a whole net never goes with
-   * `from` (#986 review 2).
+   * `from` (#986 review 2). #1120: never out of a link: the net in the folder it reaches is not this copy's to move.
    */
   const carryNet = (from: string, into: string = dirs.live): boolean => {
-    if (!main) return true
-    if (netPlan && isRealFolder(from)) recoverEngineFolder(rootPath, family, planInFolder(netPlan, join(from, 'cpu')), false, logs)
+    if (!main || !isRealFolder(from)) return true
+    if (netPlan) recoverEngineFolder(rootPath, family, planInFolder(netPlan, join(from, 'cpu')), false, logs)
     const carried = carryCpuNetSync(from, into, warn, netPlan)
     if (carried === 'moved' && netPlan && !changed.includes(netPlan)) changed.push(netPlan)
     return carried !== 'failed'
@@ -3221,7 +3272,8 @@ function recoverEngineFolder(
  * services/runtime/sidecar.ts resolves it. A `cpu/` subdir is excluded from the search so a nested
  * folder of that name is never mistaken for the freshly extracted nested binary. Returns the folder it
  * emptied, relative to the root with `/` (`llama-b200`), or '' when nothing moved (#998: the archive's
- * members under it now lie at the root).
+ * members under it now lie at the root). The emptied folder goes, and a folder above it that held nothing else, as
+ * in fetch-runtime (#1052).
  */
 async function flattenNestedBinary(plan: RuntimeDownloadPlan): Promise<string> {
   if (existsSync(plan.binaryPath)) return ''
@@ -3232,6 +3284,14 @@ async function flattenNestedBinary(plan: RuntimeDownloadPlan): Promise<string> {
   if (resolveSame(srcDir, plan.extractTo)) return ''
   for (const entry of await readdir(srcDir)) {
     await renameWithRetry(join(srcDir, entry), join(plan.extractTo, entry))
+  }
+  // A plain `rmdir` each: it refuses a folder that still holds something, and one it cannot remove just now may stay.
+  for (let dir = resolve(srcDir); !resolveSame(dir, plan.extractTo); dir = dirname(dir)) {
+    try {
+      await rmdir(dir)
+    } catch {
+      break
+    }
   }
   return markerBinaryKey(plan.extractTo, resolve(srcDir))
 }
