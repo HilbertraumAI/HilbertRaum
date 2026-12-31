@@ -1,4 +1,4 @@
-import type { CountMessageKey, MessageKey } from './index'
+import type { CatalogCountKey, CatalogKey } from './index'
 
 // The UI-language registry (i18n record D-L9): the one place that says which interface
 // languages exist. `UiLanguage`, the catalog types, the plural rule and the OS-locale
@@ -177,10 +177,10 @@ type ExtraPluralCategory<I extends UiLanguageInfo> = Exclude<
   'one' | 'other'
 >
 
-/** Every English key plus one key per plural base for each extra plural form of `I`. */
+/** Every English key, the `@computer` forms included, plus one key per plural base for each extra plural form of `I`. */
 type AllKeysFor<I extends UiLanguageInfo> =
-  | MessageKey
-  | `${CountMessageKey}.${ExtraPluralCategory<I>}`
+  | CatalogKey
+  | `${CatalogCountKey}.${ExtraPluralCategory<I>}`
 
 /**
  * The exact key set a catalog of language `I` must have: every English key, plus one key
@@ -195,7 +195,7 @@ export type CatalogKeyFor<I extends UiLanguageInfo> = I['evidencePack'] extends 
 /**
  * The type a catalog of language `I` is declared with. A missing key is a compile error,
  * and so is a misspelt key or a plural form the language does not have (excess property
- * on the catalog's object literal). For English and German this is `Record<MessageKey,
+ * on the catalog's object literal). For English and German this is `Record<CatalogKey,
  * string>`.
  */
 export type CatalogFor<I extends UiLanguageInfo> = Record<CatalogKeyFor<I>, string>
@@ -205,7 +205,30 @@ export type UiCatalog<C extends UiLanguage> = CatalogFor<
   Extract<(typeof UI_LANGUAGES)[number], { code: C }>
 >
 
+// ---- The second form of a text that names the data's place (#1146) -----------------------
+
+/**
+ * Where the app's data lies: `computer` when the start found no drive root and took the app-data folder of the user's
+ * account, `drive` for every other root (a prepared drive, or the folder a start file named). Decided once per start
+ * (`main/services/data-place.ts`).
+ */
+export type DataPlace = 'drive' | 'computer'
+
+/** The mark of a text's second form: `<key>@computer` is shown in place of `<key>` while the data is on the computer. */
+export type ComputerForm = '@computer'
+const COMPUTER_FORM: ComputerForm = '@computer'
+
 // ---- Pure cores (the registry is an argument; `index.ts` calls them with the real one) ---
+
+/**
+ * The key to look up for `base` with the data at `place`: `<base>@computer` when the data is on the computer and the
+ * catalog has that form, else `base`. `base` is a message key or a plural base; a plural carries the mark on its base
+ * (`<base>@computer.one`), so the language's plural rule then picks among the marked forms.
+ */
+export function placedKeyFor(base: string, place: DataPlace, has: (key: string) => boolean): string {
+  const marked = `${base}${COMPUTER_FORM}`
+  return place === 'computer' && (has(marked) || has(`${marked}.other`)) ? marked : base
+}
 
 /**
  * The key to render for `count` of plural base `base` in a language: `<base>.<category>`

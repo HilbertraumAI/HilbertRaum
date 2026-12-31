@@ -1877,6 +1877,42 @@ describe('catalog hygiene (parity is otherwise enforced by typecheck)', () => {
     })
   })
 
+  // #1146: `<key>@computer` is what a text says with the data on the computer. The lookups pick it, so a text whose
+  // drive form was removed, or a form that asks for a value no caller passes, would never show.
+  it('every computer form belongs to a text of the catalog and asks for no value that text does not', () => {
+    const forms = Object.keys(en).filter((key) => key.includes('@'))
+    const problems = forms.flatMap((key) => {
+      const text = catalogOf('en')[key.replace(/@computer(?=\.(?:one|other)$|$)/, '')]
+      if (text === undefined) return [`${key}: no text of that name`]
+      const extra = placeholders(catalogOf('en')[key]).filter((name) => !placeholders(text).includes(name))
+      return extra.map((name) => `${key}: ${name} is not in the text`)
+    })
+    expect(forms.length).toBeGreaterThan(0)
+    expect(problems).toEqual([])
+  })
+
+  // The promise of #1146 to everyone who runs the app from a drive: nothing they read changes. Every text is looked up
+  // both ways in every language: on a drive it is the catalog's text under the key itself, and with the data on the
+  // computer it is the computer form where there is one, else the same text. (`t` names no plural form; `tCount` over the
+  // computer forms of a plural is in i18n-registry.test.ts.)
+  it.each(UI_LANGUAGE_CODES)('%s: on a drive every text reads as its key says; only the texts with a computer form change on the computer', (code) => {
+    const catalog = catalogOf(code)
+    const value = (name: string): string => `‹${name}›`
+    const filled = (text: string): string => text.replace(/\{(\w+)\}/g, (_raw, name: string) => value(name))
+    const wrong: string[] = []
+    let changed = 0
+    for (const key of Object.keys(catalog).filter((k) => !k.includes('@computer'))) {
+      const params = Object.fromEntries([...catalog[key].matchAll(/\{(\w+)\}/g)].map(([, name]) => [name, value(name)]))
+      const lookup = (place?: 'drive' | 'computer'): string => t(code, key as MessageKey, params, place)
+      const form = catalog[`${key}@computer`]
+      if (lookup() !== filled(catalog[key]) || lookup('drive') !== filled(catalog[key])) wrong.push(`${key} on a drive`)
+      if (lookup('computer') !== filled(form ?? catalog[key])) wrong.push(`${key} on the computer`)
+      if (form !== undefined && lookup('computer') !== lookup('drive')) changed++
+    }
+    expect(wrong).toEqual([])
+    expect(changed).toBe(Object.keys(en).filter((key) => key.endsWith('@computer')).length)
+  })
+
   it('every .one plural key has its .other partner and vice versa (tCount contract)', () => {
     // Key parity is asserted above, so checking the English key set covers every catalog.
     // A trailing ".other" alone is not proof of a plural (a key could just as well be a plain
@@ -2622,9 +2658,10 @@ describe('CODE-8 net: a key that shows a number is a plural pair or on the revie
 
   it('every key that shows a number is a .one/.other pair or on NON_GRAMMATICAL', () => {
     const listed = new Set<string>(Object.values(NON_GRAMMATICAL).flatMap((group) => group.keys))
-    // A plural form is exempt: the row above proves src names none, so `tCount` picks each one.
+    // A plural form is exempt: the row above proves src names none, so `tCount` picks each one. A computer form
+    // (`<key>@computer`, #1146) is handed its text's own values, so the reason its text is listed for holds for it.
     const offenders = [...keysShowingANumber()]
-      .filter(([key]) => !isPluralForm(key) && !listed.has(key))
+      .filter(([key]) => !isPluralForm(key) && !listed.has(key.replace(/@computer$/, '')))
       .map(([key, why]) => `${key} (${why.join(', ')})`)
       .sort()
     expect(

@@ -83,6 +83,9 @@ export const tr: UiCatalog<'tr'> = {
   'errorBoundary.app.title': 'Uygulama bir sorunla karşılaştı',
   'errorBoundary.app.body':
     'Beklenmedik bir şey oldu. Sürücüdeki verileriniz güvende. Devam etmek için yeniden yükleyin.',
+  'errorBoundary.app.body@computer':
+    'Beklenmedik bir şey oldu. Bu bilgisayardaki verileriniz güvende. Devam etmek için yeniden ' +
+    'yükleyin.',
   'errorBoundary.app.reload': 'Yeniden yükle',
   // ---- Home (HomeScreen.tsx) ----
   'home.headline.ready': 'Sohbete hazır.',
@@ -94,6 +97,9 @@ export const tr: UiCatalog<'tr'> = {
   'home.preflight.continue':
     'Yine de devam edebilirsiniz. Uygulama açılmazsa sürücüdeki {folder} klasöründe bulunan ' +
     'sorun giderme kılavuzuna bakın.',
+  'home.preflight.continue@computer':
+    'Yine de devam edebilirsiniz. Uygulama açılmazsa HilbertRaum dokümantasyonundaki sorun ' +
+    'giderme kılavuzuna bakın.',
   'home.moved.restored':
     'Bu sürücü en son farklı bir bilgisayarda kullanıldı. Bu bilgisayarın değerleri daha önceki ' +
     'bir kontrolden ({when}) geliyor; az önce hiçbir şey ölçülmedi.',
@@ -171,6 +177,8 @@ export const tr: UiCatalog<'tr'> = {
   'chat.empty.lineDocuments': 'Yanıtlar belgelerinizden gelir ve kaynaklarını gösterir.',
   'chat.empty.lineChat':
     'Yanıtlar bu sürücüdeki modelden gelir; hiçbir şey bu cihazdan dışarı çıkmaz.',
+  'chat.empty.lineChat@computer':
+    'Yanıtlar bu bilgisayardaki modelden gelir; hiçbir şey bu cihazdan dışarı çıkmaz.',
   'chat.empty.fillTitle': 'Mesaj kutusunu doldurur',
   'chat.empty.addDocs': 'Soru sormak için belge ekle',
   'chat.exampleChat.explain': 'Bir kavramı basit bir dille açıkla',
@@ -234,6 +242,8 @@ export const tr: UiCatalog<'tr'> = {
   'chat.delete.title': 'Bu sohbet silinsin mi?',
   'chat.delete.confirm': 'Sohbeti sil',
   'chat.delete.body': '“{title}” ve mesajları bu sürücüden kalıcı olarak kaldırılacak.',
+  'chat.delete.body@computer':
+    '“{title}” ve mesajları bu bilgisayardan kalıcı olarak kaldırılacak.',
   // ---- Chat: answer depth (DepthMenu.tsx; ids stay fast|balanced|deep) ----
   'chat.depth.trigger': 'Yanıt ayrıntısı: {label}',
   'chat.depth.fast': 'Hızlı',
@@ -501,6 +511,10 @@ export const tr: UiCatalog<'tr'> = {
     'Soru sormak istediğiniz belgeleri içe aktarın. Her dosya çalışma alanınıza kopyalanır ve ' +
     'aramaya hazırlanır; her şey bu sürücüde kalır. Sorularınızı Sohbet ekranındaki “Belgelerime ' +
     'sor” modunda sorun.',
+  'docs.lead@computer':
+    'Soru sormak istediğiniz belgeleri içe aktarın. Her dosya çalışma alanınıza kopyalanır ve ' +
+    'aramaya hazırlanır; her şey bu bilgisayarda kalır. Sorularınızı Sohbet ekranındaki ' +
+    '“Belgelerime sor” modunda sorun.',
   'docs.status.queued': 'Bekliyor',
   'docs.status.extracting': 'Okunuyor',
   'docs.status.preparing': 'Hazırlanıyor',
@@ -547,6 +561,9 @@ export const tr: UiCatalog<'tr'> = {
   'docs.compareBtnTitle':
     'Seçili iki belgenin karşılaştırmasını yerel modelle yazar; hiçbir şey bu sürücüden dışarı ' +
     'çıkmaz',
+  'docs.compareBtnTitle@computer':
+    'Seçili iki belgenin karşılaştırmasını yerel modelle yazar; hiçbir şey bu bilgisayardan ' +
+    'dışarı çıkmaz',
   'docs.reindexAll': 'Tümünü yeniden dizinle ({count})',
   'docs.reindexAllTitle': 'Farklı bir arama modeliyle dizinlenmiş her belgeyi yeniden dizinler',
   'docs.reindexAllConfirm.title.one': '{count} belge yeniden dizinlensin mi?',
@@ -581,6 +598,8 @@ export const tr: UiCatalog<'tr'> = {
   'docs.preparing': 'Belgeleriniz, soru sorabilmeniz için hazırlanıyor…',
   'docs.empty.title': 'Henüz belge yok',
   'docs.empty.line': 'Soru sormak istediğiniz dosyaları içe aktarın. Her şey bu sürücüde kalır.',
+  'docs.empty.line@computer':
+    'Soru sormak istediğiniz dosyaları içe aktarın. Her şey bu bilgisayarda kalır.',
   'docs.selectAria': 'Soru sormak için seç: {title}',
   'docs.selectTitle': 'Yalnızca seçilen belgelere soru sormak için bu belgeyi seçer',
   'docs.selectAllAria': 'Tüm belgeleri seç',
@@ -631,6 +650,8 @@ export const tr: UiCatalog<'tr'> = {
   'docs.makeSearchable': 'Aranabilir yap (OCR)',
   'docs.makeSearchableTitle':
     'Taranmış sayfaları yerel metin tanımayla okur; hiçbir şey bu sürücüden dışarı çıkmaz',
+  'docs.makeSearchableTitle@computer':
+    'Taranmış sayfaları yerel metin tanımayla okur; hiçbir şey bu bilgisayardan dışarı çıkmaz',
   'docs.makeSearchableAgain': 'Yeniden oku (OCR)',
   'docs.makeSearchableAgainPhotoTitle': 'Fotoğrafı yerel metin tanımayla yeniden okur',
   'docs.makeSearchableAgainTitle':
@@ -681,6 +702,10 @@ export const tr: UiCatalog<'tr'> = {
   'docs.translateModal.hint':
     'Yerel model, çevrilmiş bir kopyayı yeni bir belge olarak yazar. Bu belgede, içe aktarılan ' +
     'her belgede olduğu gibi arama yapabilir ve soru sorabilirsiniz; hiçbir şey bu sürücüden ' +
+    'dışarı çıkmaz. Makine çevirileri hata içerebilir.',
+  'docs.translateModal.hint@computer':
+    'Yerel model, çevrilmiş bir kopyayı yeni bir belge olarak yazar. Bu belgede, içe aktarılan ' +
+    'her belgede olduğu gibi arama yapabilir ve soru sorabilirsiniz; hiçbir şey bu bilgisayardan ' +
     'dışarı çıkmaz. Makine çevirileri hata içerebilir.',
   'docs.translateModal.from': 'Kaynak dil',
   'docs.translateModal.to': 'Hedef dil',
@@ -1429,6 +1454,10 @@ export const tr: UiCatalog<'tr'> = {
     'Varsayılan olarak açıktır. Uzun bir sohbet modelin bağlam sınırına yaklaştığında eski ' +
     'mesajlar sessizce atılmak yerine bir kez kısa bir not hâlinde özetlenir; bu not bu sürücüde ' +
     'saklanır. Yalnızca sığan en son mesajları tutmak için kapatın.',
+  'settings.chatCompaction.help@computer':
+    'Varsayılan olarak açıktır. Uzun bir sohbet modelin bağlam sınırına yaklaştığında eski ' +
+    'mesajlar sessizce atılmak yerine bir kez kısa bir not hâlinde özetlenir; bu not bu ' +
+    'bilgisayarda saklanır. Yalnızca sığan en son mesajları tutmak için kapatın.',
   'settings.developer.title': 'Geliştirici',
   'settings.developer.toggle':
     'Geliştirici modu (şifrelenmemiş çalışma alanına ve doğrulanmamış modellere izin verir)',
@@ -1769,6 +1798,7 @@ export const tr: UiCatalog<'tr'> = {
     'internete hiç bağlanmayan, ayrı ve isteğe bağlı bir özelliktir.',
   'privacy.data.title': 'Verileriniz nerede saklanır',
   'privacy.data.driveRoot': 'Sürücünün kök klasörü',
+  'privacy.data.driveRoot@computer': 'Veri klasörü',
   'privacy.data.workspace': 'Çalışma alanı',
   'privacy.data.models': 'Modeller',
   'privacy.data.logs': 'Günlükler',
@@ -1777,6 +1807,15 @@ export const tr: UiCatalog<'tr'> = {
     'Her şey (içe aktarılan belgeler, çıkarılan metinler, gömme vektörleri, sohbet geçmişi, ' +
     'oluşturulan çıktılar, ayarlar) çalışma alanınızın altında yerel olarak saklanır. Bunların ' +
     'hepsini silmek için çalışma alanı klasörünü kaldırın.',
+  'privacy.data.place.drive': 'Verileriniz, HilbertRaum’un çalıştırıldığı sürücüde.',
+  'privacy.data.place.computer': 'Verileriniz bu bilgisayarda, kullanıcı hesabınızın klasöründe.',
+  'privacy.data.place.computerOtherDrive':
+    'Verileriniz bu bilgisayarda, kullanıcı hesabınızın klasöründe. HilbertRaum’u başlattığınız ' +
+    'sürücüde değil.',
+  'privacy.data.settingsFolder':
+    'HilbertRaum’u kullandığınız her bilgisayarda, o bilgisayardaki kullanıcı hesabınızda, ' +
+    'uygulamanın görünüm ayarlarını içeren bir klasör de kalır. Bu klasörde sohbet veya belge ' +
+    'bulunmaz.',
   'privacy.logs.title': 'Yalnızca yerel günlükler',
   'privacy.logs.hintBefore':
     'Hata ayıklama ve tanılama günlükleri, yukarıda gösterilen günlük klasöründeki dönüşümlü bir ' +
@@ -2259,7 +2298,9 @@ export const tr: UiCatalog<'tr'> = {
   'diag.paths.title': 'Konumlar',
   'diag.paths.prepared': 'HilbertRaum için yapılandırılmış sürücü',
   'diag.paths.yes': 'Evet',
-  'diag.paths.noFallback': 'Hayır (uygulama verileri klasörü kullanılıyor)',
+  'diag.paths.noFallback': 'Hayır. Verileriniz bu bilgisayarın uygulama verileri klasöründe.',
+  'diag.paths.noStartFolder': 'Hayır. Verileriniz başlatma dosyasının bulunduğu klasörde.',
+  'diag.paths.startedFrom': 'Uygulamanın başlatıldığı klasör',
   'diag.paths.writable': 'Yazılabilir',
   'diag.paths.no': 'Hayır',
   'diag.paths.loadFailed':
@@ -2306,6 +2347,8 @@ export const tr: UiCatalog<'tr'> = {
   'indicator.offline': 'Yerel · Çevrimdışı',
   'indicator.online': 'Yerel · İndirmeye izin verildi',
   'indicator.offlineDetail': 'Her şey bu sürücüde kalır. İnternet bağlantısı kullanılmaz.',
+  'indicator.offlineDetail@computer':
+    'Her şey bu bilgisayarda kalır. İnternet bağlantısı kullanılmaz.',
   'indicator.onlineDetail': 'İndirmeye izin verildi; sohbetler ve belgeler yerelde kalır.',
   'indicator.short.offline': 'Çevrimdışı',
   'indicator.short.online': 'İndirme açık',
@@ -2331,42 +2374,76 @@ export const tr: UiCatalog<'tr'> = {
   'gate.unlock.title': 'Çalışma alanınızın kilidini açın',
   'gate.unlock.hint':
     'Bu sürücüdeki çalışma alanını açmak için parolanızı girin. Her şey bu sürücüde kalır.',
+  'gate.unlock.hint@computer':
+    'Bu bilgisayardaki çalışma alanını açmak için parolanızı girin. Her şey bu bilgisayarda ' +
+    'kalır.',
   'gate.unlock.submit': 'Kilidi aç',
   'gate.unlock.submitBusy': 'Kilit açılıyor…',
   'gate.unlock.workingCopyLost':
     'Çalışma alanının sürücüdeki çalışma dosyası silindi veya hasar gördü. Çalışma alanınız, en son ' +
     'kilitlendiği veya uygulamanın en son kapatıldığı andaki hâliyle korunuyor; o zamandan beri ' +
     'yapılan değişiklikler kayboldu.',
+  'gate.unlock.workingCopyLost@computer':
+    'Çalışma alanının bu bilgisayardaki çalışma dosyası silindi veya hasar gördü. Çalışma ' +
+    'alanınız, en son kilitlendiği veya uygulamanın en son kapatıldığı andaki hâliyle korunuyor; ' +
+    'o zamandan beri yapılan değişiklikler kayboldu.',
   'gate.unlock.sessionNotClosed':
     'HilbertRaum son kapandığında çalışma alanınız kilitlenmedi. Sürücü çıkarılmış, bilgisayarın ' +
     'elektriği kesilmiş veya uygulama zorla durdurulmuş olabilir. Çalışma alanınız en son ' +
     'kilitlendiği andaki hâliyle açılır; o zamandan beri yapılan değişiklikler varsa kayboldu. Bir ' +
     'dahaki sefere sürücüyü çıkarmadan önce HilbertRaum uygulamasını kapatın.',
+  'gate.unlock.sessionNotClosed@computer':
+    'HilbertRaum son kapandığında çalışma alanınız kilitlenmedi. Bilgisayarın elektriği kesilmiş ' +
+    'veya uygulama zorla durdurulmuş olabilir. Çalışma alanınız en son kilitlendiği andaki ' +
+    'hâliyle açılır; o zamandan beri yapılan değişiklikler varsa kayboldu. Bir dahaki sefere ' +
+    'bilgisayarı kapatmadan veya uygulamayı başlattığınız sürücüyü çıkarmadan önce HilbertRaum ' +
+    'uygulamasını kapatın.',
   'gate.unlock.sessionNotClosedFull':
     'HilbertRaum son kapandığında sürücü dolu olduğu için çalışma alanınız kilitlenemedi. Çalışma ' +
     'alanınız en son kilitlendiği andaki hâliyle açılır; o zamandan beri yapılan değişiklikler varsa ' +
     'kayboldu. Devam etmeden önce sürücüde boş alan olduğundan emin olun; aksi hâlde bir sonraki ' +
     'kilitleme de değişikliklerinizi kaydedemez.',
+  'gate.unlock.sessionNotClosedFull@computer':
+    'HilbertRaum son kapandığında bu bilgisayarda boş depolama alanı kalmadığı için çalışma ' +
+    'alanınız kilitlenemedi. Çalışma alanınız en son kilitlendiği andaki hâliyle açılır; o ' +
+    'zamandan beri yapılan değişiklikler varsa kayboldu. Devam etmeden önce bu bilgisayarda boş ' +
+    'alan olduğundan emin olun; aksi hâlde bir sonraki kilitleme de değişikliklerinizi ' +
+    'kaydedemez.',
   'gate.unlock.encryptedFileMissing':
     'Çalışma alanının şifreli dosyası sürücüde yoktu, bu yüzden HilbertRaum son oturumunuzun ' +
     'bıraktığı şifrelenmemiş kopyayı sakladı. Yeniden şifrelemek için şimdi kilidi açın, ardından ' +
     'dosyayı neyin sildiğini öğrenin (örneğin bir eşitleme veya temizleme aracı).',
+  'gate.unlock.encryptedFileMissing@computer':
+    'Çalışma alanının şifreli dosyası bu bilgisayarda yoktu, bu yüzden HilbertRaum son ' +
+    'oturumunuzun bıraktığı şifrelenmemiş kopyayı sakladı. Yeniden şifrelemek için şimdi kilidi ' +
+    'açın, ardından dosyayı neyin sildiğini öğrenin (örneğin bir eşitleme veya temizleme aracı).',
   'gate.welcome.title': 'Hoş geldiniz',
   'gate.welcome.intro':
     'Burası özel yapay zekâ çalışma alanınız. Bir yapay zekâ modeliyle sohbet edin ve ' +
     'belgeleriniz hakkında sorular sorun; hepsi bu sürücüden çalışır.',
+  'gate.welcome.intro@computer':
+    'Burası özel yapay zekâ çalışma alanınız. Bir yapay zekâ modeliyle sohbet edin ve ' +
+    'belgeleriniz hakkında sorular sorun; hepsi bu bilgisayarda çalışır.',
   'gate.welcome.stays': 'Her şey bu sürücüde kalır.',
+  'gate.welcome.stays@computer': 'Her şey bu bilgisayarda kalır.',
   'gate.welcome.staysRest': 'İnternet yok, hesap yok, izleme yok.',
   'gate.welcome.start': 'Başla',
   'gate.finishing.title': 'Her şey hazırlanıyor…',
   'gate.finishing.hint':
     'Bu sürücüde zaten neler olduğu kontrol ediliyor. Büyük bir yapay zekâ modeli dosyasının ilk ' +
     'kontrolü birkaç dakika sürebilir.',
+  'gate.finishing.hint@computer':
+    'Bu bilgisayarda zaten neler olduğu kontrol ediliyor. Büyük bir yapay zekâ modeli dosyasının ' +
+    'ilk kontrolü birkaç dakika sürebilir.',
   'gate.finishing.progress': 'Yapay zekâ modeli kontrol ediliyor ({n} / {m}): {name} – %{pct}',
   'gate.finishing.skip': 'Atla ve uygulamaya geç',
   'gate.starter.title': 'Son bir adım',
   'gate.starter.noModel':
     'Bu sürücüde henüz kurulu bir yapay zekâ modeli yok; sohbetin yanıt verebilmesi için bir ' +
+    'model gerekir. Şimdi bir model ekleyebilir veya daha sonra istediğiniz zaman Yapay zekâ ' +
+    'modeli ekranından ekleyebilirsiniz.',
+  'gate.starter.noModel@computer':
+    'Bu bilgisayarda henüz kurulu bir yapay zekâ modeli yok; sohbetin yanıt verebilmesi için bir ' +
     'model gerekir. Şimdi bir model ekleyebilir veya daha sonra istediğiniz zaman Yapay zekâ ' +
     'modeli ekranından ekleyebilirsiniz.',
   'gate.starter.optional':
@@ -2380,10 +2457,17 @@ export const tr: UiCatalog<'tr'> = {
     'Bu parola, bu sürücüdeki çalışma alanınızda bulunan her şeyi (belgeleri, sohbetleri ve ' +
     'notları) kilitler. Parola kurtarılamaz veya sıfırlanamaz; bu yüzden hatırlayacağınız bir ' +
     'parola seçin.',
+  'gate.create.hint@computer':
+    'Bu parola, bu bilgisayardaki çalışma alanınızda bulunan her şeyi (belgeleri, sohbetleri ve ' +
+    'notları) kilitler. Parola kurtarılamaz veya sıfırlanamaz; bu yüzden hatırlayacağınız bir ' +
+    'parola seçin.',
   'gate.create.plaintextToggle': 'Şifrelenmemiş geliştirici çalışma alanı kullan (şifreleme yok)',
   'gate.create.plaintextWarning':
     'Şifrelenmemiş mod, verilerinizi bu sürücüde şifrelemeden saklar. Yalnızca geliştirme için ' +
     'kullanın.',
+  'gate.create.plaintextWarning@computer':
+    'Şifrelenmemiş mod, verilerinizi bu bilgisayarda şifrelemeden saklar. Yalnızca geliştirme ' +
+    'için kullanın.',
   'gate.create.confirmPlaceholder': 'Parolayı yeniden girin',
   'gate.create.back': 'Geri',
   'gate.create.submit': 'Çalışma alanı oluştur',
@@ -2393,14 +2477,38 @@ export const tr: UiCatalog<'tr'> = {
     'HilbertRaum bu sürücüye yazamıyor, bu yüzden başlatılamadı. Sürücünün yazmaya karşı korumalı olmadığını (bazı ' +
     'USB bellekler ve SD kartlarda küçük bir kilit düğmesi bulunur) ve üzerinde klasör oluşturabildiğinizi kontrol ' +
     'edin, ardından uygulamayı yeniden başlatın.',
+  'gate.startFailed.notWritable@computer':
+    'HilbertRaum bu bilgisayardaki veri klasörüne yazamıyor, bu yüzden başlatılamadı. Kullanıcı ' +
+    'hesabınızın uygulama verileri klasöründe klasör oluşturabildiğinizi kontrol edin, ardından ' +
+    'uygulamayı yeniden başlatın.',
   'gate.startFailed.full':
     'Sürücü dolu, bu yüzden HilbertRaum başlatılamadı. Sürücüde yer açın, ardından uygulamayı yeniden başlatın.',
+  'gate.startFailed.full@computer':
+    'Bu bilgisayarda boş depolama alanı kalmadı, bu yüzden HilbertRaum başlatılamadı. Yer açın, ' +
+    'ardından uygulamayı yeniden başlatın.',
   'gate.startFailed.other':
     'HilbertRaum başlatılırken bir sorun oluştu. Sürücünün hâlâ bağlı olduğunu ve üzerine yazılabildiğini kontrol ' +
     'edin, ardından uygulamayı yeniden başlatın.',
+  'gate.startFailed.other@computer':
+    'HilbertRaum başlatılırken bir sorun oluştu. Bu bilgisayarda boş depolama alanı olduğunu ve ' +
+    'HilbertRaum’un veri klasörüne yazabildiğini kontrol edin, ardından uygulamayı yeniden ' +
+    'başlatın.',
   'gate.startFailed.help': 'Bu durum devam ederse sürücüdeki docs klasöründe bulunan sorun giderme kılavuzuna bakın.',
+  'gate.startFailed.help@computer':
+    'Bu durum devam ederse HilbertRaum dokümantasyonundaki sorun giderme kılavuzuna bakın.',
   'gate.startFailed.code': 'Hata kodu: {code}',
   'gate.startFailed.copyDetails': 'Destek için ayrıntıları kopyala',
+  'gate.place.onComputer':
+    'Çalışma alanınız HilbertRaum’u başlattığınız sürücüde değil, bu bilgisayardaki kullanıcı ' +
+    'hesabınızda.',
+  'gate.place.onComputerNew':
+    'Çalışma alanınız HilbertRaum’u başlattığınız sürücüde değil, bu bilgisayardaki kullanıcı ' +
+    'hesabınızda saklanacak.',
+  'gate.place.computerAlso':
+    'Bu bilgisayarın da kendi HilbertRaum çalışma alanı var. HilbertRaum’u bu sürücüden ' +
+    'başlattığınızda onun yerine sürücüdeki çalışma alanı açılır. Bilgisayardaki çalışma alanını ' +
+    'açmak için uygulama dosyasını bu bilgisayardaki bir klasöre, örneğin masaüstüne kopyalayın ' +
+    've uygulamayı oradan başlatın.',
   'gate.updates.link': 'Güncellemeler ve yardım…',
   'gate.updates.title': 'Güncellemeler ve yardım',
   'gate.updates.intro': 'Burada çalışma alanınızın kilidini açmadan bir güncelleme kurabilirsiniz.',
@@ -3324,6 +3432,9 @@ export const tr: UiCatalog<'tr'> = {
   'main.dialog.unsavedReview.detail':
     'Şimdi kapatırsanız bu değişiklikler kaybolur. Sürücünün hâlâ takılı olduğunu ve boş alanı ' +
     'bulunduğunu kontrol edin, ardından yeniden deneyin.',
+  'main.dialog.unsavedReview.detail@computer':
+    'Şimdi kapatırsanız bu değişiklikler kaybolur. Bu bilgisayarda boş depolama alanı olduğunu ' +
+    'kontrol edin, ardından yeniden deneyin.',
   'main.dialog.unsavedReview.tryAgain': 'Yeniden dene',
   'main.dialog.unsavedReview.keepOpen': 'Açık bırak',
   'main.dialog.unsavedReview.closeAnyway': 'Yine de kapat',
@@ -3345,6 +3456,10 @@ export const tr: UiCatalog<'tr'> = {
     'Parolanız doğru, ancak sürücüdeki çalışma alanı verileri hasarlı ve açılamadı. Parolayı ' +
     'yeniden yazmak işe yaramaz. Yeni bir çalışma alanı oluşturmayın: dosyaları olduğu gibi ' +
     'bırakın ve çalışma alanı klasörünü bir yedekten geri yükleyin.',
+  'main.workspace.vaultDamaged@computer':
+    'Parolanız doğru, ancak bu bilgisayardaki çalışma alanı verileri hasarlı ve açılamadı. ' +
+    'Parolayı yeniden yazmak işe yaramaz. Yeni bir çalışma alanı oluşturmayın: dosyaları olduğu ' +
+    'gibi bırakın ve çalışma alanı klasörünü bir yedekten geri yükleyin.',
   'main.workspace.schemaUnreadable':
     'Parolanız doğru, ancak HilbertRaum’un bu sürümü çalışma alanını okuyamıyor. Çalışma alanı büyük ' +
     'olasılıkla en son daha yeni bir sürümle kullanıldı. Çalışma alanınız değişmedi. Açmak için daha ' +
@@ -3358,29 +3473,58 @@ export const tr: UiCatalog<'tr'> = {
     'için daha yeni sürüme ihtiyacınız var. Bu sürücüde hiçbir zaman daha yeni bir sürüm ' +
     'kullanılmadıysa dosyaları olduğu gibi bırakın ve sürücüdeki docs klasöründe bulunan sorun ' +
     'giderme kılavuzuna bakın.',
+  'main.workspace.schemaUnreadableNoImport@computer':
+    'Parolanız doğru, ancak HilbertRaum’un bu sürümü çalışma alanını okuyamıyor. Çalışma alanı ' +
+    'büyük olasılıkla en son daha yeni bir sürümle kullanıldı. Çalışma alanınız değişmedi. Açmak ' +
+    'için daha yeni sürüme ihtiyacınız var. Bu bilgisayarda hiçbir zaman daha yeni bir sürüm ' +
+    'kullanılmadıysa dosyaları olduğu gibi bırakın ve HilbertRaum dokümantasyonundaki sorun ' +
+    'giderme kılavuzuna bakın.',
   'main.workspace.vaultMissing':
     'Parolanız doğru, ancak çalışma alanının şifreli dosyası sürücüde yok ve onu kurtarmak için ' +
     'hiçbir kopya kalmadı. Yeni bir çalışma alanı oluşturmayın. Dosyayı yerine koyun veya çalışma ' +
     'alanı klasörünü bir yedekten geri yükleyin.',
+  'main.workspace.vaultMissing@computer':
+    'Parolanız doğru, ancak çalışma alanının şifreli dosyası bu bilgisayarda yok ve onu ' +
+    'kurtarmak için hiçbir kopya kalmadı. Yeni bir çalışma alanı oluşturmayın. Dosyayı yerine ' +
+    'koyun veya çalışma alanı klasörünü bir yedekten geri yükleyin.',
   'main.workspace.descriptorMissing':
     'Çalışma alanınızın anahtarını tutan dosya (config/workspace.json) sürücüde yok veya okunamıyor, ' +
     'bu yüzden hiçbir parola çalışma alanını açamaz. Yeni bir çalışma alanı oluşturmayın. Dosyayı ' +
     'yerine koyun veya bir yedekten geri yükleyin.',
+  'main.workspace.descriptorMissing@computer':
+    'Çalışma alanınızın anahtarını tutan dosya (config/workspace.json) bu bilgisayarda yok veya ' +
+    'okunamıyor, bu yüzden hiçbir parola çalışma alanını açamaz. Yeni bir çalışma alanı ' +
+    'oluşturmayın. Dosyayı yerine koyun veya bir yedekten geri yükleyin.',
   'main.workspace.descriptorUnreadable':
     'Çalışma alanınızın anahtarını tutan dosya (config/workspace.json) okunamıyor ve çalışma ' +
     'alanının şifreli dosyası sürücüde yok, bu yüzden hiçbir parola çalışma alanını açamaz. Anahtar ' +
     'dosyasını silmeyin. Her iki dosyayı da bir yedekten geri yükleyin veya baştan başlamadan önce ' +
     'sorun giderme kılavuzuna bakın.',
+  'main.workspace.descriptorUnreadable@computer':
+    'Çalışma alanınızın anahtarını tutan dosya (config/workspace.json) okunamıyor ve çalışma ' +
+    'alanının şifreli dosyası bu bilgisayarda yok, bu yüzden hiçbir parola çalışma alanını ' +
+    'açamaz. Anahtar dosyasını silmeyin. Her iki dosyayı da bir yedekten geri yükleyin veya ' +
+    'baştan başlamadan önce sorun giderme kılavuzuna bakın.',
   'main.workspace.vaultOpenFailed':
     'Parolanız doğru, ancak HilbertRaum çalışma alanını açmayı tamamlayamadı. Sürücüdeki ' +
     'şifreli çalışma alanı olduğu gibi bırakıldı. Sürücüde boş alan olduğundan emin olun ve ' +
     'yeniden deneyin. Bu sorun bir güncellemeden sonra başladıysa, HilbertRaum’un önceki ' +
     'sürümü onu hâlâ açabilir.',
+  'main.workspace.vaultOpenFailed@computer':
+    'Parolanız doğru, ancak HilbertRaum çalışma alanını açmayı tamamlayamadı. Bu bilgisayardaki ' +
+    'şifreli çalışma alanı olduğu gibi bırakıldı. Bu bilgisayarda boş depolama alanı olduğundan ' +
+    'emin olun ve yeniden deneyin. Bu sorun bir güncellemeden sonra başladıysa, HilbertRaum’un ' +
+    'önceki sürümü onu hâlâ açabilir.',
   'main.workspace.recoveryBlocked':
     'Çalışma alanı henüz açılamadı: başka bir program, en yeni verilerinizi içeren bir kurtarma ' +
     'dosyasını kullanıyor. Sürücüyü tarıyor olabilecek her şeyi kapatın (virüsten koruma, arama ' +
     'dizini oluşturma, çalışma alanı klasörünü gösteren bir dosya penceresi), biraz bekleyin ve ' +
     'yeniden deneyin. Hiçbir şey kaybolmadı.',
+  'main.workspace.recoveryBlocked@computer':
+    'Çalışma alanı henüz açılamadı: başka bir program, en yeni verilerinizi içeren bir kurtarma ' +
+    'dosyasını kullanıyor. HilbertRaum’un veri klasörünü tarıyor olabilecek her şeyi kapatın ' +
+    '(virüsten koruma, arama dizini oluşturma, çalışma alanı klasörünü gösteren bir dosya ' +
+    'penceresi), biraz bekleyin ve yeniden deneyin. Hiçbir şey kaybolmadı.',
   'main.workspace.newer':
     'Bu çalışma alanı en son HilbertRaum’un daha yeni bir sürümüyle kullanıldı, bu yüzden bu sürüm ' +
     'onu açamıyor. Çalışma alanınız değişmedi. Açmak için daha yeni sürümü kurun: “Dosyadan ' +
@@ -3398,6 +3542,9 @@ export const tr: UiCatalog<'tr'> = {
   'main.workspace.exists':
     'Bu sürücüde zaten bir çalışma alanı var, bu yüzden yeni bir tane oluşturulmadı. Parolasıyla ' +
     'kilidini açın.',
+  'main.workspace.exists@computer':
+    'Bu bilgisayarda zaten bir çalışma alanı var, bu yüzden yeni bir tane oluşturulmadı. ' +
+    'Parolasıyla kilidini açın.',
   'main.workspace.plaintextNotAllowed':
     'Burada parolasız bir çalışma alanına izin verilmiyor. Çalışma alanını bunun yerine bir ' +
     'parolayla oluşturun.',
@@ -3415,6 +3562,9 @@ export const tr: UiCatalog<'tr'> = {
   'main.workspace.lockFailed':
     'Çalışma alanı kilitlenemedi; kilidi açık kalıyor ve verileriniz güvende. Sürücüde biraz yer ' +
     'açın, sonra yeniden deneyin.',
+  'main.workspace.lockFailed@computer':
+    'Çalışma alanı kilitlenemedi; kilidi açık kalıyor ve verileriniz güvende. Bu bilgisayarda ' +
+    'biraz yer açın, sonra yeniden deneyin.',
   'main.runtime.compatibilityMode':
     'Kararlılık için uyumluluk moduna geçildi. Her şey çalışmaya devam ediyor; yanıtlar biraz ' +
     'daha yavaş olabilir.',
@@ -3566,6 +3716,9 @@ export const tr: UiCatalog<'tr'> = {
   'main.download.notEnoughSpace':
     'Bu sürücüde yeterli boş alan yok (gereken: {needed}, boş alan: {free}). Sürücüde yer açın ' +
     'veya daha küçük bir model seçin.',
+  'main.download.notEnoughSpace@computer':
+    'Bu bilgisayarda yeterli boş alan yok (gereken: {needed}, boş alan: {free}). Yer açın veya ' +
+    'daha küçük bir model seçin.',
   'main.download.unknownJob': 'Bilinmeyen indirme işi.',
   'main.download.checksumMismatch':
     'İndirilen dosya beklenen sağlama toplamıyla eşleşmediği için atıldı. Yeniden deneyin.',
@@ -3578,6 +3731,9 @@ export const tr: UiCatalog<'tr'> = {
   'main.download.writeFailed':
     'Model dosyası bu sürücüye kaydedilemedi. Sürücünün dolu veya yazmaya karşı korumalı ' +
     'olmadığını kontrol edin, ardından yeniden deneyin.',
+  'main.download.writeFailed@computer':
+    'Model dosyası bu bilgisayara kaydedilemedi. Boş depolama alanı olduğunu kontrol edin, ' +
+    'ardından yeniden deneyin.',
   'main.download.resumeDiscarded':
     'Sunucu dosyanın yanlış kısmını gönderdi; bu yüzden yarım kalan indirme atıldı. Yeniden ' +
     'başlatıldığında indirme baştan başlar.',
@@ -3622,6 +3778,9 @@ export const tr: UiCatalog<'tr'> = {
   'main.engine.notEnoughSpace':
     'Bu sürücüde yeterli boş alan yok (motorun açılması için gereken: {needed}, boş alan: {free}). ' +
     'Sürücüde yer açın, ardından yeniden deneyin.',
+  'main.engine.notEnoughSpace@computer':
+    'Bu bilgisayarda yeterli boş alan yok (motorun açılması için gereken: {needed}, boş alan: ' +
+    '{free}). Yer açın, ardından yeniden deneyin.',
   'main.engine.filesInUse':
     'Motor değiştirilemedi çünkü başka bir program dosyalarından birini kullanıyor (örneğin bir ' +
     'virüs taraması). Bir dakika sonra yeniden deneyin.',
@@ -3644,6 +3803,9 @@ export const tr: UiCatalog<'tr'> = {
   'main.ocr.writeFailed':
     'OCR dosyaları bu sürücüye kaydedilemedi. Sürücünün dolu veya yazmaya karşı korumalı ' +
     'olmadığını kontrol edin, ardından yeniden deneyin.',
+  'main.ocr.writeFailed@computer':
+    'OCR dosyaları bu bilgisayara kaydedilemedi. Boş depolama alanı olduğunu kontrol edin, ' +
+    'ardından yeniden deneyin.',
   'main.ocr.downloadFailed':
     'OCR dosyaları indirilemedi. İnternet bağlantısını kontrol edin, ardından yeniden deneyin.',
   'main.ocr.checksumMismatch':
@@ -3735,9 +3897,15 @@ export const tr: UiCatalog<'tr'> = {
   'main.preflight.readOnly':
     'Bu sürücü salt okunur görünüyor, bu yüzden uygulama çalışma alanını oluşturamıyor. Farklı ' +
     'bir USB girişi deneyin veya sorun giderme kılavuzuna bakın.',
+  'main.preflight.readOnly@computer':
+    'HilbertRaum bu bilgisayardaki veri klasörüne yazamıyor, bu yüzden uygulama çalışma alanını ' +
+    'oluşturamıyor. Sorun giderme kılavuzuna bakın.',
   'main.preflight.lowSpace':
     'Bu sürücüde boş alan azaldı. Yine de devam edebilirsiniz, ancak yer açana kadar büyük ' +
     'belgeler içe aktarılamayabilir.',
+  'main.preflight.lowSpace@computer':
+    'Bu bilgisayarda boş depolama alanı azaldı. Yine de devam edebilirsiniz, ancak yer açana ' +
+    'kadar büyük belgeler içe aktarılamayabilir.',
   'main.dialog.importDocuments': 'Belgeleri içe aktar',
   'main.dialog.importFolder': 'Belge klasörü içe aktar',
   'main.dialog.exportDocument': 'Belgeyi dışa aktar',
@@ -4191,6 +4359,8 @@ export const tr: UiCatalog<'tr'> = {
   'images.history.delete.title': 'Bu görsel silinsin mi?',
   'images.history.delete.confirm': 'Görseli sil',
   'images.history.delete.body': '“{title}” ve yanıtları bu sürücüden kalıcı olarak kaldırılacak.',
+  'images.history.delete.body@computer':
+    '“{title}” ve yanıtları bu bilgisayardan kalıcı olarak kaldırılacak.',
   'images.history.total': 'Toplam: {size}',
   'images.history.clear': 'Geçmişi temizle',
   'images.history.clear.title': 'Görsel geçmişi temizlensin mi?',
@@ -4198,12 +4368,18 @@ export const tr: UiCatalog<'tr'> = {
   'images.history.clear.body':
     'Kaydedilen tüm analizler ({size}) ve saklanan görselleri bu sürücüden kalıcı olarak ' +
     'kaldırılacak.',
+  'images.history.clear.body@computer':
+    'Kaydedilen tüm analizler ({size}) ve saklanan görselleri bu bilgisayardan kalıcı olarak ' +
+    'kaldırılacak.',
   'images.history.cleared': 'Görsel geçmişi temizlendi',
   // ---- Translate screen (TranslateGemma wave, plan §2 D6, TG-4) ----
   'translate.title': 'Metin çevir',
   'translate.lead':
     'Metni yazın veya yapıştırın, dilleri seçin ve yerel olarak çevirin. Hiçbir şey bu sürücüden ' +
     'dışarı çıkmaz.',
+  'translate.lead@computer':
+    'Metni yazın veya yapıştırın, dilleri seçin ve yerel olarak çevirin. Hiçbir şey bu ' +
+    'bilgisayardan dışarı çıkmaz.',
   'translate.starting': 'Çeviri modeli hazırlanıyor…',
   'translate.avail.noModel': 'Çeviri için bu sürücüde çeviri modeli gerekir.',
   'translate.avail.hint':
