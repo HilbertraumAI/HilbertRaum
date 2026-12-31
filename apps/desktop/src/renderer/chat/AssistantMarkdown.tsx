@@ -467,8 +467,9 @@ const mdRehypePlugins = [defaultRehypePlugins.sanitize, defaultRehypePlugins.und
 // ---------------------------------------------------------------------------------------------
 // #286 — the per-code-block Copy / Save toolbar.
 //
-// WHY `pre` AND NOT `code`: Streamdown's default `pre` is literally
-// `({children}) => isValidElement(children) ? cloneElement(children, {'data-block':'true'}) : children`
+// WHY `pre` AND NOT `code`: Streamdown's default `pre` is little more than
+// `cloneElement(children, {'data-block':'true'})`, since 2.8.2 inside an unstyled <div> for its word
+// animation, which the app doesn't use
 // — it exists only to STAMP the child <code> as a block; the default `code` component then reads
 // that stamp and renders the whole `<div data-streamdown="code-block">` (header row with the
 // language + `<pre><code>` body), and renders `<code data-streamdown="inline-code">` without it.
@@ -549,8 +550,8 @@ function CodeBlockToolbar({
 }
 
 /**
- * `pre` override. With NO CodeBlockActions in context this is byte-for-byte Streamdown's default
- * (clone the child with the `data-block` stamp) — so every non-transcript consumer, inline code,
+ * `pre` override. With NO CodeBlockActions in context this only clones the child with the
+ * `data-block` stamp (Streamdown's default without its <div>) — so every non-transcript consumer, inline code,
  * and the live streaming bubble keep the exact DOM they had before #286.
  */
 function CodeBlockPre({ children }: { children?: ReactNode }): JSX.Element {

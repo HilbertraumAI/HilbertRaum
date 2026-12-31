@@ -24,14 +24,14 @@ change with:
 node scripts/generate-third-party-notices.mjs
 ```
 
-## Shipped packages (218)
+## Shipped packages (216)
 
 ```
 @floating-ui/core@1.7.5
 @floating-ui/dom@1.7.6
 @floating-ui/react-dom@2.1.8
 @floating-ui/utils@0.2.11
-@noble/hashes@2.5.0
+@noble/hashes@2.5.1
 @radix-ui/primitive@1.1.4
 @radix-ui/react-arrow@1.1.9
 @radix-ui/react-collection@1.1.9
@@ -63,8 +63,8 @@ node scripts/generate-third-party-notices.mjs
 @radix-ui/react-visually-hidden@1.2.5
 @radix-ui/rect@1.1.2
 @streamdown/math@1.1.0
-@tanstack/react-virtual@3.14.32
-@tanstack/virtual-core@3.19.17
+@tanstack/react-virtual@3.15.4
+@tanstack/virtual-core@3.22.2
 @types/debug@4.1.13
 @types/estree@1.0.9
 @types/estree-jsx@1.0.5
@@ -96,8 +96,7 @@ detect-node-es@1.1.0
 devlop@1.1.0
 dingbat-to-unicode@1.0.1
 duck@0.1.12
-entities@6.0.1
-entities@8.0.0
+entities@9.0.0
 escape-string-regexp@5.0.0
 estree-util-is-identifier-name@3.0.0
 extend@3.0.2
@@ -107,7 +106,7 @@ hast-util-from-html@2.1.0
 hast-util-from-html-isomorphic@2.0.0
 hast-util-from-parse5@8.0.3
 hast-util-parse-selector@4.0.0
-hast-util-raw@9.1.0
+hast-util-raw@9.2.2
 hast-util-sanitize@5.0.2
 hast-util-to-jsx-runtime@2.3.7
 hast-util-to-parse5@8.0.1
@@ -186,10 +185,9 @@ node-fetch@2.7.0
 opencollective-postinstall@2.0.3
 option@0.2.4
 pako@1.0.11
-papaparse@5.7.1
+papaparse@5.7.2
 parse-entities@4.0.2
-parse5@7.3.0
-parse5@8.0.1
+parse5@8.1.1
 pdfjs-dist@6.5.438
 process-nextick-args@2.0.1
 property-information@7.2.0
@@ -207,12 +205,12 @@ remark-gfm@4.0.1
 remark-parse@11.0.0
 remark-rehype@11.1.2
 remark-stringify@11.0.0
-remend@1.5.1
+remend@1.5.2
 safe-buffer@5.1.2
 scheduler@0.23.2
 setimmediate@1.0.5
 space-separated-tokens@2.0.2
-streamdown@2.8.1
+streamdown@2.8.3
 string_decoder@1.1.1
 stringify-entities@4.0.5
 style-to-object@2.0.2
@@ -373,7 +371,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### @noble/hashes@2.5.0
+### @noble/hashes@2.5.1
 
 - License: MIT
 - Author: Paul Miller (https://paulmillr.com)
@@ -1418,7 +1416,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### @tanstack/react-virtual@3.14.32
+### @tanstack/react-virtual@3.15.4
 
 - License: MIT
 - Author: Tanner Linsley
@@ -1450,7 +1448,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### @tanstack/virtual-core@3.19.17
+### @tanstack/virtual-core@3.22.2
 
 - License: MIT
 - Author: Tanner Linsley
@@ -2470,29 +2468,7 @@ ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### entities@6.0.1
-
-- License: BSD-2-Clause
-- Author: Felix Boehm <me@feedic.com>
-- Repository: git://github.com/fb55/entities
-
-#### `LICENSE`
-
-```
-Copyright (c) Felix Böhm
-All rights reserved.
-
-Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
-
-Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
-
-Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
-
-THIS IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS,
-EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-```
-
-### entities@8.0.0
+### entities@9.0.0
 
 - License: BSD-2-Clause
 - Author: Felix Boehm <me@feedic.com>
@@ -2790,7 +2766,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### hast-util-raw@9.1.0
+### hast-util-raw@9.2.2
 
 - License: MIT
 - Author: Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
@@ -6078,7 +6054,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### papaparse@5.7.1
+### papaparse@5.7.2
 
 - License: MIT
 - Author: Matthew Holt
@@ -6142,37 +6118,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### parse5@7.3.0
-
-- License: MIT
-- Author: Ivan Nikulin <ifaaan@gmail.com> (https://github.com/inikulin)
-- Repository: git://github.com/inikulin/parse5
-
-#### `LICENSE`
-
-```
-Copyright (c) 2013-2019 Ivan Nikulin (ifaaan@gmail.com, https://github.com/inikulin)
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
-```
-
-### parse5@8.0.1
+### parse5@8.1.1
 
 - License: MIT
 - Author: Ivan Nikulin <ifaaan@gmail.com> (https://github.com/inikulin)
@@ -7483,7 +7429,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### remend@1.5.1
+### remend@1.5.2
 
 - License: Apache-2.0
 - Author: Hayden Bleasel <hayden.bleasel@vercel.com>
@@ -7634,7 +7580,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### streamdown@2.8.1
+### streamdown@2.8.3
 
 - License: Apache-2.0
 - Author: Hayden Bleasel <hayden.bleasel@vercel.com>
