@@ -29,6 +29,15 @@ from its first public `1.0.0` release onward.
 Updating a drive from a file: the code is in 0.1.67, but that version carries no update key, so it can't be used there. What
 does work in 0.1.67 is told in its own section below. The ten entries about it stay as they were written before 0.1.67:
 
+### Added
+
+- **HilbertRaum asks where to keep your data when you start it from a USB stick.** On Windows, the first start of the
+  downloaded app from a stick or another drive now asks: next to the app on that drive, or in your user account on this
+  computer. If you choose the drive, HilbertRaum sets it up (its start files, guides and settings), asks you to quit and
+  start it again, and from then on your chats, documents and models are on the drive and travel with it. It overwrites
+  none of your own files there. If you already have a workspace on the computer, nothing changes and nothing is asked.
+  The choice can't be changed in the app later. On Linux and on a Mac nothing is asked yet (#1146).
+
 ### Changed
 
 - **The check every update file must pass.** This version contains the check an update file has to pass: it

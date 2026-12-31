@@ -92,6 +92,15 @@ files brought up to date), `release-written` (the drive record, S16), `cache-pru
 S18), and for **Go back** `go-back` and `content-restored` (S17). Each carries counts, versions and
 closed words only.
 
+A `reconciled` line **without an update before it**, as a rule the first line of the log, comes from
+HilbertRaum setting the drive up itself: at the first start from that drive the user chose to keep the data
+there ([`drive-layout.md`](drive-layout.md) "A drive the app sets up itself"). `failed=<n>` counts files of
+HilbertRaum's that could not be written then; the drive works without them, and the next update adds
+them. If the setup itself fails, the screen has a button of its own, **Copy details for support**: the version, the
+system, the step (`check`, `probe`, `config`, `policy`, `policy-check`, `marker`, `marker-check`) and the
+system's error code. Up to the step `marker` nothing but `config/` and small files of HilbertRaum's own is on
+the drive, and trying again is safe.
+
 **`updates/last-result.txt` lines** have the form `<code> <version> <token> [<field>…]`; the last valid
 line decides what the app shows. Codes: `applied`, `cleared` (the version was imported again after an
 attempt that failed), `fallback`, `went-back`, `incomplete`, `timeout`, `io-error`, `synced-folder`,

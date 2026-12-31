@@ -256,7 +256,7 @@ describe('a back-end start that throws answers the gate with the failure state (
   it('a throw after some channels were registered: only the failure state answers, the workspace channels are gone', async () => {
     const ctx = { trustedSenders: ANY_SENDER, workspace: workspaceStandIn({ unlocked: false }) } as unknown as AppContext
     const start = (): void => {
-      registerWorkspaceIpc(ctx) // takes getWorkspaceState, unlock, create, lock, the password change
+      registerWorkspaceIpc(ctx) // takes getWorkspaceState, unlock, create, lock, the password change, setUpDrive
       throw new TypeError('a fault in a later step')
     }
     expect(runBackendStart(start, deps)).toEqual({ cause: 'other', code: null })
@@ -266,7 +266,7 @@ describe('a back-end start that throws answers the gate with the failure state (
     // A fault keeps its message (#956: only a file error's message names paths).
     expect(failureLine(lines).fields).toMatchObject({ error: 'TypeError', message: 'a fault in a later step' })
     // How many the start had registered: support reads a late throw (a back end half started behind the card) from it.
-    expect(lines.some((l) => l.endsWith('Backend start: removed the channels the partial start had registered {"released":5}'))).toBe(true)
+    expect(lines.some((l) => l.endsWith('Backend start: removed the channels the partial start had registered {"released":6}'))).toBe(true)
   })
 
   // #1024 final round: the release takes back only what the partial start registered. A channel registered before the

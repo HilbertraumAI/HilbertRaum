@@ -28,6 +28,7 @@ import {
   workspaceFailureParams,
   type WorkspaceFailureReason
 } from '@shared/workspace-failure-keys'
+import { PlaceQuestionCard } from './PlaceQuestionCard'
 import {
   GoBackCard,
   ImportControl,
@@ -49,7 +50,8 @@ import { buttonPlace, lastAttemptText, macCacheCopyMessage, refusalMessage } fro
 // no nav rail — (1) welcome + trust framing, (2) create the password (show-password
 // toggle, honest strength hint that never blocks, paste/password managers work — WCAG
 // 3.3.8), (3) an optional starter step that only appears when no AI model is installed
-// on the drive. The UNLOCK path stays a single calm screen.
+// on the drive. The UNLOCK path stays a single calm screen. #1146: where main asks where to keep the data, that
+// question stands in place of step 1 (PlaceQuestionCard.tsx), and "Back" from step 2 leads to it again.
 //
 // Pre-unlock constraints: settings are unreadable (the gate follows the OS
 // theme only, and resolves its LANGUAGE from the localStorage mirror — i18n record
@@ -357,7 +359,7 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
     if (phase === 'password') passwordInputRef.current?.focus()
     else if (phase === 'finishing') finishingSkipRef.current?.focus()
     else if (phase === 'starter') starterPrimaryRef.current?.focus()
-    // 'welcome' keeps its CTA autoFocus (initial step).
+    // 'welcome' keeps its CTA autoFocus (initial step); the question in its place focuses its heading itself.
   }, [phase, creating])
   // App-update T6.9b F1a (lens 3 m7): the macOS notice is the whole screen and no live region says it, so its heading
   // takes the focus when it shows; a heading, so an Enter press quits nothing (ruling Q8).
@@ -686,6 +688,17 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
   }
 
   // ---- Create: the first run's welcome, finishing and starter steps ------------
+
+  if (creating && phase === 'welcome' && state.placeQuestion !== undefined) {
+    return (
+      <PlaceQuestionCard
+        question={state.placeQuestion}
+        brand={brand}
+        onComputer={() => setPhase('password')}
+        onStateChange={onStateChange}
+      />
+    )
+  }
 
   if (creating && phase === 'welcome') {
     return (
