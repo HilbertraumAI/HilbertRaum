@@ -2998,15 +2998,23 @@ screen now keeps the active chat model pinned above a compact library of alterna
   entirely, is recovered on mount (#314): the screen asks the main process which downloads still
   need the user — adopting the live job, else the most recent unresolved result — and **Dismiss**
   tells the main process too, so a dismissal made before the reload stays dismissed.
-- **A refused start is said where the user pressed.** The confirmation closes on **Start download**, and the main
-  process can still refuse (not enough free space, a file the drive's format can't hold, another download). The reason
-  stands on that model's card, in the error region right above its **Download**, until the next start or its ✕. It used
-  to go to the screen's general error banner, which stands below the whole list: 770 px below the pressed button on a
-  list of twelve models. The card can't say it when the download panel has the model's download part (**Retry
-  download**) or when the card is not rendered at that moment (filtered away, collapsed in its group): then it stands
-  right under the panel's place at the top of the library, led by the model's name. The place is settled when the
-  refusal comes, so a filter used later does not move the text. The block with the text and its button is scrolled into
-  view only as far as needed (`block: 'nearest'`), and the focus goes back to the pressed button, as before.
+- **What a card's button could not do is said where the user pressed.** The confirmation closes on **Start download**,
+  and the main process can still refuse (not enough free space, a file the drive's format can't hold, another download).
+  **Use this model**, **Restart** and **Stop runtime** can fail too (a damaged or missing file, too little memory, a
+  workspace locked meanwhile). The reason, in the main process's own words, stands on that model's card, in the card's
+  one error region right below its buttons and as wide as the card, until the next action or its ✕. Below, so the
+  pressed button stays where it is. It used to go to the screen's general error banner, which stands below the whole
+  list: about 750 px to 2,100 px below the pressed button on a list of twelve models. When the card is not rendered at
+  that moment (filtered away, collapsed in its group), or the download panel's **Retry download** was pressed, it stands
+  right under the panel's place at the top of the library, under a line that names the model. The place is settled when
+  the failure comes, so a filter used later does not move the text. The text is scrolled into view only as far as needed
+  (`block: 'nearest'`), and the focus is left as it was.
+  - **After a failed start** the model is already the chosen one, because the main process selects it before it starts
+    it. The screen does not read the list again then, so the pressed card stays put with its reason. When a later read
+    moves the card to "Your AI model", the reason goes with it and is scrolled into view again.
+  - An engine the OS refused does not make the start fail (it goes on in demo mode), so only the engine's own notice at
+    the top speaks. **Verify checksum**, **Check all model files**, **Cancel download**, the context size, the engine
+    buttons and **Try in demo mode** still use the general error banner.
 - **#933 amendment — the Performance rows say the same.** On "Models on this computer", a model on the
   drive that every start refuses reads, in place of its "not loaded" pill, "failed its file check" (a
   check found a file damaged; the card's "Can't verify") or "no checksum on record" (the card's "No
