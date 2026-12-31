@@ -13,7 +13,8 @@ import { removeTempRoot } from '../helpers/temp-roots'
 // EP-1 plan §11 — the REAL-Electron PDF smoke: the actual `printEvidencePackHtmlToPdf`
 // (bundled FROM SOURCE, not reimplemented) runs inside the locally installed Electron
 // binary, prints the CURRENT EN + DE golden pack HTML (plus, since the ZIM wave, the two
-// archive-mixed goldens — PR #294 review M11, check T04-b), and the resulting PDFs are
+// archive-mixed goldens — PR #294 review M11, check T04-b — and the two of an answer that covers
+// only a part of its documents, #1140), and the resulting PDFs are
 // verified here with the already-shipped pdfjs-dist — page count, EN/DE text sentinels
 // straight from the CURRENT catalog (P5 finalized the DE strings), pack-id + page-number
 // footer, the document outline `generateDocumentOutline` builds from the h1→h2→h3 tree,
@@ -98,6 +99,8 @@ const DE_PACK_ID = 'SMOKE-PACK-ID-DE-9a8b7c6d'
 // Chromium print + pdfjs extraction unchanged.
 const AR_EN_PACK_ID = 'SMOKE-PACK-ID-AR-EN-2b3c4d5e'
 const AR_DE_PACK_ID = 'SMOKE-PACK-ID-AR-DE-6f7a8b9c'
+const PARTIAL_EN_PACK_ID = 'SMOKE-PACK-ID-PARTIAL-EN-3c4d5e6f'
+const PARTIAL_DE_PACK_ID = 'SMOKE-PACK-ID-PARTIAL-DE-7a8b9c0d'
 const ARCHIVE_PACK_ID_EN = '5c9a7e21-4b6d-4f38-9a0c-1d2e3f4a5b6c'
 const ARCHIVE_PACK_ID_DE = '7e2d4c60-8a19-4b53-bc71-0f5a6d3e2c14'
 /** #563: the padded pack's comment size — four times what a data: URL could carry. */
@@ -192,6 +195,8 @@ let enPdf = ''
 let dePdf = ''
 let arEnPdf = ''
 let arDePdf = ''
+let partialEnPdf = ''
+let partialDePdf = ''
 let largePdf = ''
 let killOut = ''
 const inputHtml: string[] = []
@@ -199,6 +204,8 @@ let en: PdfFacts | null = null
 let de: PdfFacts | null = null
 let arEn: PdfFacts | null = null
 let arDe: PdfFacts | null = null
+let partialEn: PdfFacts | null = null
+let partialDe: PdfFacts | null = null
 let large: PdfFacts | null = null
 
 describe.skipIf(!enabled)(
@@ -239,6 +246,8 @@ describe.skipIf(!enabled)(
       const deHtml = prepare('german.html', DE_PACK_ID, 'de.html')
       const arEnHtml = prepare('archive-mixed.html', AR_EN_PACK_ID, 'archive-en.html')
       const arDeHtml = prepare('archive-mixed-de.html', AR_DE_PACK_ID, 'archive-de.html')
+      const partialEnHtml = prepare('partial-coverage.html', PARTIAL_EN_PACK_ID, 'partial-en.html')
+      const partialDeHtml = prepare('shortened-changes-de.html', PARTIAL_DE_PACK_ID, 'partial-de.html')
       // #563: the EN pack padded past 8 MB with an HTML comment — no layout cost, but a
       // response four times the size a `data:` URL could carry.
       const largeHtml = join(root, 'large.html')
@@ -256,6 +265,8 @@ describe.skipIf(!enabled)(
       dePdf = join(root, 'de.pdf')
       arEnPdf = join(root, 'archive-en.pdf')
       arDePdf = join(root, 'archive-de.pdf')
+      partialEnPdf = join(root, 'partial-en.pdf')
+      partialDePdf = join(root, 'partial-de.pdf')
       largePdf = join(root, 'large.pdf')
       killOut = join(root, 'killed.pdf')
       const resultPath = join(root, 'result.json')
@@ -288,6 +299,18 @@ describe.skipIf(!enabled)(
               htmlPath: arDeHtml,
               packId: AR_DE_PACK_ID,
               outPdfPath: arDePdf
+            },
+            {
+              name: 'partial-en',
+              htmlPath: partialEnHtml,
+              packId: PARTIAL_EN_PACK_ID,
+              outPdfPath: partialEnPdf
+            },
+            {
+              name: 'partial-de',
+              htmlPath: partialDeHtml,
+              packId: PARTIAL_DE_PACK_ID,
+              outPdfPath: partialDePdf
             },
             {
               name: 'large',
@@ -332,6 +355,8 @@ describe.skipIf(!enabled)(
       de = await readPdfFacts(dePdf)
       arEn = await readPdfFacts(arEnPdf)
       arDe = await readPdfFacts(arDePdf)
+      partialEn = await readPdfFacts(partialEnPdf)
+      partialDe = await readPdfFacts(partialDePdf)
       large = await readPdfFacts(largePdf)
       // For the record (#563 design record): time and memory per print.
       for (const r of result.results) {
@@ -470,6 +495,30 @@ describe.skipIf(!enabled)(
       expect(arDe!.outlineTitles).toContain(t('de', 'packExport.section.sources'))
     })
 
+    // #1140: the PDF is the file a reviewer passes on, so what it says about its reach is read back out of the PDF. On
+    // `.compact` for the reason above (#481).
+    it.each([
+      {
+        name: 'partial-en',
+        facts: () => partialEn!,
+        says: ['packExport.coverage.beginningOnly', 'packExport.coverage.modeBeginning', 'packExport.evidence.kindSection'],
+        language: 'en',
+        claim: /whole-document/i
+      },
+      {
+        name: 'partial-de',
+        facts: () => partialDe!,
+        says: ['packExport.coverage.beginningOnlySeveral', 'packExport.coverage.modeBeginning', 'packExport.evidence.kindSection'],
+        language: 'de',
+        claim: /Gesamtdokument/i
+      }
+    ] as const)('$name: the PDF of an answer that covers a part of its documents says so and claims no whole-document analysis (#1140)', ({ name, facts, says, language, claim }) => {
+      const job = result!.results.find((r) => r.name === name)!
+      expect(job.ok, job.error ?? '').toBe(true)
+      for (const key of says) expect(facts().compact).toContain(t(language, key).replace(/\s+/g, ''))
+      expect(facts().compact).not.toMatch(claim)
+    })
+
     it('generateTaggedPDF produced a MARKED (tagged) PDF — best-effort accessibility, never a PDF/UA claim', () => {
       // The honest scope (known-limitations.md): Electron marks the option experimental,
       // so this asserts exactly what we claim — a tagged structure exists — and no more.
@@ -503,7 +552,7 @@ describe.skipIf(!enabled)(
 
     it('#563: each print requested its page exactly once, on the print host, under its own token', () => {
       const PRINT_URL = /^hilbertraum:\/\/print\/[0-9a-f]{64}$/
-      expect(result!.results).toHaveLength(6) // every job reported: an empty list would pass the loop below
+      expect(result!.results).toHaveLength(8) // every job reported: an empty list would pass the loop below
       const tokens = new Set<string>()
       for (const job of result!.results) {
         expect(job.requests, job.name).toHaveLength(1)
@@ -514,12 +563,15 @@ describe.skipIf(!enabled)(
     })
 
     it('#563: no file under the run directory holds the pack text except the inputs this test wrote — the Electron profile included', async () => {
-      // Sentinels from the EN and DE packs, as UTF-8 bytes. The PDFs carry their text in
+      // A sentence of every pack, as UTF-8 bytes. The PDFs carry their text in
       // compressed streams; they are the outputs and are listed as such.
-      const sentinels = ['Termination requires 30 days notice.', 'Die Kündigungsfrist beträgt 30 Tage.'].map(
-        (t) => Buffer.from(t, 'utf8')
-      )
-      const outputs = [enPdf, dePdf, arEnPdf, arDePdf, largePdf]
+      const sentinels = [
+        'Termination requires 30 days notice.',
+        'Die Kündigungsfrist beträgt 30 Tage.',
+        'Partial listing of entries.',
+        'Die Kündigungsfrist wurde von 30 auf 60 Tage verlängert.'
+      ].map((t) => Buffer.from(t, 'utf8'))
+      const outputs = [enPdf, dePdf, arEnPdf, arDePdf, partialEnPdf, partialDePdf, largePdf]
       // #1020: a Chromium helper of the ended child can still hold or replace a file of the profile; the walk waits
       // for it within a bound and reads the directory again (tests/helpers/run-dir-scan.ts, with its own unit rows).
       const scan = await scanRunDir(root, {
@@ -534,8 +586,8 @@ describe.skipIf(!enabled)(
       }
       expect(scan.holders).toEqual([])
       // Positive controls: the walk reached the Electron profile and read files there (listing alone is not reading,
-      // now that a held file is left unread), and the sentinels do match what they guard (all five inputs carry the EN
-      // or the DE one).
+      // now that a held file is left unread), and the sentinels do match what they guard (every input carries
+      // one of them).
       const inProfile = (p: string): boolean => p.includes(`${sep}electron-profile${sep}`)
       expect(scan.visited.some(inProfile)).toBe(true)
       expect(scan.read.some(inProfile)).toBe(true)

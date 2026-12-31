@@ -36,6 +36,7 @@ import type { ChatMessage, ModelRuntime, RuntimeTimings } from './runtime'
 import { requestParamsForMode } from './runtime/llama'
 import { endedEarlyCause, parseEndedEarly } from './chat/ended-early'
 import { ensureCompacted } from './chat/compaction'
+import { openCodeBlockCloser } from './open-code-block'
 import { log } from './logging'
 
 /**
@@ -1495,6 +1496,11 @@ export function exportTranscript(db: Db, conversationId: string): { title: strin
     lines.push(`## ${m.role === 'user' ? 'You' : 'Assistant'} (${m.createdAt})`)
     lines.push('')
     lines.push(m.content)
+    // #1138: a reply cut or stopped inside a code block would take everything after it into the code.
+    if (m.role === 'assistant' && (m.truncated || m.endedEarly)) {
+      const closer = openCodeBlockCloser(lines.join('\n'))
+      if (closer !== null) lines.push(closer)
+    }
     if (m.citations && m.citations.length > 0) {
       lines.push('')
       lines.push('Sources:')
