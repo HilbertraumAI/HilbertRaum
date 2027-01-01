@@ -870,9 +870,10 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
     return box as HTMLElement
   }
 
-  /** Every live role or attribute inside an element, as the B3 rows read them. */
+  /** Every live role or attribute inside an element, as the B3 rows read them. A banner's region is `assertive` with and
+   *  without `role="alert"`, which it also gets when a refusal comes right after the card (`ErrorBanner.tsx`, #1093). */
   const liveIn = (el: HTMLElement): Array<string | null> =>
-    Array.from(el.querySelectorAll('[role], [aria-live]'), (n) => n.getAttribute('role') ?? n.getAttribute('aria-live'))
+    Array.from(el.querySelectorAll('[role], [aria-live]'), (n) => n.getAttribute('aria-live') ?? n.getAttribute('role'))
 
   describe('the button inside the failure banner (record §3.4 (i))', () => {
     // B2: the refusals an update can fix: a workspace from a newer version (the vault-format refusal answers
@@ -1273,7 +1274,7 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
 
     /** Every live role or attribute inside an element, as the B3 rows read them. */
     const liveInside = (el: HTMLElement): Array<string | null> =>
-      Array.from(el.querySelectorAll('[role], [aria-live]'), (n) => n.getAttribute('role') ?? n.getAttribute('aria-live'))
+      Array.from(el.querySelectorAll('[role], [aria-live]'), (n) => n.getAttribute('aria-live') ?? n.getAttribute('role'))
 
     it.each([
       ['on a Kit', true],
@@ -1714,7 +1715,7 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
       expect(screen.queryByRole('button', { name: DISCARD })).not.toBeInTheDocument()
       expect(screen.queryByRole('heading', { name: 'Prepared update' })).not.toBeInTheDocument()
       // No live element of its own: the box keeps its alert region and the import's polite region.
-      expect(liveIn(box)).toEqual(['alert', 'status'])
+      expect(liveIn(box)).toEqual(['assertive', 'status'])
     })
 
     it('the start-failure card: after this window’s import prepared an update, the offer stands under the plain line', async () => {

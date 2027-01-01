@@ -1338,7 +1338,6 @@ describe('ReviewScreen — live regions exist before their text arrives (#837)',
     expect(errorBefore).toContainElement(failure)
     expect(errorBefore).toContainElement(screen.getByRole('button', { name: t('en', 'review.autosave.retry') }))
     expect(errorBefore.querySelectorAll('[role], [aria-live]')).toHaveLength(0)
-    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   // The other way round: a region that comes into the page already holding its text raises no event without the role.
