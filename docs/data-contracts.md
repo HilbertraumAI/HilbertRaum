@@ -168,6 +168,11 @@ with the new key `main.engine.filesUnreadable`:
   opens the AI Model screen, where the model can be started again);
 - `VisionErrorCode` gained `'filesUnreadable'` (round 5; the renderer maps it to the same key, and an
   unknown code still falls back to `runtimeFailed`).
+
+#1102, a model's own file that another program holds (`architecture.md` "Engine load failures" §17):
+`TranslateErrorCode` and `VisionErrorCode` gained `'modelFileHeld'`, which the renderer maps to
+`main.models.fileHeld`. A document translation task and a dictation fail with that key's text, for the task a
+friendly task error. No stored row text was added: an audio import stores `main.engine.filesUnreadable` then.
 #634 (`rag-design.md` §12.4 "#634 amendment"): `documents.error_message` gained three
 persist-canonical English values for a search-model failure — `main.ingest.searchModelTimeout`,
 `…searchModelCannotStart`, `…searchModelFailed` (exact match, display-map translated) — and a lock

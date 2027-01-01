@@ -55,26 +55,39 @@ vi.mock('electron', () => ({
   app: { getVersion: () => '0.0.0-test' }
 }))
 
+import type { ChildProcess } from 'node:child_process'
+import { EventEmitter } from 'node:events'
 import { join } from 'node:path'
 import { maybeAutoStartActiveModel, registerModelIpc } from '../../src/main/ipc/registerModelIpc'
 import type { AppContext } from '../../src/main/services/context'
+import { E5Embedder } from '../../src/main/services/embeddings/e5'
+import { isEmbedderError } from '../../src/main/services/embeddings/errors'
 import { applyUiLanguageSetting } from '../../src/main/services/i18n'
 import { createPendingModelSwitchCounter } from '../../src/main/services/rag/device-posture'
+import { LlamaReranker } from '../../src/main/services/reranker/llama'
 import { RuntimeManager, type RuntimeStartOptions } from '../../src/main/services/runtime'
 import {
   clearModelLoadLatches,
   clearSpeculativeSuppression,
   createCpuCrashAutoRestart,
   createGpuCrashAutoFallback,
+  createSelectingRuntimeFactory,
   isSpeculativeSuppressed,
   modelLoadLatchReason
 } from '../../src/main/services/runtime/factory'
+import { createLlamaRuntime } from '../../src/main/services/runtime/llama'
 import { updateSettings } from '../../src/main/services/settings'
+import { createWhisperCliTranscriber } from '../../src/main/services/transcriber/cli'
+import { TranslationRuntime } from '../../src/main/services/translation/runtime'
+import { VisionService } from '../../src/main/services/vision'
+import { VisionRuntime } from '../../src/main/services/vision/runtime'
 import { IPC } from '../../src/shared/ipc'
 import { t } from '../../src/shared/i18n'
 import type { GpuDevice, ModelInfo } from '../../src/shared/types'
 import { tempRoot } from '../helpers/db-fixtures'
-import { within } from '../helpers/hang-budget'
+import { exitingChild, FakeChild, fakeSpawn } from '../helpers/fake-sidecar'
+import { until, within } from '../helpers/hang-budget'
+import { pngHeader } from '../helpers/image-fixtures'
 import { ANY_SENDER, invoke, type IpcHandlers } from '../helpers/ipc'
 import { ladderHarness } from '../helpers/ladder-harness'
 import { manifestsDirWith, rawManifest, sha256, writeDriveFile } from '../helpers/manifest-fixtures'
@@ -153,6 +166,35 @@ describe('a start whose model file another program holds blames nothing and says
 
     faults.byPath.clear()
     expect((await manager.start(opts)).backend).toBe('gpu')
+  })
+
+  // The same hold through the app's own server start. What that start throws decides the walk: an error of the kind the other
+  // models end with (an `EngineFilesUnreadableError`, below) sends the ladder on to the processor rungs, which read that same
+  // held file, and then to the demo runtime.
+  it('the chat model\'s server start hands the ladder the engine\'s own end, so the walk stops at the first rung', async () => {
+    const { file, opts } = drive()
+    faults.byPath.set(file, 'EBUSY')
+    const { spawn, calls: starts } = fakeSpawn(() => exitingChild(1, `${DENIED.split('last output: ')[1]}\n`))
+    const factory = createSelectingRuntimeFactory({
+      rootPath: '/root',
+      resolveBin: () => '/bin/llama-server',
+      modelExists: () => true,
+      makeLlama: (o, binPath, rung) =>
+        createLlamaRuntime(o, {
+          binPath,
+          extraArgs: rung?.extraArgs,
+          onUnexpectedExit: rung?.onUnexpectedExit,
+          spawn,
+          fetchImpl: (async () => ({ ok: false, status: 503 }) as Response) as typeof fetch,
+          findPort: async () => 51500,
+          healthIntervalMs: 1
+        }),
+      gpu: { getGpuMode: () => 'auto', probeDevices: async () => [RTX], resolveCpuBin: () => null }
+    })
+    const runtime = factory(opts)
+    expect(await outcome(runtime.start())).toBe(heldText())
+    expect(starts).toHaveLength(1)
+    expect(runtime.backend).not.toBe('mock')
   })
 
   it('a hold on the second file of a model counts like one on the first', async () => {
@@ -270,6 +312,142 @@ describe('a model file that is really broken keeps its verdict (#1102, the other
     expect(h.modelLoadFailures).toHaveLength(1)
     expect(h.failures).toEqual([]) // both sides died of the file: not the card (#312)
     expect(modelLoadLatchReason('alpha')).not.toBeNull()
+  })
+})
+
+// The other models run on the same engine and read their file the same way, but each starts its own server at the first use
+// and remembers a failed start: search, reranking and translation for the session, images for a few seconds, and the two
+// that try the card first give it up. A hold proves none of that.
+describe('a held file of a search, reranking, translation or image model (#1102)', () => {
+  type Helper = 'search' | 'reranking' | 'translation' | 'images'
+  /**
+   * One model, built as the app builds it. `use` asks it for something and answers with what its caller is told; `starts`
+   * holds the arguments of each start. The engine is refused its file at the starts `refusedAt` names (the first is 1);
+   * otherwise its server comes up and answers nothing of use: these rows are about the start.
+   */
+  function helper(
+    which: Helper,
+    refusedAt: (start: number) => boolean
+  ): { file: string; use: () => Promise<string>; starts: Array<{ args: string[] }> } {
+    const { root, file } = drive()
+    let up = false
+    let start = 0
+    const { spawn, calls: starts } = fakeSpawn(() => {
+      up = !refusedAt(++start)
+      return up ? new FakeChild() : exitingChild(1, `${DENIED.split('last output: ')[1]}\n`)
+    })
+    const fetchImpl = (async (url: string | URL) => {
+      const ok = up && String(url).endsWith('/health')
+      return { ok, status: ok ? 200 : 503, text: async () => '', body: null } as unknown as Response
+    }) as typeof fetch
+    const seams = { binPath: '/bin/llama-server', modelPath: file, spawn, fetchImpl, findPort: async () => 51500, healthIntervalMs: 1 }
+    const told = (call: Promise<unknown>): Promise<string> =>
+      call.then(
+        () => 'done',
+        (err: unknown) => (isEmbedderError(err) ? err.kind : err instanceof Error ? err.message : String(err))
+      )
+    if (which === 'search') {
+      const embedder = new E5Embedder({ id: 'e5', ...seams })
+      return { file, starts, use: () => told(embedder.embed(['a question'])) }
+    }
+    if (which === 'reranking') {
+      const reranker = new LlamaReranker({ id: 'rr', devicePosture: () => 'gpu', ...seams })
+      return { file, starts, use: () => told(reranker.rerank('a question', ['one', 'two'])) }
+    }
+    if (which === 'translation') {
+      const translator = new TranslationRuntime({ modelId: 'tr', ...seams })
+      const window = { sourceLang: 'de', targetLang: 'en', text: 'Guten Tag.' } as const
+      return { file, starts, use: () => told(translator.translate(window)) }
+    }
+    // The image model's second file is the held one: both are read at a start.
+    writeDriveFile(root, 'models/chat/projector.gguf', BODY)
+    const projectorPath = join(root, 'models', 'chat', 'projector.gguf')
+    const service = new VisionService({
+      isWorkspaceLocking: () => false,
+      checkModel: async () => 'ok',
+      getStatus: async () => ({ available: true, modelId: 'vlm', modelDisplayName: 'VLM' }),
+      createRuntime: () => new VisionRuntime({ modelId: 'vlm', ...seams, projectorPath })
+    })
+    return {
+      file: projectorPath,
+      starts,
+      use: async () => {
+        const request = { imageBytes: pngHeader(2, 2), mimeType: 'image/png' as const, question: 'What is this?' }
+        const { jobId } = service.analyze(request, { token: () => {}, done: () => {}, error: () => {} })
+        const ended = (): boolean => ['done', 'failed', 'cancelled'].includes(service.getJob(jobId).state)
+        await until(ended, 'the image job ending')
+        return String(service.getJob(jobId).error)
+      }
+    }
+  }
+
+  it.each<[Helper, () => string]>([
+    ['search', () => 'failed'], // "ran into a problem. Try again", not "check all model files"
+    ['reranking', heldText],
+    ['translation', heldText],
+    ['images', () => 'modelFileHeld']
+  ])('%s: the caller is told so, and the next use starts it as if nothing had happened', async (which, told) => {
+    const { file, use, starts } = helper(which, (start) => start === 1)
+    faults.byPath.set(file, 'EBUSY')
+    expect(await use()).toBe(told())
+    expect(starts).toHaveLength(1) // neither a second try nor the processor: every start reads that same file
+
+    faults.byPath.clear()
+    await use()
+    expect(starts).toHaveLength(2)
+    expect(starts[1]!.args).toEqual(starts[0]!.args) // on the card again, where the model runs on one
+  })
+
+  it.each<Helper>(['search', 'reranking', 'translation', 'images'])(
+    '%s: a hold that ended while the engine was on its way out costs one more attempt and nothing else',
+    async (which) => {
+      onPlatform('win32')
+      const { use, starts } = helper(which, (start) => start === 1)
+      await use()
+      expect(starts).toHaveLength(2)
+      expect(starts[1]!.args).toEqual(starts[0]!.args)
+    }
+  )
+
+  it.each<[Helper, number]>([
+    ['search', 2],
+    ['reranking', 4], // the card twice, then the processor twice
+    ['translation', 4],
+    ['images', 2]
+  ])('%s: an engine that is refused the file for good is remembered as a failed start, as before', async (which, attempts) => {
+    onPlatform('win32')
+    const { use, starts } = helper(which, () => true)
+    const first = await use()
+    expect(first).not.toBe(heldText())
+    expect(first).not.toBe('modelFileHeld')
+    expect(starts).toHaveLength(attempts)
+    await use()
+    expect(starts).toHaveLength(attempts)
+  })
+})
+
+// whisper-cli says "failed to open" with no reason and ends with exit code 3, or 10 for the second file (measured). Only the
+// file itself can tell.
+describe('a held file of the voice model (#1102)', () => {
+  it.each([
+    ['the speech model', 'models/chat/alpha.gguf'],
+    ['the model that finds the speech in a dictation', 'models/chat/vad.bin']
+  ])('%s: the recording fails with the sentence of a held model file', async (_what, rel) => {
+    const { root, file } = drive()
+    writeDriveFile(root, 'models/chat/vad.bin', BODY)
+    faults.byPath.set(join(root, ...rel.split('/')), 'EBUSY')
+    const transcriber = createWhisperCliTranscriber({
+      id: 'voice',
+      binPath: '/bin/whisper-cli',
+      modelPath: file,
+      vadModelPath: join(root, 'models', 'chat', 'vad.bin'),
+      spawnImpl: () => {
+        const child = new EventEmitter()
+        queueMicrotask(() => child.emit('close', 3, null))
+        return child as unknown as ChildProcess
+      }
+    })
+    expect(await outcome(transcriber.transcribe(join(root, 'speech.wav'), { workDir: root, vad: true }))).toBe(heldText())
   })
 })
 

@@ -794,6 +794,8 @@ const FRIENDLY_TASK_ERROR_KEYS: readonly MessageKey[] = [
   'main.engine.cannotRun',
   // #1012: …and when an engine file could not be read just now (try again in a minute).
   'main.engine.filesUnreadable',
+  // #1102: …and when another program holds the translation model's file.
+  'main.models.fileHeld',
   // #913: …and when the start check found the translation model's file damaged (the Translate
   // screen's own copy: download it again on the AI Model screen).
   'translate.err.modelDamaged',

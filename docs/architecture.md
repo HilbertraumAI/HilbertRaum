@@ -6135,14 +6135,35 @@ on NVMe; the engine ends with exit code 1 each time):
 - **Who is told.** A pressed button gets the sentence as its error. A start nobody waits for (after unlock,
   after an engine install or "Check again", after a crash) sends it to the notice bar, with the button to the AI
   Model screen.
+- **The search, reranking, translation and image models** (2027-01-01). Each starts its own server at its first use
+  and remembered a failed start: search until a lock or "Check all model files", reranking and translation until
+  that check or a restart (both gave up the graphics card first), images for their short pause. All four now start
+  through `startHelperModel`. Only when a start failed does it look at the model's files, for an image model at
+  both. A held one ends the start with `ModelFileHeldError`; a hold that has just ended gets the one extra attempt
+  of the ladder. `ModelFileHeldError` is an `EngineFilesUnreadableError`, and these four have kept that error's
+  rule since §13: no latch, no processor, and the next use starts the model as if nothing had happened.
+- **The chat ladder must never get that error from the server's start.** There the same kind means "this rung could
+  not read the engine's files, try the next one" (§13), and every lower rung reads the same held file: the walk
+  would end in the demo runtime. So `LlamaServer` throws the engine's own end as before, and the ladder looks at
+  the files itself. `model-file-held.test.ts` holds the chat start to exactly one start of the engine.
+- **The voice model** (2027-01-01). Nothing was ever latched there, but the app said "Could not transcribe that — try
+  again." After a failed run it now looks at the speech model and, for a dictation, at the model that finds the
+  speech. The engine's output could not tell: whisper-cli v1.8.6 (the pin) says "failed to open" without a reason
+  and ends with exit code 3 for the speech model (also with its first MiB locked: "failed to load model") and with
+  10 for the other one (measured on Windows 11, 2027-01-01).
+- **Who says it.** The Translate screen, a document translation, an image question and a dictation say the chat
+  model's sentence (`main.models.fileHeld`). Three places keep another one: an audio import's row says that the AI
+  engine could not read one of its files, and the search model "ran into a problem. Try again", because a stored row
+  text is one of a fixed set (`shared/persisted-messages.ts`). Reranking has no message: the answer comes without it.
 - **Not covered.**
-  - The other models (search, reranking, translation, images, voice). Their start check treats a read error as
-    "not proven damaged" and starts the engine, which then fails as for a broken file. Search, reranking and
-    translation latch that and stay off until "Check all model files" or a restart; images try again after their
-    short pause, voice at the next recording.
   - A hold by a byte lock that ends before the app looks. The engine's line is then the one of a damaged file.
+  - Two short holds in a row during one start of a search, reranking, translation or image model. The second failure
+    counts as it did before: search is off until the check, reranking and translation run on the processor until
+    the app restarts, and images wait for their short pause.
 - **Tests:** `model-file-held.test.ts` (each state of the table through the ladder and the runtime manager, the
-  extra attempt, the IPC handlers, the list, the start after unlock and the crash restarts).
+  extra attempt, the IPC handlers, the list, the start after unlock and the crash restarts; the helper models and
+  the voice model over their real classes); `translate-ipc.test.ts`, `doctasks-translation.test.ts`,
+  `dictation-ipc.test.ts`, `TranslateScreen.test.tsx` and `AnswerThread.test.tsx` for the sentence.
 
 ### §18 #1079 — a Linux processor without AVX2 is named (2026-12-31)
 

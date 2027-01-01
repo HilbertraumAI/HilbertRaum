@@ -31,6 +31,7 @@ import { createPlaintextOps } from '../../src/main/services/ingestion/plaintext-
 import { encodeWavPcm16 } from '../../src/renderer/lib/wav'
 import { t } from '../../src/shared/i18n'
 import { EngineCannotRunError, EngineFilesUnreadableError } from '../../src/main/services/runtime/engine-load'
+import { ModelFileHeldError } from '../../src/main/services/runtime/model-file-hold'
 import { WhisperPathError } from '../../src/main/services/transcriber/argv'
 import type { Transcriber, TranscribeOptions } from '../../src/main/services/transcriber'
 import type { AppContext } from '../../src/main/services/context'
@@ -408,9 +409,15 @@ describe('registerDictationIpc — voice engine refused by the OS (#530)', () =>
   it.each<[
     string,
     () => Error,
-    'main.dictation.engineCannotRun' | 'main.dictation.voiceModelPathUnsupported' | 'main.engine.filesUnreadable',
+    'main.dictation.engineCannotRun' | 'main.dictation.voiceModelPathUnsupported' | 'main.engine.filesUnreadable' | 'main.models.fileHeld',
     string
   ]>([
+    [
+      'a ModelFileHeldError rejects with the sentence of a held model file (#1102)',
+      () => new ModelFileHeldError(),
+      'main.models.fileHeld',
+      'whisper-cli'
+    ],
     [
       'an EngineFilesUnreadableError rejects with the files-unreadable copy (#1012)',
       () => new EngineFilesUnreadableError('whisper-cli'),

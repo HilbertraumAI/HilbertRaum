@@ -4,6 +4,7 @@ import type { ImageAnalyzeRequest, ImageJob, VisionErrorCode, VisionStatus } fro
 import { discoverModelManifests, mmprojPath, noManifestSources, weightPath, type ModelStartVerdict } from '../models'
 import { resolveLlamaServerPath } from '../runtime/sidecar'
 import { isEngineCannotRunError, isEngineFilesUnreadableError } from '../runtime/engine-load'
+import { isModelFileHeldError } from '../runtime/model-file-hold'
 import { log } from '../logging'
 import { getVisionStatus } from './status'
 import { VisionRuntime, VisionAnalyzeError } from './runtime'
@@ -320,7 +321,8 @@ export class VisionService {
       // #530: the OS refused to start the engine program — say so, not "pick another model".
       const engineCannotRun = isEngineCannotRunError(err)
       // #1012 code review round 5: an engine file could not be read just now — try again in a minute. The
-      // runtime does not latch it (`isStartFailed()` stays false), so no cooldown starts either.
+      // runtime does not latch it (`isStartFailed()` stays false), so no cooldown starts either. #1102: nor
+      // for a file of the model that another program holds.
       const filesUnreadable = isEngineFilesUnreadableError(err)
       if (this.runtime?.isStartFailed?.()) {
         this.runtime = null
@@ -342,7 +344,9 @@ export class VisionService {
           : engineCannotRun
             ? 'engineCannotRun'
             : filesUnreadable
-              ? 'filesUnreadable'
+              ? isModelFileHeldError(err)
+                ? 'modelFileHeld'
+                : 'filesUnreadable'
               : 'runtimeFailed',
         emit
       )

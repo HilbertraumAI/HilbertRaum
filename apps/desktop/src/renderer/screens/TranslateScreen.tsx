@@ -67,6 +67,8 @@ const ERR_KEY: Partial<Record<ClientTranslateError, MessageKey>> = {
   modelDamaged: 'translate.err.modelDamaged',
   // #1012: an engine file could not be read just now — try again in a minute (the engines' own notice).
   filesUnreadable: 'main.engine.filesUnreadable',
+  // #1102: the same for the model's own file (the chat model's sentence).
+  modelFileHeld: 'main.models.fileHeld',
   empty: 'translate.err.empty',
   sameLang: 'translate.err.sameLang',
   tooLong: 'translate.err.tooLong'

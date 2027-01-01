@@ -21,6 +21,8 @@ const ERR_KEY: Partial<Record<VisionErrorCode, MessageKey>> = {
   modelDamaged: 'images.err.modelDamaged',
   // #1012: an engine file could not be read just now — try again in a minute (the engines' own notice).
   filesUnreadable: 'main.engine.filesUnreadable',
+  // #1102: the same for a file of the model itself (the chat model's sentence).
+  modelFileHeld: 'main.models.fileHeld',
   emptyResponse: 'images.err.emptyResponse',
   emptyQuestion: 'images.err.emptyQuestion',
   timedOut: 'images.err.timedOut',
