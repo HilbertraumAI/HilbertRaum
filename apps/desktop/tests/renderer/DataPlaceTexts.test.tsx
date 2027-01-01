@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { cleanup, screen, within } from '@testing-library/react'
+import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactElement } from 'react'
 import { App } from '../../src/renderer/App'
@@ -12,10 +12,11 @@ import { DiagnosticsTab } from '../../src/renderer/screens/settings/DiagnosticsT
 import { PrivacyTab } from '../../src/renderer/screens/settings/PrivacyTab'
 import { WorkspaceGate } from '../../src/renderer/screens/WorkspaceGate'
 import { t, type UiLanguage } from '../../src/shared/i18n'
+import type { PreloadApi } from '../../src/preload'
 import { DEFAULT_SETTINGS, type DataPlaceInfo, type WorkspaceStateInfo } from '../../src/shared/types'
 import { LOCKED_ENCRYPTED_WORKSPACE, UNLOCKED_ENCRYPTED_WORKSPACE, appShellStubs, gateReadStubs } from '../helpers/app-shell'
 import { stubHomeApi } from '../helpers/home-screen'
-import { checkedSnapshot, installPerformance, office, placement } from '../helpers/performance-screen'
+import { checkedSnapshot, copiedReport, installPerformance, laptopResult, office, placement } from '../helpers/performance-screen'
 import { renderAtPlace, renderInLanguage } from '../helpers/render-language'
 import { assertNoUnexpectedApiCalls, stubApi } from '../helpers/renderer'
 import { diagnosticsEngineStubs } from '../helpers/settings-diagnostics'
@@ -130,23 +131,29 @@ describe('Settings → Privacy, "Where your data lives"', () => {
   })
 })
 
+/** The Diagnostics tab, and the calls it makes; `over` replaces an answer. */
+function diagnostics(over: Partial<PreloadApi> = {}): ReactElement {
+  stubApi(
+    diagnosticsEngineStubs({
+      getDriveStatus: vi.fn(async () => driveStatus()),
+      getRuntimeInstall: vi.fn(async () => null),
+      getSettings: vi.fn(async () => DEFAULT_SETTINGS),
+      getAppStatus: vi.fn(async () => appStatus()),
+      getRuntimeStatus: vi.fn(async () => STOPPED_RUNTIME),
+      getPerformance: vi.fn(async () => performanceSnapshot()),
+      ...over
+    })
+  )
+  return (
+    <ToastProvider>
+      <DiagnosticsTab />
+    </ToastProvider>
+  )
+}
+
 describe('Settings → Diagnostics, "Paths"', () => {
   async function rows(info: DataPlaceInfo | null, isPreparedDrive: boolean): Promise<Record<string, string>> {
-    stubApi(
-      diagnosticsEngineStubs({
-        getDriveStatus: vi.fn(async () => driveStatus({ isPreparedDrive })),
-        getRuntimeInstall: vi.fn(async () => null),
-        getSettings: vi.fn(async () => DEFAULT_SETTINGS),
-        getAppStatus: vi.fn(async () => appStatus()),
-        getRuntimeStatus: vi.fn(async () => STOPPED_RUNTIME),
-        getPerformance: vi.fn(async () => performanceSnapshot())
-      })
-    )
-    const tab = (
-      <ToastProvider>
-        <DiagnosticsTab />
-      </ToastProvider>
-    )
+    const tab = diagnostics({ getDriveStatus: vi.fn(async () => driveStatus({ isPreparedDrive })) })
     if (info === null) renderInLanguage(tab, 'en')
     else renderAtPlace(tab, info)
     await screen.findByText('X:/drive')
@@ -219,6 +226,45 @@ describe('Performance, what is about a drive that is used on several computers',
     expect(shown('perf.model.perDrive') !== null).toBe(there)
     expect(shown('perf.others.title') !== null).toBe(there)
     expect(screen.queryByText(office.cpuModel, { exact: false }) !== null).toBe(there)
+  })
+})
+
+// #812: in a language support does not read, the copied report holds the report a second time in English. The check's
+// warnings are stored in English with the drive's words, so both halves have to put them right.
+describe('a report copied in French with the data on the computer: its English half', () => {
+  const bench = laptopResult({ warnings: [t('en', 'main.benchmark.warnSlowRead', { mbps: 42 }), t('en', 'main.benchmark.warnSlowDrive')] })
+
+  it.each<[string, () => Promise<string>]>([
+    [
+      'Performance',
+      async () => {
+        installPerformance(checkedSnapshot({ current: bench }))
+        const screenUi = (
+          <ToastProvider>
+            <PerformanceScreen onNavigate={vi.fn()} />
+          </ToastProvider>
+        )
+        renderAtPlace(screenUi, ON_COMPUTER, 'fr')
+        return copiedReport(t('fr', 'perf.copy'))
+      }
+    ],
+    [
+      'Diagnostics, the hardware check',
+      async () => {
+        const copied = vi.fn<PreloadApi['copyToClipboard']>(async () => true)
+        renderAtPlace(diagnostics({ getSettings: vi.fn(async () => ({ ...DEFAULT_SETTINGS, lastBenchmark: bench })), copyToClipboard: copied }), ON_COMPUTER, 'fr')
+        const card = (await screen.findByText(bench.cpuModel, { exact: false })).closest<HTMLElement>('.card')!
+        await userEvent.click(within(card).getByRole('button', { name: t('fr', 'diag.copy') }))
+        await waitFor(() => expect(copied).toHaveBeenCalledTimes(1))
+        return copied.mock.calls[0][0]
+      }
+    ]
+  ])('%s', async (_what, copy) => {
+    const [, english] = (await copy()).split('\n--- English ---\n')
+    expect(english.split('\n').filter((line) => line.startsWith('- '))).toEqual([
+      `- ${t('en', 'main.benchmark.warnSlowRead', { mbps: 42 }, 'computer')}`,
+      `- ${t('en', 'main.benchmark.warnSlowDrive', undefined, 'computer')}`
+    ])
   })
 })
 
