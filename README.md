@@ -13,7 +13,7 @@
 [![Platform: Windows · macOS · Linux](https://img.shields.io/badge/Platform-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-informational.svg)](#what-you-need)
 [![Offline: no cloud · no telemetry](https://img.shields.io/badge/Offline-no%20cloud%20%C2%B7%20no%20telemetry-success.svg)](PRIVACY.md)
 [![Built with: Electron · React · TypeScript](https://img.shields.io/badge/Built%20with-Electron%20%C2%B7%20React%20%C2%B7%20TypeScript-2ea44f.svg)](#for-developers)
-[![Node ≥ 22.12](https://img.shields.io/badge/Node-%E2%89%A5%2022.12-339933.svg)](package.json)
+[![Node ≥ 22.18](https://img.shields.io/badge/Node-%E2%89%A5%2022.18-339933.svg)](package.json)
 
 **Quick start:** [download the latest release](../../releases/latest), install it, and the app walks you through adding the AI engine and a model.
 
@@ -142,9 +142,9 @@ for Windows, and manual release testing on real hardware.
   and the OCR language files) at about 10.4 GB; size a drive for that if you use it. Swapping
   the 8B chat model for a bigger one takes it to roughly 14 GB (14B) or 24 GB (30B-A3B MoE).
   For a portable drive, a USB-3 SSD is recommended.
-- **To build from source:** Node.js 22.12 or newer (24 recommended; 22.15+ enables the
-  `--use-system-ca` corporate-proxy workaround, and `scripts/setup-dev.{ps1,sh}` sets it
-  automatically so `npm ci` doesn't hang behind a TLS-intercepting proxy) plus Git.
+- **To build from source:** Node.js 22.18 or newer (24 recommended) plus Git. Behind a TLS-intercepting
+  corporate proxy, run `scripts/setup-dev.{ps1,sh}`: it sets Node's `--use-system-ca`, so `npm ci`
+  doesn't hang.
 - **The AI itself** is a GGUF model file plus the `llama.cpp` `llama-server` binary. Neither
   ships in this repo (licensing and size); the steps below download and verify them, or you add
   them by hand.

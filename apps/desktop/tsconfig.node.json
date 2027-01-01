@@ -1,7 +1,7 @@
 {
   // Main + preload (Node/Electron context). NO DOM lib — a browser global (document,
   // localStorage, …) leaking into the main process is a type error here.
-  // ES2024 is the floor every runtime has: Electron 45 (Node 24, Chromium 156) and Node 22.12,
+  // ES2024 is the floor every runtime has: Electron 45 (Node 24, Chromium 156) and Node 22.18,
   // the engines floor that runs the tests and out/tools. ES2025 is not (Node 22 lacks
   // Promise.try and RegExp.escape). Keep tsconfig.web.json on the same version (#550).
   "extends": "./tsconfig.base.json",

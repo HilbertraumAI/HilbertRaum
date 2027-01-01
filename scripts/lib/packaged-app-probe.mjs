@@ -21,7 +21,7 @@
 //
 // OCR runs when <drive-root>/ocr holds deu/eng.traineddata.gz BEFORE the app started: a JPEG "scan"
 // drawn on a canvas in the app's own page must be read back (and --scan, when given). Each check
-// prints PASS / FAIL / SKIP; the exit code is the number of FAILs. Node >= 22.12 (global fetch +
+// prints PASS / FAIL / SKIP; the exit code is the number of FAILs. Node >= 22.18 (global fetch +
 // WebSocket); the fixture PDFs come from apps/desktop/tests/helpers/fixtures.ts via a child
 // `node --experimental-strip-types`.
 import { execFileSync, execSync } from 'node:child_process'

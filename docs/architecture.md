@@ -16901,8 +16901,8 @@ PR on top of Dependabot's commit. What the review found, none of it visible to C
   Filed as #554 and #555 and fixed in PR #556: each re-checks `signal.aborted` after the await,
   and each regression test lands the abort in the gap by ordering, not by a timer.
 - **#550: the `lib` is ES2024 in both programs.** Every runtime has ES2024: Electron 43 (Node 24,
-  Chromium 150) and Node 22.12, the engines floor that runs the tests and `out/tools`. ES2025 is
-  not available everywhere (Node 22 lacks `Promise.try` and `RegExp.escape`). With type-fest's
+  Chromium 150) and Node 22.12, then the engines floor (22.18 since #1063), which runs the tests and
+  `out/tools`. ES2025 is not available everywhere (Node 22 lacks `Promise.try` and `RegExp.escape`). With type-fest's
   `esnext` reference removed, as streamdown 2.6's tree removes it, ES2022 gives exactly the three
   `isWellFormed` errors and ES2024 gives none, in both programs. Until streamdown 2.6 lands, the web
   program still gets `esnext` by accident. Taking 2.6 (`@dependabot unignore streamdown`, then
@@ -18493,7 +18493,7 @@ under `ELECTRON_RUN_AS_NODE`, loopback only):
   `fingerprint256`, so every default certificate stays as it was and a connection that verified
   before still does. When nothing new is left, the list is not touched. It reads both `tls`
   functions off the module at the call rather than importing them by name, so on a Node without
-  them (the repo's floor is 22.12) the call fails and is caught instead of every module that
+  them (the repo's floor is 22.18) the call fails and is caught instead of every module that
   imports `assets.ts` failing to load.
 - It is **lazy**. Its one caller is `downloadToFile` (`assets.ts`), after the URL check and before
   the request. Every in-app downloader (models, the AI engine, the knowledge-pack tools, the OCR
