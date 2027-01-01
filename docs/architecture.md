@@ -18068,11 +18068,16 @@ _2026-12-20, branch `fix/1112-unlink-held-files`. Code that ships removes files 
   `runtime-download.ts`): `<os>` and `cpu` before its own recovery, so that a whole `.old` can move back; `.download`
   before its `mkdir`; `<os>@<P>` and its `cpu` right before the entry there is removed; the `cpu` of a copy before that
   copy is deleted; `<os>.new` and `<os>.old` as the stage and the swap reach them.
-  - *Dead* is only what `stat` answers ENOENT for. A link that leads anywhere stays, and so does one that runs in a circle
-    or to a place that gives another answer. What a swap or the removal row does with a link that works is unchanged.
+  - *Dead* is only what `stat` answers ENOENT for (measured): a target that is gone, a drive letter that this computer does
+    not have (a link on a stick that names the stick by its letter, on another computer), and on Windows a junction whose
+    target is a file now (the file stays). A link that leads anywhere stays, and so does one with any other answer
+    (measured: a circle, access denied, a drive without a medium, a share that is not there); there the install stops as
+    before. What a swap or the removal row does with a link that works is unchanged.
   - The link goes by its own name, `unlink` and then a plain `rmdir`; a `cpu` only inside a real folder, never through a
     link.
-  - A link to a disk that is not connected counts as dead: the install the user asked for needs its name.
+  - A link to a disk that is not connected counts as dead: the install the user asked for needs its name. At `<os>` and
+    `cpu` it goes before the download, so it is gone also when the install then fails or is cancelled. The app's log
+    names the folder, not the path or the target.
   - The start frees only the `cpu` of a leftover copy it deletes. A dead link at `<os>` that `lstat` cannot see leaves a
     cut-off swap as it is until the next install.
 - **Left.** Node's asynchronous `rm` stops at a refused link on Windows (measured), but its set for macOS and Linux still

@@ -1347,9 +1347,14 @@ password recovery — are documented in
   - a Windows junction whose target is named by its volume and is gone looks like "nothing there" to the app: an engine
     folder that holds one is not removed by the asynchronous `rm`, and the next engine install then says that files are in
     use, until somebody removes the junction by hand with `rmdir`. At the names the installer uses itself (`<os>`, its
-    `cpu`, `<os>@<version>` and their temporary folders) no dead link stops an install;
-  - an engine install removes a dead link at those names, also one whose target lies on a disk that is only not connected
-    at that moment. HilbertRaum makes no such links itself.
+    `cpu`, `<os>@<version>` and their temporary folders) no dead link stops an install, but for one at `cpu` when
+    `<os>` is itself a link that works: nothing is removed through a link;
+  - an engine install removes a dead link at those names. Dead is a link for whose target the system answers "no such file
+    or folder": the folder is gone, its disk is not connected, or the link names a drive letter that this computer does
+    not have (a link on a stick that names the stick by its letter, on another computer); on Windows also a junction whose
+    target is a file now (the file stays). At `<os>` and its `cpu` the link goes before the download, so it is gone also
+    when the install then fails or is cancelled; the app's log says so. With any other answer, such as "access denied",
+    the link stays and the install stops there as before. HilbertRaum makes no such links itself.
 - Sidecar port selection has a small TOCTOU window between `findFreePort()` and the spawn.
   `LlamaServer.start` retries a bind-class immediate exit ONCE on a fresh port (REL-1), and a
   transient bind race no longer arms the embedder/reranker start-latch (F4/F7) — so a single port
