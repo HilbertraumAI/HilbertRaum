@@ -54,8 +54,11 @@ function breadthOf(coverage: CoverageInfo, severalDocuments: boolean): Breadth {
     return { tone: 'neutral', icon: '◐', textKey: 'coverage.relevance' }
   }
   if (mode === 'capped') {
-    if (!coverage.truncated) return { tone: 'neutral', icon: '○', textKey: 'coverage.capped.whole' }
-    // A comparison reads two documents, and the cut can have left one of them whole.
+    // A comparison reads two documents, and a cut can have left one of them whole.
+    if (!coverage.truncated) {
+      const textKey = severalDocuments ? 'coverage.capped.wholeSeveral' : 'coverage.capped.whole'
+      return { tone: 'neutral', icon: '○', textKey }
+    }
     const textKey = severalDocuments ? 'coverage.capped.beginningSeveral' : 'coverage.capped.beginning'
     return { tone: 'warning', icon: '◔', textKey }
   }

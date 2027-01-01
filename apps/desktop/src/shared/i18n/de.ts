@@ -851,6 +851,7 @@ export const de: Record<keyof typeof en, string> = {
   'coverage.capped.whole': 'Deckt das ganze Dokument ab',
   'coverage.capped.beginning': 'Deckt den Anfang des Dokuments ab',
   'coverage.capped.beginningSeveral': 'Deckt nicht alle Dokumente vollständig ab',
+  'coverage.capped.wholeSeveral': 'Deckt alle Dokumente vollständig ab',
   'coverage.tree.whole': 'Deckt das ganze Dokument ab (tief indexiert)',
   'coverage.tree.beginning': 'Deckt den Anfang des Dokuments ab — es war zu groß, um es vollständig zu lesen',
   'coverage.tree.partial': 'Tiefenindex läuft — {covered} von {total} Abschnitten',

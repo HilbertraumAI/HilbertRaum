@@ -856,6 +856,7 @@ export const en = {
   'coverage.capped.beginning': 'Covers the beginning of the document',
   // The same when the sources name more than one document (a comparison): `review.evidence.captionBeginningSeveral` in short.
   'coverage.capped.beginningSeveral': 'Does not fully cover all of the documents',
+  'coverage.capped.wholeSeveral': 'Fully covers all of the documents',
   'coverage.tree.whole': 'Covers the whole document (deeply indexed)',
   'coverage.tree.beginning': 'Covers the beginning of the document — it was too large to read in full',
   'coverage.tree.partial': 'Deep index in progress — {covered} of {total} sections',

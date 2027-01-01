@@ -220,14 +220,15 @@ describe('Transcript — a grounded answer is labelled relevance-based', () => {
     expect(screen.queryByText(t('en', 'coverage.relevance'))).not.toBeInTheDocument()
   })
 
-  // An answer that compares two documents and covers only a part: "the beginning of the document" would name one of
-  // the two. They are told apart by their stored ids, because two versions often share a title. The rows are the
-  // coverage the app stores for a shortened list of changes, for two documents read side by side, and for one document.
+  // Under an answer that compares two documents, "the document" would name one of the two. They are told apart by their
+  // stored ids, because two versions often share a title. The rows are the coverage the app stores for a shortened and
+  // for a complete list of changes, for two documents read side by side, and for one document.
   it.each<[string, 'en' | 'de', Partial<CoverageInfo>, [string, string], string]>([
     ['a shortened list of changes', 'en', { chunksCovered: 80, chunksTotal: 80 }, ['d1', 'd2'], 'Does not fully cover all of the documents'],
     ['two documents, one of them cut', 'de', { chunksCovered: 3, chunksTotal: 9, labelledExcerpts: true }, ['d1', 'd2'], 'Deckt nicht alle Dokumente vollständig ab'],
+    ['a complete list of changes', 'en', { chunksCovered: 80, chunksTotal: 80, truncated: false }, ['d1', 'd2'], 'Fully covers all of the documents'],
     ['one long document', 'en', { chunksCovered: 40, chunksTotal: 40 }, ['d1', 'd1'], 'Covers the beginning of the document']
-  ])('the label of an answer that covers only a part names as many documents as its sources: %s (%s)', (_what, lang, coverage, ids, label) => {
+  ])('the label names one document only when the sources are from one: %s (%s)', (_what, lang, coverage, ids, label) => {
     renderTranscript(
       {
         messages: [

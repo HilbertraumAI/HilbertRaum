@@ -865,6 +865,7 @@ export const ru: UiCatalog<'ru'> = {
   'coverage.capped.whole': 'Охватывает весь документ',
   'coverage.capped.beginning': 'Охватывает начало документа',
   'coverage.capped.beginningSeveral': 'Охватывает не все документы целиком',
+  'coverage.capped.wholeSeveral': 'Охватывает все документы целиком',
   'coverage.tree.whole': 'Охватывает весь документ (глубокий индекс)',
   'coverage.tree.beginning':
     'Охватывает начало документа — он слишком велик, чтобы прочитать его целиком',

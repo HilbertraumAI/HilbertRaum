@@ -765,6 +765,7 @@ export const tr: UiCatalog<'tr'> = {
   'coverage.capped.whole': 'Belgenin tamamını kapsar',
   'coverage.capped.beginning': 'Belgenin başını kapsar',
   'coverage.capped.beginningSeveral': 'Belgelerin tümünü tam olarak kapsamaz',
+  'coverage.capped.wholeSeveral': 'Belgelerin tümünü tam olarak kapsar',
   'coverage.tree.whole': 'Belgenin tamamını kapsar (derin dizin üzerinden)',
   'coverage.tree.beginning': 'Belgenin başını kapsar; belge tamamen okunamayacak kadar büyüktü',
   'coverage.tree.partial': 'Derin dizin oluşturuluyor: {covered} / {total} bölüm',

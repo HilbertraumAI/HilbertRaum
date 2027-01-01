@@ -1713,15 +1713,16 @@ floor), and so does `buildCompareWholeDocPrompt`. Their answers cited `[S2]` inl
 a marker, and the evidence review called the sources provenance and linked nothing. Those two branches of
 `generateGroundedAnswer` now stamp `CoverageInfo.labelledExcerpts: true`; `SourcesDisclosure` renders such
 an answer with the relevance framing ("Sources (N)", `[Sn]` on every card), still capped at 24 cards
-because a large window can read a few dozen sections; the meter keeps "Covers the whole document"; the
+because a large window can read a few dozen sections; the meter keeps its breadth label; the
 evidence snapshot makes the sources direct excerpts (§16.1). The flag is honoured for `capped` only. The
 map-reduce rescues, the tree and the diff compare (which shows change lines, not sections) never set it,
 and answers persisted before #643 keep their provenance rendering (no migration).
 
-**A comparison that covers only a part names no single document (2027-01-01).** The meter said "Covers the beginning
-of the document" under every cut `capped` answer, also under one that compares two documents. With more than one
-document among the sources it now says "Does not fully cover all of the documents" (`coverage.capped.beginningSeveral`),
-the review's caption in short, in the chat and in the review's summary. Nothing new is stored: the documents are
+**The label under a comparison names no single document (2027-01-01).** The meter said "Covers the whole document" or,
+when the answer was cut, "Covers the beginning of the document", also under an answer that compares two documents. With
+more than one document among the sources it now says "Fully covers all of the documents"
+(`coverage.capped.wholeSeveral`) or "Does not fully cover all of the documents" (`coverage.capped.beginningSeveral`, the
+review's caption in short), in the chat and in the review's summary. Nothing new is stored: the documents are
 counted from the citations (`citesSeveralDocuments`, the rule of §16.3), so older answers get it too. "The beginning"
 would not be right for both forms of a comparison: with both documents read side by side, one of them can be there in
 full; with a shortened list of changes both were compared in full, and the changes after the last listed one (at most

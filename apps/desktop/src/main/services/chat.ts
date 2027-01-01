@@ -1456,7 +1456,7 @@ function coverageNote(coverage: CoverageInfo, severalDocuments: boolean): string
     return chunksTotal > 0 ? `based on ${sections}` : 'based on the most relevant passages, not the whole document'
   }
   if (mode === 'capped') {
-    if (!truncated) return 'covers the whole document'
+    if (!truncated) return severalDocuments ? 'fully covers all of the documents' : 'covers the whole document'
     return severalDocuments ? 'does not fully cover all of the documents' : 'covers only the beginning of the document'
   }
   if (mode === 'extract') {
