@@ -308,9 +308,13 @@ export interface CaseEvent {
   park?: { at: 'first-out-move' | 'after-move'; from?: string; to?: string }
   unreadable?: { path: string; until: string }[]
   note?: string
-  /** The script started twice (one event; bash; T7.0c), with `sync` making both instances meet at one `mkdir`. */
+  /** The script started twice, or three times (one event; bash; T7.0c), with `sync` holding the instances at a point of the lock. */
   instances?: number
-  sync?: { op: 'create'; path: string; note?: string }
+  /**
+   * `create`: both instances meet at their first `mkdir` of `path` (T7.0c). `put-back` (#1156): instance 2 renames away
+   * the fresh owner instance 1 has just put into the lock folder `path`, and keeps it `until` a named point (StubTakeover).
+   */
+  sync?: { op: 'create' | 'put-back'; path: string; until?: StubTakeover['until']; note?: string }
   /**
    * `<n>s` (T7.0e round 3, PA-1; start files, every twin): rule 1's apply-recorder lives on for that time after it
    * recorded; the start file must have ended before it ends.
@@ -327,7 +331,7 @@ export interface BeforeLock {
 }
 /** A log line; `{text, time: 'empty'}` (T7.0e S8, sh and command) is the text, one space and `t=` with nothing after it. */
 export type LogEntry = string | { byTwin: Record<string, string>; nAtLeast?: number } | { anyOrder: string[] } | { text: string; time: 'empty' }
-/** `log` with `event.instances: 2` (T7.0c): the one instance's lines in order, the other's exactly one of `anyOf`. */
+/** `log` with `event.instances` (T7.0c): the one instance's lines in order, the others' (of three: the two others' in one sequence) exactly one of `anyOf`. */
 export interface InstancesLog {
   instances: { one: string[]; other: { anyOf: string[][] } }
 }
@@ -1511,7 +1515,7 @@ export const KEYS_BY_PLACE: Record<string, readonly string[]> = {
   attribute: ['path', 'readOnly'],
   running: ['path', 'note'],
   park: ['at', 'from', 'to'],
-  sync: ['op', 'path', 'note'],
+  sync: ['op', 'path', 'until', 'note'],
   unreadable: ['path', 'until'],
   expect: ['state', 'log', 'lastResult', 'started', 'startedEnv', 'exit', 'budgetUsed', 'after', 'printed', 'pick'],
   'log{}': ['byTwin', 'nAtLeast', 'anyOrder', 'text', 'time'],
@@ -1704,6 +1708,14 @@ export function lintCase(suite: Suite, c: Case, twin: CaseTwin): string[] {
       if (s.event.park || s.event.sync || s.event.instances || s.event.lockHolder || s.event.endAfter || s.event.run) say('beforeLock with park, sync, instances, lockHolder, endAfter or a start file: the apply is held one way')
       for (const u of bl.unreadable ?? []) if (typeof u.path !== 'string' || !(u.until === 'end' || /^[1-9]\d*s$/.test(u.until))) say(`a beforeLock unreadable the harness cannot make: ${JSON.stringify(u)}`)
     }
+    // #1156: a put-back names its point, and is held by stubs of its own; only `third-takes` needs the third instance.
+    const sy = s.event.sync
+    if (sy !== undefined) {
+      const want = sy.op === 'create' ? 2 : sy.until === 'third-takes' ? 3 : 2
+      if (sy.op === 'create' ? sy.until !== undefined : sy.op !== 'put-back' || !(KNOWN_PUT_BACKS as readonly (string | undefined)[]).includes(sy.until)) say(`a sync the harness cannot make: ${JSON.stringify(sy)}`)
+      if (s.event.instances !== want) say(`this sync needs event.instances: ${want}`)
+      if (sy.op === 'put-back' && (s.event.faults || s.event.park)) say('a put-back sync with faults or park: mv, mkdir and rm are stubbed one way')
+    }
     if (s.expect.state !== undefined && !(KNOWN_STATES as readonly string[]).includes(s.expect.state)) say(`an end the schemas do not name: ${s.expect.state}`)
   }
   if (c.but !== undefined && (c.expect !== undefined || c.sameAs === undefined)) say("but without sameAs, or beside the case's own expect")
@@ -1775,7 +1787,7 @@ export function lintCase(suite: Suite, c: Case, twin: CaseTwin): string[] {
   for (const s of steps) {
     const x = s.expect
     for (const p of Object.values(x.after?.paths ?? {})) if (p.is && !suite.drive.stands[p.is]) say(`after names no stand-in ${p.is}`)
-    if (x.log !== undefined && !Array.isArray(x.log) && !(s.event.instances === 2)) say('log by instances without event.instances: 2')
+    if (x.log !== undefined && !Array.isArray(x.log) && !((s.event.instances ?? 1) > 1)) say('log by instances without event.instances')
     for (const l of Array.isArray(x.log) ? x.log : []) {
       if (typeof l === 'object' && 'byTwin' in l && l.byTwin[key] === undefined && !(key !== 'cmd' && l.byTwin.bash !== undefined)) say(`a log byTwin without ${key}`)
       // T7.0e S8: a line with an empty time field, bash's (cmd's lines carry `d="…"`).
@@ -2642,6 +2654,101 @@ interface CountedFault {
 /** Where a stub holds the run (T7.0c `park`): the first out-move (before it), or right after a named move. */
 export type StubPark = { at: 'first-out-move' } | { at: 'after-move'; from: string; to: string }
 
+/**
+ * #1156, `event.sync.op: "put-back"`: where the stubs of mv, mkdir and rm hold the instances on one stale lock folder
+ * (`folder`). Instance 1 wins the takeover; instance 2 has judged the same stale owner before, renames instance 1's fresh
+ * owner away, and so makes its read-back miss it. Instance 2 then puts it back only
+ * - `next-turn`: once instance 1 has missed it and asks for the folder again (it finds its owner at that look),
+ * - `marker`: once instance 1 has also looked again, found no owner and left its marker (it finds it a second later),
+ * - `third-takes`: once instance 3, started in the meantime, has looked twice, found no owner and is about to rename the
+ *   folder away. Instance 3 does that when instance 1 has found its owner and removes its first name in the folder, or
+ *   has ended; instance 1 goes on after it.
+ */
+export interface StubTakeover {
+  folder: string
+  until: 'next-turn' | 'marker' | 'third-takes'
+  /** Each wait's ceiling, in seconds (the harness's own `waitMs`, at least 15 s). */
+  waitS: number
+}
+export const KNOWN_PUT_BACKS = ['next-turn', 'marker', 'third-takes'] as const satisfies readonly StubTakeover['until'][]
+
+/**
+ * The stub lines of StubTakeover. The instances tell each other what they have reached by files at $HRH_SYNC (outside
+ * the drive). A wait ends after `waitS` seconds by the clock; it then writes what never came to $HRH_SYNC.missed, which ends every
+ * other wait too and fails the row (step), as does a put-back that never came.
+ */
+function takeoverLines(name: 'mv' | 'mkdir' | 'rm', k: StubTakeover): string[] {
+  const head = [
+    `hrh_lock="$hrh_root"/${shq(k.folder)}`,
+    'hrh_at() {',
+    '  case "$1" in',
+    '    1.marked) local m; for m in "$hrh_lock"/seen.*; do if [ -e "$m" ]; then return 0; fi; done; return 1 ;;',
+    '    1.removing) if [ -e "$HRH_SYNC.$1" ]; then return 0; fi; ! kill -0 "$(cat "$HRH_SYNC.1.installed")" 2>/dev/null ;;',
+    '    *) [ -e "$HRH_SYNC.$1" ] ;;',
+    '  esac',
+    '}',
+    'hrh_for() {',
+    '  local w=$SECONDS',
+    '  until hrh_at "$1"; do',
+    '    if [ -e "$HRH_SYNC.missed" ]; then return 0; fi',
+    `    if [ "$((SECONDS - w))" -ge ${k.waitS} ]; then echo "$1" > "$HRH_SYNC.missed"; return 0; fi`,
+    '    sleep 0.02',
+    '  done',
+    '}'
+  ]
+  if (name === 'mkdir') {
+    return [
+      ...head,
+      'if [ "$hrh_n" -gt 0 ] && [ "$(hrh_place "${hrh_ops[0]}")" = "$hrh_lock" ]; then',
+      '  case "$HRH_INSTANCE" in',
+      // Instance 1 after its missed read-back.
+      `    1) if [ -e "$HRH_SYNC.1.installed" ]; then : > "$HRH_SYNC.1.asked"${k.until === 'marker' ? '' : '; hrh_for 2.putback'}; fi ;;`,
+      // Instance 3 first looks while the owner is away.
+      '    3) hrh_for 2.caught ;;',
+      '  esac',
+      'fi'
+    ]
+  }
+  if (name === 'rm') {
+    return [
+      ...head,
+      'if [ "$HRH_INSTANCE" = 1 ] && [ -e "$HRH_SYNC.1.installed" ] && [ ! -e "$HRH_SYNC.1.removing" ]; then',
+      '  for hrh_s in "${hrh_ops[@]}"; do',
+      '    case "$(hrh_place "$hrh_s")" in "$hrh_lock"/*) : > "$HRH_SYNC.1.removing"; hrh_for 3.taken; break ;; esac',
+      '  done',
+      'fi'
+    ]
+  }
+  return [
+    ...head,
+    'hrh_what=other',
+    'if [ "$hrh_n" = 2 ]; then',
+    '  case "$(hrh_place "${hrh_ops[0]}")>$(hrh_place "$hrh_last")" in',
+    '    "$hrh_lock/owner>$hrh_lock/owner."*) hrh_what=catch ;;',
+    '    "$hrh_lock/owner."*".new>$hrh_lock/owner") hrh_what=install ;;',
+    '    "$hrh_lock/owner."*">$hrh_lock/owner") hrh_what=putback ;;',
+    '    "$hrh_lock>$hrh_lock."*) hrh_what=folder ;;',
+    '  esac',
+    'fi',
+    'case "$HRH_INSTANCE.$hrh_what" in',
+    '  1.catch) hrh_for 2.judged ;;',
+    '  2.catch) : > "$HRH_SYNC.2.judged"; hrh_for 1.installed ;;',
+    `  2.putback) hrh_for ${k.until === 'next-turn' ? '1.asked' : k.until === 'marker' ? '1.marked' : '3.taking'} ;;`,
+    '  3.folder) : > "$HRH_SYNC.3.taking"; hrh_for 1.removing ;;',
+    'esac',
+    '"$hrh_real" "$@"',
+    'hrh_rc=$?',
+    'case "$HRH_INSTANCE.$hrh_what" in',
+    // The caller is the script itself (`command mv`): its number says whether instance 1 still runs.
+    '  1.install) echo "$PPID" > "$HRH_SYNC.1.installed"; hrh_for 2.caught ;;',
+    '  2.catch) : > "$HRH_SYNC.2.caught" ;;',
+    '  2.putback) : > "$HRH_SYNC.2.putback" ;;',
+    '  3.folder) : > "$HRH_SYNC.3.taken" ;;',
+    'esac',
+    'exit "$hrh_rc"'
+  ]
+}
+
 const shq = (s: string): string => `'${s.replace(/'/g, "'\\''")}'`
 
 /**
@@ -2691,7 +2798,7 @@ export function writeChmodStub(bash: string, dir: string, places: string[]): voi
  * into updates/previous waits at the gate `$HRH_GATE` until the row ends it (CF-20): it creates `$HRH_GATE.started`, then
  * waits for `$HRH_GATE.go`, which no row writes.
  */
-export function writeBashStub(bash: string, dir: string, name: 'mv' | 'rm' | 'rmdir' | 'cp' | 'mkdir', opts: { fail: StubFault[]; park?: boolean | StubPark; sync?: string; lockGate?: string }): void {
+export function writeBashStub(bash: string, dir: string, name: 'mv' | 'rm' | 'rmdir' | 'cp' | 'mkdir', opts: { fail: StubFault[]; park?: boolean | StubPark; sync?: string; lockGate?: string; takeover?: StubTakeover }): void {
   const real = (spawnSync(bash, ['-c', `command -v ${name}`], { encoding: 'utf8', stdio: NO_STDIN, windowsHide: true }).stdout ?? '').trim()
   if (!real) throw new Error(`no ${name} for the stub to hand on to`)
   // rm and rmdir name only sources; mkdir names only the folders it makes (the sync's place, never a fault's).
@@ -2860,6 +2967,7 @@ export function writeBashStub(bash: string, dir: string, name: 'mv' | 'rm' | 'rm
           'done'
         ]
       : []),
+    ...(opts.takeover !== undefined && (name === 'mv' || name === 'mkdir' || name === 'rm') ? takeoverLines(name, opts.takeover) : []),
     'exec "$hrh_real" "$@"',
     ''
   ]
@@ -4829,8 +4937,8 @@ class CaseRun {
     const startFolder = this.journal ? null : this.startFolderNow(ev)
     const t0 = Date.now()
     this.runStart = t0
-    // `event.instances: 2` (T7.0c, bash): the script started twice, one event; each instance knows its number only for the
-    // harness's mkdir stub (HRH_INSTANCE), which no script reads.
+    // `event.instances` (T7.0c, bash): the script started two or three times, one event; each instance knows its number
+    // only for the harness's stubs (HRH_INSTANCE), which no script reads.
     const instances = ev.instances ?? 1
     const all: Spawned[] = []
     for (let i = 1; i <= instances; i++) {
@@ -4872,10 +4980,10 @@ class CaseRun {
         if (leader !== null && isAlive(leader)) this.problems.push(`bash.sessionLeader: the start file (pid ${leader}), its session's leader, still ran when script(1) ended`)
       }
       if (exit === 'timeout') this.problems.push(`the script did not end within ${this.hn.opts.childMs} ms (killed)`)
-      for (const other of all.slice(1)) {
+      for (const [i, other] of all.slice(1).entries()) {
         const e = await waitExit(other, this.hn.opts.childMs)
-        if (e === 'timeout') this.problems.push(`instance 2 did not end within ${this.hn.opts.childMs} ms (killed)`)
-        this.note(`instance 2: exit ${String(e)}`)
+        if (e === 'timeout') this.problems.push(`instance ${i + 2} did not end within ${this.hn.opts.childMs} ms (killed)`)
+        this.note(`instance ${i + 2}: exit ${String(e)}`)
       }
     }
     const elapsed = Date.now() - t0
@@ -4897,6 +5005,13 @@ class CaseRun {
       if ((await ch.took) === null) missed.push({ rel: ch.rel, target: ch.target, seen: await ch.seen })
     }
     if (ev.sync && fs.existsSync(join(this.dir, 'sync.nomeet'))) this.skipped ??= `no meeting: the two instances did not both ask for ${ev.sync.path} within 5 s (event.sync)`
+    // #1156: the put-back's means took only when no wait ran out and the caught owner went back; else the run proves
+    // nothing about the two starts, and the row fails (never a skip: every step of the schedule is the script's own).
+    if (ev.sync?.op === 'put-back') {
+      const at = (f: string): string => join(this.dir, `sync.${f}`)
+      if (fs.existsSync(at('missed'))) this.problems.push(`event.sync put-back: ${fs.readFileSync(at('missed'), 'utf8').trim()} never came within ${this.syncWaitS()} s: the starts were not held where the case says (the means did not take)`)
+      else if (!fs.existsSync(at('2.putback'))) this.problems.push('event.sync put-back: instance 2 put no caught owner back (the means did not take)')
+    }
     await Promise.all(this.holdNotes)
     let records: StartRecord[]
     if (this.jointStart(ev)) {
@@ -5545,8 +5660,13 @@ class CaseRun {
       if (ev.park) envSet(env, 'HRH_GATE', join(this.dir, 'gate'))
       if (ev.sync) {
         const sync = join(this.dir, 'sync')
-        for (const f of ['1.asked', '2.asked', 'nomeet']) fs.rmSync(`${sync}.${f}`, { force: true })
-        writeBashStub(this.bash, this.stubs, 'mkdir', { fail: [], sync: this.p(ev.sync.path) })
+        for (const f of fs.readdirSync(this.dir).filter((n) => n.startsWith('sync.'))) fs.rmSync(join(this.dir, f), { force: true })
+        if (ev.sync.op === 'create') writeBashStub(this.bash, this.stubs, 'mkdir', { fail: [], sync: this.p(ev.sync.path) })
+        else {
+          const takeover: StubTakeover = { folder: this.p(ev.sync.path), until: ev.sync.until ?? 'next-turn', waitS: this.syncWaitS() }
+          // Only a third instance waits for a removal of the first's.
+          for (const n of takeover.until === 'third-takes' ? (['mv', 'mkdir', 'rm'] as const) : (['mv', 'mkdir'] as const)) writeBashStub(this.bash, this.stubs, n, { fail: [], takeover })
+        }
         envSet(env, 'HRH_SYNC', sync)
       }
     }
@@ -6455,8 +6575,13 @@ class CaseRun {
     }
   }
 
+  /** The ceiling of a wait in the put-back stubs (#1156), in seconds. */
+  private syncWaitS(): number {
+    return Math.ceil(Math.max(this.hn.opts.waitMs, 15_000) / 1000)
+  }
+
   /**
-   * `log` by instances (T7.0c, with `event.instances: 2`): the appended lines are an interleaving of `one` (each line once,
+   * `log` by instances (T7.0c, with `event.instances`): the appended lines are an interleaving of `one` (each line once,
    * in order) and exactly one sequence of `other.anyOf` (in order), and nothing else. Checked by walking both sequences
    * at once over the appended lines (each line matched as a log line: up to its time field).
    */

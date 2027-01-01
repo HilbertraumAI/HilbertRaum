@@ -519,7 +519,20 @@ hr_lock() {
       # owner.<$$> (one instance wins that rename), and only a winner that finds
       # the owner it judged stale there renames its own over `owner` and reads it
       # back. The folder is never removed by its name here.
-      if hr_owner_live; then return 1; fi
+      if hr_owner_live; then
+        if [ "$hr_o_pid" != "$$" ]; then return 1; fi
+        # The live owner is this instance: it renamed its own into place in an
+        # earlier turn and its read-back missed it, since an instance that had
+        # judged the same stale owner held it until its put-back (#1156). The lock
+        # is taken once every marker is gone, so that an instance that met the
+        # folder without an owner meanwhile puts it back (5), and owner.<$$> shows
+        # that the folder is still the one taken over: without it that instance has
+        # renamed the folder away already, and the lock is read as held.
+        command rm -f "$hr_d"/seen.* 2>/dev/null
+        if [ ! -f "$hr_d/owner.$$" ]; then return 1; fi
+        command rm -f "$hr_d/owner.$$" 2>/dev/null
+        return 0
+      fi
       hr_jp=$hr_o_pid
       hr_jo=$hr_o_os
       hr_jl=$hr_o_lstart
