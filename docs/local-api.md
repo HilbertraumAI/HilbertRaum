@@ -86,8 +86,8 @@ Four things must be true before an outside app can get an answer:
 | **Access key** — starts with `hr-` | "API key", "token", "secret key" |
 
 Use the **Copy** buttons rather than retyping. The key is only ever *displayed* shortened
-(`hr-…7f3q`); copying puts the real value on your clipboard, and the app clears the clipboard
-again after about a minute if you have not copied something else since.
+(`hr-…7f3q`); copying puts the real value on your clipboard, and the app clears it after about a minute, or when you
+quit sooner, if you have not copied something else since. A crash leaves it, and a clipboard history keeps its own copy.
 
 **Use the literal `127.0.0.1` string from the card, not `localhost`.** HilbertRaum binds both
 loopback addresses, but on Windows 11 `localhost` resolves to the IPv6 address `::1` first and

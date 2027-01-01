@@ -17948,8 +17948,8 @@ the history of that figure.
 - macOS and Linux: nothing ran there. On macOS 12 the Finder should refuse the app, since Electron's `Info.plist` names
   the minimum version and electron-builder leaves it alone. `Start HilbertRaum.command` starts the program directly, so
   that message is not expected there (read from the source).
-- **A key copied less than 60 seconds before the app quits stays on the Windows clipboard**, on 43.10.1 and 45.8.3 alike.
-  The comment in `registerLocalApiIpc.ts` says otherwise. Older than this wave.
+- A key copied less than 60 seconds before the app quit stayed on the Windows clipboard, on 43.10.1 and 45.8.3 alike (older
+  than this wave). The quit clears it since (`registerLocalApiIpc.ts`, `clearAtQuit`); a crash or a killed app leaves it.
 - Owed to people: a drag and drop of a file, a start by double-click from a drive, the shortcuts on a keyboard, and the
   rows that `app-updates.md` measured on 43 and its §10.6 repeats after a new major.
 
@@ -18741,7 +18741,7 @@ model through **five** lanes: chat/RAG, doc tasks, skill runs, the benchmark, an
   renderer on three IPC surfaces. It lives in its own single-row `local_api_token` table, read and
   written main-side only.
 - The renderer never holds the key: it receives `hr-…abcd`, copying runs main-side through
-  Electron's clipboard with a best-effort 60 s clear, and rotation both re-mints and aborts every
+  Electron's clipboard with a best-effort clear after 60 s or at a quit, and rotation both re-mints and aborts every
   external stream the old key admitted.
 - The card is **shown disabled with its reason** under a forbidding policy, never hidden — a
   silently absent card is a transparency regression a managed-drive user cannot recover from.

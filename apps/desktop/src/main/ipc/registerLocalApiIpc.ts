@@ -1,4 +1,4 @@
-import { clipboard } from 'electron'
+import { app, clipboard } from 'electron'
 import { guardedHandleFor } from './guarded-handle'
 import { IPC } from '../../shared/ipc'
 import type { AppContext } from '../services/context'
@@ -20,6 +20,9 @@ import { getSettings } from '../services/settings'
  *  STILL holds the same key — never stomps on whatever the user copied since. Reads and writes
  *  answer with promises from Electron 44 on; `clear` does not. */
 const CLIPBOARD_CLEAR_MS = 60_000
+
+/** How long a quit waits for a clipboard that does not answer. */
+const CLIPBOARD_QUIT_WAIT_MS = 1_000
 
 async function clearClipboardIfStill(token: string): Promise<void> {
   try {
@@ -45,6 +48,31 @@ export function registerLocalApiIpc(ctx: AppContext): void {
     return getSettings(ctx.db).localApiPort ?? DEFAULT_SETTINGS.localApiPort
   }
 
+  /** The copied key whose minute runs. A new copy takes its place, with a minute of its own. */
+  let copied: { token: string; timer: ReturnType<typeof setTimeout> } | null = null
+
+  const clearCopied = async (): Promise<void> => {
+    const key = copied
+    if (key === null) return
+    await clearClipboardIfStill(key.token)
+    if (copied !== key) return
+    copied = null
+    app.removeListener('will-quit', clearAtQuit)
+  }
+
+  /** A quit within the minute clears the key too. The clipboard answers later, and the app exits as soon as its teardown
+   *  (`shutdown.ts`) is done; the teardown waits for what is registered in `plaintextOps`, so the clear is registered
+   *  there and runs beside it. A process that ends without that teardown (a crash, a kill, a log-off) leaves the key. */
+  const clearAtQuit = (): void => {
+    const op = ctx.plaintextOps?.register('clipboard-clear')
+    const done = (): void => op?.release()
+    const bound = setTimeout(done, CLIPBOARD_QUIT_WAIT_MS)
+    void clearCopied().then(() => {
+      clearTimeout(bound)
+      done()
+    })
+  }
+
   ipcHandle(IPC.localApiConnectionInfo, (): LocalApiConnectionInfo => {
     requireUnlocked()
     const settings = getSettings(ctx.db)
@@ -62,10 +90,11 @@ export function registerLocalApiIpc(ctx: AppContext): void {
     try {
       const token = getOrCreateToken(ctx.db)
       await clipboard.writeText(token)
-      const timer = setTimeout(() => void clearClipboardIfStill(token), CLIPBOARD_CLEAR_MS)
-      // Never hold quit open for the clear. A key copied less than a minute before the app quits then stays on the
-      // Windows clipboard (architecture.md DEP-11 §4).
-      timer.unref?.()
+      if (copied === null) app.on('will-quit', clearAtQuit)
+      else clearTimeout(copied.timer)
+      const timer = setTimeout(() => void clearCopied(), CLIPBOARD_CLEAR_MS)
+      timer.unref?.() // never holds the process open: a quit clears the key itself (`clearAtQuit`)
+      copied = { token, timer }
       return true
     } catch {
       return false
