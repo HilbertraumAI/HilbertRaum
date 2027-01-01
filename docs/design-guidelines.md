@@ -405,7 +405,7 @@ the project's update page) match a message by that code in any of the ten langua
 | "Telemetry disabled." | "Nothing leaves this drive. There's no tracking to turn off." |
 | "Open AI Model" | "Go to AI Model" — never "Open" right before "AI": it reads as the company name OpenAI (#527) |
 | "Open AI Model" under "the speech model is missing" | "Get the speech model" — a hint's button names its action, and lands where the action is (#527) |
-| A button about a missing optional model opens the AI Model screen's default view | It lands on that model: Browse, filtered to its task (`models:voice` / `models:images` / `models:translation`). The default view ("On this drive") by definition does not list a missing model (#527, #539). Chat-model and engine buttons keep plain `models`: the default view shows them |
+| A button about a missing optional model opens the AI Model screen's default view | It lands on that model: Browse, filtered to its task (`models:voice` / `models:images` / `models:translation`). The default view ("Installed") by definition does not list a missing model (#527, #539). Chat-model and engine buttons keep plain `models`: the default view shows them |
 
 **Disk sizes are decimal (#768).** A size on a drive is GB = 10⁹ bytes (MB = 10⁶, KB = 10³), one
 decimal, locale-formatted (`shared/format.ts`: `fmtDiskGb`, and `fmtDiskSize` where the unit
@@ -1690,8 +1690,8 @@ change; nothing here touches the model recommender. Code comments cite this sect
    models sat below the fold. `orderPickerModels` (`lib/modelAvailability.ts`) adds **runnable-first as
    an unconditional second key**, with installed-first still PRIMARY (the installed/needs-download
    boundary is a labelled subheading, so runnability may only reorder cards *within* a group).
-   [**Superseded 2026-09-05 by §15:** the full-card picker's labelled subheading is gone — "On
-   this drive" is a view FILTER, not a subheading, and grouping is by variant, not by
+   [**Superseded 2026-09-05 by §15:** the full-card picker's labelled subheading is gone — "Installed"
+   (then named "On this drive") is a view FILTER, not a subheading, and grouping is by variant, not by
    installed/needs-download. `orderPickerModels`'s installed-first/recommended-first/runnable-first
    key order is unchanged and still governs group rank; see §15 "Ordering after grouping" for how
    that key order maps onto the current grouped rendering.]
@@ -2882,7 +2882,7 @@ keeping the tiers and over uncapped full width:
 The growing catalog made full cards and repeated quantizations expensive to scan. The AI Model
 screen now keeps the active chat model pinned above a compact library of alternatives:
 
-- **On this drive / Browse models:** the view lists a model whose state is KNOWN to be on the
+- **Installed / Browse models** (the first was named "On this drive" before #1155): the view lists a model whose state is KNOWN to be on the
   drive — `installed`/`ready`/`running`, plus `checksum_failed` ("Can't verify"), whose files are
   present and whose entire recovery action (re-download) lives on that row (`isModelOnDrive`). A
   `checksum_failed` model with no checksum on record (`ModelInfo.noChecksum`, #932) is listed the same
@@ -2907,7 +2907,7 @@ screen now keeps the active chat model pinned above a compact library of alterna
   Settings → Updates arrives with P6). It has no Use/Start, no Download and no technical-details disclosure (its "Verify checksum"
   would be refused as an unknown model). The view rule is the PRESENCE CONTRACT this section adds:
   `filesPresent`, computed in the main process from the existence (not the hash) of every file the
-  manifest declares. "On this drive" lists an entry only when it is true — the user's "my downloaded model
+  manifest declares. "Installed" lists an entry only when it is true — the user's "my downloaded model
   vanished" case — and Browse lists every entry. `isModelOnDrive` is unchanged and still infers nothing.
   The entries serve no task and offer no family, so a task or family filter hides the section; search
   applies as to every row, and the results count includes the section's rows (so does the empty-state
@@ -2922,7 +2922,7 @@ screen now keeps the active chat model pinned above a compact library of alterna
   disagree with `visibleModels`. A family already selected that the view/task change drops from
   that set is never silently cleared or swapped: it stays the rendered value, appended to the
   `<select>` with a "(none in this view)" marker. The empty state that follows names the reason
-  instead of the generic "no models match": On this drive names the family and quotes the exact
+  instead of the generic "no models match": Installed names the family and quotes the exact
   count Browse would then list for it (same task, same active-model exclusion, same search); in
   Browse it says the family has nothing for the current task. A family-only reset button ("All
   families") sits beside "Clear filters" so recovering from a dead-end family never has to discard

@@ -2523,7 +2523,7 @@ explicitly out of scope.
     `chat.noModel.open`. Every button opens the new virtual target `models:voice`: the AI Model
     screen on Browse, filtered to the Voice task, where the speech model is listed whether or
     not it is installed and the voice-engine banner sits above it. Before, the link landed on
-    "On this drive", which by definition does not list a missing model.
+    "On this drive" (the tab "Installed" since #1155), which by definition does not list a missing model.
   - **`engine-unsupported`.** The hint has no button, and the mic is labelled "not available on
     this operating system". The speech-model card on the AI Model screen says the model alone
     does not enable dictation or audio import there. Its download stays offered, because a drive
@@ -2553,7 +2553,7 @@ explicitly out of scope.
 - **#539 amendment — the `models:voice` landing becomes the rule for every missing optional
   model.** Three more buttons had the defect #527 fixed: Images' "Go to AI Model" (all three
   unavailable reasons), Translate's "Go to AI Model", and the Documents row item "Get the
-  translation model…". Each landed on "On this drive" whenever any model was installed. They now
+  translation model…". Each landed on that same tab whenever any model was installed. They now
   open `models:images` / `models:translation`.
   - **One table.** `ModelsScreen`'s `FOCUS` maps each focus to its task (`voice` → transcriber,
     `images` → vision, `translation` → translation) and to the engine families whose missing-engine

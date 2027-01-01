@@ -1658,7 +1658,7 @@ mean:
 
 - "… must be downloaded again after the update": the new version needs other files for that model
   than the ones on the drive; the model can't be used until they are downloaded, at the model under
-  **On this drive** on the AI Model screen (or under **Browse models**).
+  **Installed** on the AI Model screen (or under **Browse models**).
 - "… is no longer available for download. The copy on this drive keeps working.": nothing to do.
 - "HilbertRaum now includes a model with the same ID as your own model definition {id}, and uses its
   own.": you once added a model definition of your own, as a file of its own in the drive's

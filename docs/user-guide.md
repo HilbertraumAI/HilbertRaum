@@ -173,8 +173,8 @@ blocks you.
 
 ## 5. Pick and start a model
 
-1. Open **AI Model**. Your current model stays at the top. The **Model library** below defaults
-   to **On this drive** when models are installed; **Browse models** shows the full catalog of
+1. Open **AI Model**. Your current model stays at the top. The **Model library** below opens
+   on **Installed** once you have a model; **Browse models** shows the full catalog of
    alternatives, including downloads. Search by name, family, or exact variant, and filter by
    task or family. The family list only ever offers families the current view and task can
    show; a family that stops applying after you switch view or task stays selected and marked
@@ -199,7 +199,7 @@ blocks you.
    - **Needs ≥N GB RAM** — this computer has less memory than the model's minimum, so it
      can't be selected or started here. Pick a smaller model — quality stays great.
    - **Can't verify** — a required file is present but its checksum didn't match. The model stays listed
-     under **On this drive** with its **Download** action, so you can repair it without hunting
+     under **Installed** with its **Download** action, so you can repair it without hunting
      through the catalog; if it is one of several variants of the same model, that group opens
      automatically so the damaged version is visible straight away. (If the publisher has since
      withdrawn the file, the row explains that instead of offering a download.)
@@ -1532,7 +1532,7 @@ something about the models on your drive, the same card lists them:
   access."
 - **Changes to your models**: a model that "must be downloaded again after the update" (this version
   needs other files for it than the ones on the drive: download them on the **AI Model** screen, at
-  the model under **On this drive** or, if it isn't listed there, under **Browse models**); a model
+  the model under **Installed** or, if it isn't listed there, under **Browse models**); a model
   that "is no longer available for download. The copy on this drive keeps working."; and a model
   definition of your own (a file you put into the drive's `model-manifests` folder) whose ID
   HilbertRaum now uses itself: "HilbertRaum now includes a model with the same ID as your own model
