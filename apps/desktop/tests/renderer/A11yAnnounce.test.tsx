@@ -57,6 +57,17 @@ describe('ErrorBanner persistent alert region (M-U1)', () => {
         vi.advanceTimersByTime(1000)
       }
     })
+
+    // The quarter of a second counts from the drawing: a page too busy to draw must not use it up. Only the timer is a
+    // stand-in here, so no frame can come before the text does.
+    it('which is an alert while the page has not drawn the region, however long that takes', () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      const { rerender } = render(<ErrorBanner message={null} />)
+      const region = errorRegion()
+      vi.advanceTimersByTime(10_000)
+      rerender(<ErrorBanner message="Import failed" />)
+      expect(screen.getByRole('alert')).toBe(region)
+    })
   })
 
   // #436: the wrapper was defeated by what was nested in it. role="status" on the inner Banner
