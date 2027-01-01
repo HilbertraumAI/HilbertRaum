@@ -35,8 +35,7 @@ interface Breadth {
 
 /** The breadth statement — what fraction of the document the result is based on. The conversation
  *  export says the same cases in its own English (`coverageNote`, main/services/chat.ts, #1019), a mode
- *  this version does not know aside: change both together (Coverage.test.tsx compares them). One case still
- *  differs: of several documents the file says "the beginning of the document". */
+ *  this version does not know aside: change both together (Coverage.test.tsx compares them). */
 function breadthOf(coverage: CoverageInfo, severalDocuments: boolean): Breadth {
   const { mode, treeStatus, chunksCovered, chunksTotal } = coverage
   if (mode === 'relevance') {

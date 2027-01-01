@@ -30,41 +30,42 @@ afterEach(() => {
   assertNoUnexpectedApiCalls()
 })
 
-function meter(coverage: CoverageInfo): JSX.Element {
+function meter(coverage: CoverageInfo, severalDocuments?: boolean): JSX.Element {
   return (
     <I18nProvider>
-      <CoverageMeter coverage={coverage} />
+      <CoverageMeter coverage={coverage} severalDocuments={severalDocuments} />
     </I18nProvider>
   )
 }
 
 // The saved conversation says in its own English what this badge says (`coverageNote`, main/services/chat.ts). The badge
 // and the file must tell the same answers apart: one badge text always gives one line, and one line one badge text. A new
-// mode fails the type check here, and then this row until the file has a line for it. The answers here cite one document:
-// for a cut comparison of two the badge has its own text and the file has not.
+// mode fails the type check here, and then this row until the file has a line for it.
 describe('CoverageMeter — the saved conversation follows it (#1019)', () => {
   const MODES: Record<CoverageMode, true> = { relevance: true, capped: true, extract: true, tree: true }
 
-  it('each badge text has its one line in the file, over every mode, index state and count', () => {
-    const answers: CoverageInfo[] = []
+  it('each badge text has its one line in the file, over every mode, index state, count and number of documents', () => {
+    const answers: Array<{ coverage: CoverageInfo; documents: string[] }> = []
     for (const mode of Object.keys(MODES) as CoverageMode[])
       for (const treeStatus of ['ready', 'building'] as const)
         for (const [chunksCovered, chunksTotal] of [[0, 0], [0, 9], [8, 9], [9, 9]])
           for (const truncated of [false, true])
             for (const unparsedChunks of [0, 3])
               for (const fullyChunked of [false, true])
-                answers.push({ mode, treeStatus, chunksCovered, chunksTotal, truncated, unparsedChunks, fullyChunked })
+                for (const documents of [['d1'], ['d1', 'd2']])
+                  answers.push({ coverage: { mode, treeStatus, chunksCovered, chunksTotal, truncated, unparsedChunks, fullyChunked }, documents })
     const db = openFreshDb('coverage')
     const conv = createConversation(db, {})
-    for (const coverage of answers) {
-      appendMessage(db, { conversationId: conv.id, role: 'assistant', content: 'a', citations: makeCitations(1), coverage })
+    for (const { coverage, documents } of answers) {
+      const citations = makeCitations(documents.length, (i) => ({ documentId: documents[i] }))
+      appendMessage(db, { conversationId: conv.id, role: 'assistant', content: 'a', citations, coverage })
     }
     const notes = exportTranscript(db, conv.id).markdown.split('\n').filter((l) => l.startsWith('Note: '))
     expect(notes).toHaveLength(answers.length)
 
     const pairs = new Map<string, readonly [badge: string, note: string]>()
-    answers.forEach((coverage, i) => {
-      const badge = renderToStaticMarkup(meter(coverage)).replace(/<[^>]+>/g, '')
+    answers.forEach(({ coverage, documents }, i) => {
+      const badge = renderToStaticMarkup(meter(coverage, documents.length > 1)).replace(/<[^>]+>/g, '')
       pairs.set(`${badge} | ${notes[i]}`, [badge, notes[i]])
     })
     const all = [...pairs.values()]
