@@ -1244,6 +1244,8 @@ export const tr: UiCatalog<'tr'> = {
   'models.engineProblem.blocked':
     'Windows Güvenliği motoru engelledi (Akıllı Uygulama Denetimi veya virüsten koruma ' +
     'programınız). Neler yapabileceğinizi sorun giderme kılavuzu açıklar.',
+  'models.engineProblem.processorUnsupported':
+    'AVX2 destekli bir işlemci gerekiyor. Bu bilgisayarın işlemcisi AVX2’yi desteklemiyor.',
   'models.engineProblem.demoNote':
     'O zamana kadar modeller demo modunda yanıt verir; yanıtlar simüle ediliyor.',
   'models.engineProblem.check': 'Yeniden kontrol et',
@@ -1998,6 +2000,7 @@ export const tr: UiCatalog<'tr'> = {
     'motor dosyaları, yeni bir kurulumun hemen ardından hasarlı olarak bildirildi',
   'diag.engine.reason.vcRuntimeMissing': 'Visual C++ Redistributable paketi eksik',
   'diag.engine.reason.blocked': 'Windows Güvenliği tarafından engellendi',
+  'diag.engine.reason.processorUnsupported': 'işlemcide AVX2 yok',
   'diag.accel.cpu': 'CPU',
   'diag.accel.gpuAvailable': '{name} (GPU kullanılabilir)',
   'diag.app.title': 'Uygulama ve motor',
@@ -3894,6 +3897,8 @@ export const tr: UiCatalog<'tr'> = {
     '“{name}” modeli dosya denetiminden geçemediği için başlatılmadı. Yapay zekâ modeli ekranından ' +
     'yeniden indirin.',
   'main.models.startMissing': '“{name}” modeli başlatılamıyor: model dosyası henüz bu sürücüde yok.',
+  'main.models.fileHeld':
+    'Yapay zekâ modelinin dosyası şu anda okunamadı. Başka bir program onu kullanıyor olabilir (örneğin bir virüs taraması veya yedekleme). Bir dakika sonra yeniden deneyin.',
   'main.models.startNeedsRam':
     '“{name}” modeli için en az {min}\u00A0GB RAM gerekir (bu bilgisayarda yaklaşık {ram}\u00A0GB ' +
     'var). Daha küçük bir model seçin: kalite yine çok iyi olur.',

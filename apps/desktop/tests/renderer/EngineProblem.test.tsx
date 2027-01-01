@@ -56,6 +56,8 @@ const LIBGOMP: EngineProblem = {
   exit: 'exit code 127'
 }
 const WHISPER: EngineProblem = { ...LIBGOMP, family: 'whisper_cpp' }
+/** #1079: the voice engine on a Linux computer whose processor has no AVX2. */
+const NO_AVX2: EngineProblem = { family: 'whisper_cpp', reason: 'processor-unsupported', os: 'linux', exit: 'signal SIGILL' }
 
 // ---- 1-4: the notice component ---------------------------------------------------------------
 
@@ -184,6 +186,16 @@ describe('EngineProblemNotice — hint variant (#530)', () => {
     // The hint is quiet: no banner, no demo-mode note (chat is unaffected).
     expect(document.querySelector('.banner')).toBeNull()
     expect(screen.queryByText(en('models.engineProblem.demoNote'))).not.toBeInTheDocument()
+  })
+
+  it('a processor without AVX2 is said, with no button: nothing the user does changes it (#1079)', () => {
+    renderNotice(NO_AVX2, { variant: 'hint' })
+    expect(
+      screen.getByText(`${en('models.engineProblem.voiceTitle')} ${en('models.engineProblem.processorUnsupported')}`)
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    // §7: the signal never reaches the everyday surface.
+    expect(document.body.textContent).not.toContain('SIGILL')
   })
 
   it('the outcome status region is mounted from the start, empty — an a11y rule (M-U1)', async () => {
@@ -813,6 +825,15 @@ describe('Settings → Diagnostics — engine problem line (#530)', () => {
         en('diag.engine.cannotRun', { reason: en('diag.engine.reason.filesDamagedAfterInstall') }) + ' (exit code 0xC0000135)'
       )
     ).toBeInTheDocument()
+  })
+
+  it('a processor without AVX2 is named with the signal (#1079)', async () => {
+    stubDiagnostics([NO_AVX2])
+    renderDiagnostics()
+    const dd = await screen.findByText(
+      en('diag.engine.cannotRun', { reason: en('diag.engine.reason.processorUnsupported') }) + ' (signal SIGILL)'
+    )
+    expect(dd.previousElementSibling).toHaveTextContent(en('diag.app.voiceEngine'))
   })
 
   it('a voice-engine problem is labelled "Voice engine"', async () => {

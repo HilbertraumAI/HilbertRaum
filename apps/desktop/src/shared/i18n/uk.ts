@@ -1377,6 +1377,8 @@ export const uk: UiCatalog<'uk'> = {
   'models.engineProblem.blocked':
     'Засоби безпеки Windows заблокували його (Smart App Control або ваша антивірусна програма). ' +
     'У посібнику з усунення несправностей пояснено, що можна зробити.',
+  'models.engineProblem.processorUnsupported':
+    'Йому потрібен процесор із підтримкою AVX2. Процесор цього компʼютера не підтримує AVX2.',
   'models.engineProblem.demoNote':
     'Доти моделі відповідають у демонстраційному режимі — відповіді імітуються.',
   'models.engineProblem.check': 'Перевірити ще раз',
@@ -2164,6 +2166,7 @@ export const uk: UiCatalog<'uk'> = {
     'файли рушія визначено як пошкоджені одразу після нового встановлення',
   'diag.engine.reason.vcRuntimeMissing': 'бракує середовища виконання Visual C++',
   'diag.engine.reason.blocked': 'його заблокували засоби безпеки Windows',
+  'diag.engine.reason.processorUnsupported': 'процесор не має AVX2',
   'diag.accel.cpu': 'CPU',
   'diag.accel.gpuAvailable': '{name} (GPU доступний)',
   'diag.app.title': 'Застосунок і середовище виконання',
@@ -4106,6 +4109,8 @@ export const uk: UiCatalog<'uk'> = {
     'Модель «{name}» не пройшла перевірку файлів, тому її не запущено. Завантажте її знову на екрані ' +
     '«ШІ-модель».',
   'main.models.startMissing': 'Модель «{name}» не можна запустити: її файлу ще немає на цьому диску.',
+  'main.models.fileHeld':
+    'Файл ШІ-моделі зараз не вдалося прочитати. Можливо, його використовує інша програма (наприклад, антивірусна перевірка або резервне копіювання). Спробуйте ще раз за хвилину.',
   'main.models.startNeedsRam':
     'Моделі «{name}» потрібно щонайменше {min}\u00A0GB оперативної памʼяті — цей компʼютер має ' +
     'близько {ram}\u00A0GB. Виберіть меншу модель — якість залишиться високою.',

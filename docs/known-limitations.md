@@ -3122,10 +3122,11 @@ _The **`audit §N.M`** citations in the skills/extraction residuals below refer 
 - **The voice engine exists for three computers only.** The pin lists upstream's Windows x64
   build and, since app-update T5.14, the project's macOS arm64 build (built for macOS 12 or
   later; the app itself needs macOS 13 since Electron 45) and Linux x64 build (glibc 2.34 or
-  later, and a processor with AVX2: one without it cannot run it, and the app then reports only
-  its generic transcription failure, since a program killed by an illegal instruction is not
-  classified as "cannot run"; app-update T5.14's smoke). On
-  any other computer (an Intel Mac, Linux arm64) audio import fails friendly unless a
+  later, and a processor with AVX2: one without it cannot run it. The first recording fails, and
+  from then on the app says why, #1079, `architecture.md` "Engine load failures" §18). The
+  Windows build needs AVX2 too, and there the app reports only its generic transcription failure,
+  each time (read from the program and the code, not run). On any other computer (an Intel Mac,
+  Linux arm64) audio import fails friendly unless a
   DIY drive carries a copy compiled from the pinned tag (see `drive-layout.md`). Since #527
   the app says this rather than blaming the speech model. The import failure reads "not
   available on this operating system yet" (its English is stored with the document, F-26), the
@@ -5659,8 +5660,10 @@ The AI engine:
   takes hold of only after its check keeps the packs off until the pack set changes or the app restarts. And
   when an earlier version switched the graphics card off because the engine's program file itself was held, "Try
   GPU again" is still needed once; after a held library of the engine the card is switched on again by itself.
-- **A model file that another program holds still blames the model** (#1102, open): that fix covers the engine's
-  own files only.
+- **A held file of a model other than the chat model is not recognised** (#1102; the chat model's start is
+  fixed). While another program holds the file of the search, reranking, translation, image or voice model at the
+  moment that model starts, the app says that it could not start, as for a broken file. For search, reranking and
+  translation that stays so until "Check all model files" or a restart (read from the code, not run).
 - **On a PC whose engine has no separate CPU copy, four cases were not walked**: an interruption while
   that copy is carried over, a reinstall refused by the running model, the server a killed app leaves
   behind, and a held marker of that copy alone. The engine's own tests cover the states (the review of

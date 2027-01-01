@@ -1417,6 +1417,7 @@ export const de: Record<keyof typeof en, string> = {
   'models.engineUpdate.voiceDone': 'Die Sprach-Engine wurde aktualisiert.',
   'models.engineUpdate.bothDone': 'Die KI-Engine und die Sprach-Engine wurden aktualisiert.',
   'models.engineProblem.blocked': 'Die Windows-Sicherheit hat sie blockiert (intelligente App-Steuerung oder dein Virenschutz). In der Anleitung zur Fehlerbehebung steht, was du tun kannst.',
+  'models.engineProblem.processorUnsupported': 'Sie braucht einen Prozessor mit AVX2. Der Prozessor dieses Computers unterstützt das nicht.',
   'models.engineProblem.demoNote': 'Bis dahin antworten Modelle im Demo-Modus — die Antworten sind simuliert.',
   'models.engineProblem.check': 'Erneut prüfen',
   'models.engineProblem.checking': 'Wird geprüft…',
@@ -2153,6 +2154,7 @@ export const de: Record<keyof typeof en, string> = {
   'diag.engine.reason.filesDamagedAfterInstall': 'Engine-Dateien direkt nach einer frischen Installation als beschädigt gemeldet',
   'diag.engine.reason.vcRuntimeMissing': 'Visual-C++-Laufzeit fehlt',
   'diag.engine.reason.blocked': 'von der Windows-Sicherheit blockiert',
+  'diag.engine.reason.processorUnsupported': 'der Prozessor hat kein AVX2',
   'diag.accel.cpu': 'CPU',
   'diag.accel.gpuAvailable': '{name} (GPU verfügbar)',
   'diag.app.title': 'App & Laufzeit',
@@ -4212,6 +4214,10 @@ export const de: Record<keyof typeof en, string> = {
   'main.models.startMissing':
     'Das Modell „{name}“ kann nicht gestartet werden: Die Modelldatei ist noch nicht auf diesem ' +
     'Laufwerk.',
+  'main.models.fileHeld':
+    'Die Datei des KI-Modells konnte gerade nicht gelesen werden. Vielleicht verwendet ein anderes ' +
+    'Programm die Datei (zum Beispiel ein Virenscanner oder eine Datensicherung). Versuch es in einer ' +
+    'Minute noch einmal.',
   'main.models.startNeedsRam':
     'Das Modell „{name}“ braucht mindestens {min} GB RAM; dieser Computer hat etwa {ram} GB. Wähle ' +
     'ein kleineres Modell — die Qualität bleibt top.',

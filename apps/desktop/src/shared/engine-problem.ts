@@ -93,6 +93,8 @@ export function engineProblemCopy(
       }
     case 'blocked':
       return { key: 'models.engineProblem.blocked' }
+    case 'processor-unsupported':
+      return { key: 'models.engineProblem.processorUnsupported' }
   }
 }
 
@@ -102,7 +104,8 @@ export const ENGINE_PROBLEM_DIAG_KEY: Readonly<Record<EngineProblemReason, Messa
   'system-too-old': 'diag.engine.reason.systemTooOld',
   'files-damaged': 'diag.engine.reason.filesDamaged',
   'vc-runtime-missing': 'diag.engine.reason.vcRuntimeMissing',
-  blocked: 'diag.engine.reason.blocked'
+  blocked: 'diag.engine.reason.blocked',
+  'processor-unsupported': 'diag.engine.reason.processorUnsupported'
 }
 
 /** Diagnostics' reason phrase for one verdict — a damaged-files verdict about a fresh install says so (#532). */
@@ -118,6 +121,15 @@ export function engineProblemDiagKey(problem: EngineProblem): MessageKey {
  */
 export function engineProblemOffersReinstall(problem: EngineProblem): boolean {
   return problem.reason === 'files-damaged' && (!problem.afterInstall || freshCopyLostAFile(problem))
+}
+
+/**
+ * Can a "Check again" ever come out well for this verdict (#1079)? Not for a processor that lacks what the engine
+ * needs: it stays the same for the whole session, and the check would say the engine runs, because the program's
+ * `--help` does not reach the instruction the processor lacks.
+ */
+export function engineProblemCanBeRechecked(problem: EngineProblem): boolean {
+  return problem.reason !== 'processor-unsupported'
 }
 
 /** The technical detail Diagnostics shows after the reason: `libgomp.so.1, exit code 127`. */

@@ -1405,6 +1405,9 @@ export const fr: UiCatalog<'fr'> = {
   'models.engineProblem.blocked':
     'La sécurité de Windows a bloqué le moteur (Contrôle intelligent des applications ou votre ' +
     'antivirus). Le guide de dépannage explique ce que vous pouvez faire.',
+  'models.engineProblem.processorUnsupported':
+    'Le moteur nécessite un processeur avec AVX2. Celui de cet ordinateur ne prend pas en charge ' +
+    'AVX2.',
   'models.engineProblem.demoNote':
     'D’ici là, les modèles répondent en mode démo\u00A0: les réponses sont simulées.',
   'models.engineProblem.check': 'Vérifier à nouveau',
@@ -2237,6 +2240,7 @@ export const fr: UiCatalog<'fr'> = {
     'fichiers du moteur signalés comme endommagés juste après une nouvelle installation',
   'diag.engine.reason.vcRuntimeMissing': 'Visual C++ Redistributable absent',
   'diag.engine.reason.blocked': 'bloqué par la sécurité de Windows',
+  'diag.engine.reason.processorUnsupported': 'le processeur ne prend pas en charge AVX2',
   'diag.accel.cpu': 'Processeur (CPU)',
   'diag.accel.gpuAvailable': '{name} (GPU disponible)',
   'diag.app.title': 'Application et moteur d’exécution',
@@ -4370,6 +4374,8 @@ export const fr: UiCatalog<'fr'> = {
   'main.models.startMissing':
     'Le modèle «\u00A0{name}\u00A0» ne peut pas être démarré\u00A0: son fichier de modèle n’est pas ' +
     'encore sur ce disque.',
+  'main.models.fileHeld':
+    'Le fichier du modèle d’IA n’a pas pu être lu pour le moment. Un autre programme l’utilise peut-être (une analyse antivirus ou une sauvegarde, par exemple). Réessayez dans une minute.',
   'main.models.startNeedsRam':
     'Le modèle «\u00A0{name}\u00A0» nécessite au moins {min}\u00A0GB de RAM – cet ordinateur dispose ' +
     'd’environ {ram}\u00A0GB. Choisissez un modèle plus petit\u00A0: la qualité reste excellente.',

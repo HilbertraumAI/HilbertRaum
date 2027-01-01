@@ -1292,6 +1292,9 @@ export const nl: UiCatalog<'nl'> = {
   'models.engineProblem.blocked':
     'De Windows-beveiliging heeft de engine geblokkeerd (Slim app-beheer of je ' +
     'antivirusprogramma). In de handleiding voor probleemoplossing staat wat je kunt doen.',
+  'models.engineProblem.processorUnsupported':
+    'De engine heeft een processor met AVX2 nodig. De processor van deze computer ondersteunt dat ' +
+    'niet.',
   'models.engineProblem.demoNote':
     'Tot dan antwoorden modellen in demomodus: de antwoorden worden gesimuleerd.',
   'models.engineProblem.check': 'Opnieuw controleren',
@@ -2073,6 +2076,7 @@ export const nl: UiCatalog<'nl'> = {
     'enginebestanden zijn vlak na een nieuwe installatie als beschadigd gemeld',
   'diag.engine.reason.vcRuntimeMissing': 'de Visual C++-runtime ontbreekt',
   'diag.engine.reason.blocked': 'geblokkeerd door de Windows-beveiliging',
+  'diag.engine.reason.processorUnsupported': 'de processor heeft geen AVX2',
   'diag.accel.cpu': 'CPU',
   'diag.accel.gpuAvailable': '{name} (GPU beschikbaar)',
   'diag.app.title': 'App en engine',
@@ -4077,6 +4081,8 @@ export const nl: UiCatalog<'nl'> = {
     'het opnieuw op het scherm AI-model.',
   'main.models.startMissing':
     'Het model “{name}” kan niet worden gestart: het modelbestand staat nog niet op deze schijf.',
+  'main.models.fileHeld':
+    'Het bestand van het AI-model kon op dit moment niet worden gelezen. Misschien gebruikt een ander programma het (bijvoorbeeld een virusscan of een back-up). Probeer het over een minuut opnieuw.',
   'main.models.startNeedsRam':
     'Het model “{name}” heeft minstens {min}\u00A0GB RAM nodig – deze computer heeft ongeveer ' +
     '{ram}\u00A0GB. Kies een kleiner model: de kwaliteit blijft uitstekend.',

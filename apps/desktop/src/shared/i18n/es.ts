@@ -1323,6 +1323,8 @@ export const es: UiCatalog<'es'> = {
   'models.engineProblem.blocked':
     'La seguridad de Windows bloqueó el motor (Control inteligente de aplicaciones o tu ' +
     'antivirus). La guía de solución de problemas explica qué puedes hacer.',
+  'models.engineProblem.processorUnsupported':
+    'El motor necesita un procesador con AVX2. El procesador de este equipo no lo admite.',
   'models.engineProblem.demoNote':
     'Hasta entonces, los modelos responden en modo de demostración: las respuestas son simuladas.',
   'models.engineProblem.check': 'Volver a comprobar',
@@ -2115,6 +2117,7 @@ export const es: UiCatalog<'es'> = {
     'archivos del motor marcados como dañados justo después de una instalación nueva',
   'diag.engine.reason.vcRuntimeMissing': 'falta Microsoft Visual C++ Redistributable',
   'diag.engine.reason.blocked': 'bloqueado por la seguridad de Windows',
+  'diag.engine.reason.processorUnsupported': 'el procesador no tiene AVX2',
   'diag.accel.cpu': 'Procesador (CPU)',
   'diag.accel.gpuAvailable': '{name} (GPU disponible)',
   'diag.app.title': 'Aplicación y motor',
@@ -4143,6 +4146,8 @@ export const es: UiCatalog<'es'> = {
     'Vuelve a descargarlo en la pantalla Modelo de IA.',
   'main.models.startMissing':
     'El modelo «{name}» no se puede iniciar: su archivo de modelo todavía no está en esta unidad.',
+  'main.models.fileHeld':
+    'El archivo del modelo de IA no se ha podido leer en este momento. Puede que otro programa lo esté usando (por ejemplo, un análisis antivirus o una copia de seguridad). Vuelve a intentarlo dentro de un minuto.',
   'main.models.startNeedsRam':
     'El modelo «{name}» necesita al menos {min}\u00A0GB de RAM; este equipo tiene unos ' +
     '{ram}\u00A0GB. Elige un modelo más pequeño: la calidad sigue siendo excelente.',

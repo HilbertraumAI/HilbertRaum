@@ -5161,6 +5161,7 @@ Hardware legs still open: two processes on NVIDIA/Windows, AMD/Windows, a Mac.
 | Rungs 1–2 both fail (binary-level breakage) | rung 3 pure-CPU build |
 | The OS refuses the program (a missing system library like `libgomp.so.1`, a system too old, the Visual C++ runtime missing, Smart App Control) | `EngineCannotRunError` on every rung it hits → **neither verdict**: nothing persisted, nothing latched, the probe answers *unknown*; the session verdict drives the AI Model banner and `main.runtime.engineCannotRun`; Check again or a restart heals it (#530, "Engine load failures — design record") |
 | Another program holds a file of the engine as it starts (an antivirus scan, a backup) | `EngineFilesUnreadableError` on every rung it hits → nothing persisted, nothing latched, neither the GPU nor the model named; the files-unreadable notice, and the next start checks the files again (#1102, "Engine load failures" §15) |
+| Another program holds the model's own file at that moment | `ModelFileHeldError`: the walk ends → nothing persisted, nothing latched, no demo runtime; "could not be read just now" on the card or in the notice bar, and the same button starts it later (#1102, "Engine load failures" §17) |
 | Stale flag after a driver upgrade | "Try GPU again" (re-probes, clears flags) |
 
 **Release acceptance:** the manual 9-machine hardware matrix lives in **BUILD_STATE §5**
@@ -5259,6 +5260,7 @@ caller's old handling byte for byte.
 | exit 0xC0E90002 | `blocked` (code integrity / Smart App Control) |
 | exit 0xC0000022 (#1102, §15) | `blocked` (the loader was denied a library: security software, a file permission) |
 | exit 0xC0000043, Windows spawn error EBUSY (#1102, §15) | none, null: another program holds the file; `noteEngineFileHeld` answers it as `unreadable` |
+| the voice engine on Linux ends with SIGILL and `/proc/cpuinfo` lists no `avx2` (`classifyMissingAvx2`, #1079, §18) | `processor-unsupported` (no refusal at the start: the program runs until its first AVX2 instruction) |
 | Windows spawn error EPERM / `UNKNOWN` / EACCES (`classifySpawnError` — policy, security software, quarantine); only an error of the spawn (`syscall` `spawn…`), never a failed `kill()` the child's `'error'` event also reports (#658 review) | `blocked` |
 
 `classifyLoadFailureMessage` applies the same classifier to a stored message (the `exited before
@@ -6087,6 +6089,101 @@ cause. Since #1012 (§13) the check before the start reports `files-damaged` too
   "#1026" (installed, a file changed, refused by the real check, installed again through the real handler);
   `runtime-ladder-exit-wiring.test.ts` "#1026" (a library taken after the check: the same start and "Check again" say so;
   an engine that starts is not hashed again).
+
+### §17 #1102, the model's own file — a start that meets a held model file blames nothing (2026-12-31)
+
+§15 repaired the engine's files. The model's file had the same fault. When another program (an antivirus
+scan, a backup) held it at the moment of a start, every rung failed alike, so the ladder blamed the model and
+refused it for the session. When the hold ended between two rungs, the processor rung started and the graphics
+card was switched off for the workspace. When the file had no checksum on record yet, the check before the
+start met the hold and its raw error, with the full path, was the text on the card; the card itself then
+vanished from the list, which leaves out a model whose check fails to read.
+
+**Measured** (Windows 11, Node 24.23, llama.cpp b11146 with `--device none`, the first 12 MB of a 4B model
+on NVMe; the engine ends with exit code 1 each time):
+
+| The model file | Opening it and reading one byte in Node | The engine's first error line |
+|---|---|---|
+| open in another program with no sharing | EBUSY at the open | `failed to open GGUF file '…' (Permission denied)` |
+| its first MiB locked | EBUSY at the read | `failed to read magic` |
+| open for writing by a program that shares reading | works | none: it loads |
+| permission to read denied | EPERM | `failed to open GGUF file '…' (Permission denied)` |
+| a folder in its place | EISDIR | `failed to open GGUF file '…' (Permission denied)` |
+| deleted, or deleted while another program has it open | ENOENT | `… (No such file or directory)` |
+| other bytes; shortened to 4 KB | works | `invalid magic characters`; `failed to read key-value pairs` |
+
+- **Only EBUSY is "held"** (`runtime/model-file-hold.ts`). The engine's line cannot tell a hold from a
+  denied permission, so the app reads one byte of each of the model's files itself. EBUSY ends when the other
+  program lets go. EPERM, EISDIR, EIO and ENOENT do not end by waiting, so they never read as "try again in a
+  minute"; they keep the verdict of a broken file.
+- **The ladder ends the walk at the first rung that meets a hold** and throws `ModelFileHeldError`. All rungs
+  read the same file, so a lower one could only fail too, or start on the processor when the hold ends in
+  between and hide a working graphics card. As in §13 nothing is persisted or latched, and an MTP latch of the
+  same walk is taken back. There is no demo runtime: the start simply fails, the sentence is on the card, and
+  the button beside it is the next step.
+- **A hold that ends while the engine is on its way out** leaves only the engine's line. On Windows a walk
+  whose engine was refused a file the app can read gives that rung one more attempt, once per walk. It starts
+  when the hold is over. When only the engine is refused, for good, it fails again and that counts as it always
+  did. macOS and Linux have no sharing violation, so there a "Permission denied" is a denial at once.
+- **Before the ladder.** The check before a start and "Verify checksum" answer a held file with the same
+  sentence and any other read error with `main.models.startDamaged` (the log gets the code, no text gets the
+  path). A model checked earlier is not read by that check, so its files are looked at once more before the
+  running model is stopped: choosing a held model leaves the running one running. The model list takes a model
+  its check could not read from a pass without that check: a held file reads as present, and after any other
+  read error the card is in the state that offers the download again.
+- **Who is told.** A pressed button gets the sentence as its error. A start nobody waits for (after unlock,
+  after an engine install or "Check again", after a crash) sends it to the notice bar, with the button to the AI
+  Model screen.
+- **Not covered.**
+  - The other models (search, reranking, translation, images, voice). Their start check treats a read error as
+    "not proven damaged" and starts the engine, which then fails as for a broken file. Search, reranking and
+    translation latch that and stay off until "Check all model files" or a restart; images try again after their
+    short pause, voice at the next recording.
+  - A hold by a byte lock that ends before the app looks. The engine's line is then the one of a damaged file.
+- **Tests:** `model-file-held.test.ts` (each state of the table through the ladder and the runtime manager, the
+  extra attempt, the IPC handlers, the list, the start after unlock and the crash restarts).
+
+### §18 #1079 — a Linux processor without AVX2 is named (2026-12-31)
+
+The Linux voice engine this project builds keeps ggml's non-native x64 baseline (AVX2, FMA, F16C;
+`scripts/build-voice-engine.sh`), in one program with no variant for older processors. On a processor without
+AVX2 it dies at every run. The app said "Could not transcribe that — try again." each time and recorded
+nothing.
+
+**Measured** with the published Linux archive, 2026-12-31. No computer without AVX2 was at hand. So a small
+virtual machine (KVM on an i7-8700, WSL's own kernel) ran it on a processor whose AVX state the kernel can
+never switch on: there the processor itself refuses every AVX and AVX2 instruction, and the kernel lists
+neither. A processor that has AVX and lacks AVX2 cannot be made that way. For it a tracer put a breakpoint on
+each of the program's instructions such a processor lacks and ended it with SIGILL at the first one reached.
+
+| The published `whisper-cli` | The list names `avx2` | `--help` | A transcription |
+|---|---|---|---|
+| virtual machine, the processor as it is | yes | exit 0 | works |
+| virtual machine, no AVX and no AVX2 | no | exit 0 | SIGILL at once, before the model file is read; the app's transcriber answers with this verdict |
+| virtual machine, AVX2 only left out of the list | no | exit 0 | works; no verdict |
+| tracer, AVX without AVX2 (7,395 places) | not asked | exit 0 | SIGILL at the same point |
+
+- **Two facts together, after a run that failed.** `classifyMissingAvx2` answers yes only when the program
+  ended with SIGILL and the kernel's list of what the processor has (`flags` in `/proc/cpuinfo`) names no
+  `avx2`. A broken program can end with SIGILL on any computer, and the list says nothing about the program on
+  the drive, which may be one compiled without AVX2 (`drive-layout.md`). No list, no `flags` line (ARM),
+  another signal, another system: the old message stays.
+- **Not asked before the first run**, so the first recording still fails before the app can say why. The
+  verdict lasts for the session, as every other one, because the drive can be in another computer tomorrow.
+- **It joins the verdict store** as the reason `processor-unsupported`. So the dictation, the import, the
+  speech-model card and Diagnostics speak without a change of their own.
+- **No "Check again".** The check starts the program with `--help`, which works on such a processor, so it
+  would say "The voice engine runs again." The card has no button for this reason
+  (`engineProblemCanBeRechecked`), and `recheckFamily` leaves the verdict alone when the chat engine's button
+  checks every engine. A transcription that works clears it, and so does a voice engine installed anew.
+- **Not measured:** a real computer of that age, with its own kernel and its own desktop.
+- **Not covered.** The Windows voice engine (upstream's build) needs AVX2 as well and has no variant either (977
+  such instructions in its one `ggml-cpu.dll`; read from the program, not run on such a processor). It would
+  end with an exit code that nothing here classifies, and Windows gives the app no list to read. The Mac's is built for Apple Silicon. The
+  AI engine (chat, search, reranking, translation, images) picks one of several processor variants it carries
+  and needs no AVX2.
+- **Tests:** `transcriber.test.ts` "a processor without AVX2 (#1079)" (the verdict and each case without one),
+  `engine-recheck.test.ts`, `EngineProblem.test.tsx`.
 
 ## In-app engine updates — design record (#516, 2026-10-05)
 

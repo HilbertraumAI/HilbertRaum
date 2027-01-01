@@ -20,6 +20,7 @@ import {
   EngineCannotRunError,
   EngineFilesUnreadableError,
   classifyLoadFailure,
+  classifyMissingAvx2,
   classifySpawnError,
   clearEngineProblemFor,
   describeLoadFailure,
@@ -579,9 +580,9 @@ export class WhisperCliTranscriber implements Transcriber {
   }
 
   /**
-   * #530: the typed error when the OS loader refused whisper-cli, else null. Records the session
-   * verdict and logs the raw tail (it holds the drive path) once, locally. #1102: a library another program holds just
-   * now is `unreadable`, as at the check before the spawn: no verdict.
+   * #530: the typed error when the OS loader refused whisper-cli, or (#1079) this processor cannot run it, else null.
+   * Records the session verdict and logs the raw tail (it holds the drive path) once, locally. #1102: a library another
+   * program holds just now is `unreadable`, as at the check before the spawn: no verdict.
    */
   private loadFailureError(
     code: number | null,
@@ -590,15 +591,16 @@ export class WhisperCliTranscriber implements Transcriber {
     binPath: string
   ): EngineCannotRunError | EngineFilesUnreadableError | null {
     if (noteEngineFileHeld(binPath, code)) return new EngineFilesUnreadableError('whisper-cli')
-    const failure = classifyLoadFailure({
-      exitCode: code,
-      signal,
-      stderr: stderrTail,
-      platform: this.platform
-    })
+    const failure =
+      classifyLoadFailure({
+        exitCode: code,
+        signal,
+        stderr: stderrTail,
+        platform: this.platform
+      }) ?? classifyMissingAvx2({ signal, platform: this.platform }) // #1079
     if (!failure) return null
     const problem = { family: 'whisper_cpp' as const, ...failure }
-    log.warn('whisper-cli cannot run on this computer — the operating system refused to start it', {
+    log.warn('whisper-cli cannot run on this computer', {
       problem: describeLoadFailure(failure),
       binPath,
       stderr: stderrTail.trim().slice(-1000)

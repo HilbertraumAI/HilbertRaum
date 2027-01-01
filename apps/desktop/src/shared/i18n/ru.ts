@@ -1356,6 +1356,8 @@ export const ru: UiCatalog<'ru'> = {
   'models.engineProblem.blocked':
     'Защита Windows запретила запуск движка (функция «Интеллектуальное управление приложениями» ' +
     'или ваш антивирус). Что можно сделать, описано в руководстве по устранению неполадок.',
+  'models.engineProblem.processorUnsupported':
+    'Движку нужен процессор с поддержкой AVX2. Процессор этого компьютера не поддерживает AVX2.',
   'models.engineProblem.demoNote': 'До тех пор модели отвечают в демо-режиме — ответы имитируются.',
   'models.engineProblem.check': 'Проверить снова',
   'models.engineProblem.checking': 'Проверка…',
@@ -2151,6 +2153,7 @@ export const ru: UiCatalog<'ru'> = {
     'файлы движка отмечены как поврежденные сразу после новой установки',
   'diag.engine.reason.vcRuntimeMissing': 'нет пакета Microsoft Visual C++ Redistributable',
   'diag.engine.reason.blocked': 'запуск заблокирован защитой Windows',
+  'diag.engine.reason.processorUnsupported': 'процессор не поддерживает AVX2',
   'diag.accel.cpu': 'Процессор',
   'diag.accel.gpuAvailable': 'Доступна видеокарта — {name}',
   'diag.app.title': 'Приложение и движок',
@@ -4103,6 +4106,8 @@ export const ru: UiCatalog<'ru'> = {
     'Модель «{name}» не прошла проверку файлов, поэтому она не запущена. Скачайте ее заново на ' +
     'экране «ИИ-модель».',
   'main.models.startMissing': 'Модель «{name}» нельзя запустить: ее файла пока нет на этом диске.',
+  'main.models.fileHeld':
+    'Файл ИИ-модели сейчас не удалось прочитать. Возможно, его использует другая программа (например, антивирусная проверка или резервное копирование). Попробуйте еще раз через минуту.',
   'main.models.startNeedsRam':
     'Модели «{name}» нужно не менее {min}\u00A0GB оперативной памяти — на этом компьютере около ' +
     '{ram}\u00A0GB. Выберите модель поменьше — качество останется отличным.',

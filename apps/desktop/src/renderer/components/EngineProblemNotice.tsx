@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import type { EngineProblem, EngineRecheckResult } from '@shared/types'
-import { engineProblemCopy } from '@shared/engine-problem'
+import { engineProblemCanBeRechecked, engineProblemCopy } from '@shared/engine-problem'
 import { Banner } from './Banner'
 import { Button } from './Button'
 import { Spinner } from './Spinner'
@@ -21,6 +21,7 @@ import { englishTranslator, type Translator } from './translator'
 // App-update T8.8 E13 (§6.6 "The lookup"): an update's pin folder that lost a file (`problem.pinFolder`) while the
 // engine runs on from the current copy: the new engine's files are damaged (its own title), the reason, then that the
 // app keeps working until then; no demo line, as the engine answers.
+// #1079: a processor without AVX2 has no action at all: nothing the user can do makes that engine run here.
 
 /** #532: the reinstall the screen offers beside Check again (design-guidelines §11.17 #532 amendment). */
 export interface EngineProblemReinstall {
@@ -85,7 +86,7 @@ export function EngineProblemNotice({
     }
   }
 
-  const check = (
+  const check = engineProblemCanBeRechecked(problem) && (
     <Button size="sm" disabled={checking || reinstall?.live === true} onClick={() => void recheck()}>
       {checking ? (
         <>

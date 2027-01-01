@@ -1399,6 +1399,8 @@ export const en = {
   'models.engineUpdate.voiceDone': 'The voice engine was updated.',
   'models.engineUpdate.bothDone': 'The AI engine and the voice engine were updated.',
   'models.engineProblem.blocked': 'Windows security blocked it (Smart App Control or your antivirus program). The troubleshooting guide explains what you can do.',
+  // #1079: no action goes with it: nothing the user can install changes the processor.
+  'models.engineProblem.processorUnsupported': "It needs a processor with AVX2. This computer's processor doesn't support it.",
   'models.engineProblem.demoNote': 'Until then, models answer in demo mode — the replies are simulated.',
   'models.engineProblem.check': 'Check again',
   'models.engineProblem.checking': 'Checking…',
@@ -2134,6 +2136,7 @@ export const en = {
   'diag.engine.reason.filesDamagedAfterInstall': 'engine files reported damaged right after a fresh install',
   'diag.engine.reason.vcRuntimeMissing': 'Visual C++ runtime missing',
   'diag.engine.reason.blocked': 'blocked by Windows security',
+  'diag.engine.reason.processorUnsupported': 'the processor has no AVX2',
   'diag.accel.cpu': 'CPU',
   'diag.accel.gpuAvailable': '{name} (GPU available)',
   'diag.app.title': 'App & runtime',
@@ -4122,6 +4125,9 @@ export const en = {
   'main.models.startDamaged':
     '“{name}” failed its file check, so it wasn’t started. Download it again on the AI Model screen.',
   'main.models.startMissing': '“{name}” can’t be started: its model file isn’t on this drive yet.',
+  // #1102: another program holds the model’s file just now (a sharing violation). Nothing is remembered against the model.
+  'main.models.fileHeld':
+    "The AI model's file could not be read just now. Another program may be using it (an antivirus scan or a backup, for example). Please try again in a minute.",
   'main.models.startNeedsRam':
     '“{name}” needs at least {min} GB RAM; this computer has about {ram} GB. Pick a smaller model — ' +
     'quality stays great.',

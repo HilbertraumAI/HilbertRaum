@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { EngineProblem, EngineProblemFamily, EngineProblemReason } from '../../../shared/types'
 import { ENGINE_NOT_STARTED } from '../../../shared/engine-problem'
@@ -281,12 +281,33 @@ export function classifyLoadFailureMessage(
   return classifyLoadFailure({ exitCode, signal, stderr: message, ...opts })
 }
 
+/**
+ * #1079: did the voice engine die because this computer's processor has no AVX2? The Linux build this project publishes
+ * needs it (scripts/build-voice-engine.sh), and a processor without it ends every run with SIGILL. That signal alone is
+ * no proof, a broken program can end that way too, so the kernel's own list of what the processor has is read as well.
+ * Only both together answer yes. No list to read, or one with no x86 `flags` line, answers no: the failure then keeps
+ * its old words. Asked after a failure only, never before a run: a drive may carry a voice engine compiled without AVX2.
+ */
+export function classifyMissingAvx2(end: { signal: string | null; platform?: NodeJS.Platform }): LoadFailure | null {
+  if (end.signal !== 'SIGILL' || (end.platform ?? process.platform) !== 'linux') return null
+  let cpuinfo: string
+  try {
+    cpuinfo = readFileSync('/proc/cpuinfo', 'utf8')
+  } catch {
+    return null
+  }
+  const flags = cpuinfo.split('\n').filter((line) => /^flags\s*:/.test(line))
+  if (flags.length === 0 || flags.some((line) => /\savx2(\s|$)/.test(line))) return null
+  return { reason: 'processor-unsupported', os: 'linux', exit: describeExit(null, end.signal) }
+}
+
 const REASON_PHRASE: Record<EngineProblemReason, string> = {
   'library-missing': 'a system library is missing',
   'system-too-old': 'the system is older than the engine needs',
   'files-damaged': "the engine's own files are missing or damaged",
   'vc-runtime-missing': 'the Microsoft Visual C++ runtime is missing',
-  blocked: 'Windows refused to start it (code integrity or security software)'
+  blocked: 'Windows refused to start it (code integrity or security software)',
+  'processor-unsupported': 'the processor has no AVX2, which the engine needs'
 }
 
 /** One path-free English line for logs and error messages: `a system library is missing: libgomp.so.1 (exit code 127)`. */

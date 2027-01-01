@@ -1372,6 +1372,8 @@ export const pl: UiCatalog<'pl'> = {
   'models.engineProblem.blocked':
     'Zabezpieczenia Windows zablokowały go (Inteligentna kontrola aplikacji lub program ' +
     'antywirusowy). Instrukcja rozwiązywania problemów wyjaśnia, co możesz zrobić.',
+  'models.engineProblem.processorUnsupported':
+    'Wymaga procesora z obsługą AVX2. Procesor tego komputera nie obsługuje AVX2.',
   'models.engineProblem.demoNote':
     'Do tego czasu modele odpowiadają w trybie demo – odpowiedzi są symulowane.',
   'models.engineProblem.check': 'Sprawdź ponownie',
@@ -2161,6 +2163,7 @@ export const pl: UiCatalog<'pl'> = {
     'sprawdzenie zaraz po nowej instalacji wykazało uszkodzone pliki silnika',
   'diag.engine.reason.vcRuntimeMissing': 'brak bibliotek uruchomieniowych Visual C++',
   'diag.engine.reason.blocked': 'zablokowany przez Zabezpieczenia Windows',
+  'diag.engine.reason.processorUnsupported': 'procesor nie ma AVX2',
   'diag.accel.cpu': 'CPU',
   'diag.accel.gpuAvailable': '{name} (można użyć GPU)',
   'diag.app.title': 'Aplikacja i silnik',
@@ -4134,6 +4137,8 @@ export const pl: UiCatalog<'pl'> = {
     'ponownie na ekranie Model AI.',
   'main.models.startMissing':
     'Nie można uruchomić modelu „{name}” – jego pliku nie ma jeszcze na tym dysku.',
+  'main.models.fileHeld':
+    'Nie udało się teraz odczytać pliku modelu AI. Być może używa go inny program (na przykład skanowanie antywirusowe lub tworzenie kopii zapasowej). Spróbuj ponownie za minutę.',
   'main.models.startNeedsRam':
     'Model „{name}” wymaga co najmniej {min}\u00A0GB pamięci RAM – ten komputer ma około ' +
     '{ram}\u00A0GB. Wybierz mniejszy model – jakość pozostanie bardzo dobra.',
