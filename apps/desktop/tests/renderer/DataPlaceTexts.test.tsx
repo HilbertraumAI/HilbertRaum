@@ -7,6 +7,7 @@ import { App } from '../../src/renderer/App'
 import { ToastProvider } from '../../src/renderer/components'
 import { currentDataPlace } from '../../src/renderer/i18n'
 import { HomeScreen } from '../../src/renderer/screens/HomeScreen'
+import { PerformanceScreen } from '../../src/renderer/screens/PerformanceScreen'
 import { DiagnosticsTab } from '../../src/renderer/screens/settings/DiagnosticsTab'
 import { PrivacyTab } from '../../src/renderer/screens/settings/PrivacyTab'
 import { WorkspaceGate } from '../../src/renderer/screens/WorkspaceGate'
@@ -14,6 +15,7 @@ import { t, type UiLanguage } from '../../src/shared/i18n'
 import { DEFAULT_SETTINGS, type DataPlaceInfo, type WorkspaceStateInfo } from '../../src/shared/types'
 import { LOCKED_ENCRYPTED_WORKSPACE, UNLOCKED_ENCRYPTED_WORKSPACE, appShellStubs, gateReadStubs } from '../helpers/app-shell'
 import { stubHomeApi } from '../helpers/home-screen'
+import { checkedSnapshot, installPerformance, office, placement } from '../helpers/performance-screen'
 import { renderAtPlace, renderInLanguage } from '../helpers/render-language'
 import { assertNoUnexpectedApiCalls, stubApi } from '../helpers/renderer'
 import { diagnosticsEngineStubs } from '../helpers/settings-diagnostics'
@@ -188,6 +190,35 @@ describe('Home, the line below a preflight problem', () => {
     const onDrive = await home(ON_DRIVE, /Du kannst trotzdem fortfahren/, 'de')
     expect(onDrive).toHaveTextContent('findest du die Anleitung zur Fehlerbehebung im Ordner docs auf dem Laufwerk.')
     expect(within(onDrive).getByText('docs').tagName).toBe('STRONG')
+  })
+})
+
+describe('Performance, what is about a drive that is used on several computers', () => {
+  // The model has not run here yet (the note's case), and a check of another computer is on record (the card's case).
+  const snapshot = checkedSnapshot({
+    otherMachines: [office],
+    placement: placement({
+      observed: null,
+      verdict: { kind: 'unknown', needMb: null, estimated: true, budgetMb: 24_822, freeAtStartMb: null, workingMb: null, spillMb: null, gpuLayers: null, totalLayers: null }
+    })
+  })
+
+  it.each<[string, DataPlaceInfo, boolean]>([
+    ['on a drive it is there', ON_DRIVE, true],
+    ['on the computer it is not', ON_COMPUTER, false]
+  ])('%s', async (_what, info, there) => {
+    installPerformance(snapshot)
+    renderAtPlace(
+      <ToastProvider>
+        <PerformanceScreen onNavigate={vi.fn()} />
+      </ToastProvider>,
+      info
+    )
+    // The estimate the note stands under is shown in both places.
+    await screen.findByText(t('en', 'perf.model.unknown'))
+    expect(shown('perf.model.perDrive') !== null).toBe(there)
+    expect(shown('perf.others.title') !== null).toBe(there)
+    expect(screen.queryByText(office.cpuModel, { exact: false }) !== null).toBe(there)
   })
 })
 

@@ -355,7 +355,9 @@ export interface PerformanceScreenProps {
 
 export function PerformanceScreen({ onNavigate }: PerformanceScreenProps): JSX.Element {
   const i18n = useT()
-  const { t, tCount, lang } = i18n
+  const { t, tCount, lang, dataPlace } = i18n
+  // What is about a drive that is used on several computers: nothing to say with the data on the computer (#1155).
+  const travels = dataPlace?.place !== 'computer'
   const toast = useToast()
   const [snap, setSnap] = useState<PerformanceSnapshot | null>(null)
   const [models, setModels] = useState<ModelInfo[]>([])
@@ -865,12 +867,12 @@ export function PerformanceScreen({ onNavigate }: PerformanceScreenProps): JSX.E
     // one per model, and is read back only on the machine that wrote it — so a start elsewhere
     // sends this row back to the estimate (PR #303 audit L8). The mismatch note below says
     // something more specific about the same fact, so the two never both appear.
-    const showPerDrive = here && v.estimated && !p.observedMismatch
+    const showPerDrive = travels && here && v.estimated && !p.observedMismatch
     const runningOnCard =
       p.model != null && runtimeOnGpu && runtimeModelId === p.model.id && (p.observed ?? p.observedMismatch)?.backend === 'gpu'
     // #914: the line says "{size} GB on disk" only for a model whose files are on this drive (a damaged one included,
     // #933). A model outside the catalog has no size (null; it printed "0.0 GB on disk"), and one whose files are gone
-    // would contradict its own row, which reads "not on this drive" (the size stays there, beside that badge).
+    // would contradict its own row, which reads "not installed" (the size stays there, beside that badge).
     const sizeOnDrive = onDisk && p.model?.sizeOnDiskGb != null ? p.model.sizeOnDiskGb : null
     return (
       <div className="perf-model">
@@ -928,7 +930,7 @@ export function PerformanceScreen({ onNavigate }: PerformanceScreenProps): JSX.E
   }
 
   /** "Models on this computer": every model the app can hold, where it runs under the current
-   *  configuration, and whether it is resident now — or "not on this drive" when its files are
+   *  configuration, and whether it is resident now — or "not installed" when its files are
    *  not here (#914), or why every start refuses it (#933: its files failed their check, or it has
    *  no checksum on record) — then the two shared budgets (the card, the processor's memory). The card
    *  line appears only while a row actually goes to the card and both of its models are on this
@@ -1297,7 +1299,7 @@ export function PerformanceScreen({ onNavigate }: PerformanceScreenProps): JSX.E
 
       {modelsCard()}
 
-      <div className="card">
+      {travels && <div className="card">
         <h2 style={{ marginBottom: 2 }}>{t('perf.others.title')}</h2>
         <p className="hint hint-lede">{t('perf.others.hint')}</p>
         {!snap || snap.otherMachines.length === 0 ? (
@@ -1367,7 +1369,7 @@ export function PerformanceScreen({ onNavigate }: PerformanceScreenProps): JSX.E
             })}
           </div>
         )}
-      </div>
+      </div>}
 
       <div className="perf-footer">
         <span className="hint">{t('perf.footer')}</span>
