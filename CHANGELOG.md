@@ -206,8 +206,12 @@ does work in 0.1.67 is told in its own section below. The ten entries about it s
   policy disables downloads when the app could not read that policy (#1105).
 - **After an unlock, the Tab key goes on in the screen that opens.** The first Tab after the password used to start at the
   top of the window, in the navigation bar. It now goes to the first control of the open screen; Shift+Tab goes back to
-  the bar. Most screens, an evidence review among them, also no longer send screen readers an empty alert each time they
-  open; the lock screen still does (#1093, #1137).
+  the bar. Most screens, the lock screen and an evidence review among them, also no longer send screen readers an empty
+  alert each time they open (#1093, #1137).
+- **The buttons of the update screens are tied to the text beside them.** A screen reader can now read that text with the
+  button, for example the question that "Cancel" answers. If you leave the screen after **Copy update details for support**
+  and are back before it answers, the result now shows beside the button you see (#1092, #1093).
+- **"Could not load models" on the AI Model screen now reaches a screen reader.** It was only shown before (#1093).
 - **A damaged text-recognition (OCR) language file is reported at once.** When such a file was cut short, for example
   by a broken copy, the app took 30 seconds to show text recognition as unavailable. It now does so right away (#1049).
 - **On Linux, the messages about updates now name the right start file.** They said "double-click Start HilbertRaum on
