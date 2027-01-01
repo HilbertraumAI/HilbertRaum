@@ -6990,7 +6990,8 @@ a form (`MessageKey` leaves the forms out): `placedKeyFor` picks it, and only wh
 languages, the place `'drive'` gives the base text, and `'computer'` gives another text exactly where
 a form exists. `tests/unit/i18n-place-census.test.ts` holds the other half: a text that names the
 drive has a form, or is on the list of texts that rightly name it, each with its reason (a prepared
-drive's policy, the storage's speed, a drive used on several computers). A new text that says "drive"
+drive's policy, the storage's speed, a drive used on several computers). Three of them may name it in one
+phrase only (`KEEPS_WORDS`), so "on this drive" beside it is still found. A new text that says "drive"
 fails there until it is decided, except under `updates.`: that group is excused as a whole, because the
 update's texts about a drive show on a prepared drive only. The one that shows everywhere,
 `updates.support.what`, is named there and has its form. Rejected: a `{place}` parameter (the word bends with case and
@@ -7310,11 +7311,12 @@ one, and each glossary is pinned on top of its catalog file.
 - **A support report carries an English copy** (open-issues wave, #812, 2026-11-14; open-issues
   wave owner call G-7). The report builders (`buildAppRuntimeReport` and `buildBenchmarkReport` in
   `DiagnosticsTab.tsx`, `buildReport` in `PerformanceScreen.tsx`) take one `LanguageBinding`
-  (`{ t, tCount, lang }`, `components/translator.ts`; `useT()`'s value is one) instead of separate
+  (`{ t, tCount, lang, dataPlace }`, `components/translator.ts`; `useT()`'s value is one) instead of separate
   arguments, so a report is built in one language throughout. `withEnglishCopy(binding, build)`
   returns `build(binding)` in an English or German interface; in any other it returns that
   report, a divider line naming English by its registry name (`--- English ---`), then
-  `build(englishBinding)`. The three Copy buttons copy through it. The English half has plain
+  `build` with the English binding for the same place of the data (#1155: with the data on the computer the
+  English half says so too). The three Copy buttons copy through it. The English half has plain
   spaces throughout, as the English catalog does, and equals the report an English interface
   copies from the same data (`DiagnosticsCopySave.test.tsx`, `PerformanceScreen.test.tsx`, through
   the real buttons in every registered language). The languages a report is read in as it is,
@@ -15688,8 +15690,8 @@ they rest on._
   leaves an existing file untouched; nothing else in `ocr/` is touched. `OcrInstallManager`:
   a synchronous single-flight latch plus a run-settled latch, cancel in every live state (the
   `.part` is removed), the job reaches `'done'` only after `activate` (the slot refresh) resolved,
-  and a nothing-to-fetch start is refused (a backstop — the UI itself shows "already on this drive —
-  restart" when every file is present, the hand-copied case). A download that failed on the DRIVE
+  and a nothing-to-fetch start is refused (a backstop — the UI itself says that the files are already
+  installed and asks for a restart when every file is present, the hand-copied case). A download that failed on the DRIVE
   (EACCES/EPERM/EROFS/ENOSPC/…) reads "could not be saved to this drive", not "check the internet";
   a present file that cannot be hashed at start reads as friendly copy, never a raw path. Logs carry language codes, byte counts and outcomes only.
 - **One shared-seam fix** (`assets.ts` `downloadToFile`): a FAILED download now rejects only once

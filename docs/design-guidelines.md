@@ -1984,7 +1984,7 @@ existed. Nothing on Home or in the chat's scope picker led to packs when there w
    no-index archive — the panel's "Ask this pack" eligibility as far as a list row knows it) — and no row at all while the packs are unknown
    (older bridge, failed read: `Promise.resolve(window.api?.listKnowledgePacks?.())`). The chat
    scope picker, which used to omit the packs section when the drive had none, shows "No knowledge
-   packs on this drive yet · Add packs…" — gated on the new optional `onAddPacks` callback so a
+   packs yet. · Add packs…" — gated on the new optional `onAddPacks` callback so a
    standalone mount stays byte-identical.
 
 **As built:** `screens/DocumentsScreen.tsx` (head + switch, mode, filter, rail counts,

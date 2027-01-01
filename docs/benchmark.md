@@ -507,8 +507,9 @@ because the run's own idle push fires BEFORE the notice moves; `'deferred'` keep
 (a continuation is still pending) and a persisted run clears the notice inside
 `runAndPersistBenchmark`, so its existing push already carries the cleared state and no second
 push is emitted. Any successful check clears it, which is what the notice's own action leads to.
-A **`first-run` on a fresh workspace sets nothing**: that is not a moved drive, and "this drive has
-not been used on this computer before" would be a lie about a workspace never used anywhere.
+A **`first-run` on a fresh workspace sets nothing**: that is not a moved drive, and the notice of the
+time, "this drive has not been used on this computer before" (until #1155), would have been a lie about a
+workspace never used anywhere.
 
 On Home the notice is an informational `Banner` (nothing is wrong — the drive moved), following
 `runPreflight`'s precedent for a friendly non-blocking note, read once on mount and re-read on

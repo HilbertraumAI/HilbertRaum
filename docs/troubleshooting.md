@@ -594,7 +594,7 @@ can't run on this computer"**, a file is not missing — see the entry of that n
 
 ---
 
-## "… can't be started: its model file isn't on this drive yet."
+## "… can't be started: its model file is not installed yet."
 
 The model's weight file is missing from the `models/` folder (the AI Model screen shows it as
 **Not downloaded**). Add the file (above), or choose a model already shown as **Installed**. The app
@@ -1881,8 +1881,8 @@ the saved copy before you share it. If something you expected wasn't handled:
 ## The Images screen says it needs a vision model
 
 The **Images** screen ("ask about an image") uses a separate **vision model** that may not be on
-your drive. If the screen shows a calm *"Image understanding needs a local vision model on this
-drive"* card, choose **Go to AI Model**: it opens the AI Model screen on the vision model. Download
+your drive. If the screen shows a calm *"Image understanding needs a local vision model."*
+card, choose **Go to AI Model**: it opens the AI Model screen on the vision model. Download
 it there — it's an optional download, like the larger chat models, so internet access must be
 enabled in Settings (see the User Guide §5). There is nothing to start afterwards: the vision model
 has no **Use** button, and its row says the Images screen picks its vision model automatically.
