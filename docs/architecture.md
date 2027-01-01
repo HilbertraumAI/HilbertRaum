@@ -5743,7 +5743,7 @@ install never fetches it.
   the `cpu/` net is the verdict's only reporter, and the main build otherwise. That matches §9's clear
   rule, under which a main build that reported clears the verdict whatever reported after it.
 - No contract change: the request (`{ families, reinstall: true }`), the job, `EngineProblem` and
-  the renderer are as they were. The banner sentence ("Some of its files on this drive are missing or
+  the renderer are as they were. The banner sentence ("Some of its files are missing or
   damaged") fits the `cpu/` net as well.
 
 **Real-app verification (2026-10-14, DesktopDiT, GTX 1070 Ti, dev build, scratch Kit roots; D: and
@@ -6989,11 +6989,11 @@ a form (`MessageKey` leaves the forms out): `placedKeyFor` picks it, and only wh
 `tests/unit/i18n.test.ts` holds the promise that a drive reads as before: over all keys and all ten
 languages, the place `'drive'` gives the base text, and `'computer'` gives another text exactly where
 a form exists. `tests/unit/i18n-place-census.test.ts` holds the other half: a text that names the
-drive has a form, or is on the list of texts that rightly name it (a prepared drive's policy, updates),
-or is on the list "still owed" (85 texts, most of them about documents, models and performance). A new text that says "drive"
+drive has a form, or is on the list of texts that rightly name it, each with its reason (a prepared
+drive's policy, the storage's speed, a drive used on several computers). A new text that says "drive"
 fails there until it is decided, except under `updates.`: that group is excused as a whole, because the
 update's texts about a drive show on a prepared drive only. The one that shows everywhere,
-`updates.support.what`, is named there and still owed. Rejected: a `{place}` parameter (the word bends with case and
+`updates.support.what`, is named there and has its form. Rejected: a `{place}` parameter (the word bends with case and
 preposition in most of the ten languages) and a text per place at each call.
 
 ### §3.2 The setting and its resolution

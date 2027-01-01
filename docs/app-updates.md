@@ -4594,9 +4594,10 @@ and C07 `skills.reconcile.needsNewerApp.one` and `.other`; C08 `analysis.newerEx
   frontmatter parses and carries a well-formed `compatibility.minAppVersion` above the running version
   is filed as `needsNewerApp` instead of the validator's messages (`failedSkillNeedsNewerApp`,
   `shared/skill-manifest.ts`; `discoverSkillsInDir`, `skills/registry.ts`). Settings → Skills counts such
-  folders apart (`SkillReconcileStatus.needsNewerAppCount`) and says so in C06/C07 ("{count} skill on
-  this drive was made for a newer version of HilbertRaum and is skipped. To use it, install the update
-  in Settings → Updates."); the import preview and the install answer X03's text; an installed row whose
+  folders apart (`SkillReconcileStatus.needsNewerAppCount`) and says so in C06/C07 ("{count} skill
+  was made for a newer version of HilbertRaum and is skipped. To use it, update HilbertRaum first
+  (Settings → Updates)."; #1155, _Was:_ "{count} skill on this drive was made … To use it, install the
+  update in Settings → Updates."); the import preview and the install answer X03's text; an installed row whose
   folder now holds one shows "Needs newer app", not "Files missing" (§6.11). The start's log counts
   them apart from the folders it could not read (`main/index.ts`).
 - **A schema this version can't parse says so** (W-68, T2.14): an unlock whose password verified and

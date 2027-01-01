@@ -174,7 +174,7 @@ its own window says so and lets you allow it. Whether to change these settings (
 App & browser control → Smart App Control, or your antivirus program's settings) is your decision;
 the app cannot override them.
 
-**"Some of its files on this drive are missing or damaged".** A library that the engine keeps next
+**"Some of its files are missing or damaged".** A library that the engine keeps next
 to its program could not be loaded, which usually means an interrupted copy. The same message comes when
 the engine's install record (`.hilbertraum-runtime.json` in the engine folder) is cut short or damaged:
 without it the app cannot check the engine's files, so it does not start them. Choose **Install the
@@ -391,7 +391,7 @@ program that removes or holds the new files.
 ### "The new AI engine's files are damaged"
 
 The new engine's folder lost one of its files, or its install record (`.hilbertraum-runtime.json`) is
-damaged, after it was installed. The notice says "Some of its files on this drive are missing or
+damaged, after it was installed. The notice says "Some of its files are missing or
 damaged. Install it again to replace them." and "Until then, HilbertRaum keeps working with the
 current engine.": your models keep running on the engine the drive had before. (For the voice engine
 the title is "The new voice engine's files are damaged.") To repair it:
@@ -1275,7 +1275,7 @@ A scan attached in a **chat** fails the same way, and the chat offers **Go to Do
 attach it again. **Back to chat** at the top of Documents returns you to the conversation. Such
 a row has no **Try again**: it would read the same pictures and fail again.
 
-If the row says *"…needs the OCR files, which are not on this drive"*, the drive has no OCR
+If the row says *"…needs the OCR files, which are not installed"*, the drive has no OCR
 language files yet (commercially-built drives already include them). Use the row's **Download
 OCR files** button (or *"Text recognition for scans and photos (optional)"* on the **AI Model**
 screen): confirm the files (German, English and the page-orientation data, about 8.6 MB), and once they are downloaded and

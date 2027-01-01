@@ -377,8 +377,9 @@ password recovery — are documented in
 - **What the app says about the place of your data, and what it does not (#1146).** With no prepared drive, the
   workspace and the models are on the computer, in the app-data folder of the user's account, and the texts about it
   say so. What is left:
-  - 85 texts still say "drive" there, most of them on the Documents, AI Model, Performance and Chat screens, and
-    the note on what the details copied for support hold. They are listed as "still owed" in `tests/unit/i18n-place-census.test.ts`.
+  - Five texts still speak of the drive there: four about the OCR files and one about the AI engine. They show only
+    when the download lists the app brings with it are missing or damaged, and what they advise is for a drive set up
+    with the scripts. `tests/unit/i18n-place-census.test.ts` lists them with every other text that rightly names a drive.
   - The app cannot move a workspace from the computer to a drive. `troubleshooting.md` ("My data is on the
     computer, not on my stick") describes the move by hand.
   - "Not on the drive you started HilbertRaum from" shows only when that is certain. It is left out on a Mac (macOS

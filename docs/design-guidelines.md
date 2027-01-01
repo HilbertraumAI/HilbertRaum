@@ -419,7 +419,8 @@ look fine. Memory and graphics-memory figures are a different quantity and stay 
 the workspace, the models and everything else on the computer, in the user's account. So a new text that
 says "this drive" or "the drive" gets a second form, `<key>@computer`, in all ten catalogs
 (`architecture.md` i18n record §3.1), unless it is true only on a prepared drive (its policy, its
-updates). Better still, write the sentence so that it needs no place. The second form says "on this
+updates). Better still, write the sentence so that it needs no place: a model, the AI engine or the OCR
+files are "installed" or "not installed", never "on this drive" (#1155). The second form says "on this
 computer", "HilbertRaum's data folder" or "your user account", never "app data" on its own; where the
 drive's text gives advice ("check that the drive is connected"), the form gives the advice that helps on
 a computer. A sentence about the drive the app was started from shows only when that is known for certain.
@@ -2098,7 +2099,7 @@ Engineering record: `architecture.md` "Engine load failures" §8.
    hint stays quiet (decision 5). One click, like "Install AI engine": the drive's copy is replaced
    only after the new archive matched its checksum.
 2. **The reason sentence names the action** when the drive allows the download: "Some of its files
-   on this drive are missing or damaged. Install it again to replace them." When the drive policy
+   are missing or damaged. Install it again to replace them." When the drive policy
    forbids downloads (an offline Kit), the button shows disabled with the policy reason and the
    sentence keeps the troubleshooting pointer. When only the Settings toggle is off, the button
    shows disabled with that reason and the sentence still names the action, since the user can

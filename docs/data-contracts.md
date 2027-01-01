@@ -1379,7 +1379,7 @@ re-reads them. An older app ignores both keys and keeps rule C on the derived es
   catalog model that is not downloaded and for a row with no manifest (no model, or an active
   model outside the catalog); every non-chat row still names the catalog's model for its role
   (`pickManifestForRole`; images: the pick among the vision models on the drive, else the
-  catalog's) whether or not it is on the drive, and the screen shows "not on this drive"
+  catalog's) whether or not it is on the drive, and the screen shows "not installed"
   (`perf.models.notOnDrive`) in place of "not loaded". **Loaded beats `onDrive`** (#914 code
   review): a row that is `loaded` (a weight deleted while the runtime holds it open, a manifest
   removed under a running model) says "loaded now" and counts in the total, whatever `onDrive`
@@ -1388,7 +1388,7 @@ re-reads them. An older app ignores both keys and keeps rule C on the derived es
   boolean` (#914 code review) is computed once in `buildPlacement`: the active model's files are on
   this drive, or the chat runtime holds it right now. When it is false, "Your model" uses
   `perf.model.lineNoSize` (no size on disk), states no verdict, note or "Choose a smaller model",
-  and its pill says "not on this drive"; the renderer reads this field, never the chat row. On a
+  and its pill says "not installed"; the renderer reads this field, never the chat row. On a
   `discrete` card the chat/translation line (`perf.models.card`) needs both models here (on the
   drive or loaded) with a size; with the chat model here and on the card but no translation model
   here, the chat-only line `perf.models.cardChat` keeps the card figure.

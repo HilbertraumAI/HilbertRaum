@@ -662,10 +662,11 @@ screen answers the user's question in plain words. Four cards:
 1. **This computer** — a verdict sentence and four tiles, plus a "Your model" row underneath.
 2. **Observed while you worked** — session-only figures from real use.
 3. **Models on this computer** — one row per role the app can hold, with card and processor summaries.
-4. **Other computers this drive has been used on** — the history minus this machine.
+4. **Other computers this drive has been used on** — the history minus this machine; only with the data on
+   a drive (#1155).
 
 **This computer.** One verdict sentence ("Runs \<model\> at about \<n\> tokens per second.
-   Model starts from this drive are fast/slow.") and four tiles, each with a rating WORD, never a
+   Model starts are fast/slow.") and four tiles, each with a rating WORD, never a
    colour alone: Speed (decode tokens/s, the measured model and date; "Approximate" on a
    chunk-basis result), Memory (RAM, the profile as the pill, the CPU; which model fits, and the
    context it launches with, is the "Your model" row below), Graphics memory (`BenchmarkResult.gpuVramMb` with `gpu`: ONE device's
@@ -901,7 +902,7 @@ estimate reads "Where the model lands is measured the first time it starts **on 
 (`perf.model.unknown`), and under any estimate a hint adds the drive rule once —
 "The drive keeps one record per model, so a start on another computer replaces the one measured
 here" (`perf.model.perDrive`; suppressed when `observedMismatch` is set, because that note says
-something more specific about the same record). The two 'unknown' states are no longer one
+something more specific about the same record, and left out with the data on the computer, #1155). The two 'unknown' states are no longer one
 sentence: an ESTIMATE unknown keeps the first-start wording, while an OBSERVED unknown
 (`estimated: false` — the start happened and the log said nothing) reads "The runtime did not
 report where the model landed" (`perf.model.unknownObserved`), since telling a user to start the
@@ -939,8 +940,8 @@ all on the drive, the model `getVisionStatus` runs whenever it verifies, #890), 
 vision model when none is on the drive. **A row whose files are not on this drive is marked so and
 left out of the processor total** (#914, owner decision G-5 (c); `ResidentModelRow.onDrive` =
 `manifestFilesPresent`, presence only, never a hash): it keeps naming its model and size, so the
-screen still shows what that model would take before it is downloaded, but it reads "not on this
-drive" in place of "not loaded", and `loadedAtOnceMb` adds nothing for it, because nothing will
+screen still shows what that model would take before it is downloaded, but it reads "not
+installed" in place of "not loaded", and `loadedAtOnceMb` adds nothing for it, because nothing will
 load it. `totals.ramAllMb` is `null` only when nothing is installed; a drive whose every model
 runs on the card gives 0 (an estimated chat spill is not counted until a start is observed). The
 screen leaves the line and its pill out whenever the total would read "0.0 GB" at its one decimal
@@ -1022,7 +1023,9 @@ the app should DO about the start-order contention (force translation to the pro
 holds the card, or reclaim the card when translation goes idle) is an owner decision (§5 item 22
 (g)).
 
-**Other computers this drive has been used on.** The history minus the key behind the currently
+**Other computers this drive has been used on.** Shown only with the data on a drive: on the computer
+(`dataPlace`, #1155) the card and `perf.model.perDrive` are left out, and records of other computers that
+a workspace copied from a drive may hold stay stored and unread. The history minus the key behind the currently
 displayed result (`currentKey ?? here`: the displayed `lastBenchmark`'s own key when it has one,
 else this machine's key — PR #303 audit N7), newest
 first, each with its speed/model, CPU/RAM/date and rating pills ("Slow drive" under 100 MB/s;
