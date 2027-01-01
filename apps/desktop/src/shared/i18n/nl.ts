@@ -99,16 +99,15 @@ export const nl: UiCatalog<'nl'> = {
     'Je kunt toch doorgaan. Gaat de app niet open, lees dan de handleiding voor ' +
     'probleemoplossing in de documentatie van HilbertRaum.',
   'home.moved.restored':
-    'Deze schijf is het laatst op een andere computer gebruikt. De meetwaarden voor deze ' +
+    'HilbertRaum is het laatst op een andere computer gebruikt. De meetwaarden voor deze ' +
     'computer komen uit een eerdere controle op {when}: er is zojuist niets gemeten.',
   'home.moved.restoredUndated':
-    'Deze schijf is het laatst op een andere computer gebruikt. De meetwaarden voor deze ' +
+    'HilbertRaum is het laatst op een andere computer gebruikt. De meetwaarden voor deze ' +
     'computer komen uit een eerdere controle: er is zojuist niets gemeten.',
   'home.moved.measuring':
-    'Deze schijf is nog niet eerder op deze computer gebruikt. Er loopt een controle op de ' +
-    'achtergrond; het scherm Prestaties toont de meetwaarden zodra de controle klaar is.',
-  'home.moved.owed':
-    'Deze schijf is op deze computer nog niet gecontroleerd, dus er zijn nog geen meetwaarden.',
+    'Deze computer is nog niet gecontroleerd. Er loopt een controle op de achtergrond; het ' +
+    'scherm Prestaties toont de meetwaarden zodra de controle klaar is.',
+  'home.moved.owed': 'Deze computer is nog niet gecontroleerd, dus er zijn nog geen meetwaarden.',
   'home.checking': 'Controleren…',
   'home.workspace.label': 'Werkruimte',
   'home.workspace.encrypted': 'Versleuteld – vergrendeld met je wachtwoord als de app gesloten is',
@@ -411,8 +410,7 @@ export const nl: UiCatalog<'nl'> = {
   'chat.skill.run.dismiss': 'Verbergen',
   'chat.skill.confirm.title': 'Deze actie uitvoeren?',
   'chat.skill.confirm.body':
-    'Hiermee wordt een bestand aangemaakt of geëxporteerd op basis van de documenten op deze ' +
-    'schijf.',
+    'Hiermee wordt een bestand aangemaakt of geëxporteerd op basis van je documenten.',
   'chat.skill.confirm.target': 'Document: {document}',
   'chat.skill.confirm.outputDocx':
     'De opgeslagen kopie behoudt de Word-indeling van dit document (.docx).',
@@ -495,18 +493,18 @@ export const nl: UiCatalog<'nl'> = {
   'chat.sources.more.other': 'en nog {count} secties',
   // ---- Chat: dictation (DictationButton.tsx) ----
   'chat.dictation.start': 'Bericht dicteren',
-  'chat.dictation.unavailable': 'De dicteerfunctie is niet op deze schijf geïnstalleerd',
+  'chat.dictation.unavailable': 'De dicteerfunctie is niet geïnstalleerd',
   'chat.dictation.unavailableSystem':
     'De dicteerfunctie is niet beschikbaar op deze computer',
   'chat.dictation.needsModel':
-    'Voor het dicteren van een bericht is het spraakmodel nodig, maar dat staat niet op deze ' +
-    'schijf. Je kunt het spraakmodel toevoegen op het scherm AI-model.',
+    'Voor het dicteren van een bericht is het spraakmodel nodig, maar dat is niet ' +
+    'geïnstalleerd. Je kunt het spraakmodel toevoegen op het scherm AI-model.',
   'chat.dictation.needsEngine':
-    'Voor het dicteren van een bericht is de spraakengine nodig, maar die is niet op deze schijf ' +
+    'Voor het dicteren van een bericht is de spraakengine nodig, maar die is niet ' +
     'geïnstalleerd. Je kunt de spraakengine installeren op het scherm AI-model.',
   'chat.dictation.needsModelAndEngine':
     'Voor het dicteren van een bericht zijn het spraakmodel en de spraakengine nodig, maar die ' +
-    'staan nog niet op deze schijf. Je kunt beide toevoegen op het scherm AI-model.',
+    'zijn nog niet geïnstalleerd. Je kunt beide toevoegen op het scherm AI-model.',
   'chat.dictation.engineUnsupported':
     'De dicteerfunctie is op deze computer nog niet beschikbaar: de app kan de ' +
     'spraakengine die daarvoor nodig is hier niet installeren.',
@@ -617,10 +615,9 @@ export const nl: UiCatalog<'nl'> = {
     'Opnieuw geïndexeerd: {done} van {total}. Mislukt: {failed}. Mislukte documenten blijven ' +
     'onder “Aandacht nodig” staan.',
   'docs.supported.base':
-    'Ondersteund: TXT, Markdown, PDF, DOCX, CSV en geluidsopnamen (WAV, MP3, FLAC, OGG), die op ' +
-    'deze schijf worden getranscribeerd',
-  'docs.supported.ocrExtra':
-    ', en foto’s van pagina’s (PNG, JPG), die op deze schijf worden gelezen',
+    'Ondersteund: TXT, Markdown, PDF, DOCX, CSV en geluidsopnamen (WAV, MP3, FLAC, OGG), die ' +
+    'lokaal worden getranscribeerd',
+  'docs.supported.ocrExtra': ', en foto’s van pagina’s (PNG, JPG), die lokaal worden gelezen',
   'docs.preparing': 'Je documenten worden voorbereid, zodat je er vragen over kunt stellen…',
   'docs.empty.title': 'Nog geen documenten',
   'docs.empty.line':
@@ -637,11 +634,10 @@ export const nl: UiCatalog<'nl'> = {
   'docs.meta.type.text': 'Tekst',
   'docs.meta.type.audio': 'Audio',
   'docs.meta.type.image': 'Afbeelding',
-  'docs.scan.ocrOffer':
-    'Gebruik “Doorzoekbaar maken (OCR)” in deze rij om de pagina’s op deze schijf te lezen.',
+  'docs.scan.ocrOffer': 'Gebruik “Doorzoekbaar maken (OCR)” in deze rij om de pagina’s te lezen.',
   'docs.scan.ocrMissing':
-    'Voor het doorzoekbaar maken zijn de OCR-bestanden nodig, maar die staan niet op deze ' +
-    'schijf. Download ze hieronder, of voeg ze op een schijf die je zelf hebt ingesteld toe met ' +
+    'Voor het doorzoekbaar maken zijn de OCR-bestanden nodig, maar die zijn niet geïnstalleerd. ' +
+    'Download ze hieronder, of voeg ze op een schijf die je zelf hebt ingesteld toe met ' +
     '“fetch-runtime --family ocr”.',
   'docs.scan.ocrMissingOffline':
     'Voor het doorzoekbaar maken zijn de OCR-bestanden nodig, maar die staan niet op deze ' +
@@ -716,8 +712,8 @@ export const nl: UiCatalog<'nl'> = {
   'docs.audioConfirm.contains.one': 'Deze selectie bevat {count} geluidsopname ({size}).',
   'docs.audioConfirm.contains.other': 'Deze selectie bevat {count} geluidsopnamen ({size}).',
   'docs.audioConfirm.body':
-    'Elke opname wordt naar je werkruimte gekopieerd en op deze schijf getranscribeerd: bij een ' +
-    'lange opname kan dat enige tijd duren. Je kunt de app ondertussen blijven gebruiken.',
+    'Elke opname wordt naar je werkruimte gekopieerd en lokaal getranscribeerd: bij een lange ' +
+    'opname kan dat enige tijd duren. Je kunt de app ondertussen blijven gebruiken.',
   'docs.deleteConfirm.title': 'Het document “{title}” verwijderen?',
   'docs.deleteConfirm.body':
     'Hiermee worden het document, de geëxtraheerde tekst en de zoekindex definitief uit je ' +
@@ -741,20 +737,18 @@ export const nl: UiCatalog<'nl'> = {
     'Geëxtraheerde tekst (alleen-lezen): hierop zijn het zoeken in documenten en de antwoorden ' +
     'gebaseerd.',
   'docs.previewModal.ocrInfo.one':
-    'Tekst op deze schijf herkend (OCR): {count} pagina. De herkenning kan fouten bevatten.',
+    'Tekst herkend (OCR): {count} pagina. De herkenning kan fouten bevatten.',
   'docs.previewModal.ocrInfo.other':
-    'Tekst op deze schijf herkend (OCR): {count} pagina’s. De herkenning kan fouten bevatten.',
+    'Tekst herkend (OCR): {count} pagina’s. De herkenning kan fouten bevatten.',
   'docs.previewModal.ocrInfoPhoto':
-    'Tekst uit deze foto op deze schijf herkend (OCR). De herkenning kan fouten bevatten.',
+    'Tekst uit deze foto herkend (OCR). De herkenning kan fouten bevatten.',
   'docs.previewModal.ocrInfoPartial':
-    'Tekst op deze schijf herkend (OCR). Pagina’s met herkende tekst: {count} van {total}. De ' +
-    'herkenning kan fouten bevatten.',
+    'Tekst herkend (OCR). Pagina’s met herkende tekst: {count} van {total}. De herkenning kan ' +
+    'fouten bevatten.',
   'docs.previewModal.ocrInfoNone.one':
-    'Tekstherkenning (OCR) heeft op deze schijf {count} gescande pagina gelezen en er geen tekst ' +
-    'op gevonden.',
+    'Tekstherkenning (OCR) heeft {count} gescande pagina gelezen en er geen tekst op gevonden.',
   'docs.previewModal.ocrInfoNone.other':
-    'Tekstherkenning (OCR) heeft op deze schijf {count} gescande pagina’s gelezen en er geen ' +
-    'tekst op gevonden.',
+    'Tekstherkenning (OCR) heeft {count} gescande pagina’s gelezen en er geen tekst op gevonden.',
   'docs.ocr.unsure.page': 'De tekstherkenning was onzeker over deze pagina.',
   'docs.ocr.unsure.onlyRecognized': 'De tekstherkenning was onzeker over de enige herkende pagina.',
   'docs.ocr.unsure.photo': 'De tekstherkenning was onzeker over deze foto.',
@@ -1107,7 +1101,7 @@ export const nl: UiCatalog<'nl'> = {
   'models.title': 'AI-model',
   'models.library.title': 'Modelbibliotheek',
   'models.library.view': 'Weergave van de modelbibliotheek',
-  'models.library.onDrive': 'Op deze schijf',
+  'models.library.onDrive': 'Geïnstalleerd',
   'models.library.browse': 'Modellen bekijken',
   'models.library.search': 'Modellen zoeken',
   'models.library.searchPlaceholder': 'Naam, familie of variant…',
@@ -1120,10 +1114,10 @@ export const nl: UiCatalog<'nl'> = {
   'models.library.noFamilyForTask':
     'Er passen geen modellen van de familie {family} bij deze taak.',
   'models.library.noFamilyOnDrive.one':
-    'Er staan geen modellen van de familie {family} op deze schijf. “Modellen bekijken” toont ' +
+    'Er zijn geen modellen van de familie {family} geïnstalleerd. “Modellen bekijken” toont ' +
     '{count} model.',
   'models.library.noFamilyOnDrive.other':
-    'Er staan geen modellen van de familie {family} op deze schijf. “Modellen bekijken” toont ' +
+    'Er zijn geen modellen van de familie {family} geïnstalleerd. “Modellen bekijken” toont ' +
     '{count} modellen.',
   'models.library.chat': 'Chat',
   'models.library.translation': 'Vertaling',
@@ -1142,7 +1136,7 @@ export const nl: UiCatalog<'nl'> = {
   'models.library.results.other': '{count} passende varianten',
   'models.library.noMatches':
     'Er passen geen modellen bij deze filters. Probeer een andere zoekopdracht of wis de filters.',
-  'models.library.noneInstalled': 'Er staan nog geen gebruiksklare modellen op deze schijf.',
+  'models.library.noneInstalled': 'Er zijn nog geen gebruiksklare modellen.',
   'models.library.onlyActive':
     'Je geïnstalleerde model staat hierboven. Bekijk de catalogus om alternatieven te vinden.',
   'models.library.noAlternatives': 'Er staan geen andere modellen in deze catalogus.',
@@ -1217,7 +1211,7 @@ export const nl: UiCatalog<'nl'> = {
     'Dit model wordt hier niet meer aangeboden om te downloaden, dus vanuit dit resultaat kan de ' +
     'download niet opnieuw worden geprobeerd. Verberg dit resultaat, of zoek het model in de ' +
     'modelbibliotheek.',
-  'models.download.retryInstalled': 'Staat al op deze schijf.',
+  'models.download.retryInstalled': 'Al geïnstalleerd.',
   'models.download.withdrawn':
     'Niet meer beschikbaar om te downloaden: de uitgever heeft precies dit bestand verwijderd ' +
     '({reason}). Kopieën die al op een schijf staan, blijven werken en blijven controleerbaar.',
@@ -1249,11 +1243,11 @@ export const nl: UiCatalog<'nl'> = {
     'Windows mist de Microsoft Visual C++ Redistributable (x64) die de engine nodig heeft. ' +
     'Installeer de Redistributable en kies daarna “Opnieuw controleren”.',
   'models.engineProblem.filesDamaged':
-    'Een deel van de bestanden van de engine op deze schijf ontbreekt of is beschadigd. In de ' +
-    'handleiding voor probleemoplossing staat hoe je de engine opnieuw instelt.',
+    'Een deel van de bestanden van de engine ontbreekt of is beschadigd. In de handleiding voor ' +
+    'probleemoplossing staat hoe je de engine opnieuw instelt.',
   'models.engineProblem.filesDamagedReinstall':
-    'Een deel van de bestanden van de engine op deze schijf ontbreekt of is beschadigd. ' +
-    'Installeer de engine opnieuw om die bestanden te vervangen.',
+    'Een deel van de bestanden van de engine ontbreekt of is beschadigd. Installeer de engine ' +
+    'opnieuw om die bestanden te vervangen.',
   'models.engineProblem.pinTitle': 'De bestanden van de nieuwe AI-engine zijn beschadigd',
   'models.engineProblem.pinVoiceTitle': 'De bestanden van de nieuwe spraakengine zijn beschadigd.',
   'models.engineProblem.pinKeepsWorking':
@@ -1280,7 +1274,7 @@ export const nl: UiCatalog<'nl'> = {
   'models.engineUpdate.bothTitle':
     'Er zijn updates voor de AI-engine en de spraakengine beschikbaar',
   'models.engineUpdate.explain':
-    'Op deze schijf staat een oudere versie dan waarvoor deze app is gemaakt. De update ' +
+    'De geïnstalleerde versie is ouder dan de versie waarvoor deze app is gemaakt. De update ' +
     'downloadt eerst de nieuwe versie; daarna pauzeren de modellen een paar seconden terwijl de ' +
     'bestanden worden vervangen, en start het geselecteerde model opnieuw.',
   'models.engineUpdate.update': 'Bijwerken',
@@ -1317,8 +1311,8 @@ export const nl: UiCatalog<'nl'> = {
     'vervangen, pauzeert het een paar seconden.',
   'models.voiceEngine.title': 'Dicteerfunctie toevoegen (optioneel)',
   'models.voiceEngine.explain':
-    'Antwoorden in chats en over documenten werken op deze schijf al. De spraakengine is ' +
-    'optioneel: installeer die alleen als je berichten met je microfoon wilt dicteren.',
+    'Antwoorden in chats en over documenten werken al. De spraakengine is optioneel: installeer ' +
+    'die alleen als je berichten met je microfoon wilt dicteren.',
   'models.voiceEngine.install': 'Spraakengine installeren',
   'models.packTools.row': 'Hulpprogramma’s voor kennispakketten: niet geïnstalleerd',
   'models.packTools.install': 'Installeren…',
@@ -1331,8 +1325,8 @@ export const nl: UiCatalog<'nl'> = {
   'ocr.install.confirm.title': 'De OCR-bestanden downloaden?',
   'ocr.install.confirm.explain':
     'Tekstherkenning (OCR) leest gescande PDF’s en gefotografeerde pagina’s op deze computer. ' +
-    'Daarvoor zijn de onderstaande bestanden op deze schijf nodig: verder wordt er niets ' +
-    'gedownload, en je documenten verlaten deze computer nooit.',
+    'Daarvoor zijn de onderstaande bestanden nodig: verder wordt er niets gedownload, en je ' +
+    'documenten verlaten deze computer nooit.',
   'ocr.install.confirm.languages': 'Bestanden',
   'ocr.install.confirm.hint':
     'Elk bestand wordt vóór gebruik gecontroleerd met de verwachte controlesom.',
@@ -1348,7 +1342,7 @@ export const nl: UiCatalog<'nl'> = {
   'ocr.install.retry': 'OCR-download opnieuw proberen',
   'ocr.install.cancel': 'OCR-download annuleren',
   'ocr.install.alreadyPresent':
-    'De OCR-bestanden staan al op deze schijf. Start HilbertRaum opnieuw om ze te gebruiken.',
+    'De OCR-bestanden zijn al geïnstalleerd. Start HilbertRaum opnieuw om ze te gebruiken.',
   'ocr.install.outcome.activated': 'De tekstherkenning is klaar: opnieuw starten is niet nodig.',
   'ocr.install.outcome.restartRequired':
     'De OCR-bestanden staan klaar. Start HilbertRaum opnieuw om de nieuwe taalbestanden te ' +
@@ -1431,11 +1425,10 @@ export const nl: UiCatalog<'nl'> = {
   'models.verify': 'Controlesom controleren',
   'models.verifyAll': 'Alle modelbestanden controleren',
   'models.verifyingAll': 'Alle modelbestanden controleren…',
-  'models.verifyAllTitle':
-    'Elk modelbestand op deze schijf opnieuw controleren met de SHA-256-controlesom',
+  'models.verifyAllTitle': 'Elk modelbestand opnieuw controleren met de SHA-256-controlesom',
   'models.verifyAllHint':
-    'Elk model wordt bij het starten gecontroleerd. Met deze knop controleer je in plaats daarvan ' +
-    'elk modelbestand op deze schijf: op een trage schijf kan de controle enkele minuten duren. Je ' +
+    'Elk model wordt bij het starten gecontroleerd. Met deze knop controleer je in plaats ' +
+    'daarvan elk modelbestand: op een trage schijf kan de controle enkele minuten duren. Je ' +
     'kunt op elk moment stoppen; bestanden die al zijn gecontroleerd, blijven gecontroleerd.',
   'models.verifyAllStop': 'Controle stoppen',
   'models.verifyAllStopping': 'Stoppen…',
@@ -1452,7 +1445,7 @@ export const nl: UiCatalog<'nl'> = {
     'Ik heb de licentievoorwaarden van dit model gelezen en ga ermee akkoord',
   'models.empty.title': 'Geen modelmanifesten gevonden',
   'models.empty.lineBefore': 'Plaats YAML-manifesten in de map ',
-  'models.empty.lineAfter': ' op de schijf.',
+  'models.empty.lineAfter': '.',
   'models.section.yourModel': 'Je AI-model',
   'models.section.docSearch': 'Zoeken in documenten',
   // ---- Settings (SettingsScreen.tsx — chrome + the General tab) ----
@@ -1653,11 +1646,11 @@ export const nl: UiCatalog<'nl'> = {
     '{count} skillmappen konden niet worden gelezen en worden overgeslagen. Elke map heeft een ' +
     'geldige SKILL.md nodig.',
   'skills.reconcile.needsNewerApp.one':
-    '{count} skill op deze schijf is gemaakt voor een nieuwere versie van HilbertRaum en wordt ' +
-    'overgeslagen. Installeer de update in Instellingen → Updates om de skill te gebruiken.',
+    '{count} skill is gemaakt voor een nieuwere versie van HilbertRaum en wordt overgeslagen. ' +
+    'Werk eerst HilbertRaum bij (Instellingen → Updates) om de skill te gebruiken.',
   'skills.reconcile.needsNewerApp.other':
-    '{count} skills op deze schijf zijn gemaakt voor een nieuwere versie van HilbertRaum en worden ' +
-    'overgeslagen. Installeer de update in Instellingen → Updates om ze te gebruiken.',
+    '{count} skills zijn gemaakt voor een nieuwere versie van HilbertRaum en worden ' +
+    'overgeslagen. Werk eerst HilbertRaum bij (Instellingen → Updates) om ze te gebruiken.',
   'skills.empty.title': 'Nog geen skills',
   'skills.empty.line':
     'Skills leren de assistent een bepaalde taak uit te voeren. Voeg een skill toe om te ' +
@@ -1673,7 +1666,7 @@ export const nl: UiCatalog<'nl'> = {
   'skills.dup.title':
     'Een andere geïnstalleerde skill gebruikt deze naam. Er kan maar één tegelijk actief zijn.',
   'skills.unavailable.chip': 'Bestanden ontbreken',
-  'skills.unavailable.title': 'De bestanden van deze skill staan niet meer op de schijf.',
+  'skills.unavailable.title': 'De bestanden van deze skill ontbreken.',
   'skills.incompatible.chip': 'Nieuwere app nodig',
   'skills.incompatible.title':
     'Deze skill heeft een nieuwere versie van HilbertRaum nodig. Installeer de update in ' +
@@ -1690,7 +1683,7 @@ export const nl: UiCatalog<'nl'> = {
   'skills.export.failed': 'Deze skill kon niet worden geëxporteerd.',
   'skills.delete.title': 'Deze skill verwijderen?',
   'skills.delete.body':
-    'Hiermee wordt de skill van de schijf verwijderd. Chats die de skill al hebben gebruikt, ' +
+    'Hiermee wordt de skill uit HilbertRaum verwijderd. Chats die de skill al hebben gebruikt, ' +
     'blijven werken.',
   'skills.delete.confirm': 'Verwijderen',
   'skills.delete.done': 'Skill verwijderd',
@@ -1905,7 +1898,7 @@ export const nl: UiCatalog<'nl'> = {
   'privacy.protection.plainBefore': 'Je werkruimte staat in de ',
   'privacy.protection.plainWord': 'onversleutelde ontwikkelaarsmodus',
   'privacy.protection.plainAfter':
-    '. Bestanden worden onversleuteld op de schijf opgeslagen om de ontwikkeling te versnellen.',
+    '. Bestanden worden onversleuteld opgeslagen om de ontwikkeling te versnellen.',
   'privacy.protection.plainWarning':
     'De onversleutelde ontwikkelaarsmodus is niet de standaard van de commerciële versie. ' +
     'Commerciële schijven gebruiken de versleutelde modus: de sleutel is van het wachtwoord ' +
@@ -2138,8 +2131,8 @@ export const nl: UiCatalog<'nl'> = {
   'perf.verdict.notChecked':
     'Een korte controle meet het geheugen, de snelheid van de schijf en, zodra er een model ' +
     'draait, de generatiesnelheid.',
-  'perf.verdict.driveFast': 'Modellen starten snel vanaf deze schijf.',
-  'perf.verdict.driveSlow': 'Modellen starten traag vanaf deze schijf.',
+  'perf.verdict.driveFast': 'Modellen starten snel.',
+  'perf.verdict.driveSlow': 'Modellen starten traag.',
   'perf.tile.speed': 'Snelheid',
   'perf.tile.speed.unit': 'tok/s',
   'perf.tile.speed.sub': 'Gemeten met {model} op {when}',
@@ -2228,7 +2221,7 @@ export const nl: UiCatalog<'nl'> = {
   'perf.models.device.processor': 'processor',
   'perf.models.loaded': 'nu geladen',
   'perf.models.notLoaded': 'niet geladen',
-  'perf.models.notOnDrive': 'niet op deze schijf',
+  'perf.models.notOnDrive': 'niet geïnstalleerd',
   'perf.models.damaged': 'niet door de bestandscontrole',
   'perf.models.noChecksum': 'geen controlesom bekend',
   'perf.models.lifetime.session': 'blijft geladen',
@@ -2297,9 +2290,7 @@ export const nl: UiCatalog<'nl'> = {
   'perf.startAndMeasure': '{model} starten en meten',
   'perf.contextSize': 'Contextgrootte wijzigen',
   'perf.copy': 'Rapport kopiëren',
-  'perf.autoNote':
-    'Wordt de eerste keer vanzelf uitgevoerd, en telkens wanneer deze schijf op een andere ' +
-    'computer wordt aangesloten.',
+  'perf.autoNote': 'Wordt op elke computer de eerste keer vanzelf uitgevoerd.',
   'perf.failed': 'De controle is niet gelukt: {error}',
   'perf.loadFailed': 'De nieuwste meetwaarden konden niet worden gelezen: {error}',
   'perf.retry': 'Opnieuw proberen',
@@ -2322,7 +2313,7 @@ export const nl: UiCatalog<'nl'> = {
   'perf.observed.answer': 'Laatste antwoord: {tps}\u00A0tok/s, eerste token na {ttft}\u00A0s',
   'perf.observed.answerSub': '{model}, {when}, tokens: {tokens}',
   'perf.observed.load': 'Modelstart: {seconds}\u00A0s',
-  'perf.observed.loadSub': '{model}, {gb}\u00A0GB gelezen van deze schijf met {mbps}\u00A0MB/s',
+  'perf.observed.loadSub': '{model}, {gb}\u00A0GB gelezen met {mbps}\u00A0MB/s',
   'perf.observed.check': 'Bestandscontrole: {seconds}\u00A0s',
   'perf.observed.checkSub': 'Volledige bestandscontrole van {model} op {when}: {gb}\u00A0GB gelezen',
   'perf.observed.oncePerModel': 'Eenmaal per model',
@@ -2389,7 +2380,7 @@ export const nl: UiCatalog<'nl'> = {
   'diag.paths.writable': 'Beschrijfbaar',
   'diag.paths.no': 'Nee',
   'diag.paths.loadFailed':
-    'De gegevens van de schijf en de werkruimte konden nog niet worden geladen. Probeer dit ' +
+    'De gegevens van de mappen en de werkruimte konden nog niet worden geladen. Probeer dit ' +
     'tabblad opnieuw te openen.',
   'diag.activity.title': 'Activiteit',
   'diag.activity.hint':
@@ -3346,8 +3337,8 @@ export const nl: UiCatalog<'nl'> = {
   'updates.after.models.redownloadHint':
     'Een model dat opnieuw moet worden gedownload, heeft in deze versie van HilbertRaum andere ' +
     'bestanden nodig dan de bestanden op deze schijf, en kan niet worden gebruikt totdat die ' +
-    'bestanden zijn gedownload. Je kunt ze downloaden op het scherm AI-model: bij het model onder ' +
-    '“Op deze schijf” of, als het model daar niet staat, onder “Modellen bekijken”.',
+    'bestanden zijn gedownload. Je kunt ze downloaden op het scherm AI-model: bij het model ' +
+    'onder “Geïnstalleerd” of, als het model daar niet staat, onder “Modellen bekijken”.',
   'updates.after.models.withdrawn':
     'Het model {name} is niet meer beschikbaar om te downloaden. De kopie op deze schijf blijft ' +
     'werken.',
@@ -3466,6 +3457,11 @@ export const nl: UiCatalog<'nl'> = {
     'hebben geschreven: HilbertRaum verwijdert uit die regels de gebruikersnamen en mappen van deze ' +
     'computer die HilbertRaum herkent, zo goed mogelijk, maar delen van een pad, een bestandsnaam of ' +
     'een naam kunnen blijven staan.',
+  'updates.support.what@computer':
+    'De details zijn gewone tekst in het Engels: de referentie van de melding waaruit je ze ' +
+    'kopieert, als er een is, en de versies van HilbertRaum en van het systeem van deze ' +
+    'computer. Ze bevatten geen bestandspaden, geen gebruikers- of computernaam en geen van je ' +
+    'documenten, chats of wachtwoorden.',
   'updates.support.contact': 'Plak ze in een bericht aan de ondersteuning: {contact}',
   // ---- Main-process strings (Phase 41, i18n record §3.3 two-rule boundary) --------------
   'main.ingest.pdfScanDetected':
@@ -3515,6 +3511,9 @@ export const nl: UiCatalog<'nl'> = {
   'main.ingest.imageNeedsOcr':
     'Voor het importeren van foto’s zijn de bestanden voor tekstherkenning (OCR) nodig, maar die ' +
     'staan niet op deze schijf.',
+  'main.ingest.imageNeedsOcr@computer':
+    'Voor het importeren van foto’s zijn de bestanden voor tekstherkenning (OCR) nodig, maar ' +
+    'die zijn niet geïnstalleerd.',
   'main.ingest.imageNoText':
     'Er is geen leesbare tekst in deze foto gevonden. Probeer een scherpere foto van de pagina, ' +
     'van dichterbij genomen.',
@@ -3563,6 +3562,9 @@ export const nl: UiCatalog<'nl'> = {
   'main.benchmark.warnSlowDrive':
     'Deze schijf is aan de trage kant. Modellen werken nog steeds, maar het laden kan langer ' +
     'duren.',
+  'main.benchmark.warnSlowDrive@computer':
+    'Deze computer leest bestanden vrij traag. Modellen werken nog steeds, maar het laden kan ' +
+    'langer duren.',
   'main.benchmark.warnSpeedSkipped':
     'De snelheid van de tekstgeneratie is deze keer niet gemeten, omdat het model met iets ' +
     'anders bezig was. Het profiel hieronder gebruikt alleen RAM, CPU en de snelheid van de ' +
@@ -3572,6 +3574,9 @@ export const nl: UiCatalog<'nl'> = {
     'De gemeten leessnelheid van deze schijf is ongeveer {mbps}\u00A0MB/s. Bij het starten van een ' +
     'model wordt het hele modelbestand met die snelheid gelezen, dus modellen starten traag vanaf ' +
     'deze schijf.',
+  'main.benchmark.warnSlowRead@computer':
+    'De gemeten leessnelheid op deze computer is ongeveer {mbps}\u00A0MB/s. Bij het starten van ' +
+    'een model wordt het hele modelbestand met die snelheid gelezen, dus modellen starten traag.',
   'main.benchmark.warnVeryLowTokens':
     'De tekstgeneratie was erg traag met het geladen model ({model}), dus het toegewezen profiel ' +
     'is één niveau verlaagd. Is dat model groter dan het aanbevolen model, start dan het ' +
@@ -3774,8 +3779,8 @@ export const nl: UiCatalog<'nl'> = {
     'Er draait geen AI-model. Ga naar het scherm AI-model en start eerst een model.',
   'main.modelStarting': 'Het AI-model wordt gestart. Probeer het zo meteen opnieuw.',
   'main.translation.noModel':
-    'Voor vertalen is het vertaalmodel nodig, maar dat is niet op deze schijf geïnstalleerd. Je ' +
-    'kunt het downloaden op het scherm AI-model.',
+    'Voor vertalen is het vertaalmodel nodig, maar dat is niet geïnstalleerd. Je kunt het ' +
+    'downloaden op het scherm AI-model.',
   'main.translation.startFailed':
     'Het vertaalmodel kon niet starten: mogelijk is er op dit apparaat te weinig geheugen vrij. ' +
     'Sluit andere apps of start HilbertRaum opnieuw, en probeer het daarna nog eens.',
@@ -3865,7 +3870,7 @@ export const nl: UiCatalog<'nl'> = {
     'De opgeslagen kopie van dit document kon niet worden gelezen. Importeer het document ' +
     'opnieuw en probeer het dan nog eens.',
   'main.task.needsOcr':
-    'Voor tekstherkenning zijn de OCR-bestanden nodig, maar die staan niet op deze schijf. ' +
+    'Voor tekstherkenning zijn de OCR-bestanden nodig, maar die zijn niet geïnstalleerd. ' +
     'Download ze met “OCR-bestanden downloaden” bij het gescande document of op het scherm ' +
     'AI-model, of voeg ze op een schijf die je zelf hebt ingesteld toe met “fetch-runtime ' +
     '--family ocr”.',
@@ -3877,8 +3882,8 @@ export const nl: UiCatalog<'nl'> = {
     'Er is geen leesbare tekst in deze scan gevonden. Mogelijk zijn de pagina’s leeg of te ' +
     'onscherp.',
   'main.task.ocrFailed':
-    'Deze scan kon niet worden gelezen. Controleer of het document nog op de schijf staat en ' +
-    'probeer het dan opnieuw.',
+    'Deze scan kon niet worden gelezen. Probeer het opnieuw; mislukt het weer, importeer het ' +
+    'document dan opnieuw.',
   'main.task.documentBusyIngesting':
     'Dit document wordt nog geïmporteerd of opnieuw geïndexeerd. Wacht tot dat klaar is en ' +
     'probeer het dan opnieuw.',
@@ -3900,8 +3905,7 @@ export const nl: UiCatalog<'nl'> = {
   'main.download.noSource': 'Het model “{modelId}” heeft geen downloadbron in het manifest.',
   'main.download.sourceWithdrawn':
     'De uitgever van het model “{modelId}” heeft precies dit bestand verwijderd, dus het kan ' +
-    'niet meer worden gedownload ({reason}). Modellen die al op deze schijf staan, blijven ' +
-    'werken.',
+    'niet meer worden gedownload ({reason}). Modellen die al zijn geïnstalleerd, blijven werken.',
   'main.download.alreadyVerified': 'Dit model is al gedownload en gecontroleerd.',
   'main.download.presentUnverified':
     'Het bestand van dit model staat er al. Het manifest heeft nog geen echte controlesom, dus ' +
@@ -3979,9 +3983,9 @@ export const nl: UiCatalog<'nl'> = {
   'main.engine.badRequest':
     'Het verzoek om de engine te installeren werd niet begrepen. Probeer het opnieuw.',
   'main.engine.nothingToRepair':
-    'Er is niets te herstellen: de engine op deze schijf is niet als beschadigd herkend.',
+    'Er is niets te herstellen: de engine is niet als beschadigd herkend.',
   'main.engine.nothingToUpdate':
-    'Er is niets bij te werken: de engines op deze schijf hebben al de versie die deze app ' +
+    'Er is niets bij te werken: de geïnstalleerde engines hebben al de versie die deze app ' +
     'gebruikt, of een nieuwere.',
   'main.engine.updateBusy':
     'De AI-engine is op dit moment in gebruik (er is een antwoord, een import, een vertaling of ' +
@@ -4007,12 +4011,16 @@ export const nl: UiCatalog<'nl'> = {
     'bestanden in plaats daarvan toe met de scripts voor het instellen van de schijf ' +
     '(“fetch-runtime --family ocr”).',
   'main.ocr.alreadyInstalled':
-    'De OCR-bestanden staan al op deze schijf. Wordt tekstherkenning nog steeds niet aangeboden, ' +
+    'De OCR-bestanden zijn al geïnstalleerd. Wordt tekstherkenning nog steeds niet aangeboden, ' +
     'start HilbertRaum dan opnieuw.',
   'main.ocr.unsafeFolder':
     'De map “ocr” op deze schijf is geen gewone map (de map verwijst mogelijk naar een andere ' +
     'locatie), dus er is niets weggeschreven. Vervang de map door een gewone map met de naam ' +
     '“ocr” en probeer het dan opnieuw.',
+  'main.ocr.unsafeFolder@computer':
+    'De map “ocr” in de gegevensmap van HilbertRaum is geen gewone map (de map verwijst ' +
+    'mogelijk naar een andere locatie), dus er is niets weggeschreven. Vervang de map door een ' +
+    'gewone map met de naam “ocr” en probeer het dan opnieuw.',
   'main.ocr.writeFailed':
     'De OCR-bestanden konden niet op deze schijf worden opgeslagen. Controleer of de schijf niet ' +
     'vol of schrijfbeveiligd is en probeer het dan opnieuw.',
@@ -4024,12 +4032,15 @@ export const nl: UiCatalog<'nl'> = {
     'het dan opnieuw.',
   'main.ocr.checksumMismatch':
     'Een gedownload OCR-bestand kwam niet overeen met de verwachte controlesom en is daarom ' +
-    'verwijderd: de bestanden die al op deze schijf stonden, zijn niet gewijzigd. Probeer het ' +
+    'verwijderd: de bestanden die al waren geïnstalleerd, zijn niet gewijzigd. Probeer het ' +
     'opnieuw.',
   'main.ocr.readFailed':
     'De OCR-bestanden die al op deze schijf staan, konden niet worden gelezen: mogelijk is de ' +
     'schijf losgekoppeld, of gebruikt een ander programma de bestanden. Controleer de schijf en ' +
     'probeer het dan opnieuw.',
+  'main.ocr.readFailed@computer':
+    'De OCR-bestanden die al op deze computer staan, konden niet worden gelezen: mogelijk ' +
+    'gebruikt een ander programma de bestanden. Probeer het zo meteen opnieuw.',
   'main.ocr.unknownJob':
     'Deze OCR-download wordt niet meer gevolgd. Start de download opnieuw als de bestanden nog ' +
     'ontbreken.',
@@ -4060,9 +4071,8 @@ export const nl: UiCatalog<'nl'> = {
   'main.docs.noStoredTranscript':
     'Voor deze opname is nog geen transcript opgeslagen. Indexeer de opname opnieuw om nog eens ' +
     'te transcriberen.',
-  'main.models.noManifests':
-    'Er is geen modellijst op deze schijf gevonden: de map model-manifests ontbreekt.',
-  'main.models.unknown': 'Dit model staat niet meer in de modellijst van deze schijf.',
+  'main.models.noManifests': 'Er is geen modellijst gevonden: de map model-manifests ontbreekt.',
+  'main.models.unknown': 'Dit model staat niet meer in de modellijst.',
   'main.models.activeUnavailable':
     'Het model {model} is niet beschikbaar in deze versie van HilbertRaum en is daarom niet gestart. ' +
     'Kies een ander model op het scherm AI-model.',
@@ -4071,7 +4081,7 @@ export const nl: UiCatalog<'nl'> = {
     'Het model “{name}” is niet door de bestandscontrole gekomen en is daarom niet gestart. Download ' +
     'het opnieuw op het scherm AI-model.',
   'main.models.startMissing':
-    'Het model “{name}” kan niet worden gestart: het modelbestand staat nog niet op deze schijf.',
+    'Het model “{name}” kan niet worden gestart: het modelbestand is nog niet geïnstalleerd.',
   'main.models.startNeedsRam':
     'Het model “{name}” heeft minstens {min}\u00A0GB RAM nodig – deze computer heeft ongeveer ' +
     '{ram}\u00A0GB. Kies een kleiner model: de kwaliteit blijft uitstekend.',
@@ -4107,8 +4117,7 @@ export const nl: UiCatalog<'nl'> = {
     'daarna opnieuw.',
   'main.dictation.tooShort': 'De opname was te kort om spraak te bevatten: probeer het opnieuw.',
   'main.dictation.unavailable':
-    'De dicteerfunctie is nog niet beschikbaar op deze schijf: op het scherm AI-model zie je wat ' +
-    'er ontbreekt.',
+    'De dicteerfunctie is nog niet beschikbaar: op het scherm AI-model zie je wat er ontbreekt.',
   'main.dictation.failed': 'Dat kon niet worden getranscribeerd: probeer het opnieuw.',
   'main.dictation.tooLong':
     'Die opname is te lang voor de dicteerfunctie. Importeer bij een lange opname het ' +
@@ -4365,24 +4374,31 @@ export const nl: UiCatalog<'nl'> = {
     'Offline naslagwerken (ZIM-bestanden, bijvoorbeeld een offline Wikipedia) waaruit de chat ' +
     'antwoorden kan halen. Bestanden worden gebruikt waar ze staan en nooit gekopieerd: zet ze ' +
     'in de map zim op de schijf of voeg ze hier toe.',
+  'packs.lead@computer':
+    'Offline naslagwerken (ZIM-bestanden, bijvoorbeeld een offline Wikipedia) waaruit de chat ' +
+    'antwoorden kan halen. Bestanden worden gebruikt waar ze staan en nooit gekopieerd: voeg ze ' +
+    'hier toe.',
   'packs.summary.count.one': '{count} pakket',
   'packs.summary.count.other': '{count} pakketten',
   'packs.summary.enabled.one': '{count} ingeschakeld',
   'packs.summary.enabled.other': '{count} ingeschakeld',
-  'packs.summary.size': '{size} op deze schijf',
+  'packs.summary.size': '{size} in totaal',
   'packs.loading': 'Kennispakketten laden…',
-  'packs.refreshing': 'Schijf controleren op kennispakketten…',
+  'packs.refreshing': 'Controleren op kennispakketten…',
   'packs.emptyTitle': 'Nog geen kennispakketten',
   'packs.emptyLine':
     'Download van library.kiwix.org een .zim-archief dat uit één bestand bestaat, en voeg het ' +
     'daarna hier toe of kopieer het naar de map zim op de schijf.',
+  'packs.emptyLine@computer':
+    'Download van library.kiwix.org een .zim-archief dat uit één bestand bestaat, en voeg het ' +
+    'daarna hier toe.',
   'packs.copyLibrary': 'Adres van de Kiwix-bibliotheek kopiëren',
   'packs.copiedToast': 'library.kiwix.org gekopieerd',
   'packs.copyFailed': 'Kopiëren is niet gelukt: het adres is library.kiwix.org',
   'packs.setup.title': 'Eenmalig instellen: de hulpprogramma’s voor kennispakketten',
   'packs.toolsMissing':
-    'De programma’s van kiwix-tools zijn niet op deze schijf geïnstalleerd, dus kennispakketten ' +
-    'kunnen niet worden toegevoegd of doorzocht. De installatiestap staat in de handleiding voor ' +
+    'De programma’s van kiwix-tools zijn niet geïnstalleerd, dus kennispakketten kunnen niet ' +
+    'worden toegevoegd of doorzocht. De installatiestap staat in de handleiding voor ' +
     'probleemoplossing onder “The panel says kiwix-tools are missing”.',
   'packs.tools.install': 'Hulpprogramma’s voor kennispakketten installeren…',
   'packs.tools.confirm.title': 'Hulpprogramma’s voor kennispakketten installeren?',
@@ -4409,8 +4425,8 @@ export const nl: UiCatalog<'nl'> = {
   'packs.addPartial': 'Archieven die niet konden worden toegevoegd: {failed} van {total}.',
   'packs.addFailed.notAZim': 'Het gekozen bestand is geen leesbaar ZIM-archief.',
   'packs.addFailed.toolsMissing':
-    'De programma’s van kiwix-tools zijn niet op deze schijf geïnstalleerd, dus kennispakketten ' +
-    'kunnen niet worden toegevoegd of doorzocht. De installatiestap staat in de handleiding voor ' +
+    'De programma’s van kiwix-tools zijn niet geïnstalleerd, dus kennispakketten kunnen niet ' +
+    'worden toegevoegd of doorzocht. De installatiestap staat in de handleiding voor ' +
     'probleemoplossing onder “The panel says kiwix-tools are missing”.',
   'packs.addFailed.manager':
     'Het archief kon niet door kiwix-manage worden gelezen. Controleer of het bestand compleet ' +
@@ -4419,6 +4435,10 @@ export const nl: UiCatalog<'nl'> = {
     'Onder Windows kan kiwix-manage dit archief niet lezen, omdat de bestandsnaam of de map een ' +
     'umlaut, een accent of een ander niet-ASCII-teken bevat. Kopieer het bestand onder een naam ' +
     'zonder zulke tekens naar de map zim/ op de schijf en voeg het opnieuw toe.',
+  'packs.addFailed.pathUnsupported@computer':
+    'Onder Windows kan kiwix-manage dit archief niet lezen, omdat de bestandsnaam of de map een ' +
+    'umlaut, een accent of een ander niet-ASCII-teken bevat. Kopieer het bestand naar een plek ' +
+    'waar noch de mappen noch de bestandsnaam zulke tekens bevatten, en voeg het opnieuw toe.',
   'packs.addFailed.newerFormat':
     'Dit archief gebruikt een nieuwer ZIM-formaat dan deze versie van HilbertRaum kan lezen, dus het ' +
     'is niet toegevoegd. Een nieuwere versie van HilbertRaum kan het misschien wel toevoegen.',
@@ -4476,7 +4496,7 @@ export const nl: UiCatalog<'nl'> = {
     'Een bestand dat nog niet leesbaar is, voegt niets toe aan de antwoorden. In Documenten zie ' +
     'je waarom, en wat je kunt doen.',
   'chat.scope.noProjects': 'Nog geen projecten',
-  'chat.scope.noPacks': 'Nog geen kennispakketten op deze schijf.',
+  'chat.scope.noPacks': 'Nog geen kennispakketten.',
   'chat.scope.addPacks': 'Kennispakketten toevoegen…',
   'chat.scope.archivedFallback':
     'Dit project is gearchiveerd: er wordt geantwoord uit je Bibliotheek.',
@@ -4506,23 +4526,22 @@ export const nl: UiCatalog<'nl'> = {
     'bij deze chat: je hoeft het niet opnieuw bij te voegen.',
   'chat.attach.photoNeedsOcr':
     'Het bestand {name} is een foto van een pagina. Om de foto te lezen zijn de OCR-bestanden ' +
-    'nodig, maar die staan nog niet op deze schijf. Gebruik in Documenten “OCR-bestanden ' +
-    'downloaden” en daarna “Opnieuw proberen” voor dit bestand. Daarna hoort het bestand vanzelf ' +
-    'bij deze chat: je hoeft het niet opnieuw bij te voegen.',
+    'nodig, maar die zijn nog niet geïnstalleerd. Gebruik in Documenten “OCR-bestanden ' +
+    'downloaden” en daarna “Opnieuw proberen” voor dit bestand. Daarna hoort het bestand ' +
+    'vanzelf bij deze chat: je hoeft het niet opnieuw bij te voegen.',
   'chat.attach.goToDocuments': 'Naar Documenten',
   // ---- Images — "Ask about an image" (image-understanding §5/§11, Phase V3) ----
   'images.title': 'Een afbeelding begrijpen',
   'images.empty.body':
     'Stel vragen over een schermafbeelding, grafiek, formulier, kassabon of foto. Alles blijft ' +
     'lokaal.',
-  'images.avail.noModel':
-    'Voor het begrijpen van afbeeldingen is een lokaal beeldmodel op deze schijf nodig.',
+  'images.avail.noModel': 'Voor het begrijpen van afbeeldingen is een lokaal beeldmodel nodig.',
   'images.avail.noRuntime':
     'Voor het begrijpen van afbeeldingen moet eerst de AI-engine zijn geïnstalleerd.',
-  'images.avail.incompatible': 'Het beeldmodel op deze schijf heeft een nieuwere AI-engine nodig.',
+  'images.avail.incompatible': 'Het geïnstalleerde beeldmodel heeft een nieuwere AI-engine nodig.',
   'images.avail.damaged':
-    'Het beeldmodel op deze schijf is niet door de bestandscontrole gekomen. Download het opnieuw op ' +
-    'het scherm AI-model.',
+    'Het geïnstalleerde beeldmodel is niet door de bestandscontrole gekomen. Download het ' +
+    'opnieuw op het scherm AI-model.',
   'images.avail.cta': 'Naar AI-model',
   'images.avail.ocrPointer':
     'Gescande documenten? Gebruik “Doorzoekbaar maken (OCR)” in Documenten.',
@@ -4636,7 +4655,7 @@ export const nl: UiCatalog<'nl'> = {
   'translate.lead@computer':
     'Typ of plak tekst, kies de talen en vertaal de tekst lokaal. Niets verlaat deze computer.',
   'translate.starting': 'Vertaalmodel klaarmaken…',
-  'translate.avail.noModel': 'Voor vertalen is het vertaalmodel op deze schijf nodig.',
+  'translate.avail.noModel': 'Voor vertalen is het vertaalmodel nodig.',
   'translate.avail.hint':
     'Download het eenmalig op het scherm AI-model: daarna werkt vertalen volledig offline.',
   'translate.avail.cta': 'Naar AI-model',

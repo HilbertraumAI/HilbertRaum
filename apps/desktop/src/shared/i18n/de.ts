@@ -107,16 +107,15 @@ export const de: Record<keyof typeof en, string> = {
   // §5 item 22 (a): DREI Meldungen, weil es drei verschiedene Sachverhalte sind. Die mittlere
   // trägt bewusst keine Aktion — eine Prüfung läuft bereits.
   'home.moved.restored':
-    'Dieses Laufwerk wurde zuletzt an einem anderen Computer benutzt. Die Werte für diesen ' +
-    'Computer stammen aus einer früheren Prüfung vom {when} — gerade eben wurde nichts gemessen.',
+    'HilbertRaum wurde zuletzt an einem anderen Computer benutzt. Die Werte für diesen Computer ' +
+    'stammen aus einer früheren Prüfung vom {when} — gerade eben wurde nichts gemessen.',
   'home.moved.restoredUndated':
-    'Dieses Laufwerk wurde zuletzt an einem anderen Computer benutzt. Die Werte für diesen ' +
-    'Computer stammen aus einer früheren Prüfung — gerade eben wurde nichts gemessen.',
+    'HilbertRaum wurde zuletzt an einem anderen Computer benutzt. Die Werte für diesen Computer ' +
+    'stammen aus einer früheren Prüfung — gerade eben wurde nichts gemessen.',
   'home.moved.measuring':
-    'Dieses Laufwerk wurde an diesem Computer noch nicht benutzt. Eine Prüfung läuft im ' +
-    'Hintergrund; der Leistungs-Bildschirm zeigt die Werte, sobald sie fertig ist.',
-  'home.moved.owed':
-    'Dieses Laufwerk wurde an diesem Computer noch nicht geprüft, daher gibt es keine Werte dafür.',
+    'Dieser Computer wurde noch nicht geprüft. Eine Prüfung läuft im Hintergrund; der ' +
+    'Leistungs-Bildschirm zeigt die Werte, sobald sie fertig ist.',
+  'home.moved.owed': 'Dieser Computer wurde noch nicht geprüft, daher gibt es keine Werte dafür.',
   'home.checking': 'Wird geprüft…',
   'home.workspace.label': 'Arbeitsbereich',
   'home.workspace.encrypted':
@@ -428,7 +427,7 @@ export const de: Record<keyof typeof en, string> = {
   'chat.skill.run.categorizeOffer': 'Transaktionen kategorisieren',
   'chat.skill.run.dismiss': 'Schließen',
   'chat.skill.confirm.title': 'Dieses Tool ausführen?',
-  'chat.skill.confirm.body': 'Dabei wird aus den Dokumenten auf diesem Laufwerk eine Datei erstellt oder exportiert.',
+  'chat.skill.confirm.body': 'Dabei wird aus deinen Dokumenten eine Datei erstellt oder exportiert.',
   // #261: Die Bestätigung nennt das Dokument, für das sie ausgeführt wird.
   'chat.skill.confirm.target': 'Dokument: {document}',
   // #45: Die Bestätigung der Dokument-Werkzeuge (Schwärzen/Bearbeiten) nennt das AUSGABE-Format
@@ -527,15 +526,16 @@ export const de: Record<keyof typeof en, string> = {
   // ---- Chat: dictation ----
   'chat.dictation.start': 'Nachricht diktieren',
   // #497 — siehe en.ts.
-  'chat.dictation.unavailable': 'Spracheingabe ist auf diesem Laufwerk nicht installiert',
+  'chat.dictation.unavailable': 'Spracheingabe ist nicht installiert',
   'chat.dictation.unavailableSystem': 'Spracheingabe ist auf diesem Computer nicht verfügbar',
   'chat.dictation.needsModel':
-    'Zum Diktieren fehlt das Sprachmodell auf diesem Laufwerk. Du kannst es im Bereich „KI-Modell“ hinzufügen.',
+    'Zum Diktieren fehlt das Sprachmodell. Du kannst es im Bereich „KI-Modell“ hinzufügen.',
   // #527 — siehe en.ts.
   'chat.dictation.needsEngine':
-    'Zum Diktieren fehlt die Sprach-Engine auf diesem Laufwerk. Du kannst sie im Bereich „KI-Modell“ installieren.',
+    'Zum Diktieren fehlt die Sprach-Engine. Du kannst sie im Bereich „KI-Modell“ installieren.',
   'chat.dictation.needsModelAndEngine':
-    'Zum Diktieren fehlen das Sprachmodell und die Sprach-Engine auf diesem Laufwerk. Du kannst beide im Bereich „KI-Modell“ hinzufügen.',
+    'Zum Diktieren fehlen das Sprachmodell und die Sprach-Engine. Du kannst beide im Bereich ' +
+    '„KI-Modell“ hinzufügen.',
   'chat.dictation.engineUnsupported':
     'Spracheingabe ist auf diesem Computer noch nicht verfügbar: Die App kann die nötige Sprach-Engine hier nicht installieren.',
   'chat.dictation.getModel': 'Sprachmodell holen',
@@ -656,10 +656,9 @@ export const de: Record<keyof typeof en, string> = {
     '{done} von {total} neu indexiert – {failed} fehlgeschlagen. Fehlgeschlagene Dokumente bleiben ' +
     'unter „Braucht Aufmerksamkeit“.',
   'docs.supported.base':
-    'Unterstützt: TXT, Markdown, PDF, DOCX, CSV — Audioaufnahmen (WAV, MP3, FLAC, OGG), ' +
-    'die auf diesem Laufwerk transkribiert werden',
-  'docs.supported.ocrExtra':
-    ' sowie Fotos von Seiten (PNG, JPG), die auf diesem Laufwerk gelesen werden',
+    'Unterstützt: TXT, Markdown, PDF, DOCX, CSV — Audioaufnahmen (WAV, MP3, FLAC, OGG), die ' +
+    'lokal transkribiert werden',
+  'docs.supported.ocrExtra': ' sowie Fotos von Seiten (PNG, JPG), die lokal gelesen werden',
   'docs.preparing': 'Deine Dokumente werden vorbereitet, damit du Fragen dazu stellen kannst…',
   'docs.empty.title': 'Noch keine Dokumente',
   'docs.empty.line':
@@ -678,13 +677,11 @@ export const de: Record<keyof typeof en, string> = {
   'docs.meta.type.text': 'Text',
   'docs.meta.type.audio': 'Audio',
   'docs.meta.type.image': 'Bild',
-  'docs.scan.ocrOffer':
-    'Nutze „Durchsuchbar machen (OCR)“ in dieser Zeile, um die Seiten auf diesem Laufwerk zu lesen.',
+  'docs.scan.ocrOffer': 'Nutze „Durchsuchbar machen (OCR)“ in dieser Zeile, um die Seiten zu lesen.',
   // #410: zuerst der In-App-Download (die Schaltfläche steht unter dem Hinweis der Zeile).
   'docs.scan.ocrMissing':
-    'Zum Durchsuchbar-Machen fehlen die OCR-Dateien auf diesem Laufwerk. Lade sie unten ' +
-    'herunter — oder ergänze sie auf einem selbst eingerichteten Laufwerk mit ' +
-    '„fetch-runtime --family ocr“.',
+    'Zum Durchsuchbar-Machen fehlen die OCR-Dateien. Lade sie unten herunter — oder ergänze sie ' +
+    'auf einem selbst eingerichteten Laufwerk mit „fetch-runtime --family ocr“.',
   'docs.scan.ocrMissingOffline':
     'Zum Durchsuchbar-Machen fehlen die OCR-Dateien auf diesem Laufwerk. Um sie zu ergänzen, ' +
     'die Laufwerk-Einrichtung mit „--with-assets“ erneut ausführen oder nur die OCR-Dateien ' +
@@ -771,9 +768,8 @@ export const de: Record<keyof typeof en, string> = {
   'docs.audioConfirm.contains.one': 'Diese Auswahl enthält {count} Audioaufnahme ({size}).',
   'docs.audioConfirm.contains.other': 'Diese Auswahl enthält {count} Audioaufnahmen ({size}).',
   'docs.audioConfirm.body':
-    'Jede Aufnahme wird in deinen Arbeitsbereich kopiert und auf diesem Laufwerk ' +
-    'transkribiert — eine lange Aufnahme kann eine Weile dauern. Du kannst die App ' +
-    'währenddessen weiter verwenden.',
+    'Jede Aufnahme wird in deinen Arbeitsbereich kopiert und lokal transkribiert — eine lange ' +
+    'Aufnahme kann eine Weile dauern. Du kannst die App währenddessen weiter verwenden.',
   'docs.deleteConfirm.title': '„{title}“ löschen?',
   'docs.deleteConfirm.body':
     'Das entfernt das Dokument, seinen extrahierten Text und seinen Suchindex dauerhaft ' +
@@ -797,22 +793,19 @@ export const de: Record<keyof typeof en, string> = {
   'docs.previewModal.hint':
     'Extrahierter Text (nur Ansicht) — darauf basieren Dokumentsuche und Antworten.',
   'docs.previewModal.ocrInfo.one':
-    'Auf diesem Laufwerk erkannter Text (OCR) — {count} Seite. Die Erkennung kann Fehler ' +
-    'enthalten.',
+    'Erkannter Text (OCR) — {count} Seite. Die Erkennung kann Fehler enthalten.',
   'docs.previewModal.ocrInfo.other':
-    'Auf diesem Laufwerk erkannter Text (OCR) — {count} Seiten. Die Erkennung kann Fehler ' +
-    'enthalten.',
+    'Erkannter Text (OCR) — {count} Seiten. Die Erkennung kann Fehler enthalten.',
   'docs.previewModal.ocrInfoPhoto':
-    'Auf diesem Laufwerk aus diesem Foto erkannter Text (OCR). Die Erkennung kann Fehler enthalten.',
+    'Aus diesem Foto erkannter Text (OCR). Die Erkennung kann Fehler enthalten.',
   'docs.previewModal.ocrInfoPartial':
-    'Auf diesem Laufwerk erkannter Text (OCR) auf {count} von {total} Seiten. Die Erkennung kann ' +
-    'Fehler enthalten.',
+    'Erkannter Text (OCR) auf {count} von {total} Seiten. Die Erkennung kann Fehler enthalten.',
   'docs.previewModal.ocrInfoNone.one':
-    'Die Texterkennung (OCR) hat auf diesem Laufwerk {count} gescannte Seite gelesen und darauf ' +
-    'keinen Text gefunden.',
+    'Die Texterkennung (OCR) hat {count} gescannte Seite gelesen und darauf keinen Text ' +
+    'gefunden.',
   'docs.previewModal.ocrInfoNone.other':
-    'Die Texterkennung (OCR) hat auf diesem Laufwerk {count} gescannte Seiten gelesen und darauf ' +
-    'keinen Text gefunden.',
+    'Die Texterkennung (OCR) hat {count} gescannte Seiten gelesen und darauf keinen Text ' +
+    'gefunden.',
   'docs.ocr.unsure.page': 'Die Texterkennung war bei dieser Seite unsicher.',
   'docs.ocr.unsure.onlyRecognized': 'Die Texterkennung war bei der einzigen erkannten Seite unsicher.',
   'docs.ocr.unsure.photo': 'Die Texterkennung war bei diesem Foto unsicher.',
@@ -1262,7 +1255,7 @@ export const de: Record<keyof typeof en, string> = {
   'models.title': 'KI-Modell',
   'models.library.title': 'Modellbibliothek',
   'models.library.view': 'Ansicht der Modellbibliothek',
-  'models.library.onDrive': 'Auf diesem Laufwerk',
+  'models.library.onDrive': 'Installiert',
   'models.library.browse': 'Modelle entdecken',
   'models.library.search': 'Modelle suchen',
   'models.library.searchPlaceholder': 'Name, Familie oder Variante…',
@@ -1275,8 +1268,10 @@ export const de: Record<keyof typeof en, string> = {
   'models.library.familyNotInView': '{name} (nicht in dieser Ansicht)',
   'models.library.resetFamily': 'Alle Familien',
   'models.library.noFamilyForTask': 'Keine {family}-Modelle passen zu dieser Aufgabe.',
-  'models.library.noFamilyOnDrive.one': 'Keine {family}-Modelle sind auf diesem Laufwerk. Modelle entdecken zeigt {count} Modell.',
-  'models.library.noFamilyOnDrive.other': 'Keine {family}-Modelle sind auf diesem Laufwerk. Modelle entdecken zeigt {count} Modelle.',
+  'models.library.noFamilyOnDrive.one':
+    'Es sind keine {family}-Modelle installiert. Modelle entdecken zeigt {count} Modell.',
+  'models.library.noFamilyOnDrive.other':
+    'Es sind keine {family}-Modelle installiert. Modelle entdecken zeigt {count} Modelle.',
   'models.library.chat': 'Chat',
   'models.library.translation': 'Übersetzung',
   'models.library.images': 'Bilder',
@@ -1293,7 +1288,7 @@ export const de: Record<keyof typeof en, string> = {
   'models.library.results.one': '{count} passende Variante',
   'models.library.results.other': '{count} passende Varianten',
   'models.library.noMatches': 'Keine Modelle passen zu diesen Filtern. Versuche eine andere Suche oder setze die Filter zurück.',
-  'models.library.noneInstalled': 'Auf diesem Laufwerk sind noch keine Modelle einsatzbereit.',
+  'models.library.noneInstalled': 'Es sind noch keine Modelle einsatzbereit.',
   'models.library.onlyActive': 'Dein installiertes Modell steht oben. Im Katalog findest du weitere Modelle.',
   'models.library.noAlternatives': 'Dieser Katalog enthält keine weiteren Modelle.',
   'models.library.download': 'Aktueller Modelldownload',
@@ -1365,7 +1360,7 @@ export const de: Record<keyof typeof en, string> = {
     'Dieses Modell wird hier nicht mehr zum Download angeboten und kann aus diesem Ergebnis ' +
     'nicht erneut gestartet werden. Blende es aus oder suche das Modell in der Bibliothek.',
   // #314: Die Aktualisierung hat die Datei bereits gefunden — ein erneuter Download wäre unnötig.
-  'models.download.retryInstalled': 'Bereits auf diesem Laufwerk.',
+  'models.download.retryInstalled': 'Bereits installiert.',
   // #196: Der Anbieter hat genau diese Datei entfernt.
   'models.download.withdrawn':
     'Nicht mehr zum Download verfügbar: Der Anbieter hat genau diese Datei entfernt ' +
@@ -1389,9 +1384,13 @@ export const de: Record<keyof typeof en, string> = {
   'models.engineProblem.systemTooOldMac': 'Sie braucht eine neuere macOS-Version. Aktualisiere macOS und wähle dann „Erneut prüfen“.',
   'models.engineProblem.systemTooOld': 'Sie braucht eine neuere Version des Betriebssystems.',
   'models.engineProblem.vcRuntimeMissing': 'Windows fehlt das Microsoft Visual C++ Redistributable (x64), das sie braucht. Installiere es und wähle dann „Erneut prüfen“.',
-  'models.engineProblem.filesDamaged': 'Einige ihrer Dateien auf diesem Laufwerk fehlen oder sind beschädigt. In der Anleitung zur Fehlerbehebung steht, wie du sie neu einrichtest.',
+  'models.engineProblem.filesDamaged':
+    'Einige ihrer Dateien fehlen oder sind beschädigt. In der Anleitung zur Fehlerbehebung ' +
+    'steht, wie du sie neu einrichtest.',
   // #532: derselbe Fall, wenn dieser Bereich die Engine neu installieren kann (das Laufwerk erlaubt den Download).
-  'models.engineProblem.filesDamagedReinstall': 'Einige ihrer Dateien auf diesem Laufwerk fehlen oder sind beschädigt. Installiere sie neu, um die Dateien zu ersetzen.',
+  'models.engineProblem.filesDamagedReinstall':
+    'Einige ihrer Dateien fehlen oder sind beschädigt. Installiere sie neu, um die Dateien zu ' +
+    'ersetzen.',
   'models.engineProblem.pinTitle': 'Die Dateien der neuen KI-Engine sind beschädigt',
   'models.engineProblem.pinVoiceTitle': 'Die Dateien der neuen Sprach-Engine sind beschädigt.',
   'models.engineProblem.pinKeepsWorking':
@@ -1409,7 +1408,10 @@ export const de: Record<keyof typeof en, string> = {
   'models.engineUpdate.title': 'Für die KI-Engine ist ein Update verfügbar',
   'models.engineUpdate.voiceTitle': 'Für die Sprach-Engine ist ein Update verfügbar',
   'models.engineUpdate.bothTitle': 'Für die KI-Engine und die Sprach-Engine sind Updates verfügbar',
-  'models.engineUpdate.explain': 'Auf diesem Laufwerk liegt eine ältere Version, als diese App erwartet. Das Update lädt zuerst die neue Version herunter; dann pausieren die Modelle für einige Sekunden, während die Dateien ersetzt werden, und das ausgewählte Modell startet wieder.',
+  'models.engineUpdate.explain':
+    'Die installierte Version ist älter, als diese App erwartet. Das Update lädt zuerst die ' +
+    'neue Version herunter; dann pausieren die Modelle für einige Sekunden, während die Dateien ' +
+    'ersetzt werden, und das ausgewählte Modell startet wieder.',
   'models.engineUpdate.update': 'Aktualisieren',
   'models.engineUpdate.done': 'Die KI-Engine wurde aktualisiert.',
   'models.engineUpdate.voiceDone': 'Die Sprach-Engine wurde aktualisiert.',
@@ -1442,8 +1444,8 @@ export const de: Record<keyof typeof en, string> = {
   // „Demo-Modus“-Alarm. Nutzt dieselben Download-Job-Schlüssel (Fortschritt/Wiederholen/Richtlinie).
   'models.voiceEngine.title': 'Sprachdiktat hinzufügen (optional)',
   'models.voiceEngine.explain':
-    'Chat- und Dokumentantworten funktionieren auf diesem Laufwerk bereits. Die Sprach-Engine ist ' +
-    'optional — installiere sie nur, wenn du Nachrichten per Mikrofon diktieren möchtest.',
+    'Chat- und Dokumentantworten funktionieren bereits. Die Sprach-Engine ist optional — ' +
+    'installiere sie nur, wenn du Nachrichten per Mikrofon diktieren möchtest.',
   'models.voiceEngine.install': 'Sprach-Engine installieren',
   // #339 P8-2: ein ruhiger Hinweis (leichter als die beiden Engine-Banner oben) für die
   // OPTIONALEN Wissenspaket-Werkzeuge (kiwix_tools) — nur sichtbar, solange
@@ -1460,9 +1462,9 @@ export const de: Record<keyof typeof en, string> = {
     'Die Sprachdateien der Texterkennung (OCR) für Scans und Fotos herunterladen',
   'ocr.install.confirm.title': 'OCR-Dateien herunterladen?',
   'ocr.install.confirm.explain':
-    'Die Texterkennung (OCR) liest gescannte PDFs und fotografierte Seiten auf diesem ' +
-    'Computer. Dafür braucht sie die unten genannten Dateien auf diesem Laufwerk — sonst ' +
-    'wird nichts heruntergeladen, und deine Dokumente verlassen diesen Computer nie.',
+    'Die Texterkennung (OCR) liest gescannte PDFs und fotografierte Seiten auf diesem Computer. ' +
+    'Dafür braucht sie die unten genannten Dateien — sonst wird nichts heruntergeladen, und ' +
+    'deine Dokumente verlassen diesen Computer nie.',
   'ocr.install.confirm.languages': 'Dateien',
   'ocr.install.confirm.hint':
     'Jede Datei wird vor der Nutzung mit ihrer erwarteten Prüfsumme verglichen.',
@@ -1478,7 +1480,7 @@ export const de: Record<keyof typeof en, string> = {
   'ocr.install.retry': 'OCR-Download erneut versuchen',
   'ocr.install.cancel': 'OCR-Download abbrechen',
   'ocr.install.alreadyPresent':
-    'Die OCR-Dateien liegen bereits auf diesem Laufwerk. Starte HilbertRaum neu, um sie zu nutzen.',
+    'Die OCR-Dateien sind bereits installiert. Starte HilbertRaum neu, um sie zu nutzen.',
   'ocr.install.outcome.activated': 'Die Texterkennung ist bereit — kein Neustart nötig.',
   'ocr.install.outcome.restartRequired':
     'Die OCR-Dateien sind da. Starte HilbertRaum neu, um die neuen Sprachdateien zu nutzen.',
@@ -1565,11 +1567,10 @@ export const de: Record<keyof typeof en, string> = {
   // #382 — siehe en.ts.
   'models.verifyAll': 'Alle Modelldateien prüfen',
   'models.verifyingAll': 'Alle Modelldateien werden geprüft…',
-  'models.verifyAllTitle':
-    'Jede Modelldatei auf diesem Laufwerk erneut gegen ihre SHA-256-Prüfsumme prüfen',
+  'models.verifyAllTitle': 'Jede Modelldatei erneut gegen ihre SHA-256-Prüfsumme prüfen',
   'models.verifyAllHint':
-    'Jedes Modell wird beim Start geprüft. Hiermit werden stattdessen alle Modelldateien auf diesem ' +
-    'Laufwerk geprüft — auf einem langsamen Laufwerk kann das mehrere Minuten dauern. Du kannst ' +
+    'Jedes Modell wird beim Start geprüft. Hiermit werden stattdessen alle Modelldateien ' +
+    'geprüft — auf einem langsamen Laufwerk kann das mehrere Minuten dauern. Du kannst ' +
     'jederzeit abbrechen; bereits geprüfte Dateien bleiben geprüft.',
   // #420 — siehe en.ts.
   'models.verifyAllStop': 'Prüfung abbrechen',
@@ -1587,7 +1588,7 @@ export const de: Record<keyof typeof en, string> = {
     'Ich habe die Lizenzbedingungen dieses Modells gelesen und akzeptiere sie',
   'models.empty.title': 'Keine Modell-Manifeste gefunden',
   'models.empty.lineBefore': 'Lege YAML-Manifeste unter ',
-  'models.empty.lineAfter': ' auf dem Laufwerk ab.',
+  'models.empty.lineAfter': ' ab.',
   'models.section.yourModel': 'Dein KI-Modell',
   'models.section.docSearch': 'Dokumentsuche',
 
@@ -1777,11 +1778,11 @@ export const de: Record<keyof typeof en, string> = {
   'skills.reconcile.folderErrors.other':
     '{count} Skill-Ordner konnten nicht gelesen werden und werden übersprungen. Jeder Ordner braucht eine gültige SKILL.md.',
   'skills.reconcile.needsNewerApp.one':
-    '{count} Skill auf diesem Laufwerk wurde für eine neuere Version von HilbertRaum erstellt und ' +
-    'wird übersprungen. Um ihn zu nutzen, installiere das Update unter Einstellungen → Updates.',
+    '{count} Skill wurde für eine neuere Version von HilbertRaum erstellt und wird ' +
+    'übersprungen. Um ihn zu nutzen, aktualisiere zuerst HilbertRaum (Einstellungen → Updates).',
   'skills.reconcile.needsNewerApp.other':
-    '{count} Skills auf diesem Laufwerk wurden für eine neuere Version von HilbertRaum erstellt und ' +
-    'werden übersprungen. Um sie zu nutzen, installiere das Update unter Einstellungen → Updates.',
+    '{count} Skills wurden für eine neuere Version von HilbertRaum erstellt und werden ' +
+    'übersprungen. Um sie zu nutzen, aktualisiere zuerst HilbertRaum (Einstellungen → Updates).',
   'skills.empty.title': 'Noch keine Skills',
   'skills.empty.line': 'Skills bringen der KI bei, eine bestimmte Aufgabe zu erledigen. Füge einen hinzu, um zu starten.',
   'skills.trusted.app': 'App',
@@ -1796,7 +1797,7 @@ export const de: Record<keyof typeof en, string> = {
   'skills.dup.chip': 'Doppelter Name',
   'skills.dup.title': 'Ein anderer installierter Skill nutzt diesen Namen. Es kann immer nur einer aktiv sein.',
   'skills.unavailable.chip': 'Dateien fehlen',
-  'skills.unavailable.title': 'Die Dateien dieses Skills sind nicht mehr auf dem Laufwerk.',
+  'skills.unavailable.title': 'Die Dateien dieses Skills sind nicht mehr vorhanden.',
   'skills.incompatible.chip': 'Neuere App nötig',
   'skills.incompatible.title':
     'Dieser Skill braucht eine neuere Version von HilbertRaum. Um ihn zu nutzen, installiere das ' +
@@ -1811,7 +1812,9 @@ export const de: Record<keyof typeof en, string> = {
   'skills.export.done': 'Skill exportiert',
   'skills.export.failed': 'Dieser Skill konnte nicht exportiert werden.', // CODE-37
   'skills.delete.title': 'Diesen Skill löschen?',
-  'skills.delete.body': 'Damit wird der Skill vom Laufwerk entfernt. Chats, die ihn bereits genutzt haben, funktionieren weiter.',
+  'skills.delete.body':
+    'Damit wird der Skill aus HilbertRaum entfernt. Chats, die ihn bereits genutzt haben, ' +
+    'funktionieren weiter.',
   'skills.delete.confirm': 'Löschen',
   'skills.delete.done': 'Skill gelöscht',
   'skills.delete.failed': 'Dieser Skill konnte nicht gelöscht werden.', // CODE-37
@@ -1980,7 +1983,7 @@ export const de: Record<keyof typeof en, string> = {
   'privacy.protection.plainBefore': 'Dein Arbeitsbereich ist im ',
   'privacy.protection.plainWord': 'unverschlüsselten Entwicklermodus',
   'privacy.protection.plainAfter':
-    '. Dateien liegen für schnellere Entwicklung unverschlüsselt auf dem Laufwerk.',
+    '. Dateien werden für schnellere Entwicklung unverschlüsselt gespeichert.',
   'privacy.protection.plainWarning':
     'Der unverschlüsselte Entwicklermodus ist nicht der Standard der Kaufversion. ' +
     'Kommerzielle Laufwerke verwenden den verschlüsselten Modus — Schlüssel aus dem ' +
@@ -2218,8 +2221,8 @@ export const de: Record<keyof typeof en, string> = {
   'perf.verdict.noRecommendation': 'Noch kein Modell im Katalog passt zu diesem Computer.',
   'perf.verdict.notChecked':
     'Eine kurze Prüfung misst Arbeitsspeicher, Laufwerksgeschwindigkeit und, sobald ein Modell läuft, die Generierungsgeschwindigkeit.',
-  'perf.verdict.driveFast': 'Modellstarts von diesem Laufwerk sind schnell.',
-  'perf.verdict.driveSlow': 'Modellstarts von diesem Laufwerk sind langsam.',
+  'perf.verdict.driveFast': 'Modellstarts sind schnell.',
+  'perf.verdict.driveSlow': 'Modellstarts sind langsam.',
   'perf.tile.speed': 'Geschwindigkeit',
   'perf.tile.speed.unit': 'Token / Sek.',
   'perf.tile.speed.sub': 'Gemessen mit {model} am {when}',
@@ -2291,7 +2294,7 @@ export const de: Record<keyof typeof en, string> = {
   'perf.models.device.processor': 'Prozessor',
   'perf.models.loaded': 'jetzt geladen',
   'perf.models.notLoaded': 'nicht geladen',
-  'perf.models.notOnDrive': 'nicht auf diesem Laufwerk',
+  'perf.models.notOnDrive': 'nicht installiert',
   'perf.models.damaged': 'Dateiprüfung nicht bestanden',
   'perf.models.noChecksum': 'keine Prüfsumme hinterlegt',
   'perf.models.lifetime.session': 'bleibt geladen',
@@ -2354,8 +2357,7 @@ export const de: Record<keyof typeof en, string> = {
   'perf.startAndMeasure': '{model} starten und messen',
   'perf.contextSize': 'Kontextgröße ändern',
   'perf.copy': 'Bericht kopieren',
-  'perf.autoNote':
-    'Läuft von selbst beim ersten Mal und immer, wenn dieses Laufwerk an einen anderen Computer angeschlossen wird.',
+  'perf.autoNote': 'Läuft auf jedem Computer beim ersten Mal von selbst.',
   'perf.failed': 'Prüfung fehlgeschlagen: {error}',
   'perf.loadFailed': 'Die aktuellen Werte konnten nicht gelesen werden: {error}',
   'perf.retry': 'Erneut versuchen',
@@ -2381,7 +2383,7 @@ export const de: Record<keyof typeof en, string> = {
   'perf.observed.answer': 'Letzte Antwort: {tps} Token / Sek., erstes Token nach {ttft} s',
   'perf.observed.answerSub': '{model}, {when}, {tokens} Token',
   'perf.observed.load': 'Modellstart: {seconds} s',
-  'perf.observed.loadSub': '{model}, {gb} GB von diesem Laufwerk mit {mbps} MB/s gelesen',
+  'perf.observed.loadSub': '{model}, {gb} GB mit {mbps} MB/s gelesen',
   'perf.observed.check': 'Dateiprüfung: {seconds} s',
   'perf.observed.checkSub': 'Vollständige Dateiprüfung von {model} am {when}, {gb} GB gelesen',
   'perf.observed.oncePerModel': 'Einmal pro Modell',
@@ -2458,8 +2460,8 @@ export const de: Record<keyof typeof en, string> = {
   'diag.paths.writable': 'Beschreibbar',
   'diag.paths.no': 'Nein',
   'diag.paths.loadFailed':
-    'Laufwerks- und Arbeitsbereich-Details konnten noch nicht geladen werden. Öffne den ' +
-    'Tab noch einmal.',
+    'Ordner- und Arbeitsbereich-Details konnten noch nicht geladen werden. Öffne den Tab noch ' +
+    'einmal.',
   'diag.activity.title': 'Aktivität',
   'diag.activity.hint':
     'Eine lokale Aufzeichnung dessen, was die App getan hat — Modell-Starts, Downloads, ' +
@@ -3450,8 +3452,8 @@ export const de: Record<keyof typeof en, string> = {
   'updates.after.models.redownloadHint':
     'Ein Modell, das neu heruntergeladen werden muss, braucht in dieser Version von HilbertRaum ' +
     'andere Dateien als die auf diesem Laufwerk und kann nicht verwendet werden, bis sie ' +
-    'heruntergeladen sind. Du kannst sie im KI-Modell-Bereich herunterladen: beim Modell unter „Auf ' +
-    'diesem Laufwerk“ oder, wenn es dort nicht aufgeführt ist, unter „Modelle entdecken“.',
+    'heruntergeladen sind. Du kannst sie im KI-Modell-Bereich herunterladen: beim Modell unter ' +
+    '„Installiert“ oder, wenn es dort nicht aufgeführt ist, unter „Modelle entdecken“.',
   'updates.after.models.withdrawn':
     '{name} ist nicht mehr zum Download verfügbar. Die Kopie auf diesem Laufwerk funktioniert ' +
     'weiterhin.',
@@ -3569,6 +3571,11 @@ export const de: Record<keyof typeof en, string> = {
     'kann in diese Dateien geschrieben haben: HilbertRaum entfernt aus ihren Zeilen die ' +
     'Benutzernamen und Ordner dieses Computers, die es erkennt, so gut es geht, aber Teile eines ' +
     'Pfads, ein Dateiname oder ein Name können stehen bleiben.',
+  'updates.support.what@computer':
+    'Die Details sind einfacher Text auf Englisch: die Referenz der Meldung, aus der du sie ' +
+    'kopierst, falls es eine gibt, und die Versionen von HilbertRaum und vom System dieses ' +
+    'Computers. Sie enthalten keine Dateipfade, keinen Benutzer- oder Computernamen und weder ' +
+    'deine Dokumente noch deine Chats noch deine Passwörter.',
   'updates.support.contact': 'Füge sie in eine Nachricht an den Support ein: {contact}',
 
   // ---- Main-process strings (Phase 41, §3.3 two-rule boundary) ----
@@ -3616,6 +3623,9 @@ export const de: Record<keyof typeof en, string> = {
   'main.ingest.imageNeedsOcr':
     'Für den Foto-Import werden die Texterkennungs-Dateien (OCR) benötigt, die auf diesem ' +
     'Laufwerk fehlen.',
+  'main.ingest.imageNeedsOcr@computer':
+    'Für den Foto-Import werden die Texterkennungs-Dateien (OCR) benötigt, die nicht ' +
+    'installiert sind.',
   'main.ingest.imageNoText':
     'In diesem Foto wurde kein lesbarer Text gefunden. Versuch es mit einem schärferen, ' +
     'näheren Bild der Seite.',
@@ -3669,6 +3679,9 @@ export const de: Record<keyof typeof en, string> = {
   'main.benchmark.warnSlowDrive':
     'Dieses Laufwerk ist eher langsam. Modelle funktionieren trotzdem, das Laden kann aber ' +
     'länger dauern.',
+  'main.benchmark.warnSlowDrive@computer':
+    'Dieser Computer liest Dateien eher langsam. Modelle funktionieren trotzdem, das Laden kann ' +
+    'aber länger dauern.',
   'main.benchmark.warnSpeedSkipped':
     'Die Textgeschwindigkeit wurde diesmal nicht gemessen, weil das Modell mit etwas anderem ' +
     'beschäftigt war. Das Profil unten nutzt nur RAM, CPU und Laufwerksgeschwindigkeit — ' +
@@ -3677,6 +3690,9 @@ export const de: Record<keyof typeof en, string> = {
     'Das Lesen von diesem Laufwerk lag bei etwa {mbps} MB/s. Beim Modellstart wird die ganze ' +
     'Modelldatei mit dieser Geschwindigkeit gelesen, Modellstarts dauern auf diesem Laufwerk ' +
     'daher lange.',
+  'main.benchmark.warnSlowRead@computer':
+    'Das Lesen von Dateien lag auf diesem Computer bei etwa {mbps} MB/s. Beim Modellstart wird ' +
+    'die ganze Modelldatei mit dieser Geschwindigkeit gelesen, Modellstarts dauern daher lange.',
   'main.benchmark.warnVeryLowTokens':
     'Die Textgenerierung war mit dem geladenen Modell ({model}) sehr langsam, daher wurde ' +
     'das zugewiesene Profil eine Stufe herabgesetzt. Wenn dieses Modell größer ist als das ' +
@@ -3893,8 +3909,8 @@ export const de: Record<keyof typeof en, string> = {
     'Es läuft kein KI-Modell. Öffne den KI-Modell-Bereich und starte zuerst eines.',
   'main.modelStarting': 'Das KI-Modell startet gerade. Versuch es gleich noch einmal.',
   'main.translation.noModel':
-    'Zum Übersetzen wird das Übersetzungsmodell benötigt, das auf diesem Laufwerk nicht ' +
-    'installiert ist. Du kannst es im KI-Modell-Bereich herunterladen.',
+    'Zum Übersetzen wird das Übersetzungsmodell benötigt, das nicht installiert ist. Du kannst ' +
+    'es im KI-Modell-Bereich herunterladen.',
   // F-7 (FA-4, Option c): Das Übersetzungsmodell konnte nicht starten — meist zu wenig
   // Arbeitsspeicher wegen des gleichzeitig geladenen Chat-Modells. Inhaltsfrei (kein Pfad, keine
   // Laufzeitdetails).
@@ -3994,10 +4010,10 @@ export const de: Record<keyof typeof en, string> = {
     'Die gespeicherte Kopie dieses Dokuments konnte nicht gelesen werden. Importiere das ' +
     'Dokument neu und versuch es dann noch einmal.',
   'main.task.needsOcr':
-    'Für die Texterkennung werden die OCR-Dateien benötigt, die auf diesem Laufwerk fehlen. ' +
-    'Lade sie mit „OCR-Dateien herunterladen“ beim gescannten Dokument oder im ' +
-    'KI-Modell-Bereich herunter — oder ergänze sie auf einem selbst eingerichteten Laufwerk mit ' +
-    '„fetch-runtime --family ocr“.',
+    'Für die Texterkennung werden die OCR-Dateien benötigt, die nicht installiert sind. Lade ' +
+    'sie mit „OCR-Dateien herunterladen“ beim gescannten Dokument oder im KI-Modell-Bereich ' +
+    'herunter — oder ergänze sie auf einem selbst eingerichteten Laufwerk mit „fetch-runtime ' +
+    '--family ocr“.',
   // Dateien vorhanden, aber die Erkennung startet nicht (#232, #1137).
   'main.task.ocrUnavailable': 'Die Texterkennung (OCR) konnte nicht gestartet werden.',
   'main.task.ocrNotAScan':
@@ -4007,8 +4023,8 @@ export const de: Record<keyof typeof en, string> = {
     'In diesem Scan wurde kein lesbarer Text gefunden. Die Seiten sind vielleicht leer oder ' +
     'zu unscharf.',
   'main.task.ocrFailed':
-    'Dieser Scan konnte nicht gelesen werden. Stell sicher, dass das Dokument noch auf dem ' +
-    'Laufwerk ist, und versuch es dann noch einmal.',
+    'Dieser Scan konnte nicht gelesen werden. Versuch es noch einmal — wenn es wieder nicht ' +
+    'klappt, importiere das Dokument neu.',
   'main.task.documentBusyIngesting':
     'Dieses Dokument wird noch importiert oder neu indexiert. Warte, bis das abgeschlossen ' +
     'ist, und versuch es dann noch einmal.',
@@ -4031,8 +4047,7 @@ export const de: Record<keyof typeof en, string> = {
   'main.download.noSource': 'Das Modell „{modelId}“ hat keine Download-Quelle in seinem Manifest.',
   'main.download.sourceWithdrawn':
     'Der Anbieter von „{modelId}“ hat genau diese Datei entfernt, sie kann daher nicht mehr ' +
-    'heruntergeladen werden ({reason}). Bereits auf diesem Laufwerk vorhandene Modelle ' +
-    'funktionieren weiterhin.',
+    'heruntergeladen werden ({reason}). Bereits installierte Modelle funktionieren weiterhin.',
   'main.download.alreadyVerified': 'Dieses Modell ist bereits heruntergeladen und verifiziert.',
   'main.download.presentUnverified':
     'Die Datei dieses Modells ist bereits vorhanden. Ihr Manifest enthält noch keine echte ' +
@@ -4111,10 +4126,11 @@ export const de: Record<keyof typeof en, string> = {
   'main.engine.badRequest': 'Die Anfrage zur Engine-Installation wurde nicht verstanden. Bitte versuche es erneut.',
   // #532: „… neu installieren“ gibt es nur für eine Engine, deren eigene Dateien das System in dieser Sitzung als beschädigt erkannt hat.
   'main.engine.nothingToRepair':
-    'Es gibt nichts zu reparieren: Die Engine auf diesem Laufwerk wurde nicht als beschädigt erkannt.',
+    'Es gibt nichts zu reparieren: Die Engine wurde nicht als beschädigt erkannt.',
   // #516: ein Update ersetzt nur eine Engine, die älter ist als die Version dieser App, nie eine neuere.
   'main.engine.nothingToUpdate':
-    'Es gibt nichts zu aktualisieren: Die Engines auf diesem Laufwerk haben bereits die Version dieser App oder sind neuer.',
+    'Es gibt nichts zu aktualisieren: Die installierten Engines haben bereits die Version ' +
+    'dieser App oder sind neuer.',
   // #516: das Update hält die Engine für den Dateitausch an, das würde laufende Arbeit abbrechen.
   'main.engine.updateBusy':
     'Die KI-Engine wird gerade verwendet (eine Antwort, ein Import, eine Übersetzung oder eine Dokumentaufgabe läuft). Versuche das Update erneut, wenn sie fertig ist.',
@@ -4144,11 +4160,15 @@ export const de: Record<keyof typeof en, string> = {
     'heruntergeladen. Ergänze die Dateien stattdessen mit den Einrichtungsskripten des Laufwerks ' +
     '(„fetch-runtime --family ocr“).',
   'main.ocr.alreadyInstalled':
-    'Die OCR-Dateien liegen bereits auf diesem Laufwerk. Wenn die Texterkennung trotzdem ' +
-    'nicht angeboten wird, starte HilbertRaum neu.',
+    'Die OCR-Dateien sind bereits installiert. Wenn die Texterkennung trotzdem nicht angeboten ' +
+    'wird, starte HilbertRaum neu.',
   'main.ocr.unsafeFolder':
     'Der Ordner „ocr“ auf diesem Laufwerk ist kein gewöhnlicher Ordner (er verweist womöglich ' +
     'an einen anderen Ort), deshalb wurde nichts geschrieben. Ersetze ihn durch einen ' +
+    'gewöhnlichen Ordner namens „ocr“ und versuch es dann erneut.',
+  'main.ocr.unsafeFolder@computer':
+    'Der Ordner „ocr“ im Datenordner von HilbertRaum ist kein gewöhnlicher Ordner (er verweist ' +
+    'womöglich an einen anderen Ort), deshalb wurde nichts geschrieben. Ersetze ihn durch einen ' +
     'gewöhnlichen Ordner namens „ocr“ und versuch es dann erneut.',
   'main.ocr.writeFailed':
     'Die OCR-Dateien konnten nicht auf diesem Laufwerk gespeichert werden. Prüfe, ob es voll ' +
@@ -4160,13 +4180,16 @@ export const de: Record<keyof typeof en, string> = {
     'Die OCR-Dateien konnten nicht heruntergeladen werden. Prüfe die Internetverbindung und ' +
     'versuch es dann erneut.',
   'main.ocr.checksumMismatch':
-    'Eine heruntergeladene OCR-Datei stimmte nicht mit ihrer erwarteten Prüfsumme überein ' +
-    'und wurde verworfen — die Dateien auf diesem Laufwerk wurden nicht verändert. Bitte ' +
-    'versuche es erneut.',
+    'Eine heruntergeladene OCR-Datei stimmte nicht mit ihrer erwarteten Prüfsumme überein und ' +
+    'wurde verworfen — die bereits installierten Dateien wurden nicht verändert. Bitte versuche ' +
+    'es erneut.',
   'main.ocr.readFailed':
     'Die OCR-Dateien auf diesem Laufwerk konnten nicht gelesen werden — das Laufwerk wurde ' +
     'womöglich entfernt, oder ein anderes Programm nutzt die Dateien. Prüfe das Laufwerk und ' +
     'versuch es dann erneut.',
+  'main.ocr.readFailed@computer':
+    'Die OCR-Dateien auf diesem Computer konnten nicht gelesen werden — womöglich nutzt ein ' +
+    'anderes Programm die Dateien. Versuch es gleich noch einmal.',
   'main.ocr.unknownJob':
     'Dieser OCR-Download wird nicht mehr verfolgt. Starte ihn erneut, falls die Dateien noch ' +
     'fehlen.',
@@ -4196,8 +4219,8 @@ export const de: Record<keyof typeof en, string> = {
     'Für diese Aufnahme ist noch kein Transkript gespeichert. Indexiere sie neu, um sie ' +
     'noch einmal zu transkribieren.',
   'main.models.noManifests':
-    'Auf diesem Laufwerk wurde keine Modellliste gefunden — der Ordner model-manifests fehlt.',
-  'main.models.unknown': 'Dieses Modell steht nicht mehr in der Modellliste dieses Laufwerks.',
+    'Es wurde keine Modellliste gefunden — der Ordner model-manifests fehlt.',
+  'main.models.unknown': 'Dieses Modell steht nicht mehr in der Modellliste.',
   'main.models.activeUnavailable':
     '{model} ist in dieser Version von HilbertRaum nicht verfügbar und wurde deshalb nicht ' +
     'gestartet. Wähle im KI-Modell-Bereich ein anderes Modell.',
@@ -4206,8 +4229,8 @@ export const de: Record<keyof typeof en, string> = {
     'Das Modell „{name}“ hat die Dateiprüfung nicht bestanden und wurde nicht gestartet. Lade es im ' +
     'Bereich „KI-Modell“ erneut herunter.',
   'main.models.startMissing':
-    'Das Modell „{name}“ kann nicht gestartet werden: Die Modelldatei ist noch nicht auf diesem ' +
-    'Laufwerk.',
+    'Das Modell „{name}“ kann nicht gestartet werden: Die Modelldatei ist noch nicht ' +
+    'installiert.',
   'main.models.startNeedsRam':
     'Das Modell „{name}“ braucht mindestens {min} GB RAM; dieser Computer hat etwa {ram} GB. Wähle ' +
     'ein kleineres Modell — die Qualität bleibt top.',
@@ -4242,7 +4265,8 @@ export const de: Record<keyof typeof en, string> = {
     'laut Systemeinstellungen verwenden darf, und versuch es dann noch einmal.',
   'main.dictation.tooShort': 'Die Aufnahme war zu kurz für Sprache — versuch es noch einmal.',
   // #530: the dictation refusals were English-only literals in main; the English text is unchanged.
-  'main.dictation.unavailable': 'Sprachdiktat ist auf diesem Laufwerk noch nicht verfügbar — im Bereich „KI-Modell“ siehst du, was fehlt.',
+  'main.dictation.unavailable':
+    'Sprachdiktat ist noch nicht verfügbar — im Bereich „KI-Modell“ siehst du, was fehlt.',
   'main.dictation.failed': 'Das konnte nicht transkribiert werden — versuch es noch einmal.',
   'main.dictation.tooLong': 'Diese Aufnahme ist zu lang für ein Diktat. Importiere lange Aufnahmen stattdessen als Audiodatei im Bereich „Dokumente“.',
   'main.dictation.busy': 'Das letzte Diktat wird noch transkribiert — einen Moment.',
@@ -4498,20 +4522,29 @@ export const de: Record<keyof typeof en, string> = {
   'packs.addBusy': 'Wird hinzugefügt…',
   'packs.refresh': 'Aktualisieren',
   'packs.lead': 'Offline-Nachschlagewerke (ZIM-Dateien, zum Beispiel eine Offline-Wikipedia), aus denen der Chat antworten kann. Dateien werden an Ort und Stelle genutzt und nie kopiert: Leg sie in den zim-Ordner des Laufwerks oder füge sie hier hinzu.',
+  'packs.lead@computer':
+    'Offline-Nachschlagewerke (ZIM-Dateien, zum Beispiel eine Offline-Wikipedia), aus denen der ' +
+    'Chat antworten kann. Dateien werden an Ort und Stelle genutzt und nie kopiert: Füge sie ' +
+    'hier hinzu.',
   'packs.summary.count.one': '{count} Paket',
   'packs.summary.count.other': '{count} Pakete',
   'packs.summary.enabled.one': '{count} aktiv',
   'packs.summary.enabled.other': '{count} aktiv',
-  'packs.summary.size': '{size} auf diesem Laufwerk',
+  'packs.summary.size': '{size} insgesamt',
   'packs.loading': 'Pakete werden geladen…',
-  'packs.refreshing': 'Laufwerk wird nach Paketen durchsucht…',
+  'packs.refreshing': 'Pakete werden gesucht…',
   'packs.emptyTitle': 'Noch keine Wissenspakete',
   'packs.emptyLine': 'Lade ein einteiliges .zim-Archiv von library.kiwix.org herunter und füge es hier hinzu oder kopiere es in den zim-Ordner des Laufwerks.',
+  'packs.emptyLine@computer':
+    'Lade ein einteiliges .zim-Archiv von library.kiwix.org herunter und füge es hier hinzu.',
   'packs.copyLibrary': 'Adresse der Bibliothek kopieren',
   'packs.copiedToast': 'library.kiwix.org kopiert',
   'packs.copyFailed': 'Kopieren nicht möglich – die Adresse lautet library.kiwix.org',
   'packs.setup.title': 'Einmalige Einrichtung: die Wissenspaket-Werkzeuge',
-  'packs.toolsMissing': 'Die kiwix-tools-Programme sind auf diesem Laufwerk nicht installiert; Pakete können daher nicht hinzugefügt oder durchsucht werden. Der Installationsschritt steht in der Fehlerbehebung unter „Das Panel meldet, dass kiwix-tools fehlen“.',
+  'packs.toolsMissing':
+    'Die kiwix-tools-Programme sind nicht installiert; Pakete können daher nicht hinzugefügt ' +
+    'oder durchsucht werden. Der Installationsschritt steht in der Fehlerbehebung unter „Das ' +
+    'Panel meldet, dass kiwix-tools fehlen“.',
   // #339 P8-2 (die Entscheidung des Owners, 2026-09-06): die Installations-Aktion des Panel-
   // Hinweises — derselbe Bestätigungsdialog wie bei einem Modell-Download
   // (`KnowledgePackToolsDialog.tsx`); Bestätigen ruft `downloadEngine({ families: ['kiwix_tools'] })`.
@@ -4539,7 +4572,10 @@ export const de: Record<keyof typeof en, string> = {
   // #301 P5, Fund L1 (Plan §9.19 (c)3): die Ergebnisse des typisierten Hinzufügen-DTOs.
   'packs.addPartial': '{failed} von {total} Archiven konnten nicht hinzugefügt werden.',
   'packs.addFailed.notAZim': 'Die gewählte Datei ist kein lesbares ZIM-Archiv.',
-  'packs.addFailed.toolsMissing': 'Die kiwix-tools-Programme sind auf diesem Laufwerk nicht installiert; Pakete können daher nicht hinzugefügt oder durchsucht werden. Der Installationsschritt steht in der Fehlerbehebung unter „Das Panel meldet, dass kiwix-tools fehlen“.',
+  'packs.addFailed.toolsMissing':
+    'Die kiwix-tools-Programme sind nicht installiert; Pakete können daher nicht hinzugefügt ' +
+    'oder durchsucht werden. Der Installationsschritt steht in der Fehlerbehebung unter „Das ' +
+    'Panel meldet, dass kiwix-tools fehlen“.',
   'packs.addFailed.manager': 'Das Archiv konnte nicht von kiwix-manage gelesen werden. Prüfe, ob die Datei vollständig ist, und versuch es noch einmal.',
   // #340 (Owner-Entscheid 2026-09-06, Option M): das fest eingestellte kiwix-manage 3.8.1
   // liest ein Nicht-ASCII-Zeichen auf seiner Windows-Befehlszeile falsch. Seit #787 bekommt es
@@ -4547,6 +4583,11 @@ export const de: Record<keyof typeof en, string> = {
   // Dateiname oder ein Ordner außerhalb des Ordners der App. Nennt Ursache und Abhilfe — nie den
   // rohen Pfad.
   'packs.addFailed.pathUnsupported': 'Unter Windows kann kiwix-manage dieses Archiv nicht lesen, weil sein Datei- oder Ordnername einen Umlaut, einen Akzent oder ein anderes Nicht-ASCII-Zeichen enthält. Kopier die Datei unter einem Namen ohne solche Zeichen in den „zim“-Ordner des Laufwerks und füge sie erneut hinzu.',
+  'packs.addFailed.pathUnsupported@computer':
+    'Unter Windows kann kiwix-manage dieses Archiv nicht lesen, weil sein Datei- oder ' +
+    'Ordnername einen Umlaut, einen Akzent oder ein anderes Nicht-ASCII-Zeichen enthält. Kopier ' +
+    'die Datei an einen Ort, an dem weder die Ordner noch der Dateiname solche Zeichen ' +
+    'enthalten, und füge sie erneut hinzu.',
   'packs.addFailed.newerFormat':
     'Dieses Archiv nutzt ein neueres ZIM-Format, als diese Version von HilbertRaum lesen kann. ' +
     'Deshalb wurde das Archiv nicht hinzugefügt. Eine neuere Version von HilbertRaum kann es ' +
@@ -4609,7 +4650,7 @@ export const de: Record<keyof typeof en, string> = {
     'Eine Datei, die noch nicht lesbar ist, trägt nichts zu den Antworten bei. Im Bereich „Dokumente“ ' +
     'siehst du, warum – und was zu tun ist.',
   'chat.scope.noProjects': 'Noch keine Projekte',
-  'chat.scope.noPacks': 'Noch keine Wissenspakete auf diesem Laufwerk.',
+  'chat.scope.noPacks': 'Noch keine Wissenspakete.',
   'chat.scope.addPacks': 'Pakete hinzufügen…',
   'chat.scope.archivedFallback': 'Dieses Projekt wurde archiviert — Antwort aus deiner Bibliothek.',
   // Beta-Feedback Phase 4 (#26/D71): der immer sichtbare „Antwortet aus:“-Chip am Eingabefeld.
@@ -4646,9 +4687,10 @@ export const de: Record<keyof typeof en, string> = {
     '„Dokumente“ „Durchsuchbar machen (OCR)“ dafür. Danach gehört die Datei von selbst zu diesem Chat – ' +
     'du musst sie nicht erneut anhängen.',
   'chat.attach.photoNeedsOcr':
-    '{name} ist das Foto einer Seite. Zum Lesen braucht es die OCR-Dateien, die noch nicht auf diesem ' +
-    'Laufwerk sind. Nutze im Bereich „Dokumente“ „OCR-Dateien herunterladen“ und danach „Erneut versuchen“ ' +
-    'für die Datei. Danach gehört sie von selbst zu diesem Chat – du musst sie nicht erneut anhängen.',
+    '{name} ist das Foto einer Seite. Zum Lesen braucht es die OCR-Dateien, die noch nicht ' +
+    'installiert sind. Nutze im Bereich „Dokumente“ „OCR-Dateien herunterladen“ und danach ' +
+    '„Erneut versuchen“ für die Datei. Danach gehört sie von selbst zu diesem Chat – du musst ' +
+    'sie nicht erneut anhängen.',
   'chat.attach.goToDocuments': 'Zu den Dokumenten',
 
   // ---- Bilder — „Frag ein Bild" (image-understanding §5/§11, Phase V3) ----
@@ -4657,11 +4699,11 @@ export const de: Record<keyof typeof en, string> = {
   'images.title': 'Ein Bild verstehen',
   'images.empty.body':
     'Stell Fragen zu einem Screenshot, Diagramm, Formular, Beleg oder Foto. Alles bleibt lokal.',
-  'images.avail.noModel': 'Bildverständnis braucht ein lokales KI-Bildmodell auf diesem Laufwerk.',
+  'images.avail.noModel': 'Bildverständnis braucht ein lokales KI-Bildmodell.',
   'images.avail.noRuntime': 'Bildverständnis braucht zuerst die installierte KI-Engine.',
-  'images.avail.incompatible': 'Das KI-Bildmodell dieses Laufwerks braucht eine neuere KI-Engine.',
+  'images.avail.incompatible': 'Das installierte KI-Bildmodell braucht eine neuere KI-Engine.',
   'images.avail.damaged':
-    'Das KI-Bildmodell dieses Laufwerks hat die Dateiprüfung nicht bestanden. Lade es im Bereich ' +
+    'Das installierte KI-Bildmodell hat die Dateiprüfung nicht bestanden. Lade es im Bereich ' +
     '„KI-Modell“ erneut herunter.',
   'images.avail.cta': 'Zum KI-Modell',
   'images.avail.ocrPointer': 'Gescannte Dokumente? Nutze „Durchsuchbar machen (OCR)“ im Bereich „Dokumente“.',
@@ -4778,7 +4820,7 @@ export const de: Record<keyof typeof en, string> = {
     'Tippe oder füge Text ein, wähle die Sprachen und übersetze lokal. Nichts verlässt diesen ' +
     'Computer.',
   'translate.starting': 'Übersetzungsmodell wird vorbereitet…',
-  'translate.avail.noModel': 'Zum Übersetzen wird das Übersetzungsmodell auf diesem Laufwerk benötigt.',
+  'translate.avail.noModel': 'Zum Übersetzen wird das Übersetzungsmodell benötigt.',
   'translate.avail.hint': 'Lade es einmalig im KI-Modell-Bildschirm — dann funktioniert das Übersetzen vollständig offline.',
   'translate.avail.cta': 'Zum KI-Modell',
   'translate.from': 'Von',

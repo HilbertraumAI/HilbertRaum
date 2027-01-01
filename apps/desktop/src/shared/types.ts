@@ -931,7 +931,7 @@ export interface ModelInfo {
   declaredRole?: string
   /**
    * #847: for a `needsNewerApp` entry only — every file it declares exists on the drive (existence only, no
-   * hash). The presence contract the "On this drive" view reads for these entries (design-guidelines §15).
+   * hash). The presence contract the "Installed" view reads for these entries (design-guidelines §15).
    */
   filesPresent?: boolean
 }
@@ -3286,7 +3286,7 @@ export interface ResidentModelRow {
    * no hash). False for a catalog model that is not downloaded, and for a row with no manifest
    * (no model, or an active model outside the catalog). Unless the row is `loaded` (loaded beats
    * `onDrive`, #914 code review: a weight deleted while the runtime holds it open), the screen
-   * shows "not on this drive" instead of "not loaded", and `totals.ramAllMb` leaves the row out.
+   * shows "not installed" instead of "not loaded", and `totals.ramAllMb` leaves the row out.
    */
   onDrive: boolean
   /**
@@ -3417,7 +3417,7 @@ export interface PerformanceSnapshot {
      * shown as "0.0 GB"). `onDrive` (#914 code review): its files are on this drive
      * (`manifestFilesPresent`) or it is resident right now (loaded beats `onDrive`, as on the
      * rows). False → "Your model" claims no size on disk and no fit: the line leaves the size out,
-     * no verdict is stated, and the pill says "not on this drive". `fileCheck` (#933): its row's
+     * no verdict is stated, and the pill says "not installed". `fileCheck` (#933): its row's
      * `fileCheck`, or `'ok'` while it is resident (loaded beats it); absent reads as `'ok'`. Not
      * `'ok'` → "Your model" claims no fit either, and the pill says what its row says.
      */

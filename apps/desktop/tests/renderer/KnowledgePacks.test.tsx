@@ -366,7 +366,7 @@ describe('PacksPanel', () => {
   // carries its own mapped banner text, never a raw reason code or manager detail.
   it.each([
     ['not-a-zim', 'Die gewählte Datei ist kein lesbares ZIM-Archiv.'],
-    ['tools-missing', /kiwix-tools-Programme sind auf diesem Laufwerk nicht installiert/],
+    ['tools-missing', /kiwix-tools-Programme sind nicht installiert/],
     [
       'manager',
       'Das Archiv konnte nicht von kiwix-manage gelesen werden. Prüfe, ob die Datei vollständig ist, und versuch es noch einmal.'
@@ -441,10 +441,10 @@ describe('PacksPanel', () => {
         <PacksPanel />
       </I18nProvider>
     )
-    expect(await screen.findByText('Checking the drive for packs…')).toBeInTheDocument()
+    expect(await screen.findByText(tr('en', 'packs.refreshing'))).toBeInTheDocument()
     act(() => emitter.emit({ epoch: 1, revision: 1, refreshing: false, reason: 'reconcile-end' }))
     await waitFor(() =>
-      expect(screen.queryByText('Checking the drive for packs…')).not.toBeInTheDocument()
+      expect(screen.queryByText(tr('en', 'packs.refreshing'))).not.toBeInTheDocument()
     )
     expect(await screen.findByText('Klimawandel von Wikipedia')).toBeInTheDocument()
     expect(listKnowledgePacks).toHaveBeenCalledTimes(2)
@@ -489,11 +489,11 @@ describe('PacksPanel', () => {
     // refreshing line never appears from a stale reconcile-start (act() has flushed the handler,
     // so a taken event would show it now), and a newer event behind it is the only refetch.
     act(() => emitter.emit({ epoch: 3, revision: 3, refreshing: true, reason: 'reconcile-start' }))
-    expect(screen.queryByText('Checking the drive for packs…')).not.toBeInTheDocument()
+    expect(screen.queryByText(tr('en', 'packs.refreshing'))).not.toBeInTheDocument()
     act(() => emitter.emit({ epoch: 6, revision: 4, refreshing: false, reason: 'mutation' }))
     await waitFor(() => expect(listKnowledgePacks).toHaveBeenCalledTimes(3))
     expect(listKnowledgePacks).toHaveBeenCalledTimes(3)
-    expect(screen.queryByText('Checking the drive for packs…')).not.toBeInTheDocument()
+    expect(screen.queryByText(tr('en', 'packs.refreshing'))).not.toBeInTheDocument()
   })
 
   // #301 P6 (plan §9.23 (a) rows 5/6, (c)5): the NEW no-full-text-index badge shows BESIDE
@@ -714,7 +714,7 @@ describe('PacksPanel', () => {
     )
     await screen.findByText('Klimawandel von Wikipedia')
     // 4 packs, 3 enabled; the size counts only the archives that are present (2 GB + 0.5 GB, decimal like every disk size, #768).
-    expect(screen.getByText('4 packs · 3 enabled · 2.5 GB on this drive')).toBeInTheDocument()
+    expect(screen.getByText('4 packs · 3 enabled · 2.5 GB in total')).toBeInTheDocument()
     const asks = screen.getAllByRole('button', { name: 'Ask this pack' })
     expect(asks).toHaveLength(4)
     // Listed in title order (#958): Gone pack, Klimawandel, No index, Off pack.
@@ -1021,7 +1021,7 @@ describe('ScopePopover — knowledge packs', () => {
       </I18nProvider>
     )
     await user.click(screen.getByRole('button'))
-    expect(await screen.findByText('No knowledge packs on this drive yet.')).toBeInTheDocument()
+    expect(await screen.findByText(tr('en', 'chat.scope.noPacks'))).toBeInTheDocument()
     // Still no Documents toggle — there is nothing to turn documents off FOR.
     expect(screen.queryByRole('checkbox', { name: /Search my documents/ })).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Add packs…' }))

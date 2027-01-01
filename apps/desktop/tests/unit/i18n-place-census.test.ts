@@ -76,6 +76,7 @@ const KEEPS: readonly { readonly reason: string; readonly keys: readonly string[
     reason: 'speed and free space of the storage: a computer’s own storage is a drive too',
     keys: [
       'models.usesSpace',
+      'models.verifyAllHint',
       'perf.verdict.notChecked',
       'perf.tile.drive',
       'perf.rating.slowDrive',
@@ -93,6 +94,24 @@ const KEEPS: readonly { readonly reason: string; readonly keys: readonly string[
   {
     reason: 'said only with the data on a drive: on the computer the download keeps its general text (downloads.ts)',
     keys: ['main.download.fileTooBigForDrive']
+  },
+  {
+    reason: 'a drive that is used on several computers: with the data on the computer the Performance screen leaves them out (DataPlaceTexts.test.tsx)',
+    keys: ['perf.others.title', 'perf.others.hint', 'perf.others.none', 'perf.model.perDrive']
+  },
+  {
+    reason: 'they name "a drive you set up yourself" beside the download for everybody else',
+    keys: ['docs.scan.ocrMissing', 'main.task.needsOcr']
+  },
+  {
+    reason: 'only a damaged app gets here, because it brings its own download lists; what the text advises is for a drive set up with the scripts',
+    keys: [
+      'docs.scan.ocrMissingOffline',
+      'docs.photo.ocrMissingOffline',
+      'main.ocr.noSources',
+      'main.ocr.sourcesMismatch',
+      'main.engine.unverifiablePlaceholder'
+    ]
   },
   {
     reason: 'shown only on a prepared drive',
@@ -127,8 +146,7 @@ const KEEPS_IN: readonly { readonly reason: string; readonly keys: Readonly<Reco
       'main.ingest.sourceMissing': ['fr', 'it', 'nl', 'pl', 'tr', 'ru', 'uk'],
       'main.docs.previewGone': ['fr', 'it', 'nl', 'pl', 'tr', 'ru', 'uk'],
       'main.docs.exportGone': ['fr', 'it', 'nl', 'pl', 'tr', 'ru', 'uk'],
-      'settings.workspace.plaintextHint': ['de'],
-      'settings.workspace.encryptedHint': ['tr']
+      'settings.workspace.plaintextHint': ['de']
     }
   },
   {
@@ -136,110 +154,9 @@ const KEEPS_IN: readonly { readonly reason: string; readonly keys: Readonly<Reco
     keys: { 'gate.place.drive.detail': ['es', 'fr', 'it', 'nl', 'pl', 'tr', 'ru', 'uk'] }
   },
   {
-    reason: 'names "the drive’s policy", which only a prepared drive has, and shows only where that policy acts',
-    keys: { 'privacy.networkState.disabledByPolicy': ['es', 'fr', 'it', 'pl'], 'privacy.network.policyNo': ['fr', 'pl'], 'diag.audit.policy_warning': ['fr', 'it', 'pl'] }
-  },
-  {
     reason: 'Turkish uses one word for a drive and for a graphics driver',
     keys: { 'diag.gpu.tryHint': ['tr'] }
-  },
-  {
-    reason: 'STILL OWED, like the list below: the translation names the drive where English does not',
-    keys: { 'privacy.network.byPolicy': ['fr', 'pl'], 'main.download.presentUnverified': ['es', 'pl'], 'models.empty.lineBefore': ['tr'] }
   }
-]
-
-/**
- * STILL OWED (docs/known-limitations.md): "on this drive" as the place of the models, the AI engine, the OCR files, the
- * knowledge packs, the performance records and the details copied for support. True in the narrow sense, but a person who started the app from a USB stick
- * reads "this drive" as the stick. A key leaves this list when it gets its computer form; none may join it.
- */
-const STILL_OWED: readonly string[] = [
-  'chat.skill.confirm.body',
-  'chat.dictation.unavailable',
-  'chat.dictation.needsModel',
-  'chat.dictation.needsEngine',
-  'chat.dictation.needsModelAndEngine',
-  'docs.supported.base',
-  'docs.supported.ocrExtra',
-  'docs.scan.ocrOffer',
-  'docs.audioConfirm.body',
-  'docs.previewModal.ocrInfo.one',
-  'docs.previewModal.ocrInfo.other',
-  'docs.previewModal.ocrInfoPhoto',
-  'docs.previewModal.ocrInfoPartial',
-  'docs.previewModal.ocrInfoNone.one',
-  'docs.previewModal.ocrInfoNone.other',
-  'models.library.onDrive',
-  'models.library.noFamilyOnDrive.one',
-  'models.library.noFamilyOnDrive.other',
-  'models.library.noneInstalled',
-  'models.download.retryInstalled',
-  'models.engineProblem.filesDamaged',
-  'models.engineProblem.filesDamagedReinstall',
-  'models.voiceEngine.explain',
-  'ocr.install.alreadyPresent',
-  'models.verifyAllTitle',
-  'models.verifyAllHint',
-  'models.empty.lineAfter',
-  'skills.unavailable.title',
-  'skills.delete.body',
-  'privacy.protection.plainAfter',
-  'perf.models.notOnDrive',
-  'main.ingest.imageNeedsOcr',
-  'main.translation.noModel',
-  'main.task.ocrFailed',
-  'main.download.sourceWithdrawn',
-  'main.engine.nothingToRepair',
-  'main.engine.nothingToUpdate',
-  'main.ocr.alreadyInstalled',
-  'main.ocr.unsafeFolder',
-  'main.ocr.checksumMismatch',
-  'main.models.noManifests',
-  'main.models.startMissing',
-  'main.dictation.unavailable',
-  'packs.summary.size',
-  'packs.toolsMissing',
-  'packs.addFailed.toolsMissing',
-  'chat.scope.noPacks',
-  'chat.attach.photoNeedsOcr',
-  'images.avail.noModel',
-  'translate.avail.noModel',
-  'home.moved.restored',
-  'home.moved.restoredUndated',
-  'home.moved.measuring',
-  'home.moved.owed',
-  'docs.scan.ocrMissing',
-  'docs.scan.ocrMissingOffline',
-  'docs.photo.ocrMissingOffline',
-  'models.engineUpdate.explain',
-  'ocr.install.confirm.explain',
-  'skills.reconcile.needsNewerApp.one',
-  'skills.reconcile.needsNewerApp.other',
-  'perf.verdict.driveFast',
-  'perf.verdict.driveSlow',
-  'perf.model.perDrive',
-  'perf.autoNote',
-  'perf.observed.loadSub',
-  'perf.others.title',
-  'perf.others.hint',
-  'perf.others.none',
-  'diag.paths.loadFailed',
-  'main.benchmark.warnSlowDrive',
-  'main.benchmark.warnSlowRead',
-  'main.task.needsOcr',
-  'main.engine.unverifiablePlaceholder',
-  'main.ocr.noSources',
-  'main.ocr.sourcesMismatch',
-  'main.ocr.readFailed',
-  'main.models.unknown',
-  'packs.lead',
-  'packs.refreshing',
-  'packs.emptyLine',
-  'packs.addFailed.pathUnsupported',
-  'images.avail.incompatible',
-  'images.avail.damaged',
-  'updates.support.what'
 ]
 
 /** Computer forms that may name a drive: here it is the one the app was started from, which must not be pulled out. */
@@ -308,16 +225,12 @@ describe('every text that names a drive is true with the data on the computer, o
   it('has a computer form or a reviewed reason, in every language', () => {
     expect(
       placeProblems(catalogs, DRIVE_WORDS, {
-        keeps: [...KEEPS.flatMap(({ keys }) => keys), ...STILL_OWED],
+        keeps: KEEPS.flatMap(({ keys }) => keys),
         keepsIn: Object.fromEntries(KEEPS_IN.flatMap(({ keys }) => Object.entries(keys))),
         forms: FORMS_NAMING_A_DRIVE
       }),
       'give the text a `<key>@computer` form (every catalog), or list it with the reason why it stays'
     ).toEqual([])
-  })
-
-  it('the list of the texts still owed only gets shorter', () => {
-    expect(STILL_OWED.length).toBeLessThanOrEqual(85)
   })
 
   // A pattern that misses its own language's word would let every text through. Every catalog names the drive nearly

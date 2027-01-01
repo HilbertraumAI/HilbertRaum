@@ -94,17 +94,17 @@ export const fr: UiCatalog<'fr'> = {
     'Vous pouvez tout de même continuer. Si l’application ne s’ouvre pas, consultez le guide de ' +
     'dépannage dans la documentation de HilbertRaum.',
   'home.moved.restored':
-    'Ce disque a été utilisé en dernier sur un autre ordinateur. Les valeurs pour cet ordinateur ' +
-    'proviennent d’un test antérieur, effectué le {when}\u00A0: rien n’a été mesuré à l’instant.',
+    'HilbertRaum a été utilisé en dernier sur un autre ordinateur. Les valeurs pour cet ' +
+    'ordinateur proviennent d’un test antérieur, effectué le {when}\u00A0: rien n’a été mesuré ' +
+    'à l’instant.',
   'home.moved.restoredUndated':
-    'Ce disque a été utilisé en dernier sur un autre ordinateur. Les valeurs pour cet ordinateur ' +
-    'proviennent d’un test antérieur\u00A0: rien n’a été mesuré à l’instant.',
+    'HilbertRaum a été utilisé en dernier sur un autre ordinateur. Les valeurs pour cet ' +
+    'ordinateur proviennent d’un test antérieur\u00A0: rien n’a été mesuré à l’instant.',
   'home.moved.measuring':
-    'Ce disque n’a encore jamais été utilisé sur cet ordinateur. Un test est en cours en ' +
-    'arrière-plan\u00A0; l’écran Performance affichera les valeurs une fois le test terminé.',
+    'Cet ordinateur n’a pas encore été testé. Un test est en cours en arrière-plan\u00A0; ' +
+    'l’écran Performance affichera les valeurs une fois le test terminé.',
   'home.moved.owed':
-    'Ce disque n’a pas encore été testé sur cet ordinateur\u00A0: aucune valeur n’est donc ' +
-    'disponible.',
+    'Cet ordinateur n’a pas encore été testé\u00A0: aucune valeur n’est donc disponible.',
   'home.checking': 'Vérification…',
   'home.workspace.label': 'Espace de travail',
   'home.workspace.encrypted':
@@ -452,8 +452,7 @@ export const fr: UiCatalog<'fr'> = {
   'chat.skill.run.categorizeOffer': 'Catégoriser les transactions',
   'chat.skill.run.dismiss': 'Masquer',
   'chat.skill.confirm.title': 'Lancer cet outil\u00A0?',
-  'chat.skill.confirm.body':
-    'Cette opération crée ou exporte un fichier à partir des documents de ce disque.',
+  'chat.skill.confirm.body': 'Cette opération crée ou exporte un fichier à partir de vos documents.',
   'chat.skill.confirm.target': 'Document\u00A0: {document}',
   'chat.skill.confirm.outputDocx':
     'La copie enregistrée conserve le format Word (.docx) de ce document.',
@@ -543,18 +542,18 @@ export const fr: UiCatalog<'fr'> = {
   'chat.sources.more.other': 'et {count} sections de plus',
   // ---- Chat: dictation (DictationButton.tsx) ----
   'chat.dictation.start': 'Dicter un message',
-  'chat.dictation.unavailable': 'La dictée vocale n’est pas installée sur ce disque',
+  'chat.dictation.unavailable': 'La dictée vocale n’est pas installée',
   'chat.dictation.unavailableSystem':
     'La dictée vocale n’est pas disponible sur cet ordinateur',
   'chat.dictation.needsModel':
-    'Pour dicter un message, il faut le modèle de transcription, qui n’est pas installé sur ce ' +
-    'disque. Vous pouvez l’ajouter sur l’écran Modèle d’IA.',
+    'Pour dicter un message, il faut le modèle de transcription, qui n’est pas installé. Vous ' +
+    'pouvez l’ajouter sur l’écran Modèle d’IA.',
   'chat.dictation.needsEngine':
-    'Pour dicter un message, il faut le moteur vocal, qui n’est pas installé sur ce disque. Vous ' +
-    'pouvez l’installer sur l’écran Modèle d’IA.',
+    'Pour dicter un message, il faut le moteur vocal, qui n’est pas installé. Vous pouvez ' +
+    'l’installer sur l’écran Modèle d’IA.',
   'chat.dictation.needsModelAndEngine':
     'Pour dicter un message, il faut le modèle de transcription et le moteur vocal, qui ne sont ' +
-    'pas encore sur ce disque. Vous pouvez ajouter les deux sur l’écran Modèle d’IA.',
+    'pas encore installés. Vous pouvez ajouter les deux sur l’écran Modèle d’IA.',
   'chat.dictation.engineUnsupported':
     'La dictée vocale n’est pas encore disponible sur cet ordinateur\u00A0: ' +
     'l’application ne peut pas y installer le moteur vocal nécessaire.',
@@ -674,8 +673,8 @@ export const fr: UiCatalog<'fr'> = {
     'échec restent listés sur l’écran Documents.',
   'docs.supported.base':
     'Formats pris en charge\u00A0: TXT, Markdown, PDF, DOCX, CSV, ainsi que les enregistrements ' +
-    'audio (WAV, MP3, FLAC, OGG), transcrits sur ce disque',
-  'docs.supported.ocrExtra': ', et les photos de pages (PNG, JPG), lues sur ce disque',
+    'audio (WAV, MP3, FLAC, OGG), transcrits en local',
+  'docs.supported.ocrExtra': ', et les photos de pages (PNG, JPG), lues en local',
   'docs.preparing': 'Préparation de vos documents pour que vous puissiez les interroger…',
   'docs.empty.title': 'Aucun document pour l’instant',
   'docs.empty.line':
@@ -695,11 +694,10 @@ export const fr: UiCatalog<'fr'> = {
   'docs.meta.type.audio': 'Audio',
   'docs.meta.type.image': 'Image',
   'docs.scan.ocrOffer':
-    'Utilisez «\u00A0Rendre interrogeable (OCR)\u00A0» sur cette ligne pour lire les pages sur ' +
-    'ce disque.',
+    'Utilisez «\u00A0Rendre interrogeable (OCR)\u00A0» sur cette ligne pour lire les pages.',
   'docs.scan.ocrMissing':
-    'Pour rendre ce document interrogeable, il faut les fichiers OCR, qui ne sont pas sur ce ' +
-    'disque. Téléchargez-les ci-dessous ou, sur un disque que vous avez préparé vous-même, ' +
+    'Pour rendre ce document interrogeable, il faut les fichiers OCR, qui ne sont pas ' +
+    'installés. Téléchargez-les ci-dessous ou, sur un disque que vous avez préparé vous-même, ' +
     'ajoutez-les avec la commande «\u00A0fetch-runtime --family ocr\u00A0».',
   'docs.scan.ocrMissingOffline':
     'Pour rendre ce document interrogeable, il faut les fichiers OCR, qui ne sont pas sur ce ' +
@@ -785,9 +783,9 @@ export const fr: UiCatalog<'fr'> = {
   'docs.audioConfirm.contains.other':
     'Cette sélection contient {count} enregistrements audio ({size}).',
   'docs.audioConfirm.body':
-    'Chaque enregistrement est copié dans votre espace de travail et transcrit sur ce ' +
-    'disque\u00A0: un long enregistrement peut prendre un certain temps. Vous pouvez continuer à ' +
-    'utiliser l’application pendant ce temps.',
+    'Chaque enregistrement est copié dans votre espace de travail et transcrit en local\u00A0: ' +
+    'un long enregistrement peut prendre un certain temps. Vous pouvez continuer à utiliser ' +
+    'l’application pendant ce temps.',
   'docs.deleteConfirm.title': 'Supprimer «\u00A0{title}\u00A0»\u00A0?',
   'docs.deleteConfirm.body':
     'Le document, son texte extrait et son index de recherche sont définitivement supprimés de ' +
@@ -812,29 +810,22 @@ export const fr: UiCatalog<'fr'> = {
     'Texte extrait, en lecture seule\u00A0: c’est sur lui que reposent la recherche dans les ' +
     'documents et les réponses.',
   'docs.previewModal.ocrInfo.one':
-    'Texte reconnu sur ce disque (OCR)\u00A0: {count} page. La reconnaissance peut contenir des ' +
-    'erreurs.',
+    'Texte reconnu (OCR)\u00A0: {count} page. La reconnaissance peut contenir des erreurs.',
   'docs.previewModal.ocrInfo.many':
-    'Texte reconnu sur ce disque (OCR)\u00A0: {count} pages. La reconnaissance peut contenir des ' +
-    'erreurs.',
+    'Texte reconnu (OCR)\u00A0: {count} pages. La reconnaissance peut contenir des erreurs.',
   'docs.previewModal.ocrInfo.other':
-    'Texte reconnu sur ce disque (OCR)\u00A0: {count} pages. La reconnaissance peut contenir des ' +
-    'erreurs.',
+    'Texte reconnu (OCR)\u00A0: {count} pages. La reconnaissance peut contenir des erreurs.',
   'docs.previewModal.ocrInfoPhoto':
-    'Texte reconnu sur ce disque (OCR) à partir de cette photo. La reconnaissance peut contenir ' +
-    'des erreurs.',
+    'Texte reconnu (OCR) à partir de cette photo. La reconnaissance peut contenir des erreurs.',
   'docs.previewModal.ocrInfoPartial':
-    'Texte reconnu sur ce disque (OCR) pour une partie des pages\u00A0: {count} sur {total}. La ' +
+    'Texte reconnu (OCR) pour une partie des pages\u00A0: {count} sur {total}. La ' +
     'reconnaissance peut contenir des erreurs.',
   'docs.previewModal.ocrInfoNone.one':
-    'La reconnaissance de texte (OCR) a lu {count} page numérisée sur ce disque sans y trouver ' +
-    'de texte.',
+    'La reconnaissance de texte (OCR) a lu {count} page numérisée sans y trouver de texte.',
   'docs.previewModal.ocrInfoNone.many':
-    'La reconnaissance de texte (OCR) a lu {count} pages numérisées sur ce disque sans y trouver ' +
-    'de texte.',
+    'La reconnaissance de texte (OCR) a lu {count} pages numérisées sans y trouver de texte.',
   'docs.previewModal.ocrInfoNone.other':
-    'La reconnaissance de texte (OCR) a lu {count} pages numérisées sur ce disque sans y trouver ' +
-    'de texte.',
+    'La reconnaissance de texte (OCR) a lu {count} pages numérisées sans y trouver de texte.',
   'docs.ocr.unsure.page': 'La reconnaissance de texte a eu un doute sur cette page.',
   'docs.ocr.unsure.onlyRecognized':
     'La reconnaissance de texte a eu un doute sur la seule page qu’elle a reconnue.',
@@ -1209,7 +1200,7 @@ export const fr: UiCatalog<'fr'> = {
   'models.title': 'Modèle d’IA',
   'models.library.title': 'Bibliothèque de modèles',
   'models.library.view': 'Affichage de la bibliothèque de modèles',
-  'models.library.onDrive': 'Sur ce disque',
+  'models.library.onDrive': 'Installés',
   'models.library.browse': 'Parcourir les modèles',
   'models.library.search': 'Rechercher des modèles',
   'models.library.searchPlaceholder': 'Nom, famille ou variante…',
@@ -1221,13 +1212,12 @@ export const fr: UiCatalog<'fr'> = {
   'models.library.resetFamily': 'Toutes les familles',
   'models.library.noFamilyForTask': 'Aucun modèle {family} ne correspond à cette tâche.',
   'models.library.noFamilyOnDrive.one':
-    'Aucun modèle {family} sur ce disque. «\u00A0Parcourir les modèles\u00A0» affiche {count} ' +
-    'modèle.',
+    'Aucun modèle {family} installé. «\u00A0Parcourir les modèles\u00A0» affiche {count} modèle.',
   'models.library.noFamilyOnDrive.many':
-    'Aucun modèle {family} sur ce disque. «\u00A0Parcourir les modèles\u00A0» affiche {count} ' +
+    'Aucun modèle {family} installé. «\u00A0Parcourir les modèles\u00A0» affiche {count} ' +
     'modèles.',
   'models.library.noFamilyOnDrive.other':
-    'Aucun modèle {family} sur ce disque. «\u00A0Parcourir les modèles\u00A0» affiche {count} ' +
+    'Aucun modèle {family} installé. «\u00A0Parcourir les modèles\u00A0» affiche {count} ' +
     'modèles.',
   'models.library.chat': 'Chat',
   'models.library.translation': 'Traduction',
@@ -1248,7 +1238,7 @@ export const fr: UiCatalog<'fr'> = {
   'models.library.noMatches':
     'Aucun modèle ne correspond à ces filtres. Essayez une autre recherche ou effacez les ' +
     'filtres.',
-  'models.library.noneInstalled': 'Aucun modèle n’est encore prêt à l’emploi sur ce disque.',
+  'models.library.noneInstalled': 'Aucun modèle n’est encore prêt à l’emploi.',
   'models.library.onlyActive':
     'Votre modèle installé est affiché ci-dessus. Parcourez le catalogue pour trouver d’autres ' +
     'modèles.',
@@ -1327,7 +1317,7 @@ export const fr: UiCatalog<'fr'> = {
   'models.download.retryUnavailable':
     'Ce modèle n’est plus proposé au téléchargement ici\u00A0: le téléchargement ne peut donc ' +
     'pas être relancé depuis ce résultat. Masquez-le ou cherchez le modèle dans la bibliothèque.',
-  'models.download.retryInstalled': 'Déjà sur ce disque.',
+  'models.download.retryInstalled': 'Déjà installé.',
   'models.download.withdrawn':
     'Ce modèle n’est plus disponible au téléchargement\u00A0: l’éditeur a retiré ce fichier ' +
     'précis ({reason}). Les copies déjà présentes sur un disque continuent de fonctionner et ' +
@@ -1362,11 +1352,11 @@ export const fr: UiCatalog<'fr'> = {
     'Windows ne dispose pas du Microsoft Visual C++ Redistributable (x64) dont le moteur a ' +
     'besoin. Installez-le, puis choisissez «\u00A0Vérifier à nouveau\u00A0».',
   'models.engineProblem.filesDamaged':
-    'Certains fichiers du moteur sur ce disque sont manquants ou endommagés. Le guide de ' +
-    'dépannage explique comment le remettre en place.',
+    'Certains fichiers du moteur sont manquants ou endommagés. Le guide de dépannage explique ' +
+    'comment le remettre en place.',
   'models.engineProblem.filesDamagedReinstall':
-    'Certains fichiers du moteur sur ce disque sont manquants ou endommagés. Réinstallez-le pour ' +
-    'les remplacer.',
+    'Certains fichiers du moteur sont manquants ou endommagés. Réinstallez-le pour les ' +
+    'remplacer.',
   'models.engineProblem.pinTitle': 'Les fichiers du nouveau moteur d’IA sont endommagés',
   'models.engineProblem.pinVoiceTitle': 'Les fichiers du nouveau moteur vocal sont endommagés.',
   'models.engineProblem.pinKeepsWorking':
@@ -1393,10 +1383,10 @@ export const fr: UiCatalog<'fr'> = {
   'models.engineUpdate.bothTitle':
     'Des mises à jour du moteur d’IA et du moteur vocal sont disponibles',
   'models.engineUpdate.explain':
-    'Ce disque contient une version plus ancienne que celle prévue pour cette application. La ' +
-    'mise à jour télécharge d’abord la nouvelle version\u00A0; ensuite, les modèles ' +
-    's’interrompent quelques secondes pendant le remplacement des fichiers, puis le modèle ' +
-    'sélectionné redémarre.',
+    'La version installée est plus ancienne que celle prévue pour cette application. La mise à ' +
+    'jour télécharge d’abord la nouvelle version\u00A0; ensuite, les modèles s’interrompent ' +
+    'quelques secondes pendant le remplacement des fichiers, puis le modèle sélectionné ' +
+    'redémarre.',
   'models.engineUpdate.update': 'Mettre à jour',
   'models.engineUpdate.done': 'Le moteur d’IA a été mis à jour.',
   'models.engineUpdate.voiceDone': 'Le moteur vocal a été mis à jour.',
@@ -1431,9 +1421,9 @@ export const fr: UiCatalog<'fr'> = {
     'secondes, seulement pendant le remplacement des fichiers.',
   'models.voiceEngine.title': 'Ajouter la dictée vocale (facultatif)',
   'models.voiceEngine.explain':
-    'Le Chat et les réponses sur vos documents fonctionnent déjà sur ce disque. Le moteur vocal ' +
-    'est facultatif\u00A0: installez-le seulement si vous souhaitez dicter vos messages avec ' +
-    'votre microphone.',
+    'Le Chat et les réponses sur vos documents fonctionnent déjà. Le moteur vocal est ' +
+    'facultatif\u00A0: installez-le seulement si vous souhaitez dicter vos messages avec votre ' +
+    'microphone.',
   'models.voiceEngine.install': 'Installer le moteur vocal',
   'models.packTools.row': 'Outils des packs de connaissances\u00A0: non installés',
   'models.packTools.install': 'Installer…',
@@ -1449,8 +1439,8 @@ export const fr: UiCatalog<'fr'> = {
   'ocr.install.confirm.title': 'Télécharger les fichiers OCR\u00A0?',
   'ocr.install.confirm.explain':
     'La reconnaissance de texte (OCR) lit les PDF numérisés et les pages photographiées sur cet ' +
-    'ordinateur. Elle a besoin des fichiers ci-dessous sur ce disque\u00A0: rien d’autre n’est ' +
-    'téléchargé, et vos documents ne quittent jamais cet ordinateur.',
+    'ordinateur. Elle a besoin des fichiers ci-dessous\u00A0: rien d’autre n’est téléchargé, et ' +
+    'vos documents ne quittent jamais cet ordinateur.',
   'ocr.install.confirm.languages': 'Fichiers',
   'ocr.install.confirm.hint':
     'Chaque fichier est vérifié par rapport à sa somme de contrôle attendue avant d’être utilisé.',
@@ -1466,7 +1456,7 @@ export const fr: UiCatalog<'fr'> = {
   'ocr.install.retry': 'Relancer le téléchargement des fichiers OCR',
   'ocr.install.cancel': 'Annuler le téléchargement des fichiers OCR',
   'ocr.install.alreadyPresent':
-    'Les fichiers OCR sont déjà sur ce disque. Redémarrez HilbertRaum pour les utiliser.',
+    'Les fichiers OCR sont déjà installés. Redémarrez HilbertRaum pour les utiliser.',
   'ocr.install.outcome.activated':
     'La reconnaissance de texte est prête\u00A0: aucun redémarrage n’est nécessaire.',
   'ocr.install.outcome.restartRequired':
@@ -1557,11 +1547,11 @@ export const fr: UiCatalog<'fr'> = {
   'models.verifyAll': 'Vérifier tous les fichiers de modèle',
   'models.verifyingAll': 'Vérification de tous les fichiers de modèle…',
   'models.verifyAllTitle':
-    'Vérifier à nouveau chaque fichier de modèle de ce disque à l’aide de sa somme SHA-256',
+    'Vérifier à nouveau chaque fichier de modèle à l’aide de sa somme SHA-256',
   'models.verifyAllHint':
     'Chaque modèle est vérifié lorsque vous le démarrez. Cette action vérifie à la place tous ' +
-    'les fichiers de modèle de ce disque\u00A0: sur un disque lent, cela peut prendre plusieurs ' +
-    'minutes. Vous pouvez l’arrêter à tout moment\u00A0; les fichiers déjà vérifiés le restent.',
+    'les fichiers de modèle\u00A0: sur un disque lent, cela peut prendre plusieurs minutes. ' +
+    'Vous pouvez l’arrêter à tout moment\u00A0; les fichiers déjà vérifiés le restent.',
   'models.verifyAllStop': 'Arrêter la vérification',
   'models.verifyAllStopping': 'Arrêt…',
   'models.confirm.title': 'Télécharger {name}\u00A0?',
@@ -1576,7 +1566,7 @@ export const fr: UiCatalog<'fr'> = {
   'models.confirm.licenseAck': 'J’ai lu et j’accepte les conditions de licence de ce modèle',
   'models.empty.title': 'Aucun manifeste de modèle trouvé',
   'models.empty.lineBefore': 'Ajoutez des manifestes YAML dans ',
-  'models.empty.lineAfter': ' sur le disque.',
+  'models.empty.lineAfter': '.',
   'models.section.yourModel': 'Votre modèle d’IA',
   'models.section.docSearch': 'Recherche dans les documents',
   // ---- Settings (SettingsScreen.tsx — chrome + the General tab) ----
@@ -1790,14 +1780,14 @@ export const fr: UiCatalog<'fr'> = {
     '{count} dossiers de compétences n’ont pas pu être lus et sont ignorés. Chaque dossier doit ' +
     'contenir un fichier «\u00A0SKILL.md\u00A0» valide.',
   'skills.reconcile.needsNewerApp.one':
-    '{count} compétence sur ce disque a été créée pour une version plus récente de HilbertRaum et ' +
-    'est ignorée. Pour l’utiliser, installez la mise à jour dans Paramètres → Mises à jour.',
+    '{count} compétence a été créée pour une version plus récente de HilbertRaum et est ' +
+    'ignorée. Pour l’utiliser, mettez d’abord HilbertRaum à jour (Paramètres → Mises à jour).',
   'skills.reconcile.needsNewerApp.many':
-    '{count} compétences sur ce disque ont été créées pour une version plus récente de HilbertRaum ' +
-    'et sont ignorées. Pour les utiliser, installez la mise à jour dans Paramètres → Mises à jour.',
+    '{count} compétences ont été créées pour une version plus récente de HilbertRaum et sont ' +
+    'ignorées. Pour les utiliser, mettez d’abord HilbertRaum à jour (Paramètres → Mises à jour).',
   'skills.reconcile.needsNewerApp.other':
-    '{count} compétences sur ce disque ont été créées pour une version plus récente de HilbertRaum ' +
-    'et sont ignorées. Pour les utiliser, installez la mise à jour dans Paramètres → Mises à jour.',
+    '{count} compétences ont été créées pour une version plus récente de HilbertRaum et sont ' +
+    'ignorées. Pour les utiliser, mettez d’abord HilbertRaum à jour (Paramètres → Mises à jour).',
   'skills.empty.title': 'Aucune compétence pour l’instant',
   'skills.empty.line':
     'Les compétences apprennent à l’assistant à effectuer une tâche précise. Ajoutez-en une pour ' +
@@ -1813,7 +1803,7 @@ export const fr: UiCatalog<'fr'> = {
   'skills.dup.title':
     'Une autre compétence installée porte ce nom. Une seule peut être active à la fois.',
   'skills.unavailable.chip': 'Fichiers absents',
-  'skills.unavailable.title': 'Les fichiers de cette compétence ne sont plus sur le disque.',
+  'skills.unavailable.title': 'Les fichiers de cette compétence sont manquants.',
   'skills.incompatible.chip': 'Mise à jour requise',
   'skills.incompatible.title':
     'Cette compétence nécessite une version plus récente de HilbertRaum. Pour l’utiliser, installez ' +
@@ -1830,7 +1820,7 @@ export const fr: UiCatalog<'fr'> = {
   'skills.export.failed': 'Cette compétence n’a pas pu être exportée.',
   'skills.delete.title': 'Supprimer cette compétence\u00A0?',
   'skills.delete.body':
-    'La compétence sera supprimée du disque. Les conversations qui l’ont déjà utilisée ' +
+    'La compétence sera supprimée de HilbertRaum. Les conversations qui l’ont déjà utilisée ' +
     'continuent de fonctionner.',
   'skills.delete.confirm': 'Supprimer',
   'skills.delete.done': 'Compétence supprimée',
@@ -1995,7 +1985,7 @@ export const fr: UiCatalog<'fr'> = {
     'aucune analyse d’usage et aucun rapport de plantage à distance.',
   'privacy.network.title': 'État actuel du réseau',
   'privacy.networkState.noPolicy': 'Le mode hors ligne est activé.',
-  'privacy.networkState.disabledByPolicy': 'Accès réseau désactivé par la politique du disque.',
+  'privacy.networkState.disabledByPolicy': 'Accès réseau désactivé par la politique.',
   'privacy.networkState.offDefault':
     'Le mode hors ligne est activé (accès à Internet désactivé dans les Paramètres).',
   'privacy.networkState.enabled':
@@ -2005,9 +1995,9 @@ export const fr: UiCatalog<'fr'> = {
   'privacy.network.effective': 'État effectif',
   'privacy.network.effectiveOffline': 'Hors ligne (aucune connexion à Internet)',
   'privacy.network.effectiveAllowed': 'Réseau autorisé',
-  'privacy.network.byPolicy': 'Autorisé par la politique du disque',
+  'privacy.network.byPolicy': 'Autorisé par la politique',
   'privacy.network.policyYes': 'Oui',
-  'privacy.network.policyNo': 'Non (désactivé par la politique du disque)',
+  'privacy.network.policyNo': 'Non (désactivé par la politique)',
   'privacy.network.yourSetting': 'Votre choix',
   'privacy.network.settingAllowed': 'Accès à Internet autorisé',
   'privacy.network.settingOff': 'Désactivé',
@@ -2057,7 +2047,7 @@ export const fr: UiCatalog<'fr'> = {
   'privacy.protection.plainBefore': 'Votre espace de travail est en ',
   'privacy.protection.plainWord': 'mode non chiffré (développeur)',
   'privacy.protection.plainAfter':
-    '. Les fichiers sont stockés sans chiffrement sur le disque pour accélérer le développement.',
+    '. Les fichiers sont stockés sans chiffrement pour accélérer le développement.',
   'privacy.protection.plainWarning':
     'Le mode non chiffré (développeur) n’est pas le mode par défaut de la version commerciale. ' +
     'Les disques de la version commerciale utilisent le mode chiffré\u00A0: une clé dérivée du ' +
@@ -2196,7 +2186,7 @@ export const fr: UiCatalog<'fr'> = {
   'diag.audit.workspace_working_copy_lost': 'Modifications récentes perdues',
   'diag.audit.settings_changed': 'Paramètres modifiés',
   'diag.audit.local_api_toggled': 'API locale activée ou désactivée',
-  'diag.audit.policy_warning': 'Avis de la politique du disque',
+  'diag.audit.policy_warning': 'Avis relatif à la politique',
   'diag.audit.offline_guard_violation': 'Tentative d’accès au réseau détectée',
   'diag.audit.collection_created': 'Projet créé',
   'diag.audit.collection_renamed': 'Projet renommé',
@@ -2306,8 +2296,8 @@ export const fr: UiCatalog<'fr'> = {
   'perf.verdict.notChecked':
     'Un test rapide mesure la mémoire, la vitesse du disque et, dès qu’un modèle fonctionne, la ' +
     'vitesse de génération.',
-  'perf.verdict.driveFast': 'Les modèles démarrent rapidement depuis ce disque.',
-  'perf.verdict.driveSlow': 'Les modèles démarrent lentement depuis ce disque.',
+  'perf.verdict.driveFast': 'Les modèles démarrent rapidement.',
+  'perf.verdict.driveSlow': 'Les modèles démarrent lentement.',
   'perf.tile.speed': 'Vitesse',
   'perf.tile.speed.unit': 'tok/s',
   'perf.tile.speed.sub': 'Mesure effectuée avec {model} le {when}',
@@ -2412,7 +2402,7 @@ export const fr: UiCatalog<'fr'> = {
   'perf.models.device.processor': 'processeur',
   'perf.models.loaded': 'chargé',
   'perf.models.notLoaded': 'non chargé',
-  'perf.models.notOnDrive': 'pas sur ce disque',
+  'perf.models.notOnDrive': 'non installé',
   'perf.models.damaged': 'échec de la vérification des fichiers',
   'perf.models.noChecksum': 'aucune somme de contrôle enregistrée',
   'perf.models.lifetime.session': 'reste chargé',
@@ -2488,9 +2478,7 @@ export const fr: UiCatalog<'fr'> = {
   'perf.startAndMeasure': 'Démarrer {model} et mesurer',
   'perf.contextSize': 'Modifier la taille du contexte',
   'perf.copy': 'Copier le rapport',
-  'perf.autoNote':
-    'Le test se lance tout seul la première fois, puis chaque fois que ce disque est branché sur ' +
-    'un autre ordinateur.',
+  'perf.autoNote': 'Le test se lance tout seul la première fois sur chaque ordinateur.',
   'perf.failed': 'Le test a échoué\u00A0: {error}',
   'perf.loadFailed': 'Les dernières valeurs n’ont pas pu être lues\u00A0: {error}',
   'perf.retry': 'Réessayer',
@@ -2515,7 +2503,7 @@ export const fr: UiCatalog<'fr'> = {
     'Dernière réponse\u00A0: {tps}\u00A0tok/s, premier token après {ttft}\u00A0s',
   'perf.observed.answerSub': '{model}, {when}, tokens\u00A0: {tokens}',
   'perf.observed.load': 'Démarrage du modèle\u00A0: {seconds}\u00A0s',
-  'perf.observed.loadSub': '{model}, lecture de {gb}\u00A0GB depuis ce disque à {mbps}\u00A0MB/s',
+  'perf.observed.loadSub': '{model}, lecture de {gb}\u00A0GB à {mbps}\u00A0MB/s',
   'perf.observed.check': 'Vérification de fichier\u00A0: {seconds}\u00A0s',
   'perf.observed.checkSub':
     'Vérification complète du fichier\u00A0: {model}, le {when}, lecture de {gb}\u00A0GB',
@@ -2588,8 +2576,8 @@ export const fr: UiCatalog<'fr'> = {
   'diag.paths.writable': 'Accessible en écriture',
   'diag.paths.no': 'Non',
   'diag.paths.loadFailed':
-    'Les informations sur le disque et l’espace de travail n’ont pas encore pu être chargées. ' +
-    'Essayez de rouvrir cet onglet.',
+    'Les informations sur les dossiers et l’espace de travail n’ont pas encore pu être ' +
+    'chargées. Essayez de rouvrir cet onglet.',
   'diag.activity.title': 'Activité',
   'diag.activity.hint':
     'Un journal local de ce que l’application a fait\u00A0: démarrages de modèles, ' +
@@ -3603,10 +3591,10 @@ export const fr: UiCatalog<'fr'> = {
     'nécessaire).',
   'updates.after.models.redownloadHint':
     'Un modèle qui doit être téléchargé à nouveau nécessite, dans cette version de HilbertRaum, ' +
-    'd’autres fichiers que ceux présents sur ce disque, et il ne peut pas être utilisé tant qu’ils ' +
-    'ne sont pas téléchargés. Vous pouvez les télécharger sur l’écran Modèle d’IA\u00A0: au niveau ' +
-    'du modèle dans «\u00A0Sur ce disque\u00A0» ou, s’il n’y figure pas, dans «\u00A0Parcourir les ' +
-    'modèles\u00A0».',
+    'd’autres fichiers que ceux présents sur ce disque, et il ne peut pas être utilisé tant ' +
+    'qu’ils ne sont pas téléchargés. Vous pouvez les télécharger sur l’écran Modèle d’IA\u00A0: ' +
+    'au niveau du modèle dans «\u00A0Installés\u00A0» ou, s’il n’y figure pas, dans ' +
+    '«\u00A0Parcourir les modèles\u00A0».',
   'updates.after.models.withdrawn':
     'Le modèle {name} n’est plus disponible au téléchargement. La copie présente sur ce disque ' +
     'continue de fonctionner.',
@@ -3737,6 +3725,11 @@ export const fr: UiCatalog<'fr'> = {
     'ces fichiers\u00A0: HilbertRaum retire de leurs lignes les noms d’utilisateur et les dossiers ' +
     'de cet ordinateur qu’il reconnaît, du mieux qu’il peut, mais des parties d’un chemin, un nom de ' +
     'fichier ou un nom peuvent subsister.',
+  'updates.support.what@computer':
+    'Les détails sont du texte simple en anglais\u00A0: la référence du message depuis lequel ' +
+    'vous les copiez, s’il y en a une, et les versions de HilbertRaum et du système de cet ' +
+    'ordinateur. Ils ne contiennent aucun chemin de fichier, aucun nom d’utilisateur ni ' +
+    'd’ordinateur, et aucun de vos documents, conversations ou mots de passe.',
   'updates.support.contact': 'Collez-les dans un message à l’assistance\u00A0: {contact}',
   // ---- Main-process strings (Phase 41, i18n record §3.3 two-rule boundary) --------------
   'main.ingest.pdfScanDetected':
@@ -3786,6 +3779,9 @@ export const fr: UiCatalog<'fr'> = {
   'main.ingest.imageNeedsOcr':
     'L’importation de photos nécessite les fichiers de reconnaissance de texte (OCR), qui ne ' +
     'sont pas sur ce disque.',
+  'main.ingest.imageNeedsOcr@computer':
+    'L’importation de photos nécessite les fichiers de reconnaissance de texte (OCR), qui ne ' +
+    'sont pas installés.',
   'main.ingest.imageNoText':
     'Aucun texte lisible n’a été trouvé sur cette photo. Essayez une photo de la page plus ' +
     'nette, prise de plus près.',
@@ -3832,6 +3828,9 @@ export const fr: UiCatalog<'fr'> = {
   'main.benchmark.warnSlowDrive':
     'Ce disque est plutôt lent. Les modèles fonctionneront quand même, mais leur chargement peut ' +
     'prendre plus de temps.',
+  'main.benchmark.warnSlowDrive@computer':
+    'Cet ordinateur lit les fichiers plutôt lentement. Les modèles fonctionneront quand même, ' +
+    'mais leur chargement peut prendre plus de temps.',
   'main.benchmark.warnSpeedSkipped':
     'La vitesse de génération de texte n’a pas été mesurée cette fois, car le modèle était ' +
     'occupé à autre chose. Le profil ci-dessous repose uniquement sur la RAM, le processeur et ' +
@@ -3841,6 +3840,10 @@ export const fr: UiCatalog<'fr'> = {
     'La lecture depuis ce disque atteint environ {mbps}\u00A0MB/s. Le démarrage d’un modèle lit ' +
     'tout son fichier à cette vitesse\u00A0: les modèles démarreront donc lentement depuis ce ' +
     'disque.',
+  'main.benchmark.warnSlowRead@computer':
+    'La lecture de fichiers sur cet ordinateur atteint environ {mbps}\u00A0MB/s. Le démarrage ' +
+    'd’un modèle lit tout son fichier à cette vitesse\u00A0: les modèles démarreront donc ' +
+    'lentement.',
   'main.benchmark.warnVeryLowTokens':
     'La génération de texte a été très lente avec le modèle chargé ({model})\u00A0: le profil ' +
     'attribué a donc été abaissé d’un niveau. Si ce modèle est plus grand que le modèle ' +
@@ -4058,8 +4061,8 @@ export const fr: UiCatalog<'fr'> = {
     'Aucun modèle d’IA n’est en marche. Ouvrez l’écran Modèle d’IA et démarrez-en un d’abord.',
   'main.modelStarting': 'Le modèle d’IA démarre. Réessayez dans un instant.',
   'main.translation.noModel':
-    'La traduction nécessite le modèle de traduction, qui n’est pas installé sur ce disque. Vous ' +
-    'pouvez le télécharger sur l’écran Modèle d’IA.',
+    'La traduction nécessite le modèle de traduction, qui n’est pas installé. Vous pouvez le ' +
+    'télécharger sur l’écran Modèle d’IA.',
   'main.translation.startFailed':
     'Le modèle de traduction n’a pas pu démarrer\u00A0: il n’y a peut-être plus assez de mémoire ' +
     'libre sur cet appareil. Fermez d’autres applications ou redémarrez HilbertRaum, puis ' +
@@ -4152,10 +4155,10 @@ export const fr: UiCatalog<'fr'> = {
     'La copie enregistrée de ce document n’a pas pu être lue. Importez de nouveau le document, ' +
     'puis réessayez.',
   'main.task.needsOcr':
-    'La reconnaissance de texte nécessite les fichiers OCR, qui ne sont pas sur ce disque. ' +
-    'Téléchargez-les avec «\u00A0Télécharger les fichiers OCR\u00A0» sur le document numérisé ou ' +
-    'sur l’écran Modèle d’IA. Sur un disque que vous avez préparé vous-même, vous pouvez aussi ' +
-    'les ajouter avec la commande «\u00A0fetch-runtime --family ocr\u00A0».',
+    'La reconnaissance de texte nécessite les fichiers OCR, qui ne sont pas installés. ' +
+    'Téléchargez-les avec «\u00A0Télécharger les fichiers OCR\u00A0» sur le document numérisé ' +
+    'ou sur l’écran Modèle d’IA. Sur un disque que vous avez préparé vous-même, vous pouvez ' +
+    'aussi les ajouter avec la commande «\u00A0fetch-runtime --family ocr\u00A0».',
   'main.task.ocrUnavailable': 'La reconnaissance de texte (OCR) n’a pas pu démarrer.',
   'main.task.ocrNotAScan':
     'Seul un PDF détecté comme document numérisé, ou qui contient des pages numérisées, peut ' +
@@ -4164,8 +4167,8 @@ export const fr: UiCatalog<'fr'> = {
     'Aucun texte lisible n’a été trouvé dans ce document numérisé. Les pages sont peut-être ' +
     'vierges ou trop floues.',
   'main.task.ocrFailed':
-    'Ce document numérisé n’a pas pu être lu. Vérifiez que le document se trouve toujours sur le ' +
-    'disque, puis réessayez.',
+    'Ce document numérisé n’a pas pu être lu. Réessayez\u00A0: si cela échoue encore, importez ' +
+    'de nouveau le document.',
   'main.task.documentBusyIngesting':
     'Ce document est encore en cours d’importation ou de réindexation. Attendez la fin de ' +
     'l’opération, puis réessayez.',
@@ -4189,8 +4192,7 @@ export const fr: UiCatalog<'fr'> = {
     'Le modèle «\u00A0{modelId}\u00A0» n’a aucune source de téléchargement dans son manifeste.',
   'main.download.sourceWithdrawn':
     'L’éditeur du modèle «\u00A0{modelId}\u00A0» a retiré ce fichier précis\u00A0: il ne peut ' +
-    'donc plus être téléchargé ({reason}). Les modèles déjà présents sur ce disque continuent de ' +
-    'fonctionner.',
+    'donc plus être téléchargé ({reason}). Les modèles déjà installés continuent de fonctionner.',
   'main.download.alreadyVerified': 'Ce modèle est déjà téléchargé et vérifié.',
   'main.download.presentUnverified':
     'Le fichier de ce modèle est déjà présent. Son manifeste ne contient pas encore de vraie ' +
@@ -4267,11 +4269,10 @@ export const fr: UiCatalog<'fr'> = {
     'en cours, puis réessayez. Si le message persiste, redémarrez l’application.',
   'main.engine.badRequest': 'La demande d’installation du moteur n’a pas été comprise. Réessayez.',
   'main.engine.nothingToRepair':
-    'Il n’y a rien à réparer\u00A0: le moteur présent sur ce disque n’a pas été détecté comme ' +
-    'endommagé.',
+    'Il n’y a rien à réparer\u00A0: le moteur n’a pas été détecté comme endommagé.',
   'main.engine.nothingToUpdate':
-    'Il n’y a rien à mettre à jour\u00A0: les moteurs présents sur ce disque sont déjà à la ' +
-    'version utilisée par cette application, ou plus récents.',
+    'Il n’y a rien à mettre à jour\u00A0: les moteurs installés sont déjà à la version utilisée ' +
+    'par cette application, ou plus récents.',
   'main.engine.updateBusy':
     'Le moteur d’IA est actuellement utilisé (une réponse, une importation, une traduction ou ' +
     'une tâche sur un document est en cours). Relancez la mise à jour une fois l’opération ' +
@@ -4298,12 +4299,16 @@ export const fr: UiCatalog<'fr'> = {
     'téléchargé. Ajoutez plutôt les fichiers avec les scripts de préparation du disque ' +
     '(«\u00A0fetch-runtime --family ocr\u00A0»).',
   'main.ocr.alreadyInstalled':
-    'Les fichiers OCR sont déjà sur ce disque. Si la reconnaissance de texte n’est toujours pas ' +
+    'Les fichiers OCR sont déjà installés. Si la reconnaissance de texte n’est toujours pas ' +
     'proposée, redémarrez HilbertRaum.',
   'main.ocr.unsafeFolder':
     'Le dossier «\u00A0ocr\u00A0» de ce disque n’est pas un dossier ordinaire (il pointe ' +
     'peut-être vers un autre emplacement)\u00A0: rien n’a donc été écrit. Remplacez-le par un ' +
     'dossier ordinaire nommé «\u00A0ocr\u00A0», puis réessayez.',
+  'main.ocr.unsafeFolder@computer':
+    'Le dossier «\u00A0ocr\u00A0» situé dans le dossier de données de HilbertRaum n’est pas un ' +
+    'dossier ordinaire (il pointe peut-être vers un autre emplacement)\u00A0: rien n’a donc été ' +
+    'écrit. Remplacez-le par un dossier ordinaire nommé «\u00A0ocr\u00A0», puis réessayez.',
   'main.ocr.writeFailed':
     'Les fichiers OCR n’ont pas pu être enregistrés sur ce disque. Vérifiez qu’il n’est ni plein ' +
     'ni protégé en écriture, puis réessayez.',
@@ -4315,11 +4320,14 @@ export const fr: UiCatalog<'fr'> = {
     'réessayez.',
   'main.ocr.checksumMismatch':
     'Un fichier OCR téléchargé ne correspondait pas à sa somme de contrôle attendue et a été ' +
-    'supprimé\u00A0: les fichiers déjà présents sur ce disque n’ont pas été modifiés. Réessayez.',
+    'supprimé\u00A0: les fichiers déjà installés n’ont pas été modifiés. Réessayez.',
   'main.ocr.readFailed':
     'Les fichiers OCR déjà présents sur ce disque n’ont pas pu être lus\u00A0: le disque a ' +
     'peut-être été retiré, ou un autre programme utilise ces fichiers. Vérifiez le disque, puis ' +
     'réessayez.',
+  'main.ocr.readFailed@computer':
+    'Les fichiers OCR déjà présents sur cet ordinateur n’ont pas pu être lus\u00A0: un autre ' +
+    'programme les utilise peut-être. Réessayez dans un instant.',
   'main.ocr.unknownJob':
     'Ce téléchargement des fichiers OCR n’est plus suivi. Relancez-le si les fichiers manquent ' +
     'encore.',
@@ -4353,9 +4361,9 @@ export const fr: UiCatalog<'fr'> = {
     'Aucune transcription n’est encore stockée pour cet enregistrement. Réindexez-le pour ' +
     'relancer la transcription.',
   'main.models.noManifests':
-    'Aucune liste de modèles n’a été trouvée sur ce disque\u00A0: le dossier ' +
-    '«\u00A0model-manifests\u00A0» est absent.',
-  'main.models.unknown': 'Ce modèle ne figure plus dans la liste des modèles de ce disque.',
+    'Aucune liste de modèles n’a été trouvée\u00A0: le dossier «\u00A0model-manifests\u00A0» ' +
+    'est absent.',
+  'main.models.unknown': 'Ce modèle ne figure plus dans la liste des modèles.',
   'main.models.activeUnavailable':
     'Le modèle {model} n’est pas disponible dans cette version de HilbertRaum, il n’a donc pas été ' +
     'démarré. Choisissez un autre modèle sur l’écran Modèle d’IA.',
@@ -4365,8 +4373,8 @@ export const fr: UiCatalog<'fr'> = {
     'Le modèle «\u00A0{name}\u00A0» n’a pas réussi la vérification de ses fichiers, il n’a donc pas ' +
     'été démarré. Téléchargez-le à nouveau sur l’écran Modèle d’IA.',
   'main.models.startMissing':
-    'Le modèle «\u00A0{name}\u00A0» ne peut pas être démarré\u00A0: son fichier de modèle n’est pas ' +
-    'encore sur ce disque.',
+    'Le modèle «\u00A0{name}\u00A0» ne peut pas être démarré\u00A0: son fichier de modèle n’est ' +
+    'pas encore installé.',
   'main.models.startNeedsRam':
     'Le modèle «\u00A0{name}\u00A0» nécessite au moins {min}\u00A0GB de RAM – cet ordinateur dispose ' +
     'd’environ {ram}\u00A0GB. Choisissez un modèle plus petit\u00A0: la qualité reste excellente.',
@@ -4403,8 +4411,8 @@ export const fr: UiCatalog<'fr'> = {
   'main.dictation.tooShort':
     'L’enregistrement était trop court pour contenir de la parole\u00A0: réessayez.',
   'main.dictation.unavailable':
-    'La dictée vocale n’est pas encore disponible sur ce disque\u00A0: l’écran Modèle d’IA ' +
-    'indique ce qui manque.',
+    'La dictée vocale n’est pas encore disponible\u00A0: l’écran Modèle d’IA indique ce qui ' +
+    'manque.',
   'main.dictation.failed': 'La transcription n’a pas pu être effectuée\u00A0: réessayez.',
   'main.dictation.tooLong':
     'Cet enregistrement est trop long pour la dictée. Pour les longs enregistrements, importez ' +
@@ -4678,27 +4686,34 @@ export const fr: UiCatalog<'fr'> = {
     'Wikipédia) dont le Chat peut se servir pour répondre. Les fichiers sont utilisés sur place, ' +
     'jamais copiés\u00A0: déposez-les dans le dossier «\u00A0zim\u00A0» du disque ou ajoutez-les ' +
     'ici.',
+  'packs.lead@computer':
+    'Archives de référence hors ligne (fichiers ZIM, par exemple une version hors ligne de ' +
+    'Wikipédia) dont le Chat peut se servir pour répondre. Les fichiers sont utilisés sur ' +
+    'place, jamais copiés\u00A0: ajoutez-les ici.',
   'packs.summary.count.one': '{count} pack',
   'packs.summary.count.many': '{count} packs',
   'packs.summary.count.other': '{count} packs',
   'packs.summary.enabled.one': '{count} activé',
   'packs.summary.enabled.many': '{count} activés',
   'packs.summary.enabled.other': '{count} activés',
-  'packs.summary.size': '{size} sur ce disque',
+  'packs.summary.size': '{size} au total',
   'packs.loading': 'Chargement des packs…',
-  'packs.refreshing': 'Recherche de packs sur le disque…',
+  'packs.refreshing': 'Recherche de packs…',
   'packs.emptyTitle': 'Aucun pack de connaissances pour l’instant',
   'packs.emptyLine':
     'Téléchargez une archive .zim en un seul fichier depuis library.kiwix.org, puis ajoutez-la ' +
     'ici ou copiez-la dans le dossier «\u00A0zim\u00A0» du disque.',
+  'packs.emptyLine@computer':
+    'Téléchargez une archive .zim en un seul fichier depuis library.kiwix.org, puis ajoutez-la ' +
+    'ici.',
   'packs.copyLibrary': 'Copier l’adresse de la bibliothèque Kiwix',
   'packs.copiedToast': 'Adresse copiée\u00A0: library.kiwix.org',
   'packs.copyFailed': 'L’adresse n’a pas pu être copiée\u00A0: il s’agit de library.kiwix.org',
   'packs.setup.title': 'Configuration initiale\u00A0: les outils des packs de connaissances',
   'packs.toolsMissing':
-    'Les programmes kiwix-tools ne sont pas installés sur ce disque\u00A0: les packs ne peuvent ' +
-    'donc être ni ajoutés ni interrogés. Pour l’étape d’installation, consultez la section ' +
-    '«\u00A0The panel says kiwix-tools are missing\u00A0» du guide de dépannage.',
+    'Les programmes kiwix-tools ne sont pas installés\u00A0: les packs ne peuvent donc être ni ' +
+    'ajoutés ni interrogés. Pour l’étape d’installation, consultez la section «\u00A0The panel ' +
+    'says kiwix-tools are missing\u00A0» du guide de dépannage.',
   'packs.tools.install': 'Installer les outils des packs de connaissances…',
   'packs.tools.confirm.title': 'Installer les outils des packs de connaissances\u00A0?',
   'packs.tools.confirm.explain':
@@ -4724,9 +4739,9 @@ export const fr: UiCatalog<'fr'> = {
   'packs.addPartial': 'Archives non ajoutées\u00A0: {failed} sur {total}.',
   'packs.addFailed.notAZim': 'Le fichier choisi n’est pas une archive ZIM lisible.',
   'packs.addFailed.toolsMissing':
-    'Les programmes kiwix-tools ne sont pas installés sur ce disque\u00A0: les packs ne peuvent ' +
-    'donc être ni ajoutés ni interrogés. Pour l’étape d’installation, consultez la section ' +
-    '«\u00A0The panel says kiwix-tools are missing\u00A0» du guide de dépannage.',
+    'Les programmes kiwix-tools ne sont pas installés\u00A0: les packs ne peuvent donc être ni ' +
+    'ajoutés ni interrogés. Pour l’étape d’installation, consultez la section «\u00A0The panel ' +
+    'says kiwix-tools are missing\u00A0» du guide de dépannage.',
   'packs.addFailed.manager':
     'L’archive n’a pas pu être lue par kiwix-manage. Vérifiez que le fichier est complet, puis ' +
     'réessayez.',
@@ -4735,6 +4750,11 @@ export const fr: UiCatalog<'fr'> = {
     'dossier contient un tréma, un accent ou un autre caractère non ASCII. Copiez le fichier ' +
     'dans le dossier «\u00A0zim/\u00A0» du disque sous un nom sans ces caractères, puis ' +
     'ajoutez-le de nouveau.',
+  'packs.addFailed.pathUnsupported@computer':
+    'Sous Windows, kiwix-manage ne peut pas lire cette archive, car son nom de fichier ou son ' +
+    'dossier contient un tréma, un accent ou un autre caractère non ASCII. Copiez le fichier à ' +
+    'un emplacement où ni les dossiers ni le nom du fichier ne contiennent de tels caractères, ' +
+    'puis ajoutez-le de nouveau.',
   'packs.addFailed.newerFormat':
     'Cette archive utilise un format ZIM plus récent que celui que cette version de HilbertRaum peut ' +
     'lire. Elle n’a donc pas été ajoutée. Une version plus récente de HilbertRaum pourra peut-être ' +
@@ -4798,7 +4818,7 @@ export const fr: UiCatalog<'fr'> = {
     'Un fichier qui ne peut pas encore être lu n’apporte rien aux réponses. L’écran Documents ' +
     'indique pourquoi, et ce qu’il faut faire.',
   'chat.scope.noProjects': 'Aucun projet pour l’instant',
-  'chat.scope.noPacks': 'Aucun pack de connaissances sur ce disque pour l’instant.',
+  'chat.scope.noPacks': 'Aucun pack de connaissances pour l’instant.',
   'chat.scope.addPacks': 'Ajouter des packs…',
   'chat.scope.archivedFallback':
     'Ce projet a été archivé\u00A0: les réponses proviennent de votre Bibliothèque.',
@@ -4832,25 +4852,22 @@ export const fr: UiCatalog<'fr'> = {
     'joindre de nouveau.',
   'chat.attach.photoNeedsOcr':
     'Le fichier {name} est la photo d’une page. Pour le lire, il faut les fichiers OCR, qui ne ' +
-    'sont pas encore sur ce disque. Sur l’écran Documents, utilisez «\u00A0Télécharger les ' +
-    'fichiers OCR\u00A0», puis «\u00A0Réessayer\u00A0» pour ce fichier. Il rejoindra ensuite ' +
-    'cette conversation automatiquement, sans que vous ayez à le joindre de nouveau.',
+    'sont pas encore installés. Sur l’écran Documents, utilisez «\u00A0Télécharger les fichiers ' +
+    'OCR\u00A0», puis «\u00A0Réessayer\u00A0» pour ce fichier. Il rejoindra ensuite cette ' +
+    'conversation automatiquement, sans que vous ayez à le joindre de nouveau.',
   'chat.attach.goToDocuments': 'Ouvrir l’écran Documents',
   // ---- Images — "Ask about an image" (image-understanding §5/§11, Phase V3) ----
   'images.title': 'Comprendre une image',
   'images.empty.body':
     'Posez des questions sur une capture d’écran, un graphique, un formulaire, un reçu ou une ' +
     'photo. Tout reste en local.',
-  'images.avail.noModel':
-    'La compréhension d’images nécessite qu’un modèle local pour les images soit présent sur ce ' +
-    'disque.',
+  'images.avail.noModel': 'La compréhension d’images nécessite un modèle local pour les images.',
   'images.avail.noRuntime':
     'La compréhension d’images nécessite d’abord l’installation du moteur d’IA.',
   'images.avail.incompatible':
-    'Le modèle pour les images présent sur ce disque nécessite une version plus récente du ' +
-    'moteur d’IA.',
+    'Le modèle installé pour les images nécessite une version plus récente du moteur d’IA.',
   'images.avail.damaged':
-    'Le modèle pour les images présent sur ce disque n’a pas réussi la vérification de ses fichiers. ' +
+    'Le modèle installé pour les images n’a pas réussi la vérification de ses fichiers. ' +
     'Téléchargez-le à nouveau sur l’écran Modèle d’IA.',
   'images.avail.cta': 'Ouvrir l’écran Modèle d’IA',
   'images.avail.ocrPointer':
@@ -4970,7 +4987,7 @@ export const fr: UiCatalog<'fr'> = {
     'Saisissez ou collez un texte, choisissez les langues et traduisez-le en local. Rien ne ' +
     'quitte cet ordinateur.',
   'translate.starting': 'Préparation du modèle de traduction…',
-  'translate.avail.noModel': 'La traduction nécessite le modèle de traduction sur ce disque.',
+  'translate.avail.noModel': 'La traduction nécessite le modèle de traduction.',
   'translate.avail.hint':
     'Téléchargez-le une seule fois sur l’écran Modèle d’IA\u00A0: la traduction fonctionnera ' +
     'ensuite entièrement hors ligne.',

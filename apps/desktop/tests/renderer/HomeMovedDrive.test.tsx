@@ -37,7 +37,7 @@ function homeWith(notice: MovedDriveNotice | null): void {
 describe('HomeScreen — the moved-drive notice (§5 item 22 (a))', () => {
   it('a RESTORED result says nothing was measured just now, dates the figures, and offers the check', async () => {
     homeWith({ kind: 'restored', ranAt: RESTORED_AT })
-    const note = await screen.findByText(/This drive was last used on a different computer/)
+    const note = await screen.findByText(/HilbertRaum was last used on a different computer/)
     // The distinguishing half: the user is told the figures are OLD, with the date they carry.
     expect(note).toHaveTextContent('nothing was measured just now')
     expect(note.textContent).toMatch(/8\/14\/2026/)
@@ -48,7 +48,7 @@ describe('HomeScreen — the moved-drive notice (§5 item 22 (a))', () => {
   it('a restored result with an UNKNOWN date says the same thing without printing "Invalid Date"', async () => {
     // The PR #303 audit H1 sentinel: a legacy blob normalizes to `ranAt: ''`.
     homeWith({ kind: 'restored', ranAt: '' })
-    const note = await screen.findByText(/This drive was last used on a different computer/)
+    const note = await screen.findByText(/HilbertRaum was last used on a different computer/)
     expect(note).toHaveTextContent('nothing was measured just now')
     expect(note.textContent).not.toMatch(/Invalid Date/)
     expect(screen.getByRole('button', { name: 'Check this computer' })).toBeInTheDocument()
@@ -56,7 +56,7 @@ describe('HomeScreen — the moved-drive notice (§5 item 22 (a))', () => {
 
   it('a NEW computer says a check is running and offers NO action — one is already under way', async () => {
     homeWith({ kind: 'measuring' })
-    const note = await screen.findByText(/This drive has not been used on this computer before/)
+    const note = await screen.findByText(/This computer has not been checked yet\. A check/)
     expect(note).toHaveTextContent('A check is running in the background')
     // The teeth of the decision: the notice must not imply a check is needed while one runs.
     expect(screen.queryByRole('button', { name: 'Check this computer' })).not.toBeInTheDocument()
@@ -66,7 +66,7 @@ describe('HomeScreen — the moved-drive notice (§5 item 22 (a))', () => {
 
   it('an owed check that never ran offers one, and does not claim a check is running', async () => {
     homeWith({ kind: 'owed' })
-    const note = await screen.findByText(/This drive has not been checked on this computer yet/)
+    const note = await screen.findByText(/This computer has not been checked yet, so/)
     expect(note.textContent).not.toMatch(/running in the background/)
     expect(screen.getByRole('button', { name: 'Check this computer' })).toBeInTheDocument()
   })
@@ -80,7 +80,7 @@ describe('HomeScreen — the moved-drive notice (§5 item 22 (a))', () => {
       read.resolve(null)
     })
     expect(window.api.getMovedDriveNotice).toHaveBeenCalled()
-    expect(screen.queryByText(/This drive/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/a different computer|not been checked/)).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Check this computer' })).not.toBeInTheDocument()
   })
 
@@ -92,7 +92,7 @@ describe('HomeScreen — the moved-drive notice (§5 item 22 (a))', () => {
       read.reject(new Error('locked'))
     })
     expect(window.api.getMovedDriveNotice).toHaveBeenCalled()
-    expect(screen.queryByText(/This drive/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/a different computer|not been checked/)).not.toBeInTheDocument()
   })
 
   it('the notice corrects itself on the performance push, without a remount', async () => {

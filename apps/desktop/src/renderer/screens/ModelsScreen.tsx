@@ -927,7 +927,7 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
   // #313 — a selected family the current view/task cannot yield: kept visible (never silently
   // dropped) with a marker option, and the trigger for the family-specific empty state below.
   const familyOutOfView = family !== 'all' && !families.includes(family)
-  // #313 — "On this drive" empty state names what Browse would show for the same family/task/
+  // #313 — the "Installed" view's empty state names what Browse would show for the same family/task/
   // search instead: `matchesLibraryRow` with `view` swapped to 'browse' guarantees the number
   // matches exactly what the user sees after pressing the "Browse models" button below.
   const browseRowCountForFamily =
@@ -2094,7 +2094,7 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
           <div className="model-library-empty">
             {/* #313 — a selected family the view/task combo can never satisfy gets its own
                 explanation instead of the generic "no models match" copy, naming the family and
-                (On this drive) the count Browse would show for it. */}
+                (Installed) the count Browse would show for it. */}
             {familyOutOfView ? (
               currentView === 'installed' ? (
                 <>

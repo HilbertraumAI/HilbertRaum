@@ -79,18 +79,17 @@ export const en = {
   // has a check running, and a skipped/failed background check means no figures at all. The
   // middle one deliberately carries no action: a check is already under way.
   'home.moved.restored':
-    'This drive was last used on a different computer. The figures for this computer are from ' +
+    'HilbertRaum was last used on a different computer. The figures for this computer are from ' +
     'an earlier check on {when} — nothing was measured just now.',
   // The same fact for a restored result whose own date is unknown (a legacy record: `ranAt: ''`).
   // Never print "Invalid Date" — say the thing that is still true.
   'home.moved.restoredUndated':
-    'This drive was last used on a different computer. The figures for this computer are from ' +
+    'HilbertRaum was last used on a different computer. The figures for this computer are from ' +
     'an earlier check — nothing was measured just now.',
   'home.moved.measuring':
-    'This drive has not been used on this computer before. A check is running in the ' +
-    'background; the Performance screen shows the figures when it finishes.',
-  'home.moved.owed':
-    'This drive has not been checked on this computer yet, so there are no figures for it.',
+    'This computer has not been checked yet. A check is running in the background; the ' +
+    'Performance screen shows the figures when it finishes.',
+  'home.moved.owed': 'This computer has not been checked yet, so there are no figures for it.',
   'home.checking': 'Checking…',
   'home.workspace.label': 'Workspace',
   'home.workspace.encrypted': 'Encrypted — locked with your password when the app is closed',
@@ -400,7 +399,7 @@ export const en = {
   'chat.skill.run.categorizeOffer': 'Categorize transactions',
   'chat.skill.run.dismiss': 'Dismiss',
   'chat.skill.confirm.title': 'Run this tool?',
-  'chat.skill.confirm.body': 'This creates or exports a file from the documents on this drive.',
+  'chat.skill.confirm.body': 'This creates or exports a file from your documents.',
   // #261: the confirm names the document it will run on (snapshotted when the dialog opened).
   'chat.skill.confirm.target': 'Document: {document}',
   // #45: the document-transform confirms (redact/edit) state the OUTPUT format BEFORE the run — the
@@ -522,14 +521,17 @@ export const en = {
   // the hint its click reveals. #527: the hint names the piece that is really missing (the
   // speech model, the voice engine, both — or an engine this system has no build of), and its
   // own button names the action and opens the AI Model screen on the speech model.
-  'chat.dictation.unavailable': 'Voice dictation is not installed on this drive',
+  'chat.dictation.unavailable': 'Voice dictation is not installed',
   'chat.dictation.unavailableSystem': 'Voice dictation is not available on this computer',
   'chat.dictation.needsModel':
-    'Dictating a message needs the speech model, which is not installed on this drive. You can add it on the AI Model screen.',
+    'Dictating a message needs the speech model, which is not installed. You can add it on the ' +
+    'AI Model screen.',
   'chat.dictation.needsEngine':
-    'Dictating a message needs the voice engine, which is not installed on this drive. You can install it on the AI Model screen.',
+    'Dictating a message needs the voice engine, which is not installed. You can install it on ' +
+    'the AI Model screen.',
   'chat.dictation.needsModelAndEngine':
-    'Dictating a message needs the speech model and the voice engine, which are not on this drive yet. You can add both on the AI Model screen.',
+    'Dictating a message needs the speech model and the voice engine, which are not installed ' +
+    'yet. You can add both on the AI Model screen.',
   'chat.dictation.engineUnsupported':
     'Voice dictation is not available on this computer yet: the app cannot install the voice engine it needs here.',
   'chat.dictation.getModel': 'Get the speech model',
@@ -643,9 +645,9 @@ export const en = {
   'docs.reindexAllPartial':
     'Re-indexed {done} of {total} — {failed} failed. Failed documents stay under “Needs attention”.',
   'docs.supported.base':
-    'Supported: TXT, Markdown, PDF, DOCX, CSV — audio recordings (WAV, MP3, FLAC, OGG), ' +
-    'which are transcribed on this drive',
-  'docs.supported.ocrExtra': ', and photos of pages (PNG, JPG), which are read on this drive',
+    'Supported: TXT, Markdown, PDF, DOCX, CSV — audio recordings (WAV, MP3, FLAC, OGG), which ' +
+    'are transcribed locally',
+  'docs.supported.ocrExtra': ', and photos of pages (PNG, JPG), which are read locally',
   'docs.preparing': 'Preparing your documents so you can ask about them…',
   'docs.empty.title': 'No documents yet',
   'docs.empty.line': 'Import files to ask questions about them — everything stays on this drive.',
@@ -663,13 +665,13 @@ export const en = {
   'docs.meta.type.text': 'Text',
   'docs.meta.type.audio': 'Audio',
   'docs.meta.type.image': 'Image',
-  'docs.scan.ocrOffer': 'Use “Make searchable (OCR)” on this row to read the pages on this drive.',
+  'docs.scan.ocrOffer': 'Use “Make searchable (OCR)” on this row to read the pages.',
   // #410: the in-app download first (the install control sits under the row's banner); the
   // drive-setup script stays the DIY alternative. `…Offline` is the copy when this drive has no
   // usable download list, so there is no button to point at.
   'docs.scan.ocrMissing':
-    'Making it searchable needs the OCR files, which are not on this drive. Download them ' +
-    'below — or, on a drive you set up yourself, add them with "fetch-runtime --family ocr".',
+    'Making it searchable needs the OCR files, which are not installed. Download them below — ' +
+    'or, on a drive you set up yourself, add them with "fetch-runtime --family ocr".',
   'docs.scan.ocrMissingOffline':
     'Making it searchable needs the OCR files, which are not on this drive. To add them, re-run ' +
     'the drive setup with "--with-assets", or fetch only the OCR files with ' +
@@ -765,8 +767,8 @@ export const en = {
   'docs.audioConfirm.contains.one': 'This selection contains {count} audio recording ({size}).',
   'docs.audioConfirm.contains.other': 'This selection contains {count} audio recordings ({size}).',
   'docs.audioConfirm.body':
-    'Each recording is copied into your workspace and transcribed on this drive — ' +
-    'a long recording can take a while. You can keep using the app meanwhile.',
+    'Each recording is copied into your workspace and transcribed locally — a long recording ' +
+    'can take a while. You can keep using the app meanwhile.',
   'docs.deleteConfirm.title': 'Delete “{title}”?',
   'docs.deleteConfirm.body':
     'This permanently removes the document, its extracted text, and its search index from ' +
@@ -788,21 +790,21 @@ export const en = {
   'docs.previewModal.hint':
     'Read-only extracted text — this is what document search and answers are based on.',
   'docs.previewModal.ocrInfo.one':
-    'Text recognized on this drive (OCR) — {count} page. Recognition can contain errors.',
+    'Text recognized (OCR) — {count} page. Recognition can contain errors.',
   'docs.previewModal.ocrInfo.other':
-    'Text recognized on this drive (OCR) — {count} pages. Recognition can contain errors.',
+    'Text recognized (OCR) — {count} pages. Recognition can contain errors.',
   // #576: some pages read by OCR produced no text (blank pages, separator sheets) — count only
   // the ones that did. {total} is always at least 2 here.
   // #574: a photo of a page read by OCR on import.
   'docs.previewModal.ocrInfoPhoto':
-    'Text recognized on this drive (OCR) from this photo. Recognition can contain errors.',
+    'Text recognized (OCR) from this photo. Recognition can contain errors.',
   'docs.previewModal.ocrInfoPartial':
-    'Text recognized on this drive (OCR) on {count} of {total} pages. Recognition can contain errors.',
+    'Text recognized (OCR) on {count} of {total} pages. Recognition can contain errors.',
   // #575: the scanned pages of a text PDF were read and turned out blank.
   'docs.previewModal.ocrInfoNone.one':
-    'Text recognition (OCR) read {count} scanned page on this drive and found no text on it.',
+    'Text recognition (OCR) read {count} scanned page and found no text on it.',
   'docs.previewModal.ocrInfoNone.other':
-    'Text recognition (OCR) read {count} scanned pages on this drive and found no text on them.',
+    'Text recognition (OCR) read {count} scanned pages and found no text on them.',
   // #538: pages the recognizer was unsure of (low mean confidence). The lead is shared by the row
   // caption and the preview; the preview adds the causes and a "Read again (OCR)" action.
   'docs.ocr.unsure.page': 'Text recognition was unsure of this page.',
@@ -1247,7 +1249,7 @@ export const en = {
   'models.title': 'AI Model',
   'models.library.title': 'Model library',
   'models.library.view': 'Model library view',
-  'models.library.onDrive': 'On this drive',
+  'models.library.onDrive': 'Installed',
   'models.library.browse': 'Browse models',
   'models.library.search': 'Search models',
   'models.library.searchPlaceholder': 'Name, family, or variant…',
@@ -1260,8 +1262,10 @@ export const en = {
   'models.library.familyNotInView': '{name} (none in this view)',
   'models.library.resetFamily': 'All families',
   'models.library.noFamilyForTask': 'No {family} models match this task.',
-  'models.library.noFamilyOnDrive.one': 'No {family} models are on this drive. Browse models shows {count} model.',
-  'models.library.noFamilyOnDrive.other': 'No {family} models are on this drive. Browse models shows {count} models.',
+  'models.library.noFamilyOnDrive.one':
+    'No {family} models are installed. Browse models shows {count} model.',
+  'models.library.noFamilyOnDrive.other':
+    'No {family} models are installed. Browse models shows {count} models.',
   'models.library.chat': 'Chat',
   'models.library.translation': 'Translation',
   'models.library.images': 'Images',
@@ -1278,7 +1282,7 @@ export const en = {
   'models.library.results.one': '{count} matching variant',
   'models.library.results.other': '{count} matching variants',
   'models.library.noMatches': 'No models match these filters. Try another search or clear the filters.',
-  'models.library.noneInstalled': 'No models are ready to use on this drive yet.',
+  'models.library.noneInstalled': 'No models are ready to use yet.',
   'models.library.onlyActive': 'Your installed model is shown above. Browse the catalog to find alternatives.',
   'models.library.noAlternatives': 'There are no other models in this catalog.',
   'models.library.download': 'Current model download',
@@ -1348,7 +1352,7 @@ export const en = {
     'This model is no longer offered for download here, so it cannot be retried from this ' +
     'result. Dismiss it, or look for the model in the library.',
   // #314: the refresh found the weight in place — retrying would re-download what is already here.
-  'models.download.retryInstalled': 'Already on this drive.',
+  'models.download.retryInstalled': 'Already installed.',
   // #196: the publisher removed the exact file this manifest pins. Sentence case, no blame,
   // and it says what still works — this card is read by someone deciding what to install.
   'models.download.withdrawn':
@@ -1372,9 +1376,12 @@ export const en = {
   'models.engineProblem.systemTooOldMac': 'It needs a newer version of macOS. Update macOS, then choose Check again.',
   'models.engineProblem.systemTooOld': 'It needs a newer version of the operating system.',
   'models.engineProblem.vcRuntimeMissing': 'Windows is missing the Microsoft Visual C++ Redistributable (x64) it needs. Install it, then choose Check again.',
-  'models.engineProblem.filesDamaged': 'Some of its files on this drive are missing or damaged. The troubleshooting guide explains how to set it up again.',
+  'models.engineProblem.filesDamaged':
+    'Some of its files are missing or damaged. The troubleshooting guide explains how to set it ' +
+    'up again.',
   // #532: the same case where this screen can install the engine again (the drive allows the download).
-  'models.engineProblem.filesDamagedReinstall': 'Some of its files on this drive are missing or damaged. Install it again to replace them.',
+  'models.engineProblem.filesDamagedReinstall':
+    'Some of its files are missing or damaged. Install it again to replace them.',
   'models.engineProblem.pinTitle': 'The new AI engine\'s files are damaged',
   'models.engineProblem.pinVoiceTitle': 'The new voice engine\'s files are damaged.',
   'models.engineProblem.pinKeepsWorking':
@@ -1392,7 +1399,10 @@ export const en = {
   'models.engineUpdate.title': 'An update for the AI engine is available',
   'models.engineUpdate.voiceTitle': 'An update for the voice engine is available',
   'models.engineUpdate.bothTitle': 'Updates for the AI engine and the voice engine are available',
-  'models.engineUpdate.explain': 'This drive carries an older version than this app is built for. The update downloads the new version first; then the models pause for a few seconds while the files are replaced, and the selected model starts again.',
+  'models.engineUpdate.explain':
+    'The installed version is older than the one this app is built for. The update downloads ' +
+    'the new version first; then the models pause for a few seconds while the files are ' +
+    'replaced, and the selected model starts again.',
   'models.engineUpdate.update': 'Update',
   'models.engineUpdate.done': 'The AI engine was updated.',
   'models.engineUpdate.voiceDone': 'The voice engine was updated.',
@@ -1425,8 +1435,8 @@ export const en = {
   // "demo mode" alarm. Reuses the engine download job (progress/retry/policy) keys above.
   'models.voiceEngine.title': 'Add voice dictation (optional)',
   'models.voiceEngine.explain':
-    'Chat and document answers already work on this drive. The voice engine is optional — ' +
-    'install it only if you want to dictate messages with your microphone.',
+    'Chat and document answers already work. The voice engine is optional — install it only if ' +
+    'you want to dictate messages with your microphone.',
   'models.voiceEngine.install': 'Install voice engine',
   // #339 P8-2: a quiet row (lighter than the two engine banners above) for the OPTIONAL
   // knowledge-pack tools (kiwix_tools) — shown only while `missingOptionalFamilies` names it.
@@ -1447,8 +1457,8 @@ export const en = {
   'ocr.install.confirm.title': 'Download the OCR files?',
   'ocr.install.confirm.explain':
     'Text recognition (OCR) reads scanned PDFs and photographed pages on this computer. It ' +
-    'needs the files below on this drive — nothing else is downloaded, and your ' +
-    'documents never leave this computer.',
+    'needs the files below — nothing else is downloaded, and your documents never leave this ' +
+    'computer.',
   'ocr.install.confirm.languages': 'Files',
   'ocr.install.confirm.hint': 'Each file is checked against its expected checksum before it is used.',
   'ocr.install.confirm.start': 'Download',
@@ -1466,7 +1476,8 @@ export const en = {
   'ocr.install.cancel': 'Cancel the OCR download',
   // Every file is on the drive but the recognizer was not started with them (copied by hand
   // while the app ran): nothing to download, a restart picks them up.
-  'ocr.install.alreadyPresent': 'The OCR files are already on this drive. Restart HilbertRaum to use them.',
+  'ocr.install.alreadyPresent':
+    'The OCR files are already installed. Restart HilbertRaum to use them.',
   'ocr.install.outcome.activated': 'Text recognition is ready — no restart needed.',
   'ocr.install.outcome.restartRequired':
     'The OCR files are in place. Restart HilbertRaum to use the new language files.',
@@ -1550,11 +1561,11 @@ export const en = {
   // because the pass cannot be stopped once it starts.
   'models.verifyAll': 'Check all model files',
   'models.verifyingAll': 'Checking all model files…',
-  'models.verifyAllTitle': 'Re-check every model file on this drive against its SHA-256',
+  'models.verifyAllTitle': 'Re-check every model file against its SHA-256',
   'models.verifyAllHint':
-    'Each model is checked when you start it. This checks every model file on this drive ' +
-    'instead — on a slow drive that can take several minutes. You can stop it at any time; ' +
-    'the files already checked stay checked.',
+    'Each model is checked when you start it. This checks every model file instead — on a slow ' +
+    'drive that can take several minutes. You can stop it at any time; the files already ' +
+    'checked stay checked.',
   // #420 — the Cancel beside the progress bar. "Stop checking" rather than a bare "Cancel":
   // it stops a check, it does not undo one.
   'models.verifyAllStop': 'Stop checking',
@@ -1572,7 +1583,7 @@ export const en = {
   'models.empty.title': 'No model manifests found',
   // Split around the inline <code>model-manifests/</code>.
   'models.empty.lineBefore': 'Add YAML manifests under ',
-  'models.empty.lineAfter': ' on the drive.',
+  'models.empty.lineAfter': '.',
   'models.section.yourModel': 'Your AI model',
   'models.section.docSearch': 'Document search',
 
@@ -1743,11 +1754,11 @@ export const en = {
   'skills.reconcile.folderErrors.other':
     '{count} skill folders could not be read and are skipped. Each folder needs a valid SKILL.md.',
   'skills.reconcile.needsNewerApp.one':
-    '{count} skill on this drive was made for a newer version of HilbertRaum and is skipped. To use ' +
-    'it, install the update in Settings → Updates.',
+    '{count} skill was made for a newer version of HilbertRaum and is skipped. To use it, ' +
+    'update HilbertRaum first (Settings → Updates).',
   'skills.reconcile.needsNewerApp.other':
-    '{count} skills on this drive were made for a newer version of HilbertRaum and are skipped. To ' +
-    'use them, install the update in Settings → Updates.',
+    '{count} skills were made for a newer version of HilbertRaum and are skipped. To use them, ' +
+    'update HilbertRaum first (Settings → Updates).',
   'skills.empty.title': 'No skills yet',
   'skills.empty.line': 'Skills teach the assistant how to do a specific task. Add one to get started.',
   // Trust chip (icon + word, never colour-only — guidelines §9).
@@ -1767,7 +1778,7 @@ export const en = {
   'skills.dup.title': 'Another installed skill uses this name. Only one can be active at a time.',
   // DS1/§7.4 — the on-disk folder vanished; the row is kept but can’t be used.
   'skills.unavailable.chip': 'Files missing',
-  'skills.unavailable.title': 'This skill’s files are no longer on the drive.',
+  'skills.unavailable.title': 'This skill’s files are missing.',
   'skills.incompatible.chip': 'Needs newer app',
   'skills.incompatible.title':
     'This skill needs a newer version of HilbertRaum. To use it, install the update in Settings → ' +
@@ -1785,7 +1796,8 @@ export const en = {
   'skills.export.failed': 'This skill couldn’t be exported.', // CODE-37
   // Delete confirmation (DS-/§9.4 — chats that used it keep working; no FK).
   'skills.delete.title': 'Delete this skill?',
-  'skills.delete.body': 'This removes the skill from the drive. Chats that already used it keep working.',
+  'skills.delete.body':
+    'This removes the skill from HilbertRaum. Chats that already used it keep working.',
   'skills.delete.confirm': 'Delete',
   'skills.delete.done': 'Skill deleted',
   'skills.delete.failed': 'This skill couldn’t be deleted.', // CODE-37
@@ -1963,8 +1975,7 @@ export const en = {
   'privacy.protection.encryptedAfter': ' mode.',
   'privacy.protection.plainBefore': 'Your workspace is in ',
   'privacy.protection.plainWord': 'plaintext developer mode',
-  'privacy.protection.plainAfter':
-    '. Files are stored unencrypted on the drive for development speed.',
+  'privacy.protection.plainAfter': '. Files are stored unencrypted for development speed.',
   'privacy.protection.plainWarning':
     'Plaintext developer mode is not the commercial default. The encrypted mode — ' +
     'password-derived key, nothing stored in plaintext — is what commercial drives use. ' +
@@ -2207,8 +2218,8 @@ export const en = {
   'perf.verdict.noRecommendation': 'No model in the catalog matches this computer yet.',
   'perf.verdict.notChecked':
     'A quick check measures memory, drive speed and, once a model runs, generation speed.',
-  'perf.verdict.driveFast': 'Model starts from this drive are fast.',
-  'perf.verdict.driveSlow': 'Model starts from this drive are slow.',
+  'perf.verdict.driveFast': 'Model starts are fast.',
+  'perf.verdict.driveSlow': 'Model starts are slow.',
   'perf.tile.speed': 'Speed',
   'perf.tile.speed.unit': 'tokens / s',
   'perf.tile.speed.sub': 'Measured with {model} on {when}',
@@ -2301,7 +2312,7 @@ export const en = {
   'perf.models.device.processor': 'processor',
   'perf.models.loaded': 'loaded now',
   'perf.models.notLoaded': 'not loaded',
-  'perf.models.notOnDrive': 'not on this drive',
+  'perf.models.notOnDrive': 'not installed',
   'perf.models.damaged': 'failed its file check',
   'perf.models.noChecksum': 'no checksum on record',
   'perf.models.lifetime.session': 'stays loaded',
@@ -2376,8 +2387,7 @@ export const en = {
   'perf.startAndMeasure': 'Start {model} and measure',
   'perf.contextSize': 'Change context size',
   'perf.copy': 'Copy report',
-  'perf.autoNote':
-    'Runs on its own the first time and whenever this drive is plugged into a different computer.',
+  'perf.autoNote': 'Runs on its own the first time on each computer.',
   'perf.failed': 'Check failed: {error}',
   // The screen re-reads its figures whenever the app says something changed; when that read
   // fails the figures already on screen stay, this says so, and the retry sits beside it.
@@ -2413,7 +2423,7 @@ export const en = {
   'perf.observed.answer': 'Last answer: {tps} tokens / s, first token after {ttft} s',
   'perf.observed.answerSub': '{model}, {when}, {tokens} tokens',
   'perf.observed.load': 'Model start: {seconds} s',
-  'perf.observed.loadSub': '{model}, {gb} GB read from this drive at {mbps} MB/s',
+  'perf.observed.loadSub': '{model}, {gb} GB read at {mbps} MB/s',
   'perf.observed.check': 'File check: {seconds} s',
   'perf.observed.checkSub': 'Full file check of {model} on {when}, {gb} GB read',
   'perf.observed.oncePerModel': 'Once per model',
@@ -2495,7 +2505,7 @@ export const en = {
   'diag.paths.writable': 'Writable',
   'diag.paths.no': 'No',
   'diag.paths.loadFailed':
-    'Drive and workspace details could not be loaded yet. Try reopening this tab.',
+    'Folder and workspace details could not be loaded yet. Try reopening this tab.',
   'diag.activity.title': 'Activity',
   'diag.activity.hint':
     'A local record of what the app did — model starts, downloads, document imports, ' +
@@ -3390,10 +3400,10 @@ export const en = {
   'updates.after.models.redownloadNoSize':
     '{name} must be downloaded again after the update (needs internet access).',
   'updates.after.models.redownloadHint':
-    'A model that must be downloaded again needs other files in this version of HilbertRaum than the ' +
-    'ones on this drive, and can’t be used until they are downloaded. You can download them on the ' +
-    'AI Model screen: at the model under On this drive or, if it isn’t listed there, under Browse ' +
-    'models.',
+    'A model that must be downloaded again needs other files in this version of HilbertRaum ' +
+    'than the ones on this drive, and can’t be used until they are downloaded. You can download ' +
+    'them on the AI Model screen: at the model under Installed or, if it isn’t listed there, ' +
+    'under Browse models.',
   'updates.after.models.withdrawn':
     '{name} is no longer available for download. The copy on this drive keeps working.',
   'updates.after.models.shadowed':
@@ -3503,6 +3513,10 @@ export const en = {
     'those files too: HilbertRaum removes the user names and folders of this computer that it ' +
     'recognizes from their lines, as well as it can, but parts of a path, a file name or a name can ' +
     'remain.',
+  'updates.support.what@computer':
+    'The details are plain text in English: the reference of the message you copy them from, if ' +
+    'any, and the versions of HilbertRaum and of this computer’s system. They contain no file ' +
+    'paths, no user or computer name, and none of your documents, chats or passwords.',
   'updates.support.contact': 'Paste them into a message to support: {contact}',
 
   // ---- Main-process strings (Phase 41, i18n record §3.3 two-rule boundary) --------------
@@ -3552,6 +3566,8 @@ export const en = {
     'The search model ran into a problem, so this document could not be indexed. Try again.',
   'main.ingest.imageNeedsOcr':
     'Photo import needs the text-recognition (OCR) files, which are not on this drive.',
+  'main.ingest.imageNeedsOcr@computer':
+    'Photo import needs the text-recognition (OCR) files, which are not installed.',
   'main.ingest.imageNoText':
     'No readable text was found in this photo. Try a sharper, closer picture of the page.',
   'main.ingest.imageOcrFailed': "This photo couldn't be read. Re-index it to try again.",
@@ -3598,6 +3614,9 @@ export const en = {
     'Drive speed could not be measured, so the recommendation uses RAM and CPU only.',
   'main.benchmark.warnSlowDrive':
     'This drive is on the slower side. Models will still work, but loading them may take longer.',
+  'main.benchmark.warnSlowDrive@computer':
+    'This computer’s storage is on the slower side. Models will still work, but loading them ' +
+    'may take longer.',
   // #185: the speed measurement was DISCARDED because a chat answer or a document task
   // started using the model while it ran — a contended reading is a slow reading, and a slow
   // reading steps the profile (and the recommendation) down. Persist-canonical: it is stored
@@ -3612,6 +3631,9 @@ export const en = {
   'main.benchmark.warnSlowRead':
     'Reading from this drive measured about {mbps} MB/s. Starting a model reads its whole ' +
     'file at that speed, so model starts will be slow on this drive.',
+  'main.benchmark.warnSlowRead@computer':
+    'Reading from this computer’s storage measured about {mbps} MB/s. Starting a model reads ' +
+    'its whole file at that speed, so model starts will be slow.',
   // Interpolated persist-canonical (issue #52): carries the measured model's id, so the display
   // map reverse-matches it via a template regex (INTERPOLATED_MAP_KEYS), not exact match.
   'main.benchmark.warnVeryLowTokens':
@@ -3840,8 +3862,8 @@ export const en = {
   // #599: the same refusal while a start is requested or loading — "start one first" would be wrong.
   'main.modelStarting': 'The AI model is starting. Try again in a moment.',
   'main.translation.noModel':
-    'Translating needs the translation model, which is not installed on this drive. ' +
-    'You can download it on the AI Model screen.',
+    'Translating needs the translation model, which is not installed. You can download it on ' +
+    'the AI Model screen.',
   // F-7 (FA-4, option c): the translation sidecar could not start — most likely transient memory
   // pressure from the co-resident chat model. The latch keeps it down until restart, so the copy is
   // actionable rather than a bare failure. Content-free (no path, no runtime detail).
@@ -3939,9 +3961,9 @@ export const en = {
   'main.task.sourceUnreadable':
     'The stored copy of this document could not be read. Re-import the document, then try again.',
   'main.task.needsOcr':
-    'Text recognition needs the OCR files, which are not on this drive. Download them with “Download ' +
-    'OCR files” on the scanned document or on the AI Model screen — or, on a drive you set up ' +
-    'yourself, add them with "fetch-runtime --family ocr".',
+    'Text recognition needs the OCR files, which are not installed. Download them with ' +
+    '“Download OCR files” on the scanned document or on the AI Model screen — or, on a drive ' +
+    'you set up yourself, add them with "fetch-runtime --family ocr".',
   // Files present but the recognizer could not start (#232, #1137).
   'main.task.ocrUnavailable': 'Text recognition (OCR) could not start.',
   'main.task.ocrNotAScan':
@@ -3949,7 +3971,7 @@ export const en = {
   'main.task.ocrNoText':
     'No readable text was found in this scan. The pages may be blank or too blurry.',
   'main.task.ocrFailed':
-    "This scan couldn't be read. Make sure the document is still on the drive, then try again.",
+    "This scan couldn't be read. Try again — if it fails again, import the document again.",
   'main.task.documentBusyIngesting':
     'This document is still being imported or re-indexed. Wait for that to finish, then try again.',
   'main.task.pickOneTranslate': 'Pick exactly one document to translate.',
@@ -3966,8 +3988,8 @@ export const en = {
     'Internet access is off, so the download that was running has stopped. To finish it, turn internet access back on in Settings.',
   'main.download.noSource': 'Model "{modelId}" has no download source in its manifest.',
   'main.download.sourceWithdrawn':
-    'The publisher of "{modelId}" removed this exact file, so it can no longer be ' +
-    'downloaded ({reason}). Models already on this drive keep working.',
+    'The publisher of "{modelId}" removed this exact file, so it can no longer be downloaded ' +
+    '({reason}). Models already installed keep working.',
   'main.download.alreadyVerified': 'This model is already downloaded and verified.',
   'main.download.presentUnverified':
     'This model’s file is already present. Its manifest carries no real checksum ' +
@@ -4036,10 +4058,11 @@ export const en = {
   'main.engine.badRequest': 'The engine install request was not understood. Please try again.',
   // #532: "Install … again" is only for an engine whose own files the OS found damaged this session.
   'main.engine.nothingToRepair':
-    'There is nothing to repair: the engine on this drive has not been found damaged.',
+    'There is nothing to repair: the engine has not been found damaged.',
   // #516: an update touches only an engine older than this app's pin, never a newer one.
   'main.engine.nothingToUpdate':
-    'There is nothing to update: the engines on this drive are already the version this app uses, or newer.',
+    'There is nothing to update: the installed engines are already the version this app uses, ' +
+    'or newer.',
   // #516: the update pauses the engine for the file swap, which would cut off work in progress.
   'main.engine.updateBusy':
     'The AI engine is in use right now (an answer, an import, a translation or a document task is running). Try the update again when it has finished.',
@@ -4069,12 +4092,16 @@ export const en = {
     'the files this version uses, so nothing was downloaded. Add the files with the drive setup ' +
     'scripts instead ("fetch-runtime --family ocr").',
   'main.ocr.alreadyInstalled':
-    'The OCR files are already on this drive. If text recognition is still not offered, ' +
-    'restart HilbertRaum.',
+    'The OCR files are already installed. If text recognition is still not offered, restart ' +
+    'HilbertRaum.',
   'main.ocr.unsafeFolder':
     'The "ocr" folder on this drive is not an ordinary folder (it may point to another ' +
     'location), so nothing was written. Replace it with an ordinary folder named "ocr", then ' +
     'try again.',
+  'main.ocr.unsafeFolder@computer':
+    'The "ocr" folder in HilbertRaum’s data folder is not an ordinary folder (it may point to ' +
+    'another location), so nothing was written. Replace it with an ordinary folder named "ocr", ' +
+    'then try again.',
   'main.ocr.writeFailed':
     'The OCR files could not be saved to this drive. Check that it is not full or ' +
     'write-protected, then try again.',
@@ -4085,10 +4112,13 @@ export const en = {
     'The OCR files could not be downloaded. Check the internet connection, then try again.',
   'main.ocr.checksumMismatch':
     'A downloaded OCR file did not match its expected checksum and was discarded — the files ' +
-    'already on this drive were not changed. Please try again.',
+    'already installed were not changed. Please try again.',
   'main.ocr.readFailed':
     'The OCR files already on this drive could not be read — the drive may have been removed, or ' +
     'another program is using the files. Check the drive, then try again.',
+  'main.ocr.readFailed@computer':
+    'The OCR files already on this computer could not be read — another program may be using ' +
+    'them. Try again in a moment.',
   'main.ocr.unknownJob':
     'This OCR download is no longer tracked. Start it again if the files are still missing.',
   'main.docs.locked': 'Workspace is locked. Unlock it to manage documents.',
@@ -4109,16 +4139,15 @@ export const en = {
     'imported — so it is no longer the original and was not exported.',
   'main.docs.noStoredTranscript':
     'No transcript is stored for this recording yet. Re-index it to transcribe again.',
-  'main.models.noManifests':
-    'No model list was found on this drive — the model-manifests folder is missing.',
-  'main.models.unknown': 'This model is no longer in this drive’s model list.',
+  'main.models.noManifests': 'No model list was found — the model-manifests folder is missing.',
+  'main.models.unknown': 'This model is no longer in the model list.',
   'main.models.activeUnavailable':
     '{model} isn’t available in this version of HilbertRaum, so it wasn’t started. Choose another ' +
     'model on the AI Model screen.',
   'main.models.notChat': '“{name}” is not a chat model, so it can’t be started here.',
   'main.models.startDamaged':
     '“{name}” failed its file check, so it wasn’t started. Download it again on the AI Model screen.',
-  'main.models.startMissing': '“{name}” can’t be started: its model file isn’t on this drive yet.',
+  'main.models.startMissing': '“{name}” can’t be started: its model file is not installed yet.',
   'main.models.startNeedsRam':
     '“{name}” needs at least {min} GB RAM; this computer has about {ram} GB. Pick a smaller model — ' +
     'quality stays great.',
@@ -4156,7 +4185,8 @@ export const en = {
     'No sound reached the microphone. Check that it is not muted and that HilbertRaum may use it in the system settings, then try again.',
   'main.dictation.tooShort': 'The recording was too short to contain speech — try again.',
   // #530: the dictation refusals were English-only literals in main; the English text is unchanged.
-  'main.dictation.unavailable': 'Voice dictation is not available on this drive yet — the AI Model screen shows what is missing.',
+  'main.dictation.unavailable':
+    'Voice dictation is not available yet — the AI Model screen shows what is missing.',
   'main.dictation.failed': 'Could not transcribe that — try again.',
   'main.dictation.tooLong': 'That recording is too long for dictation. For long recordings, import the audio file as a document instead.',
   'main.dictation.busy': 'Still transcribing the last dictation — one moment.',
@@ -4421,23 +4451,30 @@ export const en = {
   'packs.addBusy': 'Adding…',
   'packs.refresh': 'Refresh',
   'packs.lead': 'Offline reference archives (ZIM files — an offline Wikipedia, for example) the chat can answer from. Files are used in place and never copied: drop them into the drive’s zim folder or add them here.',
+  'packs.lead@computer':
+    'Offline reference archives (ZIM files — an offline Wikipedia, for example) the chat can ' +
+    'answer from. Files are used in place and never copied: add them here.',
   // §11.16: the panel's summary line — three parts joined with " · ".
   'packs.summary.count.one': '{count} pack',
   'packs.summary.count.other': '{count} packs',
   'packs.summary.enabled.one': '{count} enabled',
   'packs.summary.enabled.other': '{count} enabled',
-  'packs.summary.size': '{size} on this drive',
+  'packs.summary.size': '{size} in total',
   'packs.loading': 'Loading packs…',
-  'packs.refreshing': 'Checking the drive for packs…',
+  'packs.refreshing': 'Checking for packs…',
   'packs.emptyTitle': 'No knowledge packs yet',
   'packs.emptyLine': 'Download a single-file .zim archive from library.kiwix.org, then add it here or copy it into the drive’s zim folder.',
+  'packs.emptyLine@computer':
+    'Download a single-file .zim archive from library.kiwix.org, then add it here.',
   // §11.16: the empty state's quiet second action — the app never opens a browser itself.
   'packs.copyLibrary': 'Copy the library address',
   'packs.copiedToast': 'Copied library.kiwix.org',
   'packs.copyFailed': 'Could not copy — the address is library.kiwix.org',
   // §11.16: the tools-missing notice became a setup card with a title.
   'packs.setup.title': 'One-time setup: the knowledge-pack tools',
-  'packs.toolsMissing': 'The kiwix-tools binaries are not installed on this drive, so packs cannot be added or searched. See Troubleshooting → “The panel says kiwix-tools are missing” for the install step.',
+  'packs.toolsMissing':
+    'The kiwix-tools binaries are not installed, so packs cannot be added or searched. See ' +
+    'Troubleshooting → “The panel says kiwix-tools are missing” for the install step.',
   // #339 P8-2 (the owner's ruling, 2026-09-06): the panel notice's own install action — the SAME
   // consent dialog shape as a model download (`KnowledgePackToolsDialog.tsx`), confirming calls
   // `downloadEngine({ families: ['kiwix_tools'] })`. `sizeUnknown` covers a pin with no
@@ -4467,13 +4504,19 @@ export const en = {
   // all-fail add — no free text (manager stderr/path) ever reaches these strings.
   'packs.addPartial': '{failed} of {total} archives could not be added.',
   'packs.addFailed.notAZim': 'The chosen file is not a readable ZIM archive.',
-  'packs.addFailed.toolsMissing': 'The kiwix-tools binaries are not installed on this drive, so packs cannot be added or searched. See Troubleshooting → “The panel says kiwix-tools are missing” for the install step.',
+  'packs.addFailed.toolsMissing':
+    'The kiwix-tools binaries are not installed, so packs cannot be added or searched. See ' +
+    'Troubleshooting → “The panel says kiwix-tools are missing” for the install step.',
   'packs.addFailed.manager': 'The archive could not be read by kiwix-manage. Check that the file is complete and try again.',
   // #340 (owner ruling 2026-09-06, option M): the pinned kiwix-manage 3.8.1 mis-reads a non-ASCII
   // character on its Windows command line. Since #787 the app hands it an ASCII spelling wherever
   // one exists from its own folder, so what is left is the file name, or a folder outside the
   // app's own. Names the cause and the workaround — never the raw path.
   'packs.addFailed.pathUnsupported': 'On Windows, kiwix-manage cannot read this archive because its file name or folder contains an umlaut, an accent or another non-ASCII character. Copy the file into the drive’s zim/ folder under a name without such characters and add it again.',
+  'packs.addFailed.pathUnsupported@computer':
+    'On Windows, kiwix-manage cannot read this archive because its file name or folder contains ' +
+    'an umlaut, an accent or another non-ASCII character. Copy the file to a place where ' +
+    'neither the folders nor the file name contain such characters, then add it again.',
   'packs.addFailed.newerFormat':
     'This archive uses a newer ZIM format than this version of HilbertRaum can read, so it wasn’t ' +
     'added. A newer version of HilbertRaum may be able to add it.',
@@ -4537,7 +4580,7 @@ export const en = {
     "A file that can't be read yet adds nothing to the answers. Documents shows why, and what to do.",
   'chat.scope.noProjects': 'No projects yet',
   // §11.16: with no pack registered the picker offers the way in instead of omitting the section.
-  'chat.scope.noPacks': 'No knowledge packs on this drive yet.',
+  'chat.scope.noPacks': 'No knowledge packs yet.',
   'chat.scope.addPacks': 'Add packs…',
   'chat.scope.archivedFallback': 'This project was archived — answering from your Library.',
   // Beta-feedback Phase 4 (#26/D71): the always-visible "Answering from:" chip near the composer.
@@ -4577,9 +4620,9 @@ export const en = {
     "{name} looks like a scan, so it can't be read yet. In Documents, use Make searchable (OCR) on it. " +
     'It then joins this chat by itself — no need to attach it again.',
   'chat.attach.photoNeedsOcr':
-    '{name} is a photo of a page, and reading it needs the OCR files, which are not on this drive yet. ' +
-    'In Documents, use Download OCR files, then Try again on it. It then joins this chat by itself — ' +
-    'no need to attach it again.',
+    '{name} is a photo of a page, and reading it needs the OCR files, which are not installed ' +
+    'yet. In Documents, use Download OCR files, then Try again on it. It then joins this chat ' +
+    'by itself — no need to attach it again.',
   'chat.attach.goToDocuments': 'Go to Documents',
 
   // ---- Images — "Ask about an image" (image-understanding §5/§11, Phase V3) ----
@@ -4589,11 +4632,11 @@ export const en = {
   'images.empty.body':
     'Ask questions about a screenshot, chart, form, receipt, or photo. Everything stays local.',
   // Availability card (§5.1) — reason-adaptive note + a CTA to AI Model + an OCR pointer.
-  'images.avail.noModel': 'Image understanding needs a local vision model on this drive.',
+  'images.avail.noModel': 'Image understanding needs a local vision model.',
   'images.avail.noRuntime': 'Image understanding needs the AI engine installed first.',
-  'images.avail.incompatible': "This drive's vision model needs a newer AI engine.",
+  'images.avail.incompatible': 'The installed vision model needs a newer AI engine.',
   'images.avail.damaged':
-    'This drive\'s vision model failed its file check. Download it again on the AI Model screen.',
+    'The installed vision model failed its file check. Download it again on the AI Model screen.',
   'images.avail.cta': 'Go to AI Model',
   'images.avail.ocrPointer': 'Scanned documents? Use Make searchable (OCR) under Documents.',
   // Drop zone (§5.2) — a large, focusable target; the "choose" button is the non-drag path.
@@ -4716,7 +4759,7 @@ export const en = {
   // Brief placeholder while the first availability read resolves.
   'translate.starting': 'Getting the translation model ready…',
   // Availability EmptyState (the O2 install path) — a friendly refusal + a deep link to AI Model.
-  'translate.avail.noModel': 'Translation needs the translation model on this drive.',
+  'translate.avail.noModel': 'Translation needs the translation model.',
   'translate.avail.hint': 'Download it once on the AI Model screen — then translation works fully offline.',
   'translate.avail.cta': 'Go to AI Model',
   // Language bar.

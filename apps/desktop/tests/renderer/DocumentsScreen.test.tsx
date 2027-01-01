@@ -1806,7 +1806,7 @@ describe('DocumentsScreen — OCR initiation + progress (OCR-R P1)', () => {
     await screen.findByText('scan.pdf')
     expect(screen.queryByRole('button', { name: 'Make searchable (OCR)' })).not.toBeInTheDocument()
     expect(screen.queryByText(/could not start/)).not.toBeInTheDocument()
-    // Pending ≠ missing: the "files are not on this drive" copy must not show either.
+    // Pending ≠ missing: the "files are not installed" copy must not show either.
     expect(screen.queryByText(/needs the OCR files/)).not.toBeInTheDocument()
     // The re-read (1.5 s cadence) lands the verdict without a remount.
     expect(

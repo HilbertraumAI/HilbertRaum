@@ -248,14 +248,14 @@ describe('variantGroupOrder — face first, then every other variant exactly onc
 })
 
 describe('matchesLibraryView (#313)', () => {
-  it('"On this drive" lists a damaged model, which is repairable, and no absent one', () => {
+  it('"Installed" lists a damaged model, which is repairable, and no absent one', () => {
     expect(matchesLibraryView(model('Damaged', { state: 'checksum_failed' }), 'installed')).toBe(true)
     expect(matchesLibraryView(model('Absent', { state: 'missing' }), 'installed')).toBe(false)
   })
 })
 
 // #847: a model for a newer HilbertRaum (role 'unknown') is never a library row, a task or a family option: it is
-// listed apart, on "On this drive" only when the main process found its files (`filesPresent`).
+// listed apart, on "Installed" only when the main process found its files (`filesPresent`).
 describe('newerAppRows — models for a newer HilbertRaum (#847)', () => {
   const NEWER: Partial<ModelInfo> = { role: 'unknown', needsNewerApp: true, state: 'unsupported', family: 'holo' }
   const present = model('Holo present', { ...NEWER, filesPresent: true })
@@ -270,7 +270,7 @@ describe('newerAppRows — models for a newer HilbertRaum (#847)', () => {
     }
   })
 
-  it('"On this drive" lists the one whose files are present; Browse lists both', () => {
+  it('"Installed" lists the one whose files are present; Browse lists both', () => {
     expect(newerAppRows([chat, present, absent], { view: 'installed', ...all })).toEqual([present])
     expect(newerAppRows([chat, present, absent], { view: 'browse', ...all })).toEqual([present, absent])
   })

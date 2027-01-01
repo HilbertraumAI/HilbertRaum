@@ -14,7 +14,7 @@ export function modelTask(model: ModelInfo): ModelTask | null {
 /**
  * #313 — the view half of `ModelsScreen`'s `visibleModels` filter, extracted so the screen and
  * `availableFamilies` below read the SAME rule and can never disagree about which view a model
- * belongs to. "On this drive" lists a model whose state is known-usable or repairable
+ * belongs to. "Installed" lists a model whose state is known-usable or repairable
  * (`isModelOnDrive`); Browse imposes no view restriction at all. A model for a newer HilbertRaum
  * (#847) is never a library row: `newerAppRows` lists it apart.
  */
@@ -25,7 +25,7 @@ export function matchesLibraryView(model: ModelInfo, view: LibraryView): boolean
 
 /**
  * #847 — the rows of the screen's trailing "Needs a newer HilbertRaum" section: the models for a newer
- * HilbertRaum (`role: 'unknown'`) the current view and filters yield. "On this drive" lists one whose
+ * HilbertRaum (`role: 'unknown'`) the current view and filters yield. "Installed" lists one whose
  * declared files are all present — `filesPresent`, the main process's existence check and the only presence
  * contract this view reads beyond `isModelOnDrive` (design-guidelines §15) — and Browse lists every one. They
  * serve no task and offer no family option, so a task or family filter hides them; search applies as to every

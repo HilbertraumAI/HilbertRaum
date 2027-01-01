@@ -72,7 +72,7 @@ describe('PerformanceScreen: the check as an answer', () => {
     install(snapshot())
     renderPerformanceScreen()
     expect(await screen.findByText(/Runs Qwen3\.5 9B \(UD-Q4_K_XL\) at about 12 tokens per second\./)).toBeInTheDocument()
-    expect(screen.getByText(/Model starts from this drive are fast\./)).toBeInTheDocument()
+    expect(screen.getByText(/Model starts are fast\./)).toBeInTheDocument()
     // Tiles: value + rating word (never color alone).
     expect(within(tile('Speed')).getByText('Good')).toBeInTheDocument()
     expect(within(tile('Speed')).getByText('12')).toBeInTheDocument()
@@ -306,8 +306,8 @@ describe('PerformanceScreen: the check as an answer', () => {
   })
 
   it.each([
-    [99, 'Slow', 'Model starts from this drive are slow.'],
-    [100, 'Fast', 'Model starts from this drive are fast.']
+    [99, 'Slow', 'Model starts are slow.'],
+    [100, 'Fast', 'Model starts are fast.']
   ])('a read of %s MB/s rates "%s" on the Drive tile, and the verdict says so: slow is strictly under 100', async (mbps, rating, sentence) => {
     install(snapshot({ current: result({ effectiveRead: effectiveReadSample({ mbps }) }) }))
     renderPerformanceScreen()
@@ -770,7 +770,7 @@ describe('PerformanceScreen: models on this computer', () => {
     expect(within(images).getByText(/No model installed for this\./)).toBeInTheDocument()
     expect(within(images).queryByText(/loaded/)).not.toBeInTheDocument()
     // #914 review N-2: main sends a row with no model as not on the drive (no manifest); it gets no badge at all.
-    expect(within(images).queryByText('not on this drive')).not.toBeInTheDocument()
+    expect(within(images).queryByText('not installed')).not.toBeInTheDocument()
     const ranking = otherRow(/^Document search \(ranking\)$/)
     expect(within(ranking).getByText(/bge-reranker-v2-m3-f16/)).toBeInTheDocument()
     expect(within(ranking).queryByText(/ GB/)).not.toBeInTheDocument()
@@ -782,16 +782,16 @@ describe('PerformanceScreen: models on this computer', () => {
     placement().models.map((r) => (r.role === role ? { ...r, ...over } : r))
 
   // #914 (owner decision G-5 (c)): a model whose files are not on this drive keeps its row, named and sized from the
-  // catalog (the planning view), and says "not on this drive" where the other rows say loaded / not loaded.
-  it('#914: a model that is not on this drive says so in place of its loaded pill', async () => {
+  // catalog (the planning view), and says "not installed" where the other rows say loaded / not loaded.
+  it('#914: a model that is not installed says so in place of its loaded pill', async () => {
     install(snapshot({ placement: placement({ models: withRow('vision', { onDrive: false }) }) }))
     renderPerformanceScreen()
     await screen.findByText('Models on this computer')
     const images = otherRow(/^Images$/)
     expect(within(images).getByText(/qwen2\.5-vl-3b-instruct-q4 · 3\.0 GB/)).toBeInTheDocument()
-    expect(within(images).getByText('not on this drive')).toBeInTheDocument()
+    expect(within(images).getByText('not installed')).toBeInTheDocument()
     expect(within(images).queryByText(/loaded/)).not.toBeInTheDocument()
-    expect(screen.getAllByText('not on this drive')).toHaveLength(1)
+    expect(screen.getAllByText('not installed')).toHaveLength(1)
   })
 
   // #914: a chat model outside the catalog has no size (null from main; it was 0). The row names it alone and
@@ -812,9 +812,9 @@ describe('PerformanceScreen: models on this computer', () => {
     models: withRow('chat', { onDrive: false, loaded: false })
   })
 
-  // #914 review SF-1: an active catalog model whose files are gone keeps its size on its row, beside "not on this
-  // drive". "Your model" leaves the size out: it said "5.8 GB on disk" two cards above that badge.
-  it('#914: "Your model" claims no size on disk when the chat row is not on this drive', async () => {
+  // #914 review SF-1: an active catalog model whose files are gone keeps its size on its row, beside "not
+  // installed". "Your model" leaves the size out: it said "5.8 GB on disk" two cards above that badge.
+  it('#914: "Your model" claims no size on disk when the chat row is not installed', async () => {
     install(snapshot({ placement: placement(chatNotHere()) }))
     renderPerformanceScreen()
     await screen.findByText('Models on this computer')
@@ -822,32 +822,32 @@ describe('PerformanceScreen: models on this computer', () => {
     expect(screen.queryByText(/GB on disk/)).not.toBeInTheDocument()
     const chat = otherRow(/^Chat$/)
     expect(within(chat).getByText(/Qwen3\.5 9B \(UD-Q4_K_XL\) · 5\.4 GB/)).toBeInTheDocument()
-    expect(within(chat).getByText('not on this drive')).toBeInTheDocument()
+    expect(within(chat).getByText('not installed')).toBeInTheDocument()
   })
 
   // #914 code review: with the active model not here, "Your model" states no fit at all. The default verdict is the
   // card estimate ("Needs at least 5.8 GB… Should fit in graphics memory", pill "On GPU"): a claim about files the
-  // drive does not hold. The block keeps the model's name and context and says "not on this drive", like its row.
-  it('#914: "Your model" states no fit for a model that is not on this drive', async () => {
+  // drive does not hold. The block keeps the model's name and context and says "not installed", like its row.
+  it('#914: "Your model" states no fit for a model that is not installed', async () => {
     install(snapshot({ placement: placement(chatNotHere()) }))
     renderPerformanceScreen()
     await screen.findByText('Models on this computer')
     const block = screen.getByText('Your model').closest<HTMLElement>('.perf-model')
     if (!block) throw new Error('the Your model block has no .perf-model container')
-    expect(within(block).getByText('not on this drive')).toBeInTheDocument()
+    expect(within(block).getByText('not installed')).toBeInTheDocument()
     expect(within(block).queryByText(/Should fit|Needs at least|Takes /)).not.toBeInTheDocument()
     expect(within(block).queryByText(t('en', 'perf.place.gpu'))).not.toBeInTheDocument()
   })
 
   // #914 code review: loaded beats `onDrive`. A model the runtime holds is in memory, whatever the drive says now (a
-  // weight deleted while held open): its row says "loaded now", never "not on this drive".
-  it('#914: a resident model says "loaded now" even when its files are not on this drive', async () => {
+  // weight deleted while held open): its row says "loaded now", never "not installed".
+  it('#914: a resident model says "loaded now" even when its files are gone', async () => {
     install(snapshot({ placement: placement({ models: withRow('reranker', { onDrive: false, loaded: true }) }) }))
     renderPerformanceScreen()
     await screen.findByText('Models on this computer')
     const ranking = otherRow(/^Document search \(ranking\)$/)
     expect(within(ranking).getByText('loaded now')).toBeInTheDocument()
-    expect(within(ranking).queryByText('not on this drive')).not.toBeInTheDocument()
+    expect(within(ranking).queryByText('not installed')).not.toBeInTheDocument()
   })
 
   // #914 (S-914-1): the chat/translation card line adds the two sizes against the card, so it needs both models here
@@ -857,7 +857,7 @@ describe('PerformanceScreen: models on this computer', () => {
   // stays, the next row).
   it.each<[string, Partial<PerformanceSnapshot['placement']>, RegExp]>([
     ['no chat model is selected', { model: null, models: withRow('chat', { modelId: null, sizeOnDiskGb: null, onDrive: false, loaded: false }) }, /Graphics card: chat/],
-    ['the translation model is not on this drive', { models: withRow('translation', { onDrive: false }) }, /\+ translation/],
+    ['the translation model is not installed', { models: withRow('translation', { onDrive: false }) }, /\+ translation/],
     [
       'neither a chat model nor the translation model is here',
       {
@@ -879,7 +879,7 @@ describe('PerformanceScreen: models on this computer', () => {
 
   // #914 code review (Fable N-5): a card machine whose drive holds the chat model but no translation model keeps the
   // chat model's own card line, so the VRAM comparison does not vanish with TranslateGemma.
-  it('#914: the chat model on the card keeps its own card line when no translation model is on this drive', async () => {
+  it('#914: the chat model on the card keeps its own card line when no translation model is installed', async () => {
     install(snapshot({ placement: placement({ models: withRow('translation', { onDrive: false }) }) }))
     renderPerformanceScreen()
     expect(await screen.findByText('Graphics card: chat 5.4 GB, of 24.2 GB.')).toBeInTheDocument()

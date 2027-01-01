@@ -228,7 +228,7 @@ export type CatalogRole = Exclude<ResidentModelRow['role'], 'chat'>
  * (`pickManifestForRole`, the rule the rows use). Every file of a model is written (`manifestFiles`: the weight, a
  * vision projector, a voice model's extra file), so its row reads `onDrive: true`; the rows check presence, never a
  * hash. An id or role with no catalog model throws, so a renamed catalog entry fails loudly instead of quietly
- * turning a row "not on this drive".
+ * turning a row "not installed".
  */
 export function withCatalogFiles(root: string, models: { chat?: string; roles?: readonly CatalogRole[] }): void {
   const manifests = discoverManifests(CATALOG_MANIFESTS).manifests.map((d) => d.manifest)
