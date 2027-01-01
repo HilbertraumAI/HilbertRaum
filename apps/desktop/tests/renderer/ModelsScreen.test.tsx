@@ -104,6 +104,21 @@ beforeEach(() => {
   __resetModelsScreenMemoryForTests()
 })
 
+// The sentence takes the place of the whole screen, so it comes into the page with its words: an alert, or a screen reader
+// is told nothing (#1093).
+describe('ModelsScreen — the first read of the models fails', () => {
+  it('says so in an alert', async () => {
+    stubModelsApi({
+      listModels: vi.fn(async (): Promise<ModelInfo[]> => {
+        throw new Error("Error invoking remote method 'models:list': Error: The drive did not answer.")
+      })
+    })
+    render(<ModelsScreen />)
+    expect(await screen.findByText(t('en', 'models.loadError', { error: 'The drive did not answer.' }))).toBeVisible()
+    expect(screen.getByRole('alert')).toHaveTextContent('The drive did not answer.')
+  })
+})
+
 describe('ModelsScreen — download gates (plan §6.1: explain WHY, policy vs Settings)', () => {
   it('disables Download and explains when the drive policy denies downloads', async () => {
     stub({ policy: policyStatus({ downloadsAllowed: false, settingOn: true }) })

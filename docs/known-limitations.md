@@ -4211,7 +4211,8 @@ inside the other silences the outer one.**
   into the page with its message in it, as the chat's does when its layout comes back, raises both with the role and none
   without it, so it keeps the role there. A screen whose first read is refused at once puts its message into the region a
   few milliseconds after it came, and without the role about two such openings in five raised nothing: since 0.2.0 a region
-  that has not stood for a quarter of a second takes the role together with its first message. The price of the shape without the role: UI Automation calls the region a
+  that has not stood for a quarter of a second takes the role together with its first message, and the AI Model screen's
+  "Could not load models" is such a region too. The price of the shape without the role: UI Automation calls the region a
   group instead of an alert, and someone who reads through the page no longer meets the word "alert" at the message. The
   lock screen and the create form, which kept the role always, have the same region since 0.2.0, so a start and a lock
   raise no empty alert any more. Measured in the built app on Electron 45: a wrong password, the same one again with the
