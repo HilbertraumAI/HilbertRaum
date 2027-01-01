@@ -301,9 +301,9 @@ export interface RuntimeSelectionDeps {
    * The walk still ends on the rung-4 mock, whose replies disclose that they are simulated.
    *
    * #372: ALSO fired when every rung failed and no GPU verdict was held at all — acceleration
-   * off, `gpuAutoDisabled` already persisted, or the GPU rung's failure was a bind race — so
-   * the model is named whatever the cause ("could not be loaded on this computer" stays
-   * accurate); `onGpuFailure` never fires on that path. And fired AGAIN, without any rung
+   * off, `gpuAutoDisabled` already persisted, or the GPU rung's failure was none of the card's (a bind
+   * race; #1102: the engine was refused the model's file) — so the model is named whatever the cause
+   * ("could not be loaded on this computer" stays accurate); `onGpuFailure` never fires on that path. And fired AGAIN, without any rung
    * spawned, on every later start of a model this session already latched as unloadable
    * ({@link modelLoadLatchReason}) — the user is told once more why the replies are simulated.
    */
@@ -632,7 +632,11 @@ class LadderRuntime implements ModelRuntime {
           // failure persists `gpuAutoDisabled`.
           // #312: hold the rest for the forced-CPU control below; persisting here would
           // blame the device for a model that cannot be loaded anywhere on this machine.
-          if (!isBindRaceError(reason)) pendingGpuFailure = { reason, signature: failureSignature(reason) }
+          // #1102: nor is an engine that was refused the model's file (a second short hold in a row, or "access
+          // denied" from a scanner): a processor rung that gets the file a moment later proves nothing against the card.
+          if (!isBindRaceError(reason) && !engineWasRefusedModelFile(reason)) {
+            pendingGpuFailure = { reason, signature: failureSignature(reason) }
+          }
         } else {
           // #312: the control's own failure — its class is what decides the held verdict.
           cpuSignature = failureSignature(reason)
@@ -841,8 +845,8 @@ class LadderRuntime implements ModelRuntime {
       pendingGpuFailure = null
     } else if (lastEvidence !== null) {
       // #372: no GPU verdict was held — acceleration is off, `gpuAutoDisabled` is already
-      // persisted (no GPU rung ran), or the GPU rung's failure was a bind race (REL-1, never
-      // held). There is no device comparison to make and nothing to persist; the model is
+      // persisted (no GPU rung ran), or the GPU rung's failure was a bind race (REL-1) or a refused
+      // model file (#1102), never held. There is no device comparison to make and nothing to persist; the model is
       // still the thing that could not be loaded on this computer, so name it. The latch
       // needs a recognised failure class (never a bind race): a transient port collision on
       // the last rung fires the notice but must not exile the model for the session.

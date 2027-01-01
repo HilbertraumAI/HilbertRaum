@@ -4452,7 +4452,8 @@ machine's own evidence, never llama.cpp's vocabulary**: a VRAM allocation failur
 separate them — while the control probe does, and for free (a VRAM fault means the CPU rung
 succeeds, so the GPU is still blamed). It also survives a runtime-pin bump that drops an
 architecture. An unrecognised shape yields `null`, which the conservative fallback above reads as
-a device fault. Bind races (REL-1, §5.5) are still excluded before any of this.
+a device fault. Bind races (REL-1, §5.5) are still excluded before any of this. So is, since #1102, a rung
+whose engine was refused the model's file on Windows ("Engine load failures" §17).
 
 **#515 amendment (2026-09-27): the tail line is the first ERROR line, timestamp stripped, and the
 log is uncoloured.** The rule above compared the **last** tail line, and on real llama-server output
@@ -6126,6 +6127,16 @@ on NVMe; the engine ends with exit code 1 each time):
   whose engine was refused a file the app can read gives that rung one more attempt, once per walk. It starts
   when the hold is over. When only the engine is refused, for good, it fails again and that counts as it always
   did. macOS and Linux have no sharing violation, so there a "Permission denied" is a denial at once.
+- **A rung that was refused the model's file proves nothing about the graphics card** (2027-01-01). Two short holds
+  in a row used up the extra attempt, so the first rung counted as failed. When the processor rung then
+  started, that failure was stored against the card (`gpuAutoDisabled`) and the card stayed off until "Try GPU
+  again". Such a rung is no longer held for the processor's answer (§5.2 of the GPU record, #312). There are no more
+  attempts than before. That start runs on the processor, without a notice, and the next one is on the card. When
+  every rung is refused, the model is named as before.
+- **"Access denied" stays a denial.** A security program can answer with a denied permission (EPERM) where
+  another holds the file. One read cannot tell that from a user who may not read the file, so the walk goes on and
+  nothing says "try again in a minute". When the access comes back between two rungs, the rule above keeps the card.
+  When it lasts for the whole start, the model is named and not tried again until "Verify checksum" or a restart.
 - **Before the ladder.** The check before a start and "Verify checksum" answer a held file with the same
   sentence and any other read error with `main.models.startDamaged` (the log gets the code, no text gets the
   path). A model checked earlier is not read by that check, so its files are looked at once more before the

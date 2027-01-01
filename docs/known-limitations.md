@@ -5686,6 +5686,11 @@ The AI engine:
   takes hold of only after its check keeps the packs off until the pack set changes or the app restarts. And
   when an earlier version switched the graphics card off because the engine's program file itself was held, "Try
   GPU again" is still needed once; after a held library of the engine the card is switched on again by itself.
+- **Two cases of a held chat model file are not recognised** (#1102; not run with a real security program). When two
+  short holds in a row meet one start, the model runs on the processor, without a notice, until it is started again;
+  then it is on the graphics card. And when a security program answers "access denied" instead of holding the
+  file, the app cannot tell that from a file this user may not read. If it lasts for the whole start, the app says
+  that the model could not be loaded, and does not try it again until "Verify checksum" or a restart.
 - **A held file of the search model is not named** (#1102). While another program (an antivirus scan, a backup) holds
   that file at the moment the model starts, the app says that the search model ran into a problem, and "Try again". An
   audio import whose voice model is held says that the AI engine could not read one of its files. Reranking says

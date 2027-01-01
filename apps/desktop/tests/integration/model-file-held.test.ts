@@ -277,6 +277,36 @@ describe('an engine that could not open a file the app can read now gets one mor
     expect(h.modelLoadFailures).toEqual([])
   })
 
+  // Once, and no oftener: a second hold on the same rung leaves that rung failed, and the walk goes on to the processor. What
+  // failed there is the file, not the card, so the next start is on the card again. So is a scanner that answers "access
+  // denied" for a moment, which the app cannot tell from a user who may not read the file.
+  it.each<[string, number, string | null]>([
+    ['two short holds in a row', 2, null],
+    ['"access denied" for a moment', 1, 'EPERM']
+  ])('%s: this start runs on the processor, and the card is not given up', async (_what, refusals, fault) => {
+    onPlatform('win32')
+    const { file, opts } = drive()
+    if (fault) faults.byPath.set(file, fault)
+    const h = ladderHarness({
+      failFirst: refusals,
+      failMessage: DENIED,
+      probe: [RTX],
+      latchGpuFailures: true,
+      onStart: (index) => {
+        if (index === refusals) faults.byPath.clear()
+      }
+    })
+    const first = h.factory(opts)
+    expect(await outcome(first.start())).toBe('done')
+    expect(first.backend).toBe('cpu')
+    expect(h.calls).toHaveLength(refusals + 1)
+    expect(h.failures).toEqual([]) // no `gpuAutoDisabled`
+    expect(h.modelLoadFailures).toEqual([])
+    const second = h.factory(opts)
+    expect(await outcome(second.start())).toBe('done')
+    expect(second.backend).toBe('gpu')
+  })
+
   it.each<[NodeJS.Platform, number]>([
     ['win32', 4], // rung 1 twice, then the two processor rungs
     ['linux', 3] // no sharing violation exists there: no extra attempt
