@@ -63,7 +63,8 @@ export function registerLocalApiIpc(ctx: AppContext): void {
       const token = getOrCreateToken(ctx.db)
       await clipboard.writeText(token)
       const timer = setTimeout(() => void clearClipboardIfStill(token), CLIPBOARD_CLEAR_MS)
-      // Never hold quit open for the clear — an exiting app takes its clipboard copy with it.
+      // Never hold quit open for the clear. A key copied less than a minute before the app quits then stays on the
+      // Windows clipboard (architecture.md DEP-11 §4).
       timer.unref?.()
       return true
     } catch {

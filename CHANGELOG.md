@@ -263,6 +263,9 @@ does work in 0.1.67 is told in its own section below. The ten entries about it s
   only below the whole list of models, so after **Start download** or **Use this model** nothing seemed to happen, for
   example when the drive did not have enough free space or the model's file was damaged. It now stands on the model's
   card, right below its buttons.
+- **On Windows, the window no longer freezes while the app checks a model's file,** for example after a download or with
+  **Check all model files**. It stood still for up to two seconds at a time. The check is also faster: about three times in
+  our measurement.
 
 ### Security
 

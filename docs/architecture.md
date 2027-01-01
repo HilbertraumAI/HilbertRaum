@@ -17817,13 +17817,19 @@ the history of that figure.
 - **Fuses by behaviour:** `ELECTRON_RUN_AS_NODE`, `NODE_OPTIONS` and `--inspect` have no effect; one changed byte in
   `app.asar` ends the app.
 - **Suites under Electron 45.8.3's Node** (vault, `node:sqlite`, crypto and the update verifier): 160 files, 8,144
-  passed, 72 skipped, 2 failed. One is `sqlite-schema-floor.test.ts` W2 (a), which reads the frozen `floor.json` (it
-  names 43.10.1 until the owner agrees). The other is a release tool that opens a key format BoringSSL does not know
+  passed, 72 skipped, 2 failed. One was `sqlite-schema-floor.test.ts` W2 (a): at that run the frozen `floor.json` still
+  named 43.10.1; it names 45.8.3 since. The other is a release tool that opens a key format BoringSSL does not know
   (`release-tooling-signer.test.ts`, the same on 43.10.1's Node; the tool runs on plain Node). The update verifier's
   vectors all pass. Five more suites of release tools were left out, since the tools run on plain Node; one of them
   opened Electron as a program and hung.
 - The real-Electron tests (menu, close guard, evidence-pack PDF, file removal): 47 passed, 2 skipped.
 - Norton held each new exe for about 50 seconds at its first start.
+- **The checksum of a model's file no longer freezes the window on Windows.** `sha256File` reads a file as a stream of
+  64 KB pieces. Measured in Electron's main process (the stock binaries, a new 1 GB file on an internal NVMe disk, two
+  passes each): 43.10.1 read 71 and 81 MB/s and stood still for up to 2,039 and 1,665 ms at a time; 45.8.3 read 278 and
+  269 MB/s, its longest standstill 13 ms. The same on both as plain Node (`ELECTRON_RUN_AS_NODE`). On 43 one reused buffer was fast, so
+  the cost was the new buffer for each piece; why is not known. Measure it again at every Electron bump. Not measured:
+  macOS, and a file of a real model's size. Linux did not stand still on 43 either.
 
 ### §4 Not measured, and open
 
