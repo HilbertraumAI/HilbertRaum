@@ -299,11 +299,11 @@ describe('ReviewScreen — whole-document honesty wording (spec §11.4/§13.3, e
     'review.item.wholeDocDerived',
     'review.source.kind.whole_document_provenance'
   ] as const
-  it.each<[string, CoverageInfo, string[], MessageKey]>([
-    ['one long document, read in parts', { mode: 'capped', chunksCovered: 40, chunksTotal: 40, truncated: true }, ['d1', 'd1'], 'review.evidence.captionBeginning'],
-    ['one long document, from its deep index', { mode: 'tree', treeStatus: 'ready', chunksCovered: 40, chunksTotal: 40, truncated: true }, ['d1', 'd1'], 'review.evidence.captionBeginning'],
-    ['two versions, a shortened list of changes', { mode: 'capped', chunksCovered: 80, chunksTotal: 80, truncated: true }, ['d1', 'd2'], 'review.evidence.captionBeginningSeveral']
-  ])('an answer that covers only the beginning says so and claims no whole-document analysis: %s (#1154)', async (_what, coverageSnapshot, documentIds, caption) => {
+  it.each<[string, CoverageInfo, string[], MessageKey, string]>([
+    ['one long document, read in parts', { mode: 'capped', chunksCovered: 40, chunksTotal: 40, truncated: true }, ['d1', 'd1'], 'review.evidence.captionBeginning', 'Covers the beginning of the document'],
+    ['one long document, from its deep index', { mode: 'tree', treeStatus: 'ready', chunksCovered: 40, chunksTotal: 40, truncated: true }, ['d1', 'd1'], 'review.evidence.captionBeginning', 'Covers the beginning of the document — it was too large to read in full'],
+    ['two versions, a shortened list of changes', { mode: 'capped', chunksCovered: 80, chunksTotal: 80, truncated: true }, ['d1', 'd2'], 'review.evidence.captionBeginningSeveral', 'Does not fully cover all of the documents']
+  ])('an answer that covers only the beginning says so and claims no whole-document analysis: %s (#1154)', async (_what, coverageSnapshot, documentIds, caption, label) => {
     const [source] = wholeDocDetail().sources
     await renderReview({
       detail: makeDetail({ coverageSnapshot, sources: documentIds.map((documentId, i) => ({ ...source!, key: `p${i}`, documentId })) })
@@ -313,6 +313,8 @@ describe('ReviewScreen — whole-document honesty wording (spec §11.4/§13.3, e
     expect(screen.getByText(t('en', caption))).toBeInTheDocument()
     expect(screen.getAllByText(t('en', 'review.item.sectionsDerived'))).toHaveLength(2)
     expect(screen.getAllByText(t('en', 'review.source.kind.document_section'))).toHaveLength(2)
+    // The review's summary shows the label that stands under the answer in the chat.
+    expect(within(await openSummary()).getByText(label)).toBeInTheDocument()
   })
 
   // Two documents compared by reading both: the sources are the excerpts the model got, so what the pane says of them stays true.

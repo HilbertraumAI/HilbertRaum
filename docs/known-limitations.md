@@ -1345,10 +1345,16 @@ password recovery — are documented in
   - on every system, another program can swap a folder for a link between two steps of a delete;
   - a link that a network server follows by itself arrives as a plain folder, and its content is deleted as such;
   - a Windows junction whose target is named by its volume and is gone looks like "nothing there" to the app: an engine
-    folder that holds one is not removed by the asynchronous `rm`. At the installer's temporary names `<os>.new` and
-    `<os>.old` it no longer stops an engine install. At the name of an engine folder itself (`<os>`, its `cpu`, or
-    `<os>@<version>` and its `.download`) it still does (by reading, not seen in a run), until it is removed by hand with
-    `rmdir`.
+    folder that holds one is not removed by the asynchronous `rm`, and the next engine install then says that files are in
+    use, until somebody removes the junction by hand with `rmdir`. At the names the installer uses itself (`<os>`, its
+    `cpu`, `<os>@<version>` and their temporary folders) no dead link stops an install, but for one at `cpu` when
+    `<os>` is itself a link that works: nothing is removed through a link;
+  - an engine install removes a dead link at those names. Dead is a link for whose target the system answers "no such file
+    or folder": the folder is gone, its disk is not connected, or the link names a drive letter that this computer does
+    not have (a link on a stick that names the stick by its letter, on another computer); on Windows also a junction whose
+    target is a file now (the file stays). At `<os>` and its `cpu` the link goes before the download, so it is gone also
+    when the install then fails or is cancelled; the app's log says so. With any other answer, such as "access denied",
+    the link stays and the install stops there as before. HilbertRaum makes no such links itself.
 - Sidecar port selection has a small TOCTOU window between `findFreePort()` and the spawn.
   `LlamaServer.start` retries a bind-class immediate exit ONCE on a fresh port (REL-1), and a
   transient bind race no longer arms the embedder/reranker start-latch (F4/F7) — so a single port
@@ -3131,7 +3137,7 @@ _The **`audit §N.M`** citations in the skills/extraction residuals below refer 
   later, and a processor with AVX2: one without it cannot run it. The first recording fails, and
   from then on the app says why, #1079, `architecture.md` "Engine load failures" §18). The
   Windows build needs AVX2 too, and there the app reports only its generic transcription failure,
-  each time (read from the program and the code, not run). On any other computer (an Intel Mac,
+  each time (measured with a stand-in for such a processor, not on one; why it is left: the same §18). On any other computer (an Intel Mac,
   Linux arm64) audio import fails friendly unless a
   DIY drive carries a copy compiled from the pinned tag (see `drive-layout.md`). Since #527
   the app says this rather than blaming the speech model. The import failure reads "not
@@ -3398,6 +3404,10 @@ _The **`audit §N.M`** citations in the skills/extraction residuals below refer 
   extractor missed (bad OCR, unsupported regions, capped coverage) is invisible to both the
   answer and the pack — the coverage section states the recorded breadth honestly, nothing
   more.
+- **A comparison that lists only additions or only removals still speaks of one document.** The sources of such an
+  answer all come from one of the two documents, and the app counts the documents by the sources. So the label under the
+  answer, the review, the pack and a saved conversation say "the whole document" or "the beginning of the document".
+  A comparison with sources from both documents says "all of the documents" (`rag-design.md` §14.4).
 - **Freshness compares stored hashes — it cannot see edits the workspace never learned
   about.** The Phase-4 freshness check (review open, export) compares the review's
   snapshotted `documents.sha256` against the CURRENT stored hash — deliberately no
@@ -5686,10 +5696,17 @@ The AI engine:
   takes hold of only after its check keeps the packs off until the pack set changes or the app restarts. And
   when an earlier version switched the graphics card off because the engine's program file itself was held, "Try
   GPU again" is still needed once; after a held library of the engine the card is switched on again by itself.
-- **A held file of a model other than the chat model is not recognised** (#1102; the chat model's start is
-  fixed). While another program holds the file of the search, reranking, translation, image or voice model at the
-  moment that model starts, the app says that it could not start, as for a broken file. For search, reranking and
-  translation that stays so until "Check all model files" or a restart (read from the code, not run).
+- **Two cases of a held chat model file are not recognised** (#1102; not run with a real security program). When two
+  short holds in a row meet one start, the model runs on the processor, without a notice, until it is started again;
+  then it is on the graphics card. And when a security program answers "access denied" instead of holding the
+  file, the app cannot tell that from a file this user may not read. If it lasts for the whole start, the app says
+  that the model could not be loaded, and does not try it again until "Verify checksum" or a restart.
+- **A held file of the search model is not named** (#1102). While another program (an antivirus scan, a backup) holds
+  that file at the moment the model starts, the app says that the search model ran into a problem, and "Try again". An
+  audio import whose voice model is held says that the AI engine could not read one of its files. Reranking says
+  nothing; the answer comes without it. Each works again at the next try. When two short holds
+  meet one start of such a model, or a security program answers "access denied" once, search stays off until "Check all
+  model files" or a lock, and reranking and translation run on the processor until the app restarts.
 - **On a PC whose engine has no separate CPU copy, four cases were not walked**: an interruption while
   that copy is carried over, a reinstall refused by the running model, the server a killed app leaves
   behind, and a held marker of that copy alone. The engine's own tests cover the states (the review of

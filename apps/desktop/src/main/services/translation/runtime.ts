@@ -9,6 +9,7 @@ import {
   type ProgramPath
 } from '../runtime/sidecar'
 import { isEngineCannotRunError, isEngineFilesUnreadableError } from '../runtime/engine-load'
+import { startHelperModel } from '../runtime/model-file-hold'
 import { RuntimeUnresponsiveError, isRuntimeUnresponsiveError } from '../runtime/llama'
 import { createPlacementParser } from '../runtime/placement'
 import { translationRanOnProcessor } from '../../../shared/runtime-status'
@@ -697,7 +698,7 @@ export class TranslationRuntime {
         if (!loaded) placement.onStderrData(text)
       }
     })
-    await server.start()
+    await startHelperModel(server, [this.opts.modelPath])
     loaded = true
     this.server = server
     // Record + report the observed outcome ONCE per successful cold start (issue #42 reopen).
@@ -785,6 +786,7 @@ export class TranslationRuntime {
       if (isBindRaceError(error.message)) throw error
       // #1012 code review: an engine file the pre-spawn check could not read just now is as transient
       // as a bind race — rethrown raw, no CPU fallback, no latch; the next translate reads the files again.
+      // #1102: so is the model's own file, held by another program.
       if (isEngineFilesUnreadableError(error)) throw error
       // #530: the OS refused to start the program — not a device fault (no GPU-fallback latch,
       // no CPU retry: the same program is refused again). Latched like any load fault; the

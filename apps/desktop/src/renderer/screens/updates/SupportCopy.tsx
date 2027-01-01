@@ -21,11 +21,25 @@ import type { SupportReferenceCode } from '@shared/updates/support-reference'
 
 let pending = false
 const listeners = new Set<() => void>()
+const tell = (): void => listeners.forEach((listener) => listener())
+
+/** What a call waits before a screen says why its import is held (#1092 item 1): on a fast disk it answers within some 20 ms,
+ *  so the text, shown at once, came and went as a flicker. */
+const WAITED_MS = 300
+let waited = false
+let waiting: ReturnType<typeof setTimeout> | undefined
 
 function setPending(next: boolean): void {
   if (pending === next) return
   pending = next
-  for (const listener of listeners) listener()
+  waited = false
+  clearTimeout(waiting)
+  if (next)
+    waiting = setTimeout(() => {
+      waited = true
+      tell()
+    }, WAITED_MS)
+  tell()
 }
 
 function subscribe(listener: () => void): () => void {
@@ -36,6 +50,7 @@ function subscribe(listener: () => void): () => void {
 }
 
 const isPending = (): boolean => pending
+const hasWaited = (): boolean => waited
 
 /** The copy buttons in the page, in the order they came: what each is for, its line, what shows a result there (#1093). */
 interface CopyPlace {
@@ -51,6 +66,11 @@ const inSight = ({ line }: CopyPlace): boolean => line.current?.closest('[aria-h
 /** True while a `updates:supportDetails` call of this window has not answered (record §3.5, §3.7). */
 export function useSupportCopyPending(): boolean {
   return useSyncExternalStore(subscribe, isPending, isPending)
+}
+
+/** True once that call has waited `WAITED_MS`: from then on the drive check's text says why the import is held. */
+export function useSupportCopyWaited(): boolean {
+  return useSyncExternalStore(subscribe, hasWaited, hasWaited)
 }
 
 /**

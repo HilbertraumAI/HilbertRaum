@@ -168,6 +168,11 @@ with the new key `main.engine.filesUnreadable`:
   opens the AI Model screen, where the model can be started again);
 - `VisionErrorCode` gained `'filesUnreadable'` (round 5; the renderer maps it to the same key, and an
   unknown code still falls back to `runtimeFailed`).
+
+#1102, a model's own file that another program holds (`architecture.md` "Engine load failures" §17):
+`TranslateErrorCode` and `VisionErrorCode` gained `'modelFileHeld'`, which the renderer maps to
+`main.models.fileHeld`. A document translation task and a dictation fail with that key's text, for the task a
+friendly task error. No stored row text was added: an audio import stores `main.engine.filesUnreadable` then.
 #634 (`rag-design.md` §12.4 "#634 amendment"): `documents.error_message` gained three
 persist-canonical English values for a search-model failure — `main.ingest.searchModelTimeout`,
 `…searchModelCannotStart`, `…searchModelFailed` (exact match, display-map translated) — and a lock
@@ -3527,7 +3532,8 @@ AS-BUILT shapes; P5 was renderer/i18n-only — no shared-shape changes.
   whole-doc/WEAK). Since #1154 it has a fourth class, `beginning`: a whole-document answer whose stored
   coverage is `truncated`. The same module holds `coversOnlyBeginning`, `namesSeveralDocuments` and
   `evidenceSourceClaim` (a source's stored kind, or `document_section` for such an answer); the pack, the
-  review screen and the chat's source list read these, and nothing about them is stored.
+  review screen and the chat's source list read these, and nothing about them is stored. `citesSeveralDocuments`
+  asks the same of an answer's citations, for the label under it in the chat.
 ✅ **Pack model (`main/services/evidence-pack/pack-model.ts`, pure):**
   `resolveEvidencePackOptions(raw)` (untrusted-boundary resolver — literal booleans only,
   unknown keys dropped, language kept only when `isPackLanguage` ('en'/'de'), else 'en') and

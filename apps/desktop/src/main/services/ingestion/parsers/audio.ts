@@ -226,6 +226,7 @@ export const AudioParser: DocumentParser = {
       // #530: the OS refused to start the voice engine — "re-index to try again" would not help.
       if (isEngineCannotRunError(err)) throw new Error(AUDIO_ENGINE_CANNOT_RUN_MESSAGE)
       // #1012 code review round 4: a file of the voice engine could not be read just now — "try again in a minute".
+      // #1102: the voice model's own file reads the same here: a row's text is a stored, fixed set (persisted-messages.ts).
       if (isEngineFilesUnreadableError(err)) throw new Error(AUDIO_ENGINE_FILES_UNREADABLE_MESSAGE)
       // #869: refused before it started — moving the model to an ASCII path fixes it, a re-index alone would not.
       if (isWhisperPathError(err)) throw new Error(AUDIO_MODEL_PATH_UNSUPPORTED_MESSAGE)

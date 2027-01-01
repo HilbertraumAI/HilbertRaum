@@ -13,7 +13,7 @@ import type {
 } from '@shared/updates/import-types'
 import { OfferButton, ReadyOffer, continueLabel, continueOffer, goBackVersion, readyOfferVersion } from './ReadyOffer'
 import { RestartDialog, shownInPage, type RestartQuestion } from './RestartDialog'
-import { HELD_BUTTON_CLASS, isKit, useSupportCopyPending } from './SupportCopy'
+import { HELD_BUTTON_CLASS, isKit, useSupportCopyPending, useSupportCopyWaited } from './SupportCopy'
 import { StatusRegion, type Said } from './StatusRegion'
 import { UpdateNotice } from './UpdateNotice'
 import {
@@ -69,8 +69,8 @@ import {
 //
 // While a "Copy update details for support" call of this window has not answered (T6.10a, `SupportCopy.tsx`), main
 // answers an import or a discard `busy`: the import button, the old-file question's "Use this file anyway" and "Don't
-// install this update" are disabled, and the drive check's text says why, once, beside the first of them on screen
-// (record §3.5 "A second `importFile` while one runs", §3.7; T6.5 rulings Q7).
+// install this update" are disabled, and once the call has waited 300 ms the drive check's text says why, once, beside
+// the first of them on screen (record §3.5 "A second `importFile` while one runs", §3.7; T6.5 rulings Q7).
 //
 // "Restart and update" (app-update T7.1 part C; docs/app-updates.md §5.4 "PR-7b's hand-off values", §5.7 "Where the
 // offers show", §3.7): the offer (`ReadyOffer.tsx`) stands in the prepared update's card, and on the start-failure card
@@ -734,6 +734,7 @@ export function ImportControl({
   const i18n = useT()
   const { t } = i18n
   const copyPending = useSupportCopyPending()
+  const copyWaited = useSupportCopyWaited()
   const { status, calling, stopping, outcome } = updates
   // The generic failure names the import ("Installing an update from a file isn't possible right now."): a notice slot's
   // hand-off box, which has no import, shows none (a hand-off call's own failure is its line `updates.restart.failed`).
@@ -982,14 +983,14 @@ export function ImportControl({
   }
 
   const failedLine = failed ? <Line text={t('updates.run.failed')} /> : null
-  // Beside the import button or "Use this file anyway" while a copy call of this window has not answered (T6.10a).
+  // Beside the import button or "Use this file anyway" once a copy call of this window has waited (T6.10a; #1092).
   const pendingLine =
-    copyPending && front && run === null && offered ? <Line text={t('updates.drive.sweeping')} /> : null
-  // "Restart and update" under this control (`offer`): the drive check's text under it while a copy call is pending,
+    copyWaited && front && run === null && offered ? <Line text={t('updates.drive.sweeping')} /> : null
+  // "Restart and update" under this control (`offer`): the drive check's text under it once a copy call has waited,
   // where no control above shows that text (a line in the import button's place, T7.1 part C).
   const offerPendingLine =
     status !== null &&
-    copyPending &&
+    copyWaited &&
     front &&
     status.drive.kind === 'prepared' &&
     !status.drive.inProgress &&
@@ -1321,6 +1322,7 @@ export function StagedUpdateCard({ updates }: { updates: UpdateImport }): JSX.El
   const i18n = useT()
   const { t, lang } = i18n
   const copyPending = useSupportCopyPending()
+  const copyWaited = useSupportCopyWaited()
   const discardHintId = useId()
   // The card, and its offer, each when it leaves with the focus on a control inside it ("What you can do", "Don't install
   // this update", which keeps the focus while it is disabled) while the screen stays: kind 1 removed the prepared update,
@@ -1341,9 +1343,9 @@ export function StagedUpdateCard({ updates }: { updates: UpdateImport }): JSX.El
   // Main would answer a discard `busy` while a hand-off goes (token.json `busy`, T7.1 part C).
   const busy = updates.calling !== null || runGoing(status) || status.handoff !== null || drive.sweeping || copyPending
   const kit = isKit(status)
-  // While a copy call of this window has not answered (T6.10a), the drive check's text stands here only when the import
+  // Once a copy call of this window has waited (T6.10a; #1092), the drive check's text stands here only when the import
   // control above, which every place renders first, shows it nowhere: none of its own controls is on screen.
-  const pendingHere = copyPending && !drive.inProgress && !sweepingTextAbove(updates, status, i18n)
+  const pendingHere = copyWaited && !drive.inProgress && !sweepingTextAbove(updates, status, i18n)
   return (
     <section ref={cardRef} className="card">
       <h2>{t('updates.staged.title')}</h2>

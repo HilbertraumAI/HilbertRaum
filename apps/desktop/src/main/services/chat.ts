@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { t } from '../../shared/i18n'
 import { persistedMessageKey } from '../../shared/persisted-messages'
+import { citesSeveralDocuments } from '../../shared/evidence-review'
 import { type Db, prepareCached } from './db'
 import {
   SEARCH_MARK_END,
@@ -1448,14 +1449,15 @@ const ENDED_EARLY_REASONS: Record<EndedEarly, string> = {
  * deep index, and the file, which is passed on, states only what is known. The badge's depth (`tier`)
  * has no line: only a document summary stores one, never an answer. Counts and modes only, never content.
  */
-function coverageNote(coverage: CoverageInfo): string | null {
+function coverageNote(coverage: CoverageInfo, severalDocuments: boolean): string | null {
   const { mode, treeStatus, chunksCovered, chunksTotal, truncated } = coverage
   const sections = `${chunksCovered} of ${chunksTotal} section(s)`
   if (mode === 'relevance') {
     return chunksTotal > 0 ? `based on ${sections}` : 'based on the most relevant passages, not the whole document'
   }
   if (mode === 'capped') {
-    return truncated ? 'covers only the beginning of the document' : 'covers the whole document'
+    if (!truncated) return severalDocuments ? 'fully covers all of the documents' : 'covers the whole document'
+    return severalDocuments ? 'does not fully cover all of the documents' : 'covers only the beginning of the document'
   }
   if (mode === 'extract') {
     const unparsed = coverage.unparsedChunks ?? 0
@@ -1530,7 +1532,7 @@ export function exportTranscript(db: Db, conversationId: string): { title: strin
         }
       }
       // Inside the citations block, like the badge: an answer that cites nothing shows none.
-      const reach = m.coverage ? coverageNote(m.coverage) : null
+      const reach = m.coverage ? coverageNote(m.coverage, citesSeveralDocuments(m.citations)) : null
       if (reach !== null) note(reach)
     }
     // Knowledge packs (#301 P4, findings M6/M7): what happened to every pack this ask selected —

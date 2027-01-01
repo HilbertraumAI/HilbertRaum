@@ -9,7 +9,7 @@ import type {
 } from '@shared/types'
 import type { AnswerSpeed } from '@shared/ipc'
 import type { UiLanguage } from '@shared/i18n'
-import { isListingCoverage, isReviewEligible } from '@shared/evidence-review'
+import { citesSeveralDocuments, isListingCoverage, isReviewEligible } from '@shared/evidence-review'
 import { formatAnswerSpeed } from './answerSpeed'
 import { MessageActions } from './MessageActions'
 import { SourcesDisclosure } from './SourcesDisclosure'
@@ -484,6 +484,7 @@ const MessageBlock = memo(function MessageBlock({
                 byte-identically to before; only a turn that recorded richer coverage shows it. */}
             <CoverageMeter
               coverage={m.coverage ?? { mode: 'relevance', chunksCovered: 0, chunksTotal: 0 }}
+              severalDocuments={citesSeveralDocuments(m.citations)}
             />
           </>
         )}

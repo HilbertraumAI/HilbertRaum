@@ -30,10 +30,10 @@ afterEach(() => {
   assertNoUnexpectedApiCalls()
 })
 
-function meter(coverage: CoverageInfo): JSX.Element {
+function meter(coverage: CoverageInfo, severalDocuments?: boolean): JSX.Element {
   return (
     <I18nProvider>
-      <CoverageMeter coverage={coverage} />
+      <CoverageMeter coverage={coverage} severalDocuments={severalDocuments} />
     </I18nProvider>
   )
 }
@@ -44,26 +44,28 @@ function meter(coverage: CoverageInfo): JSX.Element {
 describe('CoverageMeter — the saved conversation follows it (#1019)', () => {
   const MODES: Record<CoverageMode, true> = { relevance: true, capped: true, extract: true, tree: true }
 
-  it('each badge text has its one line in the file, over every mode, index state and count', () => {
-    const answers: CoverageInfo[] = []
+  it('each badge text has its one line in the file, over every mode, index state, count and number of documents', () => {
+    const answers: Array<{ coverage: CoverageInfo; documents: string[] }> = []
     for (const mode of Object.keys(MODES) as CoverageMode[])
       for (const treeStatus of ['ready', 'building'] as const)
         for (const [chunksCovered, chunksTotal] of [[0, 0], [0, 9], [8, 9], [9, 9]])
           for (const truncated of [false, true])
             for (const unparsedChunks of [0, 3])
               for (const fullyChunked of [false, true])
-                answers.push({ mode, treeStatus, chunksCovered, chunksTotal, truncated, unparsedChunks, fullyChunked })
+                for (const documents of [['d1'], ['d1', 'd2']])
+                  answers.push({ coverage: { mode, treeStatus, chunksCovered, chunksTotal, truncated, unparsedChunks, fullyChunked }, documents })
     const db = openFreshDb('coverage')
     const conv = createConversation(db, {})
-    for (const coverage of answers) {
-      appendMessage(db, { conversationId: conv.id, role: 'assistant', content: 'a', citations: makeCitations(1), coverage })
+    for (const { coverage, documents } of answers) {
+      const citations = makeCitations(documents.length, (i) => ({ documentId: documents[i] }))
+      appendMessage(db, { conversationId: conv.id, role: 'assistant', content: 'a', citations, coverage })
     }
     const notes = exportTranscript(db, conv.id).markdown.split('\n').filter((l) => l.startsWith('Note: '))
     expect(notes).toHaveLength(answers.length)
 
     const pairs = new Map<string, readonly [badge: string, note: string]>()
-    answers.forEach((coverage, i) => {
-      const badge = renderToStaticMarkup(meter(coverage)).replace(/<[^>]+>/g, '')
+    answers.forEach(({ coverage, documents }, i) => {
+      const badge = renderToStaticMarkup(meter(coverage, documents.length > 1)).replace(/<[^>]+>/g, '')
       pairs.set(`${badge} | ${notes[i]}`, [badge, notes[i]])
     })
     const all = [...pairs.values()]
@@ -216,6 +218,29 @@ describe('Transcript — a grounded answer is labelled relevance-based', () => {
     renderTranscript({ messages: [answer] })
     expect(screen.getByText(t('en', 'coverage.extract.whole', { scanned: 213 }))).toBeInTheDocument()
     expect(screen.queryByText(t('en', 'coverage.relevance'))).not.toBeInTheDocument()
+  })
+
+  // Under an answer that compares two documents, "the document" would name one of the two. They are told apart by their
+  // stored ids, because two versions often share a title. The rows are the coverage the app stores for a shortened and
+  // for a complete list of changes, for two documents read side by side, and for one document.
+  it.each<[string, 'en' | 'de', Partial<CoverageInfo>, [string, string], string]>([
+    ['a shortened list of changes', 'en', { chunksCovered: 80, chunksTotal: 80 }, ['d1', 'd2'], 'Does not fully cover all of the documents'],
+    ['two documents, one of them cut', 'de', { chunksCovered: 3, chunksTotal: 9, labelledExcerpts: true }, ['d1', 'd2'], 'Deckt nicht alle Dokumente vollständig ab'],
+    ['a complete list of changes', 'en', { chunksCovered: 80, chunksTotal: 80, truncated: false }, ['d1', 'd2'], 'Fully covers all of the documents'],
+    ['one long document', 'en', { chunksCovered: 40, chunksTotal: 40 }, ['d1', 'd1'], 'Covers the beginning of the document']
+  ])('the label names one document only when the sources are from one: %s (%s)', (_what, lang, coverage, ids, label) => {
+    renderTranscript(
+      {
+        messages: [
+          makeMessage({
+            citations: makeCitations(2, (i) => ({ sourceTitle: 'contract.pdf', documentId: ids[i] })),
+            coverage: { mode: 'capped', chunksCovered: 0, chunksTotal: 0, truncated: true, ...coverage }
+          })
+        ]
+      },
+      lang
+    )
+    expect(document.querySelector('.coverage-meter')).toHaveTextContent(label)
   })
 
   it('does not label a plain (citation-free) answer', () => {

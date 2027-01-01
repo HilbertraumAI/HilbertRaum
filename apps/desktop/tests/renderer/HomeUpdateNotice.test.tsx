@@ -16,6 +16,7 @@ import { deferred } from '../helpers/deferred'
 import { renderHome, stubHomeApi } from '../helpers/home-screen'
 import { DESKTOP_ROOT } from '../helpers/repo-files'
 import { MAY_SHOW_STANDING, outcomeOf, preparedDrive, readyDrive, standingStatus, updatesStatus, type NoticeStanding } from '../helpers/status'
+import { copyCallWaited } from '../helpers/support-copy'
 
 // Home's update notice slot (app-update T6.4b; copy deck §3.3; docs/app-updates.md §5.7 "One notice at a time", §8.4
 // "Where the notices show"): the reminders, and once per start the sweep's notice (code 29); never code 33, which is
@@ -545,6 +546,7 @@ describe('Home — Copy update details for support (app-update T6.10a)', () => {
     await user.click(button)
     // T6.9b F1a (ruling G3): the pressed button keeps the focus: marked disabled, not `disabled`.
     expect(button).toHaveAttribute('aria-disabled', 'true')
+    await copyCallWaited()
     expect(screen.queryByText(SWEEPING)).not.toBeInTheDocument()
 
     held.resolve(DETAILS)

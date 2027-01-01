@@ -1,4 +1,5 @@
 import type {
+  Citation,
   CoverageInfo,
   EvidencePackLanguage,
   EvidencePackOptions,
@@ -103,6 +104,11 @@ export function namesSeveralDocuments(
   sources: ReadonlyArray<Pick<EvidenceSourceSnapshot, 'documentId' | 'documentTitle'>>
 ): boolean {
   return new Set(sources.map((source) => source.documentId ?? source.documentTitle)).size > 1
+}
+
+/** `namesSeveralDocuments` for the sources of an answer in the chat, which the review copies into its own. */
+export function citesSeveralDocuments(citations: ReadonlyArray<Pick<Citation, 'documentId' | 'sourceTitle'>>): boolean {
+  return namesSeveralDocuments(citations.map((c) => ({ documentId: c.documentId, documentTitle: c.sourceTitle })))
 }
 
 /** What one source is called: its stored kind, or a plain section of the document (`evidenceSourceClaim`). */
