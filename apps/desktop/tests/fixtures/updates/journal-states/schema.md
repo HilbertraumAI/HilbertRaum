@@ -265,6 +265,15 @@ the link's path for either start. Every `through` case of `before.home` and `bef
   first `mkdir` of that path until both instances have asked, then hands both on. The meeting has a timeout (5 s): an
   instance whose peer never asks is let go, and the row is skipped and counted with "no meeting", never passed and
   never failed. The expected end is the drive after both have ended.
+- `instances` with `sync: {"op": "put-back", "path", "until"}` (sh, command; record 5.5 "Lock, bash" (4), #1156): the
+  script started twice on the stale lock folder `path`. Stubs of `mv`, `mkdir` and `rm` first on `PATH` hold the two so
+  that instance 1 wins the takeover, and instance 2, which judged the same stale owner, renames instance 1's fresh
+  `owner` away before instance 1 has read it back. Instance 2 puts it back only `until: next-turn`: when instance 1 has
+  missed it and asks for the folder again; `until: marker`: when instance 1 has also looked again and left its marker
+  `seen.<pid>`; `until: third-takes` (`instances: 3`): when instance 3, started in the meantime, has looked twice, found
+  no owner and is about to rename the folder away, which it does when instance 1 first removes a name in the folder or
+  has ended. No case has `faults` or `park` beside it. Every step is the script's own, so a step that never comes (15 s
+  or more) fails the row; it is never skipped.
 
 A case asserts outcomes, never durations. A wait that must run out uses `budget 1` in `handoff.txt`; a case with a
 larger `budget` that runs out carries `needs: slow`.
@@ -282,10 +291,11 @@ larger `budget` that runs out carries `needs: slow`.
   field: the appended line is this text, one space, and `d="..."` (cmd: any bytes but CR, LF and `"` between the
   quotes) or `t=<YYYY-MM-DDTHH:MM:SSZ>` (sh, command). An entry may be `byTwin` (keys `cmd`, `sh`, `command`, or `bash`
   for both bash twins; `nAtLeast` is the least value of the bash line's `<n>`) or `anyOrder` (these lines, in either
-  order). No entry leaves a reading open. With `event.instances: 2`, `log` is `{"instances": {"one": [...], "other":
+  order). No entry leaves a reading open. With `event.instances`, `log` is `{"instances": {"one": [...], "other":
   {"anyOf": [[...], ...]}}}`: `one` the lines of the one instance that runs the apply, in order, each exactly once;
-  the other instance's lines are exactly one of the `anyOf` sequences; the lines of the two may interleave in the file,
-  each instance's own lines keep their order, and no other line is appended. `lastResult` and `started` are the
+  the other instance's lines (of three: those of the two others together) are exactly one of the `anyOf` sequences; the
+  lines of the instances may interleave in the file, each instance's own lines keep their order, and no other line is
+  appended. `lastResult` and `started` are the
   event's as a whole.
 - `lastResult`: the lines this run appends to `updates/last-result.txt`, in order (the same append form); `[]`: none.
 - The synced end's words (record `7aaead54`, `91156c9d`), which any closed list of log words or `last-result.txt` codes

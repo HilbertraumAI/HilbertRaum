@@ -854,6 +854,82 @@
           "rest": "unchanged"
         }
       }
+    },
+    {
+      "id": "lock-bash-two-instances-fresh-owner-put-back",
+      "why": "5.5 \"Lock, bash\" (4) (a live owner that this instance itself renamed into place in an earlier turn is its lock: its read-back missed it, since another instance, which had judged the same stale owner, held it until its put-back; it removes every seen.<pid>, and owner.<$$> must still stand in the folder; #1156); 5.5 \"Markers on the lock\". Two rule-1 resumes start at the same moment on a folder whose lock a killed instance left. The second renames the first one's fresh owner away before the first has read it back, and puts it back before the first looks again, which then finds its own owner: exactly one of the two runs the apply, and the other ends as lock-busy. Before #1156 both ended as lock-busy, every time, and nothing opened",
+      "twins": ["sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/launch-1":{"empty":true},"updates/applying/launch-2":{"empty":true},"updates/applying/apply.lock.d/owner":{"lines":["pid {pid.dead}","os {host.os}","boot {host.boot}","lstart Mon Nov 30 10:00:00 2026"],"eol":"lf"}}},
+      "event": {"start":"rule1","instances":2,"sync":{"op":"put-back","path":"updates/applying/apply.lock.d","until":"next-turn","note":"stubs of mv, mkdir and rm first on PATH hold the instances where the two names say, by files outside the drive, and hand every call on unchanged: instance 1 wins the takeover of the stale owner; instance 2 has judged the same owner before, renames instance 1's fresh owner away and puts it back once instance 1 has missed it and asks for the folder again"}},
+      "sameAs": "lock-bash-two-instances-one-stale-lock"
+    },
+    {
+      "id": "lock-bash-two-instances-fresh-owner-put-back-after-a-marker",
+      "why": "5.5 \"Lock, bash\" (4) (a live owner that this instance itself renamed into place in an earlier turn is its lock: its read-back missed it, since another instance, which had judged the same stale owner, held it until its put-back; it removes every seen.<pid>, and owner.<$$> must still stand in the folder; #1156); 5.5 \"Markers on the lock\". The same meeting, the put-back a little later: the first instance looks again before it, finds no owner, leaves its marker and waits its second; at its next look it finds its own owner: exactly one of the two runs the apply, and the other ends as lock-busy. Before #1156 both ended as lock-busy, every time, and nothing opened",
+      "twins": ["sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/launch-1":{"empty":true},"updates/applying/launch-2":{"empty":true},"updates/applying/apply.lock.d/owner":{"lines":["pid {pid.dead}","os {host.os}","boot {host.boot}","lstart Mon Nov 30 10:00:00 2026"],"eol":"lf"}}},
+      "event": {"start":"rule1","instances":2,"sync":{"op":"put-back","path":"updates/applying/apply.lock.d","until":"marker","note":"stubs of mv, mkdir and rm first on PATH hold the instances where the two names say, by files outside the drive, and hand every call on unchanged: instance 1 wins the takeover of the stale owner; instance 2 has judged the same owner before, renames instance 1's fresh owner away and puts it back once instance 1 has looked again, found no owner and left its marker seen.<pid>"}},
+      "sameAs": "lock-bash-two-instances-one-stale-lock"
+    },
+    {
+      "id": "lock-bash-three-instances-fresh-owner-put-back",
+      "why": "5.5 \"Lock, bash\" (4) (a live owner that this instance itself renamed into place in an earlier turn is its lock: its read-back missed it, since another instance, which had judged the same stale owner, held it until its put-back; it removes every seen.<pid>, and owner.<$$> must still stand in the folder; #1156), (5) (the folder is renamed away by an instance that met it twice without an owner, a second apart, and is removed when that instance's own marker is in it); 5.5 \"Markers on the lock\". The second instance holds the first one's fresh owner for more than a second, so a third start looks twice, finds no owner both times and renames the folder away, in the moment in which the first has read its own owner again: never two of them take the lock. Exactly one runs the apply (one applied line, one start, every move once), whichever it is; the two others end as lock-busy",
+      "twins": ["sh","command"],
+      "before": {"base":"j0","set":{"updates/applying/launch-1":{"empty":true},"updates/applying/launch-2":{"empty":true},"updates/applying/launch-3":{"empty":true},"updates/applying/apply.lock.d/owner":{"lines":["pid {pid.dead}","os {host.os}","boot {host.boot}","lstart Mon Nov 30 10:00:00 2026"],"eol":"lf"}}},
+      "event": {"start":"rule1","instances":3,"sync":{"op":"put-back","path":"updates/applying/apply.lock.d","until":"third-takes","note":"stubs of mv, mkdir and rm first on PATH hold the instances where the two names say, by files outside the drive, and hand every call on unchanged: instance 1 wins the takeover of the stale owner; instance 2 has judged the same owner before, renames instance 1's fresh owner away and puts it back once instance 3, whose first look falls in that time, has looked twice and is about to rename the folder away; it renames it when instance 1 has found its owner and removes its first name in the folder (or has ended), and instance 1 goes on after it"}},
+      "expect": {
+        "state": "T-done",
+        "log": {
+          "instances": {
+            "one": [
+              "apply-1.1.0 {os} started by=start-file",
+              "apply-1.1.0 {os} waited {wait0}",
+              "apply-1.1.0 {os} journal mode=forward to=1.1.0",
+              "apply-1.1.0 {os} moved os=win32 dir=out version=1.0.0",
+              "apply-1.1.0 {os} moved os=win32 dir=in version=1.1.0",
+              "apply-1.1.0 {os} moved os=darwin dir=out version=1.0.0",
+              "apply-1.1.0 {os} moved os=darwin dir=in version=1.1.0",
+              "apply-1.1.0 {os} moved os=linux dir=out version=1.0.0",
+              "apply-1.1.0 {os} moved os=linux dir=in version=1.1.0",
+              "apply-1.1.0 {os} launchers replaced=4 deferred=0 unsaved=0",
+              "apply-1.1.0 {os} result code=applied",
+              "apply-1.1.0 {os} start os={os} version=1.1.0"
+            ],
+            "other": {
+              "anyOf": [
+                ["apply-1.1.0 {os} started by=start-file","apply-1.1.0 {os} started by=start-file","apply-1.1.0 {os} lock-busy marker=launch-3","apply-1.1.0 {os} lock-busy marker=launch-2"],
+                ["apply-1.1.0 {os} started by=start-file","apply-1.1.0 {os} started by=start-file","apply-1.1.0 {os} lock-busy marker=launch-2","apply-1.1.0 {os} lock-busy marker=launch-3"],
+                ["apply-1.1.0 {os} started by=start-file","apply-1.1.0 {os} started by=start-file","apply-1.1.0 {os} lock-busy marker=launch-3","apply-1.1.0 {os} lock-busy marker=launch-3"],
+                ["apply-1.1.0 {os} started by=start-file","apply-1.1.0 {os} started by=start-file","apply-1.1.0 {os} lock-busy marker=launch-3","apply-1.1.0 {os} lock-busy marker=none"],
+                ["apply-1.1.0 {os} started by=start-file","apply-1.1.0 {os} started by=start-file","apply-1.1.0 {os} lock-busy marker=none","apply-1.1.0 {os} lock-busy marker=launch-3"],
+                ["apply-1.1.0 {os} started by=start-file","apply-1.1.0 {os} started by=start-file","apply-1.1.0 {os} lock-busy marker=none","apply-1.1.0 {os} lock-busy marker=none"]
+              ]
+            }
+          }
+        },
+        "lastResult": ["applied 1.1.0 <token>"],
+        "started": {
+          "byTwin": {
+            "sh": {"artifact":"HilbertRaum-1.1.0.AppImage","env":"root"},
+            "command": {"open":"Start HilbertRaum.command","env":"root"}
+          }
+        },
+        "after": {
+          "paths": {
+            "HilbertRaum-1.0.0-portable.exe": {"absent":true},
+            "HilbertRaum-1.0.0-mac-arm64.app.zip": {"absent":true},
+            "HilbertRaum-1.0.0.AppImage": {"absent":true},
+            "HilbertRaum-1.1.0-portable.exe": {"is":"app-win32-1.1.0"},
+            "HilbertRaum-1.1.0-mac-arm64.app.zip": {"is":"app-darwin-1.1.0"},
+            "HilbertRaum-1.1.0.AppImage": {"is":"app-linux-1.1.0","x":true},
+            "updates/applying": {"absent":true}
+          },
+          "only": {
+            "updates/applied": ["1.1.0.dsse.json","1.1.0.json"],
+            "updates": ["applied","last-result.txt","previous","staging","unconfirmed.txt","update.log"]
+          }
+        }
+      }
     }
   ]
 }
