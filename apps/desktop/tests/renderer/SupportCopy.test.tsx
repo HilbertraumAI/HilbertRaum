@@ -221,14 +221,20 @@ describe('SupportCopy — the copy steps (sheet R7; record §3.5 `updates:suppor
     }
   })
 
-  // Record §8.3, the owner's answer F: the contact line stands beside the button on a Kit only.
+  // Record §8.3, the owner's answer F: the contact line stands beside the button on a Kit only, and the button is described
+  // by it (#1092 item 2), never by the paragraph that says what the details hold: too long for each time it has the focus.
   it.each([
     ['on a Kit', true],
     ['elsewhere', false]
   ])('the support contact line: %s', (_where, kit) => {
     stubCopy(async () => DETAILS)
-    render(<SupportCopy reference={null} kit={kit} />)
+    render(
+      <SupportCopy reference={null} kit={kit}>
+        <p>What the details hold.</p>
+      </SupportCopy>
+    )
     expect(screen.queryByText(CONTACT) !== null).toBe(kit)
+    expect(screen.getByRole('button', { name: COPY })).toHaveAccessibleDescription(kit ? CONTACT : '')
   })
 })
 

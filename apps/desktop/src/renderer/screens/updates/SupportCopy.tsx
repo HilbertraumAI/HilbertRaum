@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Button } from '../../components'
 import { useT } from '../../i18n'
 import { SUPPORT_CONTACT } from '@shared/update-address'
@@ -137,6 +137,10 @@ export function SupportCopy({ reference, kit, children }: SupportCopyProps): JSX
     place?.say(copied)
   }
 
+  // #1092 item 2: the button is described by the contact line. Not by what the details hold (`children`): that text is a
+  // long paragraph, and a description is read out each time the button takes the focus.
+  const contactId = useId()
+
   // While a call goes, the pressed button is marked disabled and keeps the focus; every other copy button is disabled.
   const held = busy && pressed
   return (
@@ -149,6 +153,7 @@ export function SupportCopy({ reference, kit, children }: SupportCopyProps): JSX
           }}
           disabled={busy && !pressed}
           aria-disabled={held ? true : undefined}
+          aria-describedby={kit ? contactId : undefined}
           className={held ? HELD_BUTTON_CLASS : undefined}
         >
           {t('updates.support.copy')}
@@ -158,7 +163,11 @@ export function SupportCopy({ reference, kit, children }: SupportCopyProps): JSX
         </span>
       </div>
       {children}
-      {kit && <p className="hint">{t('updates.support.contact', { contact: SUPPORT_CONTACT })}</p>}
+      {kit && (
+        <p id={contactId} className="hint">
+          {t('updates.support.contact', { contact: SUPPORT_CONTACT })}
+        </p>
+      )}
     </>
   )
 }

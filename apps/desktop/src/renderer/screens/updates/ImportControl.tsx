@@ -740,6 +740,12 @@ export function ImportControl({
   const failed = updates.failed && !handoffOnly
   const kit = isKit(status)
   const importRef = useRef<HTMLButtonElement>(null)
+  // #1092 item 2: what the place's buttons are described by: the line above the import button, the old-file question's
+  // text, and beside "Continue the update" the text it stands with.
+  const introId = useId()
+  const questionId = useId()
+  const lineId = useId()
+  const stillFinishId = useId()
 
   // A run on screen: this window's call (until main reports its state) or one main reports, wherever it started. A
   // notice slot's hand-off box shows none (it has no import).
@@ -999,12 +1005,17 @@ export function ImportControl({
   return (
     <div ref={placeRef} className="update-import-place" tabIndex={-1}>
       <StatusRegion said={said} />
-      {offered && intro !== null && <p className="hint">{intro}</p>}
+      {offered && intro !== null && (
+        <p id={introId} className="hint">
+          {intro}
+        </p>
+      )}
       {offered && (
         <div className="actions">
           <Button
             ref={importRef}
             variant={importVariant}
+            aria-describedby={intro !== null ? introId : undefined}
             onClick={() => {
               if (importOffered(updates, i18n)) updates.startImport()
             }}
@@ -1025,6 +1036,7 @@ export function ImportControl({
                 helpOpen
                 tone="warning"
                 kit={kit}
+                textId={lineId}
                 actions={
                   // "Continue the update" beside the line in the button's place, in the frame's place for its buttons.
                   continueHere ? (
@@ -1034,13 +1046,15 @@ export function ImportControl({
                       // "Continue going back to version {n}" for a "Go back" left unfinished (T7.5b part B).
                       label={continueLabel(continuing, i18n)}
                       held={held}
+                      // Beside a line that says updates can't be installed, by the sentence that says this one can.
+                      describedBy={stillFinish ? stillFinishId : lineId}
                     />
                   ) : undefined
                 }
               >
                 {/* S-9's follow-up: the sentence under the line's text, before the button (`stillFinish`). */}
                 {stillFinish && (
-                  <p>{t(continuingBack ? 'updates.goBack.continue.stillFinish' : 'updates.offer.continue.stillFinish')}</p>
+                  <p id={stillFinishId}>{t(continuingBack ? 'updates.goBack.continue.stillFinish' : 'updates.offer.continue.stillFinish')}</p>
                 )}
               </UpdateNotice>
             )
@@ -1091,13 +1105,14 @@ export function ImportControl({
       )}
       {answer?.kind === 'confirm' && (
         <>
-          <UpdateNotice message={oldFileMessage(answer.notice, i18n)} helpOpen={false} tone="warning" kit={kit}>
+          <UpdateNotice message={oldFileMessage(answer.notice, i18n)} helpOpen={false} tone="warning" kit={kit} textId={questionId}>
             <p>{t('updates.staged.version', { version: answer.update.version })}</p>
           </UpdateNotice>
           <Warnings notices={answer.notices} kit={kit} />
           <div className="actions">
             <Button
               variant={answerVariant}
+              aria-describedby={questionId}
               onClick={() => {
                 focusImport()
                 updates.answerOldFile(true)
@@ -1109,6 +1124,7 @@ export function ImportControl({
               {t('updates.import.oldFile.confirm')}
             </Button>
             <Button
+              aria-describedby={questionId}
               onClick={() => {
                 focusImport()
                 updates.answerOldFile(false)
@@ -1305,6 +1321,7 @@ export function StagedUpdateCard({ updates }: { updates: UpdateImport }): JSX.El
   const i18n = useT()
   const { t, lang } = i18n
   const copyPending = useSupportCopyPending()
+  const discardHintId = useId()
   // The card, and its offer, each when it leaves with the focus on a control inside it ("What you can do", "Don't install
   // this update", which keeps the focus while it is disabled) while the screen stays: kind 1 removed the prepared update,
   // or main no longer offers it (fix round 1, F4).
@@ -1356,10 +1373,12 @@ export function StagedUpdateCard({ updates }: { updates: UpdateImport }): JSX.El
           record §5.7 "One notice at a time"), and "Last update attempt" under the card "This version" (UpdatesTab). */}
       {!drive.inProgress && (
         <div className="actions">
-          <Button onClick={() => updates.discard(version)} disabled={busy}>
+          <Button aria-describedby={discardHintId} onClick={() => updates.discard(version)} disabled={busy}>
             {t('updates.staged.discard')}
           </Button>
-          <span className="hint">{t('updates.staged.discardHint')}</span>
+          <span id={discardHintId} className="hint">
+            {t('updates.staged.discardHint')}
+          </span>
         </div>
       )}
       {pendingHere && <Line text={t('updates.drive.sweeping')} />}
