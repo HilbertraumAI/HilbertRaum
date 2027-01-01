@@ -33,6 +33,7 @@ import { renderInLanguage } from '../helpers/render-language'
 import { stubApi } from '../helpers/renderer'
 import { DESKTOP_ROOT } from '../helpers/repo-files'
 import { MAY_SHOW_STANDING, outcomeOf, preparedDrive, readyDrive, standingStatus, updatesStatus, type NoticeStanding } from '../helpers/status'
+import { copyCallWaited } from '../helpers/support-copy'
 
 // Settings → Updates (app-update T6.4b; copy deck §3.1, §3.3–§3.5; docs/app-updates.md §3.5, §3.7, §5.7, §8.4): the
 // version card, the import with the line that stands in its button's place, a run's states and answers, the prepared
@@ -858,6 +859,7 @@ describe('Settings → Updates — Copy update details for support (app-update T
     const [reminderCopy, footCopy] = screen.getAllByRole('button', { name: COPY })
     expect(reminderCopy).toBeDisabled()
     expect(footCopy).toHaveAttribute('aria-disabled', 'true')
+    await copyCallWaited()
     const texts = screen.getAllByText(SWEEPING)
     expect(texts).toHaveLength(1)
     expect(sectionOf(texts[0]!)).toBe(sectionOf(button))
@@ -878,6 +880,7 @@ describe('Settings → Updates — Copy update details for support (app-update T
     await user.click(footButton())
 
     expect(discard).toBeDisabled()
+    await copyCallWaited()
     const texts = screen.getAllByText(SWEEPING)
     expect(texts).toHaveLength(1)
     expect(sectionOf(texts[0]!)).toBe(sectionOf(discard))
@@ -899,6 +902,7 @@ describe('Settings → Updates — Copy update details for support (app-update T
 
     expect(useIt).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled()
+    await copyCallWaited()
     const texts = screen.getAllByText(SWEEPING)
     expect(texts).toHaveLength(1)
     expect(useIt.compareDocumentPosition(texts[0]!) & FOLLOWS).toBeTruthy()
@@ -918,6 +922,7 @@ describe('Settings → Updates — Copy update details for support (app-update T
     await user.click(footButton())
     // T6.9b F1a (ruling G3): the pressed button is marked disabled, not `disabled`, so it keeps the focus.
     expect(footButton()).toHaveAttribute('aria-disabled', 'true')
+    await copyCallWaited()
     expect(screen.queryByText(SWEEPING)).not.toBeInTheDocument()
 
     held.resolve(DETAILS)
@@ -930,6 +935,7 @@ describe('Settings → Updates — Copy update details for support (app-update T
     const user = renderTab(updatesStatus({ drive: preparedDrive({ sweeping: true, ...STAGED }) }), copyStubs(() => held.promise))
     expect(await screen.findByText(SWEEPING)).toBeVisible()
     await user.click(footButton())
+    await copyCallWaited()
     expect(screen.getAllByText(SWEEPING)).toHaveLength(1)
     expect(screen.getByRole('button', { name: 'Don’t install this update' })).toBeDisabled()
 
@@ -1469,6 +1475,7 @@ describe('Settings → Updates — a failed status read, a discard under the que
 // and drops it when a newer state comes first; a result is said at once. The visible lines do not change. The clock is
 // vitest's: the status reads, the region's wait and its two animation frames all run on it.
 describe('Settings → Updates — when the region speaks (T6.9b F1b, F1a’s W-1)', () => {
+  afterEach(() => __resetSupportCopyForTests())
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'Date'] })
     vi.setSystemTime(new Date(NOW))
@@ -1494,6 +1501,42 @@ describe('Settings → Updates — when the region speaks (T6.9b F1b, F1a’s W-
     for (let ms = 0; ms < 600 && screen.queryByText(text) === null; ms++) await advanceAtOnce(1)
     expect(screen.getByText(text)).toBeVisible()
   }
+
+  // #1092 item 1: on a fast disk the call answers within some 20 ms, so the text about it came and went as a flicker.
+  it('a “Copy update details for support” call holds the import from the press on, and shows its text once it has waited 300 ms (at 299 ms not yet), never when it answers sooner (#1092)', async () => {
+    const calls: Deferred<SupportDetailsAnswer>[] = []
+    renderTab(CALM, {
+      updatesSupportDetails: vi.fn(() => {
+        const call = deferred<SupportDetailsAnswer>()
+        calls.push(call)
+        return call.promise
+      }),
+      copyToClipboard: vi.fn(async () => true)
+    })
+    await advance(0)
+    const press = (): boolean => fireEvent.click(screen.getByRole('button', { name: 'Copy update details for support' }))
+    const answer = async (call: number): Promise<void> => {
+      calls[call]!.resolve({ kind: 'details', text: 'HilbertRaum support details\n' })
+      await advance(0)
+      expect(importButton()).toBeEnabled()
+      expect(screen.queryByText(SWEEPING)).not.toBeInTheDocument()
+    }
+
+    press()
+    expect(importButton()).toBeDisabled()
+    await advanceAtOnce(200)
+    expect(screen.queryByText(SWEEPING)).not.toBeInTheDocument()
+    await answer(0)
+
+    // The next call waits its own 300 ms, not what was left of the first one's.
+    press()
+    expect(importButton()).toBeDisabled()
+    await advanceAtOnce(299)
+    expect(screen.queryByText(SWEEPING)).not.toBeInTheDocument()
+    await advanceAtOnce(1)
+    expect(screen.getByText(SWEEPING)).toBeVisible()
+    await answer(1)
+  })
 
   // T6.9b F3 (the re-check's m-5): the times are written out (the record's 300 ms), so the value is held by this row,
   // not taken from the code. A state's words are set the moment it has stood 300 ms: the region is emptied then (the
@@ -2541,6 +2584,7 @@ describe('Settings → Updates — the offer and “Copy update details for supp
     const restart = within(card).getByRole('button', { name: RESTART })
     await user.click(screen.getAllByRole('button', { name: COPY }).at(-1)!)
     expect(restart).toBeDisabled()
+    await copyCallWaited()
     expect(screen.getAllByText(SWEEPING)).toHaveLength(1)
 
     held.resolve({ kind: 'details', text: 'HilbertRaum support details\n' })
