@@ -1777,7 +1777,7 @@ describe('DocumentsScreen — OCR initiation + progress (OCR-R P1)', () => {
   // #232 / #219: the OCR files are on the drive but the packaged recognizer could not start
   // (`ocrAvailable: false`, `ocrState: 'unavailable'`). The scan row must not claim the files are
   // missing, the offer stays hidden, and the screen says so in a banner.
-  it('#232: a recognizer that cannot run in this build explains itself (ocrUnavailable + banner), no button, no "files missing" copy', async () => {
+  it('#232: a recognizer that cannot start explains itself (ocrUnavailable + banner), no button, no "files missing" copy', async () => {
     stubApi(documentsScreenStubs({
       listDocuments: vi.fn(async () => [scanDoc()]),
       getAppStatus: vi.fn(async () => appStatus({ ocrAvailable: false, ocrState: 'unavailable' })),
@@ -1787,8 +1787,10 @@ describe('DocumentsScreen — OCR initiation + progress (OCR-R P1)', () => {
     }))
     render(<DocumentsScreen />)
     await screen.findByText('scan.pdf')
-    expect(await screen.findByText(/which could not start in this build/)).toBeInTheDocument()
-    expect(screen.getByText(/is not available in this build/)).toBeInTheDocument()
+    expect(await screen.findByText(en['docs.scan.ocrUnavailable'], { exact: false })).toBeInTheDocument()
+    expect(screen.getByText(en['docs.ocr.unavailableBanner'])).toBeInTheDocument()
+    // #1137: a damaged language file can be the cause too, so neither text blames this version of the app.
+    expect(screen.queryByText(/this build|this version/)).not.toBeInTheDocument()
     expect(screen.queryByText(/needs the OCR files/)).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Make searchable (OCR)' })).not.toBeInTheDocument()
   })
@@ -1803,7 +1805,7 @@ describe('DocumentsScreen — OCR initiation + progress (OCR-R P1)', () => {
     render(<DocumentsScreen />)
     await screen.findByText('scan.pdf')
     expect(screen.queryByRole('button', { name: 'Make searchable (OCR)' })).not.toBeInTheDocument()
-    expect(screen.queryByText(/is not available in this build/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/could not start/)).not.toBeInTheDocument()
     // Pending ≠ missing: the "files are not on this drive" copy must not show either.
     expect(screen.queryByText(/needs the OCR files/)).not.toBeInTheDocument()
     // The re-read (1.5 s cadence) lands the verdict without a remount.

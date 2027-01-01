@@ -6990,7 +6990,7 @@ a form (`MessageKey` leaves the forms out): `placedKeyFor` picks it, and only wh
 languages, the place `'drive'` gives the base text, and `'computer'` gives another text exactly where
 a form exists. `tests/unit/i18n-place-census.test.ts` holds the other half: a text that names the
 drive has a form, or is on the list of texts that rightly name it (a prepared drive's policy, updates),
-or is on the list "still owed" (88 texts, most of them about documents, models and performance). A new text that says "drive"
+or is on the list "still owed" (85 texts, most of them about documents, models and performance). A new text that says "drive"
 fails there until it is decided, except under `updates.`: that group is excused as a whole, because the
 update's texts about a drive show on a prepared drive only. The one that shows everywhere,
 `updates.support.what`, is named there and still owed. Rejected: a `{place}` parameter (the word bends with case and

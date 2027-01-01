@@ -717,12 +717,11 @@ export const fr: UiCatalog<'fr'> = {
     'pour lire cette photo.',
   'docs.scan.ocrUnavailable':
     'Pour rendre ce document interrogeable, il faut la reconnaissance de texte (OCR), qui n’a ' +
-    'pas pu démarrer dans cette version.',
+    'pas pu démarrer.',
   'docs.ocr.unavailableBanner':
-    'La reconnaissance de texte (OCR) n’est pas disponible dans cette version\u00A0: les ' +
-    'fichiers OCR sont sur ce disque, mais le module de reconnaissance n’a pas pu démarrer. Les ' +
-    'photos sont enregistrées sans texte lisible et les PDF numérisés ne peuvent pas être rendus ' +
-    'interrogeables tant que ce problème n’est pas résolu.',
+    'La reconnaissance de texte (OCR) n’a pas pu démarrer. Les photos sont enregistrées sans ' +
+    'texte lisible et les PDF numérisés ne peuvent pas être rendus interrogeables tant que ce ' +
+    'problème n’est pas résolu.',
   'docs.stale.banner':
     'Ce document a été préparé avec un autre modèle de recherche\u00A0: réindexez-le pour que ' +
     'les réponses puissent le trouver.',
@@ -757,8 +756,8 @@ export const fr: UiCatalog<'fr'> = {
   'docs.export': 'Exporter',
   'docs.exportOriginal': 'Exporter le fichier original',
   'docs.exportOriginal.gone':
-    'La copie enregistrée de ce fichier n’est pas sur ce disque\u00A0: elle ne peut donc pas ' +
-    'être exportée. Vous pouvez toujours exporter son texte extrait.',
+    'La copie enregistrée de ce fichier est manquante\u00A0: elle ne peut donc pas être ' +
+    'exportée.',
   'docs.exportOriginalConfirm.title': 'Exporter le fichier original\u00A0?',
   'docs.exportOriginal.warning':
     'Ce fichier exporté est enregistré en dehors de l’espace de travail chiffré de HilbertRaum ' +
@@ -4157,9 +4156,7 @@ export const fr: UiCatalog<'fr'> = {
     'Téléchargez-les avec «\u00A0Télécharger les fichiers OCR\u00A0» sur le document numérisé ou ' +
     'sur l’écran Modèle d’IA. Sur un disque que vous avez préparé vous-même, vous pouvez aussi ' +
     'les ajouter avec la commande «\u00A0fetch-runtime --family ocr\u00A0».',
-  'main.task.ocrUnavailable':
-    'La reconnaissance de texte (OCR) n’est pas disponible dans cette version\u00A0: les ' +
-    'fichiers OCR sont sur ce disque, mais le module de reconnaissance n’a pas pu démarrer.',
+  'main.task.ocrUnavailable': 'La reconnaissance de texte (OCR) n’a pas pu démarrer.',
   'main.task.ocrNotAScan':
     'Seul un PDF détecté comme document numérisé, ou qui contient des pages numérisées, peut ' +
     'être rendu interrogeable de cette façon.',
@@ -4349,9 +4346,9 @@ export const fr: UiCatalog<'fr'> = {
   'main.docs.exportGone':
     'Le fichier du document n’est plus sur le disque. Importez-le de nouveau pour l’exporter.',
   'main.docs.exportOriginalChanged':
-    'Seule votre propre copie de ce fichier est encore disponible, et elle a été modifiée depuis ' +
-    'son importation\u00A0: ce n’est donc plus le fichier original. Exportez plutôt le texte ' +
-    'extrait.',
+    'Seule votre propre copie de ce fichier est encore disponible, et elle a été modifiée ' +
+    'depuis son importation\u00A0: ce n’est donc plus le fichier original, et elle n’a pas été ' +
+    'exportée.',
   'main.docs.noStoredTranscript':
     'Aucune transcription n’est encore stockée pour cet enregistrement. Réindexez-le pour ' +
     'relancer la transcription.',

@@ -314,7 +314,7 @@ export class DocTaskManager {
       if (!engine) {
         throw new Error(tMain('main.task.needsOcr'))
       }
-      // Files present but the recognizer cannot run in this build (#232). The UI hides the offer
+      // Files present but the recognizer could not start (#232). The UI hides the offer
       // on `ocrAvailable === false`; this guards a status read that predates the probe's verdict.
       if (engine.availability() === 'unavailable') {
         throw new Error(tMain('main.task.ocrUnavailable'))

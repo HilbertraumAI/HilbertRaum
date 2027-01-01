@@ -40,7 +40,7 @@ const OUTCOME_KEYS: Record<OcrRefreshOutcome, Parameters<Translator>[0]> = {
   activated: 'ocr.install.outcome.activated',
   restartRequired: 'ocr.install.outcome.restartRequired',
   unchanged: 'ocr.install.outcome.unchanged',
-  // "Could not start in this build" — the #232 wording the Documents banner already uses.
+  // "Could not start": the wording the Documents banner already uses (#232, #1137).
   startFailed: 'docs.ocr.unavailableBanner'
 }
 

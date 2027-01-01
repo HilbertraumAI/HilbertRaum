@@ -377,7 +377,7 @@ password recovery — are documented in
 - **What the app says about the place of your data, and what it does not (#1146).** With no prepared drive, the
   workspace and the models are on the computer, in the app-data folder of the user's account, and the texts about it
   say so. What is left:
-  - 88 texts still say "drive" there, most of them on the Documents, AI Model, Performance and Chat screens, and
+  - 85 texts still say "drive" there, most of them on the Documents, AI Model, Performance and Chat screens, and
     the note on what the details copied for support hold. They are listed as "still owed" in `tests/unit/i18n-place-census.test.ts`.
   - The app cannot move a workspace from the computer to a drive. `troubleshooting.md` ("My data is on the
     computer, not on my stick") describes the move by hand.
@@ -3298,8 +3298,8 @@ _The **`audit §N.M`** citations in the skills/extraction residuals below refer 
   at startup (execution probe, released again on success) and reports OCR **unavailable** until
   that proof passes — photos import and are stored without readable text, their row says *"Text
   recognition (OCR) could not start …"*, "Make searchable (OCR)" is not offered, and
-  the Documents screen shows a banner saying the OCR files are on the drive but the recognizer
-  could not start; a re-index recognizes such a photo once OCR runs. **PR #269** closed
+  the Documents screen shows a banner saying that text recognition could not start; a re-index
+  recognizes such a photo once OCR runs. **PR #269** closed
   the gap: `tests/integration/asar-unpack-closure.test.ts` derives the worker's `require` graph
   and pins every module to an `asarUnpack` glob, and the missing packages are unpacked.
   **Measured 2026-09-02 on a packaged Windows build** with the `deu`+`eng` language files: the

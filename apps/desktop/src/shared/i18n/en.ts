@@ -681,14 +681,14 @@ export const en = {
     'Add the OCR files with the drive setup ("fetch-runtime --family ocr"), then use “Try again” to ' +
     'read this photo.',
   'docs.photo.ocrReady': 'Text recognition is ready now — use “Try again” to read this photo.',
-  // Scan-row explanation + Documents banner when the OCR files are on the drive but the
-  // recognizer cannot run in this build (#232; default wording from #219, owner review pending).
+  // Scan-row explanation + Documents banner when the OCR files are there but the recognizer could
+  // not start: a gap in the app or a damaged language file, so neither blames the version
+  // (#232, #1137).
   'docs.scan.ocrUnavailable':
-    'Making it searchable needs text recognition (OCR), which could not start in this build.',
+    'Making it searchable needs text recognition (OCR), which could not start.',
   'docs.ocr.unavailableBanner':
-    'Text recognition (OCR) is not available in this build: the OCR files are on this drive, but ' +
-    'the recognizer could not start. Photos are stored without readable text and scanned PDFs ' +
-    'cannot be made searchable until this is fixed.',
+    'Text recognition (OCR) could not start. Photos are stored without readable text and ' +
+    'scanned PDFs cannot be made searchable until this is fixed.',
   'docs.stale.banner':
     'This document was prepared with a different search model — re-index it so answers ' +
     'can find it.',
@@ -731,8 +731,7 @@ export const en = {
   'docs.exportOriginal': 'Export original file',
   // #188: the reason the entry is disabled, shown on hover — the menu no longer offers an
   // export that would fail after the click.
-  'docs.exportOriginal.gone':
-    'The stored copy of this file is not on this drive, so it cannot be exported. You can still export its extracted text.',
+  'docs.exportOriginal.gone': 'The stored copy of this file is missing, so it cannot be exported.',
   'docs.exportOriginalConfirm.title': 'Export the original file?',
   'docs.exportOriginal.warning':
     'This exported file is stored outside the encrypted HilbertRaum workspace and is not protected by your workspace password.',
@@ -3943,10 +3942,8 @@ export const en = {
     'Text recognition needs the OCR files, which are not on this drive. Download them with “Download ' +
     'OCR files” on the scanned document or on the AI Model screen — or, on a drive you set up ' +
     'yourself, add them with "fetch-runtime --family ocr".',
-  // Files present but the recognizer cannot run in this build (#232).
-  'main.task.ocrUnavailable':
-    'Text recognition (OCR) is not available in this build: the OCR files are on this drive, but ' +
-    'the recognizer could not start.',
+  // Files present but the recognizer could not start (#232, #1137).
+  'main.task.ocrUnavailable': 'Text recognition (OCR) could not start.',
   'main.task.ocrNotAScan':
     'Only a PDF that was detected as a scan, or that has scanned pages, can be made searchable this way.',
   'main.task.ocrNoText':
@@ -4109,7 +4106,7 @@ export const en = {
   // no longer the original this document was made from — exporting it would be a quiet lie.
   'main.docs.exportOriginalChanged':
     'Only your own copy of this file is still available, and it has changed since it was ' +
-    'imported — so it is no longer the original. Export the extracted text instead.',
+    'imported — so it is no longer the original and was not exported.',
   'main.docs.noStoredTranscript':
     'No transcript is stored for this recording yet. Re-index it to transcribe again.',
   'main.models.noManifests':

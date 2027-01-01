@@ -629,12 +629,10 @@ export const tr: UiCatalog<'tr'> = {
   'docs.photo.ocrReady':
     'Metin tanıma artık hazır; bu fotoğrafı okumak için “Yeniden dene” düğmesini kullanın.',
   'docs.scan.ocrUnavailable':
-    'Aranabilir yapmak için metin tanıma (OCR) gerekir; ancak metin tanıma bu sürümde ' +
-    'başlatılamadı.',
+    'Aranabilir yapmak için metin tanıma (OCR) gerekir; ancak metin tanıma başlatılamadı.',
   'docs.ocr.unavailableBanner':
-    'Metin tanıma (OCR) bu sürümde kullanılamıyor: OCR dosyaları bu sürücüde, ancak tanıma ' +
-    'motoru başlatılamadı. Sorun giderilene kadar fotoğraflar okunabilir metin olmadan saklanır ' +
-    've taranmış PDF dosyaları aranabilir yapılamaz.',
+    'Metin tanıma (OCR) başlatılamadı. Sorun giderilene kadar fotoğraflar okunabilir metin ' +
+    'olmadan saklanır ve taranmış PDF dosyaları aranabilir yapılamaz.',
   'docs.stale.banner':
     'Bu belge farklı bir arama modeliyle hazırlandı; yanıtların onu bulabilmesi için belgeyi ' +
     'yeniden dizinleyin.',
@@ -665,9 +663,7 @@ export const tr: UiCatalog<'tr'> = {
     'Çeviri için çeviri modeli gerekir; modeli Yapay zekâ modeli ekranında indirin',
   'docs.export': 'Dışa aktar',
   'docs.exportOriginal': 'Özgün dosyayı dışa aktar',
-  'docs.exportOriginal.gone':
-    'Bu dosyanın kayıtlı kopyası bu sürücüde değil; bu yüzden dışa aktarılamaz. Çıkarılan ' +
-    'metnini yine de dışa aktarabilirsiniz.',
+  'docs.exportOriginal.gone': 'Bu dosyanın kayıtlı kopyası yok; bu yüzden dışa aktarılamaz.',
   'docs.exportOriginalConfirm.title': 'Özgün dosya dışa aktarılsın mı?',
   'docs.exportOriginal.warning':
     'Dışa aktarılan bu dosya, şifreli HilbertRaum çalışma alanının dışında saklanır ve çalışma ' +
@@ -3715,9 +3711,7 @@ export const tr: UiCatalog<'tr'> = {
     'Metin tanıma için OCR dosyaları gerekir; bu dosyalar bu sürücüde yok. Dosyaları taranmış ' +
     'belgedeki veya Yapay zekâ modeli ekranındaki “OCR dosyalarını indir” düğmesiyle indirin ya ' +
     'da sürücüyü kendiniz kurduysanız “fetch-runtime --family ocr” komutuyla ekleyin.',
-  'main.task.ocrUnavailable':
-    'Metin tanıma (OCR) bu sürümde kullanılamıyor: OCR dosyaları bu sürücüde, ancak tanıma ' +
-    'motoru başlatılamadı.',
+  'main.task.ocrUnavailable': 'Metin tanıma (OCR) başlatılamadı.',
   'main.task.ocrNotAScan':
     'Bu yolla yalnızca tarama olarak algılanan veya taranmış sayfalar içeren bir PDF aranabilir ' +
     'yapılabilir.',
@@ -3880,7 +3874,7 @@ export const tr: UiCatalog<'tr'> = {
     'Belge dosyası artık sürücüde değil. Dışa aktarmak için belgeyi yeniden içe aktarın.',
   'main.docs.exportOriginalChanged':
     'Bu dosyanın yalnızca size ait kopyası hâlâ mevcut ve bu kopya içe aktarıldığından beri ' +
-    'değişti; yani artık özgün dosya değil. Bunun yerine çıkarılan metni dışa aktarın.',
+    'değişti; yani artık özgün dosya değil ve dışa aktarılmadı.',
   'main.docs.noStoredTranscript':
     'Bu kayıt için henüz saklanmış bir transkript yok. Yeniden yazıya dökmek için kaydı yeniden ' +
     'dizinleyin.',

@@ -697,10 +697,9 @@ export const it: UiCatalog<'it'> = {
     'Il riconoscimento del testo ora è pronto: usa «Riprova» per leggere questa foto.',
   'docs.scan.ocrUnavailable':
     'Per rendere ricercabile una scansione serve il riconoscimento del testo (OCR), che non è ' +
-    'stato possibile avviare in questa versione.',
+    'stato possibile avviare.',
   'docs.ocr.unavailableBanner':
-    'Il riconoscimento del testo (OCR) non è disponibile in questa versione: i file OCR sono su ' +
-    'questa unità, ma non è stato possibile avviare il riconoscimento. Finché il problema non ' +
+    'Non è stato possibile avviare il riconoscimento del testo (OCR). Finché il problema non ' +
     'viene risolto, le foto vengono salvate senza testo leggibile e i PDF scansionati non ' +
     'possono essere resi ricercabili.',
   'docs.stale.banner':
@@ -737,8 +736,7 @@ export const it: UiCatalog<'it'> = {
   'docs.export': 'Esporta',
   'docs.exportOriginal': 'Esporta il file originale',
   'docs.exportOriginal.gone':
-    'La copia salvata di questo file non è su questa unità, quindi non è possibile esportarla. ' +
-    'Puoi comunque esportarne il testo estratto.',
+    'Manca la copia salvata di questo file, quindi non è possibile esportarla.',
   'docs.exportOriginalConfirm.title': 'Vuoi esportare il file originale?',
   'docs.exportOriginal.warning':
     'Questo file esportato viene salvato fuori dall’area di lavoro crittografata di HilbertRaum ' +
@@ -3981,9 +3979,7 @@ export const it: UiCatalog<'it'> = {
     'Il riconoscimento del testo richiede i file OCR, che non sono su questa unità. Scaricali ' +
     'con «Scarica i file OCR» sul documento scansionato o nella schermata Modello IA oppure, su ' +
     'un’unità che hai configurato tu, aggiungili con «fetch-runtime --family ocr».',
-  'main.task.ocrUnavailable':
-    'Il riconoscimento del testo (OCR) non è disponibile in questa versione: i file OCR sono su ' +
-    'questa unità, ma non è stato possibile avviare il riconoscimento.',
+  'main.task.ocrUnavailable': 'Non è stato possibile avviare il riconoscimento del testo (OCR).',
   'main.task.ocrNotAScan':
     'Solo un PDF rilevato come scansione, o che contiene pagine scansionate, può essere reso ' +
     'ricercabile in questo modo.',
@@ -4164,7 +4160,7 @@ export const it: UiCatalog<'it'> = {
     'Il file del documento non è più sull’unità. Importalo di nuovo per esportarlo.',
   'main.docs.exportOriginalChanged':
     'È ancora disponibile solo la tua copia di questo file, ed è cambiata dopo l’importazione: ' +
-    'quindi non è più l’originale. Esporta invece il testo estratto.',
+    'quindi non è più l’originale e non è stata esportata.',
   'main.docs.noStoredTranscript':
     'Per questa registrazione non è ancora salvata una trascrizione. Reindicizzala per ' +
     'trascriverla di nuovo.',
