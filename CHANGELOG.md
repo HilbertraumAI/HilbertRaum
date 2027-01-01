@@ -276,9 +276,9 @@ does work in 0.1.67 is told in its own section below. The ten entries about it s
   first recording that fails, the app now names the reason instead of asking you to try again every time (#1079).
 - **The app now says on screen when an answer covers only the beginning of a document.** For such an answer, the review and
   the chat's list of sources spoke of the whole document. The evidence pack is put right too (its own entry is above).
-  Answers you already have show the new texts as well (#1154). And when an answer compares two documents, the label under it
-  no longer speaks of "the document": it says whether all of the documents are fully covered. A saved conversation says the
-  same.
+  Answers you already have show the new texts as well (#1154). And when an answer compares two documents and has
+  sources from both, the label under it no longer speaks of "the document": it says whether all of the documents are fully
+  covered. A saved conversation says the same.
 - **A copied or saved summary says when it covers only the beginning of the document.** Before, only the preview said so
   (#1139).
 - **A list answer, for example to "List all invoices", now shows how much was read,** as other answers from documents do. It
@@ -296,8 +296,8 @@ does work in 0.1.67 is told in its own section below. The ten entries about it s
   shows only when your data is on a drive. And **Settings → Privacy & data** no longer says that every setting is in the
   workspace folder: a few display settings, such as the language, stay in your user account on the computer (#1155).
 - **"Copy update details for support" no longer makes a text flicker.** At each press, "HilbertRaum is checking the update
-  files on this drive…" appeared for an instant and the lines below it jumped. It now shows only when collecting the details
-  takes longer than 0.3 seconds (#1092).
+  files on this drive…" appeared for an instant. It now shows only when collecting the details takes longer than 0.3
+  seconds (#1092).
 - **A copied access key no longer stays on the clipboard after you quit.** HilbertRaum clears the key about a minute after you
   copy it; if you quit sooner, it now clears it then. Anything else you copied since stays.
 - **On Windows, the window no longer freezes while the app checks a model's file,** for example after a download or with

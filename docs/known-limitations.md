@@ -3404,6 +3404,10 @@ _The **`audit §N.M`** citations in the skills/extraction residuals below refer 
   extractor missed (bad OCR, unsupported regions, capped coverage) is invisible to both the
   answer and the pack — the coverage section states the recorded breadth honestly, nothing
   more.
+- **A comparison that lists only additions or only removals still speaks of one document.** The sources of such an
+  answer all come from one of the two documents, and the app counts the documents by the sources. So the label under the
+  answer, the review, the pack and a saved conversation say "the whole document" or "the beginning of the document".
+  A comparison with sources from both documents says "all of the documents" (`rag-design.md` §14.4).
 - **Freshness compares stored hashes — it cannot see edits the workspace never learned
   about.** The Phase-4 freshness check (review open, export) compares the review's
   snapshotted `documents.sha256` against the CURRENT stored hash — deliberately no
