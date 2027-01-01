@@ -286,6 +286,8 @@ does work in 0.1.67 is told in its own section below. The ten entries about it s
 - **Texts about models, the AI engine and other files no longer say "on this drive" when your data is on the computer.** On the
   AI Model screen, the tab "On this drive" is now called "Installed". The list of other computers on the Performance screen
   shows only when your data is on a drive (#1155).
+- **A copied access key no longer stays on the clipboard after you quit.** HilbertRaum clears the key about a minute after you
+  copy it; if you quit sooner, it now clears it then. Anything else you copied since stays.
 - **On Windows, the window no longer freezes while the app checks a model's file,** for example after a download or with
   **Check all model files**. It stood still for up to two seconds at a time. The check is also faster: about three times in
   our measurement.
