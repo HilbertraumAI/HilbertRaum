@@ -4607,7 +4607,7 @@ export const tr: UiCatalog<'tr'> = {
   'review.evidence.linkingItem': 'İnceleme maddesi {n} için dayanaklar bağlanıyor',
   'review.source.kind.direct_excerpt': 'Doğrudan alıntı',
   'review.source.kind.whole_document_provenance': 'Belgenin tamamının analizine dayanan köken',
-  'review.source.kind.document_section': 'Belgenin bir bölümü',
+  'review.source.kind.document_section': 'Belge bölümü',
   'review.source.kind.structured_record': 'Çıkarılan kayıt',
   'review.source.unresolved': 'Kaynağın kimliği belirlenemedi',
   'review.source.archive':
