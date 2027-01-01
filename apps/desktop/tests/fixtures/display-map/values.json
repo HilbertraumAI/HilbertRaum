@@ -126,7 +126,8 @@
     },
     "main.ingest.imageOcrUnavailable": {
       "history": [
-        "Text recognition (OCR) could not run in this build, so this photo was stored without readable text. Re-index it once OCR is available."
+        "Text recognition (OCR) could not run in this build, so this photo was stored without readable text. Re-index it once OCR is available.",
+        "Text recognition (OCR) could not start, so this photo was stored without readable text. Re-index it once OCR is available."
       ]
     },
     "main.ingest.interrupted": {

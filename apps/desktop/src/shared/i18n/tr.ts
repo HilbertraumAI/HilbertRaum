@@ -3397,7 +3397,7 @@ export const tr: UiCatalog<'tr'> = {
   'main.ingest.imageOcrFailed':
     'Bu fotoğraf okunamadı. Yeniden denemek için fotoğrafı yeniden dizinleyin.',
   'main.ingest.imageOcrUnavailable':
-    'Metin tanıma (OCR) bu sürümde çalışamadı; bu yüzden bu fotoğraf okunabilir metin olmadan ' +
+    'Metin tanıma (OCR) başlatılamadı; bu yüzden bu fotoğraf okunabilir metin olmadan ' +
     'saklandı. OCR kullanılabilir olduğunda fotoğrafı yeniden dizinleyin.',
   'main.ingest.sourceMissing': 'Kaynak dosya sürücüde bulunamadı.',
   'main.ingest.interrupted':

@@ -3623,11 +3623,11 @@ export const de: Record<keyof typeof en, string> = {
     'näheren Bild der Seite.',
   'main.ingest.imageOcrFailed':
     'Dieses Foto konnte nicht gelesen werden. Indexiere es neu, um es noch einmal zu versuchen.',
-  // OCR-Dateien vorhanden, aber die Erkennung läuft in dieser Version nicht (#232; Standardtext
-  // aus #219, Freigabe durch den Owner offen).
+  // OCR-Dateien vorhanden, aber die Erkennung startet nicht: eine Lücke in der App oder eine
+  // beschädigte Sprachdatei, der Text nennt daher keine Ursache (#232, #1137).
   'main.ingest.imageOcrUnavailable':
-    'Die Texterkennung (OCR) konnte in dieser Version nicht ausgeführt werden, deshalb wurde ' +
-    'dieses Foto ohne lesbaren Text gespeichert. Indexiere es neu, sobald OCR verfügbar ist.',
+    'Die Texterkennung (OCR) konnte nicht gestartet werden, deshalb wurde dieses Foto ohne ' +
+    'lesbaren Text gespeichert. Indexiere es neu, sobald OCR verfügbar ist.',
   'main.ingest.sourceMissing': 'Die Quelldatei wurde nicht gefunden.',
   'main.ingest.interrupted':
     'Die Indexierung wurde unterbrochen, bevor sie fertig war. Indexiere neu, um es noch ' +

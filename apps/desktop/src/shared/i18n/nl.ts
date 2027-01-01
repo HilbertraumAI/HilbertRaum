@@ -3523,8 +3523,8 @@ export const nl: UiCatalog<'nl'> = {
   'main.ingest.imageOcrFailed':
     'Deze foto kon niet worden gelezen. Indexeer de foto opnieuw om het nog eens te proberen.',
   'main.ingest.imageOcrUnavailable':
-    'Tekstherkenning (OCR) kon in deze versie niet draaien, dus deze foto is zonder leesbare ' +
-    'tekst opgeslagen. Indexeer de foto opnieuw zodra OCR beschikbaar is.',
+    'Tekstherkenning (OCR) kon niet starten, dus deze foto is zonder leesbare tekst ' +
+    'opgeslagen. Indexeer de foto opnieuw zodra OCR beschikbaar is.',
   'main.ingest.sourceMissing': 'Het bestand is niet op de schijf gevonden.',
   'main.ingest.interrupted':
     'Het importeren is onderbroken voordat het klaar was. Indexeer het document opnieuw om het ' +

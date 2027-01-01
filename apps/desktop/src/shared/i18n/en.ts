@@ -3556,11 +3556,11 @@ export const en = {
   'main.ingest.imageNoText':
     'No readable text was found in this photo. Try a sharper, closer picture of the page.',
   'main.ingest.imageOcrFailed': "This photo couldn't be read. Re-index it to try again.",
-  // The OCR files are on the drive but the recognizer cannot run in this build (#232; wording
-  // is the default from #219, owner review pending).
+  // The OCR files are there but the recognizer could not start: a gap in the app or a damaged
+  // language file, so the text names no cause (#232, #1137).
   'main.ingest.imageOcrUnavailable':
-    'Text recognition (OCR) could not run in this build, so this photo was stored without ' +
-    'readable text. Re-index it once OCR is available.',
+    'Text recognition (OCR) could not start, so this photo was stored without readable text. ' +
+    'Re-index it once OCR is available.',
   'main.ingest.sourceMissing': 'Source file not found on disk.',
   'main.ingest.interrupted': 'Ingestion was interrupted before it finished. Re-index to try again.',
   'main.ingest.fileTooLarge':

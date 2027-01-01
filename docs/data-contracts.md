@@ -177,8 +177,9 @@ channel, no schema change.
 are read by one parser (`shared/persisted-messages.ts`, `parsePersistedMessage`; the renderer's
 `renderer/lib/displayMap.ts` reads it). A stored string is matched against each key's current English and
 the key's aliases (`PERSISTED_ALIASES`, append only: an old value joins it in the change that rewords a
-key, and none is ever removed; empty today). The committed fixture `tests/fixtures/display-map/values.json`
-(in the golden manifest) holds every English value each key ever had, oldest first, and marks the seven
+key, and none is ever removed; one so far, of `main.ingest.imageOcrUnavailable`, #1137). The
+committed fixture `tests/fixtures/display-map/values.json` (in the golden manifest) holds every English
+value each key ever had, oldest first, and marks the seven
 keys release 1 acts on (`actedOn`: `main.ingest.pdfScanDetected`, `…imageNeedsOcr`, `…fileTooLarge`,
 `…tooManyChunks`, `…unsupportedType`, `main.chat.defaultTitle`, `main.benchmark.warnSlowRead`), whose
 history stays one value long. **The coded form:** a whole string `hr:<key>` with optional

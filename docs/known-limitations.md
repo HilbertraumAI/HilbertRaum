@@ -3297,7 +3297,7 @@ _The **`audit §N.M`** citations in the skills/extraction residuals below refer 
   (#232)** made any such failure a per-document error: a packaged build proves the worker once
   at startup (execution probe, released again on success) and reports OCR **unavailable** until
   that proof passes — photos import and are stored without readable text, their row says *"Text
-  recognition (OCR) could not run in this build …"*, "Make searchable (OCR)" is not offered, and
+  recognition (OCR) could not start …"*, "Make searchable (OCR)" is not offered, and
   the Documents screen shows a banner saying the OCR files are on the drive but the recognizer
   could not start; a re-index recognizes such a photo once OCR runs. **PR #269** closed
   the gap: `tests/integration/asar-unpack-closure.test.ts` derives the worker's `require` graph

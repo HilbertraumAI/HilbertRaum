@@ -762,7 +762,7 @@ describe('photo import through the real pipeline', () => {
 
   // #232 / #219: the OCR files are on the drive but the
   // packaged recognizer cannot run — the photo is stored (a re-index recognizes it later) and
-  // its row carries the "could not run in this build" note, never the "files missing" copy and
+  // its row carries the "could not start" note, never the "files missing" copy and
   // never a crash. The engine is not even asked. Without OCR files at all, the photo is stored
   // the same way with the "files missing" note.
   it.each([
