@@ -11,6 +11,7 @@ import { isAbortError } from '../../chat'
 import { log } from '../../logging'
 import { isCleanStop, isRequestTimeoutError, isTranslationStartError } from '../../translation'
 import { isEngineFilesUnreadableError } from '../../runtime/engine-load'
+import { isModelFileHeldError } from '../../runtime/model-file-hold'
 import type { CompletionFinal, Translator } from '../../translation'
 import type { TranslationSourceLang, TranslationTargetLang } from '../../../../shared/types'
 import {
@@ -121,8 +122,10 @@ async function translateWithRetry(
       // and rethrows it raw). Every window would fail alike until the lock clears, so the WHOLE task stops
       // with the friendly "try again in a minute" copy — no retry, no marked windows, no generic failure.
       if (isEngineFilesUnreadableError(err)) {
-        log.warn('Translation sidecar start failed: an engine file could not be read')
-        throw new Error(tMain('main.engine.filesUnreadable'))
+        // #1102: the same for the model's own file, in the words of the chat model's start.
+        const held = isModelFileHeldError(err)
+        log.warn(`Translation sidecar start failed: ${held ? "the model's" : 'an engine'} file could not be read`)
+        throw new Error(tMain(held ? 'main.models.fileHeld' : 'main.engine.filesUnreadable'))
       }
       // #160 (BE-2): a per-request TIMEOUT during a LIVE decode (tokens flowed) is as
       // deterministic as a limit stop — temperature-0 on the same hardware reproduces the same

@@ -14,6 +14,7 @@ import { maxInputApproxTokens } from '../runtime/context-budget'
 import { truncateToApproxTokens, CHUNK_DEFAULTS } from '../ingestion/chunker'
 import { GPU_RERANK_SCOPE, type RerankerDevice } from '../rag/rerank-profile'
 import { isEngineCannotRunError, isEngineFilesUnreadableError } from '../runtime/engine-load'
+import { startHelperModel } from '../runtime/model-file-hold'
 import { log } from '../logging'
 import type { BoundModelStartCheck } from '../models'
 
@@ -548,7 +549,7 @@ export class LlamaReranker implements Reranker {
       // ask forever, but the CPU rung still gets its own two-strikes safety net.
       onUnexpectedExit: (info: UnexpectedExitInfo) => this.handleUnexpectedExit(server, posture, info)
     })
-    return server.start().then(() => server)
+    return startHelperModel(server, [this.opts.modelPath]).then(() => server)
   }
 
   /** #474: a healthy child dying on its own (driver reset, VRAM/RAM exhaustion) — shared by both
@@ -615,6 +616,7 @@ export class LlamaReranker implements Reranker {
       if (isBindRaceError(error.message)) throw error
       // #1012 code review: an engine file the pre-spawn check could not read just now is as transient
       // as a bind race — no latch, no demotion; the next rerank() reads the files again on this posture.
+      // #1102: so is the model's own file, held by another program.
       if (isEngineFilesUnreadableError(error)) throw error
       // #530: the OS refused to start the program — not a device fault, so no GPU-fallback latch
       // and no CPU retry (the same program would be refused again). It latches like any load

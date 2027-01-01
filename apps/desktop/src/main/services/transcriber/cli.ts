@@ -28,6 +28,7 @@ import {
   reportEngineProblem,
   reportDamagedEngineFiles
 } from '../runtime/engine-load'
+import { ModelFileHeldError, readModelFiles } from '../runtime/model-file-hold'
 import { shredFile } from '../workspace-vault'
 import { log } from '../logging'
 import type { BoundModelStartCheck } from '../models'
@@ -513,7 +514,10 @@ export class WhisperCliTranscriber implements Transcriber {
           // Exit code deliberately NOT used as the success signal (see module note);
           // a hard non-zero exit (missing DLL, bad model) still fails loudly here.
           if (code !== null && code !== 0) {
-            reject(new Error(`whisper-cli exited with code ${code}: ${stderrTail.slice(-500)}`))
+            const failed = new Error(`whisper-cli exited with code ${code}: ${stderrTail.slice(-500)}`)
+            // #1102: because another program holds a model file just now? Then it says that, and "try again in a minute".
+            const models = [this.modelPath, ...(opts.vad && this.vadModelPath ? [this.vadModelPath] : [])]
+            void readModelFiles(models).then((state) => reject(state === 'held' ? new ModelFileHeldError() : failed))
           } else {
             // #530: the program ran — a refusal recorded against THIS binary is stale.
             clearEngineProblemFor('whisper_cpp', binPath)

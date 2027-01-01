@@ -61,6 +61,7 @@ describe('AnswerThread — a failed turn names what went wrong', () => {
     ['modelDamaged', 'images.err.modelDamaged'], // #913: download it again, a retry would not help
     // #1012: an engine file could not be read just now — try again in a minute, never "pick another model".
     ['filesUnreadable' as VisionErrorCode, 'main.engine.filesUnreadable'],
+    ['modelFileHeld', 'main.models.fileHeld'], // #1102: the same for a file of the model itself
     [FROM_A_NEWER_MAIN, 'images.err.runtimeFailed']
   ])('a failed turn with code %s shows %s (unknown codes fall back, #123)', (code, key) => {
     renderThread('', 'failed', code)

@@ -13,6 +13,7 @@ import {
   type UnexpectedExitInfo
 } from '../runtime/sidecar'
 import { isEngineCannotRunError, isEngineFilesUnreadableError } from '../runtime/engine-load'
+import { isModelFileHeldError, startHelperModel } from '../runtime/model-file-hold'
 import { truncateToContext } from '../runtime/context-budget'
 import { log } from '../logging'
 import type { BoundModelStartCheck } from '../models'
@@ -389,14 +390,18 @@ export class E5Embedder implements Embedder {
           // absolute path, goes to the local log only, once.
           const bindRace = isBindRaceError(error.message)
           // #1012 code review: an engine file the pre-spawn check could not read just now (an antivirus
-          // holding it) is as transient as a bind race: `failed` (try again), never latched.
+          // holding it) is as transient as a bind race: `failed` (try again), never latched. #1102: so is the
+          // search model's own file, held by another program.
           const unreadable = isEngineFilesUnreadableError(error)
           const typed = isEngineCannotRunError(error)
             ? error
             : bindRace
               ? new EmbedderError('failed', 'The search model lost its port while starting (address already in use)')
               : unreadable
-                ? new EmbedderError('failed', 'The search model was not started: a file of the AI engine could not be read just now')
+                ? new EmbedderError(
+                    'failed',
+                    `The search model was not started: ${isModelFileHeldError(error) ? 'its file' : 'a file of the AI engine'} could not be read just now`
+                  )
                 : startFailure(error)
           if (typed !== error) log.warn('The search model could not start', { error: error.message })
           // F4 (post-merge audit): a TRANSIENT port-bind race must NOT arm the failed-start latch.
@@ -463,7 +468,7 @@ export class E5Embedder implements Embedder {
       // #634: a crash after the start drops the server, so the next embed() starts a fresh one.
       onUnexpectedExit: (info) => this.handleUnexpectedExit(server, info)
     })
-    return server.start().then(() => {
+    return startHelperModel(server, [this.opts.modelPath]).then(() => {
       this.server = server
       this.emitResidencyChange()
     })

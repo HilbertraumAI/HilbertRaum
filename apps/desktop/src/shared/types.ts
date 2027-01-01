@@ -1470,6 +1470,8 @@ export type VisionErrorCode =
   | 'modelDamaged'
   /** #1012: an engine file could not be read just now (an antivirus scan holding it) — try again in a minute. */
   | 'filesUnreadable'
+  /** #1102: the same for a file of the model itself. */
+  | 'modelFileHeld'
 
 export interface ImageJob {
   jobId: string
@@ -1962,6 +1964,8 @@ export type TranslateErrorCode =
   | 'modelDamaged'
   /** #1012: an engine file could not be read just now (an antivirus scan holding it) — try again in a minute. */
   | 'filesUnreadable'
+  /** #1102: the same for the model's own file. */
+  | 'modelFileHeld'
 
 /**
  * #160 (BE-3): upper bound on the view-translate paste, in characters. Planning (regex split +

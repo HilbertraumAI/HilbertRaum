@@ -4452,7 +4452,8 @@ machine's own evidence, never llama.cpp's vocabulary**: a VRAM allocation failur
 separate them — while the control probe does, and for free (a VRAM fault means the CPU rung
 succeeds, so the GPU is still blamed). It also survives a runtime-pin bump that drops an
 architecture. An unrecognised shape yields `null`, which the conservative fallback above reads as
-a device fault. Bind races (REL-1, §5.5) are still excluded before any of this.
+a device fault. Bind races (REL-1, §5.5) are still excluded before any of this. So is, since #1102, a rung
+whose engine was refused the model's file on Windows ("Engine load failures" §17).
 
 **#515 amendment (2026-09-27): the tail line is the first ERROR line, timestamp stripped, and the
 log is uncoloured.** The rule above compared the **last** tail line, and on real llama-server output
@@ -6083,9 +6084,16 @@ cause. Since #1012 (§13) the check before the start reports `files-damaged` too
   try corrects it. The price is one hash of the copy per such refusal. A healthy start, a held file (§15) and a `blocked`
   program do not come here, and the check's own verdict (`'not started'`) stays kept as before.
 - **Not covered: a library whose loss ends nothing.** The engine loads `ggml-vulkan.dll` by itself while it runs. When that
-  file goes after the check, the model runs on the processor, for that session without a notice and without this sentence
-  (read from the code and §15's measurement, not run with a model). The next session's first check finds it gone and offers
-  the install with the ordinary "Install it again to replace them".
+  file goes after the check, the model runs on the processor, for that session without a notice and without this sentence,
+  and the app's status goes on naming the graphics card. Measured with the pin (b12110, Windows 11, a 2B model,
+  2027-01-01): without the file `llama-server` starts and becomes healthy as with it, and `--list-devices` answers
+  "(none)" with exit code 0. So no start fails and no exit code tells. The next session's first check finds it gone and
+  offers the install with the ordinary "Install it again to replace them".
+  - **Why this notice is not shown beside the running engine.** It means "the engine cannot run", so every start that
+    comes up drops it, the next one of the search model too. Kept up by dropping the session's `ok`, it would refuse every later
+    start of the session: search, reranking, translation and images would stop where today they run, slower.
+    And the label is the probe's answer, which the engine's log never takes back (#653, owner call 2). A word about the missing
+    file beside a running engine would be a new, separate notice.
 - **Tests:** `EngineProblem.test.tsx` (the offer and the sentence; the policy row); `engine-consent-ipc.test.ts`
   "#1026" (installed, a file changed, refused by the real check, installed again through the real handler);
   `runtime-ladder-exit-wiring.test.ts` "#1026" (a library taken after the check: the same start and "Check again" say so;
@@ -6126,6 +6134,16 @@ on NVMe; the engine ends with exit code 1 each time):
   whose engine was refused a file the app can read gives that rung one more attempt, once per walk. It starts
   when the hold is over. When only the engine is refused, for good, it fails again and that counts as it always
   did. macOS and Linux have no sharing violation, so there a "Permission denied" is a denial at once.
+- **A rung that was refused the model's file proves nothing about the graphics card** (2027-01-01). Two short holds
+  in a row used up the extra attempt, so the first rung counted as failed. When the processor rung then
+  started, that failure was stored against the card (`gpuAutoDisabled`) and the card stayed off until "Try GPU
+  again". Such a rung is no longer held for the processor's answer (§5.2 of the GPU record, #312). There are no more
+  attempts than before. That start runs on the processor, without a notice, and the next one is on the card. When
+  every rung is refused, the model is named as before.
+- **"Access denied" stays a denial.** A security program can answer with a denied permission (EPERM) where
+  another holds the file. One read cannot tell that from a user who may not read the file, so the walk goes on and
+  nothing says "try again in a minute". When the access comes back between two rungs, the rule above keeps the card.
+  When it lasts for the whole start, the model is named and not tried again until "Verify checksum" or a restart.
 - **Before the ladder.** The check before a start and "Verify checksum" answer a held file with the same
   sentence and any other read error with `main.models.startDamaged` (the log gets the code, no text gets the
   path). A model checked earlier is not read by that check, so its files are looked at once more before the
@@ -6135,14 +6153,35 @@ on NVMe; the engine ends with exit code 1 each time):
 - **Who is told.** A pressed button gets the sentence as its error. A start nobody waits for (after unlock,
   after an engine install or "Check again", after a crash) sends it to the notice bar, with the button to the AI
   Model screen.
+- **The search, reranking, translation and image models** (2027-01-01). Each starts its own server at its first use
+  and remembered a failed start: search until a lock or "Check all model files", reranking and translation until
+  that check or a restart (both gave up the graphics card first), images for their short pause. All four now start
+  through `startHelperModel`. Only when a start failed does it look at the model's files, for an image model at
+  both. A held one ends the start with `ModelFileHeldError`; a hold that has just ended gets the one extra attempt
+  of the ladder. `ModelFileHeldError` is an `EngineFilesUnreadableError`, and these four have kept that error's
+  rule since §13: no latch, no processor, and the next use starts the model as if nothing had happened.
+- **The chat ladder must never get that error from the server's start.** There the same kind means "this rung could
+  not read the engine's files, try the next one" (§13), and every lower rung reads the same held file: the walk
+  would end in the demo runtime. So `LlamaServer` throws the engine's own end as before, and the ladder looks at
+  the files itself. `model-file-held.test.ts` holds the chat start to exactly one start of the engine.
+- **The voice model** (2027-01-01). Nothing was ever latched there, but the app said "Could not transcribe that — try
+  again." After a failed run it now looks at the speech model and, for a dictation, at the model that finds the
+  speech. The engine's output could not tell: whisper-cli v1.8.6 (the pin) says "failed to open" without a reason
+  and ends with exit code 3 for the speech model (also with its first MiB locked: "failed to load model") and with
+  10 for the other one (measured on Windows 11, 2027-01-01).
+- **Who says it.** The Translate screen, a document translation, an image question and a dictation say the chat
+  model's sentence (`main.models.fileHeld`). Three places keep another one: an audio import's row says that the AI
+  engine could not read one of its files, and the search model "ran into a problem. Try again", because a stored row
+  text is one of a fixed set (`shared/persisted-messages.ts`). Reranking has no message: the answer comes without it.
 - **Not covered.**
-  - The other models (search, reranking, translation, images, voice). Their start check treats a read error as
-    "not proven damaged" and starts the engine, which then fails as for a broken file. Search, reranking and
-    translation latch that and stay off until "Check all model files" or a restart; images try again after their
-    short pause, voice at the next recording.
   - A hold by a byte lock that ends before the app looks. The engine's line is then the one of a damaged file.
+  - Two short holds in a row during one start of a search, reranking, translation or image model. The second failure
+    counts as it did before: search is off until the check, reranking and translation run on the processor until
+    the app restarts, and images wait for their short pause.
 - **Tests:** `model-file-held.test.ts` (each state of the table through the ladder and the runtime manager, the
-  extra attempt, the IPC handlers, the list, the start after unlock and the crash restarts).
+  extra attempt, the IPC handlers, the list, the start after unlock and the crash restarts; the helper models and
+  the voice model over their real classes); `translate-ipc.test.ts`, `doctasks-translation.test.ts`,
+  `dictation-ipc.test.ts`, `TranslateScreen.test.tsx` and `AnswerThread.test.tsx` for the sentence.
 
 ### §18 #1079 — a Linux processor without AVX2 is named (2026-12-31)
 
@@ -6178,11 +6217,19 @@ each of the program's instructions such a processor lacks and ended it with SIGI
   (`engineProblemCanBeRechecked`), and `recheckFamily` leaves the verdict alone when the chat engine's button
   checks every engine. A transcription that works clears it, and so does a voice engine installed anew.
 - **Not measured:** a real computer of that age, with its own kernel and its own desktop.
-- **Not covered.** The Windows voice engine (upstream's build) needs AVX2 as well and has no variant either (977
-  such instructions in its one `ggml-cpu.dll`; read from the program, not run on such a processor). It would
-  end with an exit code that nothing here classifies, and Windows gives the app no list to read. The Mac's is built for Apple Silicon. The
-  AI engine (chat, search, reranking, translation, images) picks one of several processor variants it carries
-  and needs no AVX2.
+- **Not covered: the Windows voice engine** (upstream's build). It needs AVX2 as well and has no variant either (977
+  such instructions in its one `ggml-cpu.dll`), and there the app still says "try again".
+  - **How it ends** (measured on Windows 11, 2027-01-01, with a stand-in, not on such a processor): in a copy of that
+    file the invalid-opcode instruction took the place of every instruction that needs AVX2, FMA or BMI.
+    `whisper-cli` then ends with exit code 0xC000001D within about 0.1 s and prints nothing, at a transcription and
+    with `--help` too.
+  - **Why it is left.** The code says only that the processor refused an instruction, and a broken program can end
+    that way on any computer. The second fact of the rule above is missing: neither Node nor Electron lists what the
+    processor has, and to ask Windows the app would have to start another program. The engine's own line
+    `AVX2 = 1` names what it was built with. So "This computer's processor doesn't support it" would say what the
+    app has not read, and a sentence about a refused instruction alone would tell nobody what to do.
+- **No AVX2 needed.** The Mac's voice engine is built for Apple Silicon. The AI engine (chat, search, reranking,
+  translation, images) picks one of several processor variants it carries.
 - **Tests:** `transcriber.test.ts` "a processor without AVX2 (#1079)" (the verdict and each case without one),
   `engine-recheck.test.ts`, `EngineProblem.test.tsx`.
 

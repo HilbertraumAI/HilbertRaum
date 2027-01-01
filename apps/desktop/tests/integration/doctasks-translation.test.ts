@@ -44,6 +44,7 @@ import { applyUiLanguageSetting } from '../../src/main/services/i18n'
 import { t } from '../../src/shared/i18n'
 import { EngineCannotRunError, EngineFilesUnreadableError } from '../../src/main/services/runtime/engine-load'
 import { RuntimeUnresponsiveError } from '../../src/main/services/runtime/llama'
+import { ModelFileHeldError } from '../../src/main/services/runtime/model-file-hold'
 import { until } from '../helpers/hang-budget'
 import {
   dbAudit,
@@ -562,7 +563,11 @@ describe('failed windows (R-T2 retry-then-mark policy)', () => {
 
   // #1012 code review round 4: the engine's files could not be read just now. The runtime rethrows it raw (it latches
   // nothing); the task stops at once with the files-unreadable copy — not N marked windows, not the generic failure.
-  it('a start whose engine files could not be read fails the task with the files-unreadable copy, after one attempt (#1012)', async () => {
+  // #1102: the same for the model's own file, held by another program.
+  it.each([
+    ['engine files could not be read', 'main.engine.filesUnreadable', () => new EngineFilesUnreadableError('llama-server')],
+    ['model file is held by another program', 'main.models.fileHeld', () => new ModelFileHeldError()]
+  ] as const)('a start whose %s fails the task with that copy, after one attempt (#1012, #1102)', async (_what, key, failure) => {
     const docId = await importWords(w, 60)
     let calls = 0
     const translator: Translator = {
@@ -571,13 +576,13 @@ describe('failed windows (R-T2 retry-then-mark policy)', () => {
       stop: async () => {},
       async translate() {
         calls += 1
-        throw new EngineFilesUnreadableError('llama-server')
+        throw failure()
       }
     }
     const manager = docTaskManager(w, { getTranslator: () => translator })
     const status = await waitTerminal(manager, manager.startDocTask(translateReq(docId)).jobId)
     expect(status.state).toBe('failed')
-    expect(status.error).toBe(t('en', 'main.engine.filesUnreadable'))
+    expect(status.error).toBe(t('en', key))
     expect(calls).toBe(1)
   })
 

@@ -9,6 +9,7 @@ import { shredFile, workspaceAdmitsWork } from '../services/workspace-vault'
 import { t } from '../../shared/i18n'
 import { tMain } from '../services/i18n'
 import { isEngineCannotRunError, isEngineFilesUnreadableError } from '../services/runtime/engine-load'
+import { isModelFileHeldError } from '../services/runtime/model-file-hold'
 import { isWhisperPathError } from '../services/transcriber/argv'
 import { log } from '../services/logging'
 import {
@@ -142,7 +143,10 @@ export function registerDictationIpc(ctx: AppContext): void {
       // #530: the OS refused to start the voice engine — say so; a retry would not help.
       if (isEngineCannotRunError(err)) throw new Error(tMain('main.dictation.engineCannotRun'))
       // #1012 code review round 4: a file of the voice engine could not be read just now — try again in a minute.
-      if (isEngineFilesUnreadableError(err)) throw new Error(tMain('main.engine.filesUnreadable'))
+      // #1102: the same for the voice model's file, in the words of the chat model's start.
+      if (isEngineFilesUnreadableError(err)) {
+        throw new Error(tMain(isModelFileHeldError(err) ? 'main.models.fileHeld' : 'main.engine.filesUnreadable'))
+      }
       throw new Error(tMain('main.dictation.failed'))
     } finally {
       clearTimeout(timer)

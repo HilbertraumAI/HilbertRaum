@@ -13,6 +13,7 @@ import { isCleanStop } from './completion'
 import type { CompletionFinal } from './completion'
 import { isRequestTimeoutError, isTranslationStartError } from './runtime'
 import { isEngineFilesUnreadableError } from '../runtime/engine-load'
+import { isModelFileHeldError } from '../runtime/model-file-hold'
 import type { Translator } from './index'
 
 // Translate-view job orchestration (TG wave, plan §2 D6). The Translate screen's live TEXT
@@ -216,12 +217,12 @@ export class TranslateJobService {
         let engineCannotRun = false
         /** #913: the latched start failure was the start check finding the model's file damaged. */
         let modelDamaged = false
-        /** #1012: the engine's files could not be read just now — the job stops, no retry. */
-        let filesUnreadable = false
+        /** #1012: the engine's files could not be read just now (#1102: or the model's) — the job stops, no retry. */
+        let unreadable: 'filesUnreadable' | 'modelFileHeld' | null = null
         let timedOutSlow = false
         for (
           let attempt = 1;
-          attempt <= 2 && !clean && !limitStop && !startFailed && !timedOutSlow && !filesUnreadable;
+          attempt <= 2 && !clean && !limitStop && !startFailed && !timedOutSlow && !unreadable;
           attempt++
         ) {
           // Roll back a prior failed attempt's streamed deltas. patch-level, so the cancelled
@@ -278,8 +279,8 @@ export class TranslateJobService {
             // nothing, so it rethrows it raw). Every window would fail alike until the lock clears: stop the
             // job with its own "try again in a minute" code — no retry, no generic runtime failure.
             if (isEngineFilesUnreadableError(err)) {
-              log.warn('Translate view start failed: an engine file could not be read', { jobId, window: i + 1 })
-              filesUnreadable = true
+              unreadable = isModelFileHeldError(err) ? 'modelFileHeld' : 'filesUnreadable'
+              log.warn('Translate view start failed: a file could not be read', { jobId, window: i + 1, code: unreadable })
               break
             }
             // #160 (BE-2): a per-request TIMEOUT during a LIVE decode (tokens flowed) is as
@@ -307,8 +308,8 @@ export class TranslateJobService {
           this.fail(jobId, engineCannotRun ? 'engineCannotRun' : modelDamaged ? 'modelDamaged' : 'startFailed', emit)
           return
         }
-        if (filesUnreadable) {
-          this.fail(jobId, 'filesUnreadable', emit)
+        if (unreadable) {
+          this.fail(jobId, unreadable, emit)
           return
         }
         if (!clean) {

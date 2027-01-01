@@ -3137,7 +3137,7 @@ _The **`audit §N.M`** citations in the skills/extraction residuals below refer 
   later, and a processor with AVX2: one without it cannot run it. The first recording fails, and
   from then on the app says why, #1079, `architecture.md` "Engine load failures" §18). The
   Windows build needs AVX2 too, and there the app reports only its generic transcription failure,
-  each time (read from the program and the code, not run). On any other computer (an Intel Mac,
+  each time (measured with a stand-in for such a processor, not on one; why it is left: the same §18). On any other computer (an Intel Mac,
   Linux arm64) audio import fails friendly unless a
   DIY drive carries a copy compiled from the pinned tag (see `drive-layout.md`). Since #527
   the app says this rather than blaming the speech model. The import failure reads "not
@@ -5692,10 +5692,17 @@ The AI engine:
   takes hold of only after its check keeps the packs off until the pack set changes or the app restarts. And
   when an earlier version switched the graphics card off because the engine's program file itself was held, "Try
   GPU again" is still needed once; after a held library of the engine the card is switched on again by itself.
-- **A held file of a model other than the chat model is not recognised** (#1102; the chat model's start is
-  fixed). While another program holds the file of the search, reranking, translation, image or voice model at the
-  moment that model starts, the app says that it could not start, as for a broken file. For search, reranking and
-  translation that stays so until "Check all model files" or a restart (read from the code, not run).
+- **Two cases of a held chat model file are not recognised** (#1102; not run with a real security program). When two
+  short holds in a row meet one start, the model runs on the processor, without a notice, until it is started again;
+  then it is on the graphics card. And when a security program answers "access denied" instead of holding the
+  file, the app cannot tell that from a file this user may not read. If it lasts for the whole start, the app says
+  that the model could not be loaded, and does not try it again until "Verify checksum" or a restart.
+- **A held file of the search model is not named** (#1102). While another program (an antivirus scan, a backup) holds
+  that file at the moment the model starts, the app says that the search model ran into a problem, and "Try again". An
+  audio import whose voice model is held says that the AI engine could not read one of its files. Reranking says
+  nothing; the answer comes without it. Each works again at the next try. When two short holds
+  meet one start of such a model, search stays off until "Check all model files" or a lock, and reranking and
+  translation run on the processor until the app restarts.
 - **On a PC whose engine has no separate CPU copy, four cases were not walked**: an interruption while
   that copy is carried over, a reinstall refused by the running model, the server a killed app leaves
   behind, and a held marker of that copy alone. The engine's own tests cover the states (the review of
