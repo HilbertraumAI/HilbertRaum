@@ -31,6 +31,7 @@ import { renderInLanguage } from '../helpers/render-language'
 import { assertNoUnexpectedApiCalls, errorRegion, stubApi } from '../helpers/renderer'
 import { DESKTOP_ROOT } from '../helpers/repo-files'
 import { MAY_SHOW_STANDING, preparedDrive, readyDrive, standingStatus, updatesStatus, type NoticeStanding } from '../helpers/status'
+import { copyCallWaited } from '../helpers/support-copy'
 import type { PreloadApi } from '../../src/preload'
 
 // Renderer test (jsdom + RTL) for the pre-app gate. Phase 27 turned the CREATE path
@@ -1344,6 +1345,7 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
       expect(bannerButton).toBeDisabled()
       // T6.9b F1a (ruling G3): the pressed copy button keeps the focus, marked disabled.
       expect(within(sheet).getByRole('button', { name: COPY })).toHaveAttribute('aria-disabled', 'true')
+      await copyCallWaited()
       expect(screen.getAllByText(SWEEPING)).toHaveLength(1)
       expect(sheetButton.compareDocumentPosition(within(sheet).getByText(SWEEPING)) & FOLLOWS).toBeTruthy()
 
@@ -1799,6 +1801,7 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
       const restart = await within(box).findByRole('button', { name: RESTART })
       await user.click(within(box).getByRole('button', { name: 'Copy update details for support' }))
       expect(restart).toBeDisabled()
+      await copyCallWaited()
       const texts = screen.getAllByText(SWEEPING)
       expect(texts).toHaveLength(1)
       expect(restart.compareDocumentPosition(texts[0]!) & FOLLOWS).toBeTruthy()

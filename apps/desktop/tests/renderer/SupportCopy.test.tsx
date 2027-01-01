@@ -12,6 +12,7 @@ import { deferred } from '../helpers/deferred'
 import { renderHome, stubHomeApi } from '../helpers/home-screen'
 import { stubApi } from '../helpers/renderer'
 import { preparedDrive, updatesStatus } from '../helpers/status'
+import { copyCallWaited } from '../helpers/support-copy'
 
 // "Copy update details for support" (app-update T6.10a; W-16, F-14; docs/app-updates.md §3.5 `updates:supportDetails`
 // and "A second `importFile` while one runs", §3.7, §8.3; sheet R7, Q7, Q9, Q15): the copy steps of the start-failure
@@ -438,6 +439,7 @@ describe('SupportCopy — the pending call of this window (record §3.5 `busy` r
     renderHome()
     await user.click(await screen.findByRole('button', { name: COPY }))
     expect(details).toHaveBeenCalledWith({ reference: 'UPD-AGE-REMINDER' })
+    await copyCallWaited()
     cleanup()
 
     render(<SettingsScreen tab="updates" />)
@@ -462,6 +464,7 @@ describe('SupportCopy — the pending call of this window (record §3.5 `busy` r
     await within(sheet).findByRole('button', { name: IMPORT })
     await user.click(within(sheet).getByRole('button', { name: COPY }))
     expect(details.mock.calls).toEqual([[]])
+    await copyCallWaited()
     cleanup()
 
     stubHomeApi({ updatesStatus: vi.fn(async () => status), copyToClipboard: vi.fn(async () => true) })
