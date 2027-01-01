@@ -1677,11 +1677,15 @@ describe.each(FOLDER_LINKS)('an engine job and %s at an engine folder’s own na
   ])('its target gone: $name', async ({ build, at, request, fetchImpl, expected }) => {
     const { rootPath, manifestsDir } = makeDrive()
     build(rootPath)
-    deadLink(rootPath, make, `${liveDir(rootPath)}${at}`)
-    const mgr = manager(fetchImpl ? { fetchImpl } : {})
+    const link = `${liveDir(rootPath)}${at}`
+    deadLink(rootPath, make, link)
+    const lines: Array<[string, unknown]> = []
+    const mgr = manager({ log: (m, meta) => lines.push([m, meta]), ...(fetchImpl ? { fetchImpl } : {}) })
     const started = await mgr.start({ rootPath, manifestsDir, gates: ALLOW, ...request })
     expect((await settle(mgr, started.jobId)).status).toBe(fetchImpl ? 'failed' : 'done')
     expect(layout(rootPath)).toEqual({ ...expected, ...NOTHING_LEFT })
+    // One line, by the folder's own name alone; none for the names at which nothing stood.
+    expect(lines.filter(([m]) => m.includes('dead link'))).toEqual([[expect.any(String), { folder: basename(link) }]])
   })
 
   // Each download fails, so no swap comes to move the link aside.

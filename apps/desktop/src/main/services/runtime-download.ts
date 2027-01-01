@@ -1434,7 +1434,7 @@ export class EngineDownloadManager {
         // #1141: a dead link at the folder's own name stops this recovery and the archive's `mkdir`. The net's name only
         // inside a real install folder: nothing is removed through a link.
         const inside = dirname(plan.extractTo)
-        if (main || realEngineFolder(dirname(inside), inside)) await freeName(plan.extractTo)
+        if (main || realEngineFolder(dirname(inside), inside)) await freeName(plan.extractTo, this.deps.log)
         try {
           // #986 review 3: a copy moved in is a new program at those paths: its cached verdicts go now,
           // and the job's listeners hear of it when the job ends, whatever the outcome.
@@ -1652,7 +1652,8 @@ export class EngineDownloadManager {
    * switch: (a) only where an entry stands at `<os>@<P>`, a busy engine (or a lock, or the knowledge-pack tools running)
    * refuses the job and only the stage goes (T8.0h S1); (b) per family, the users of a family whose entry (c) removes,
    * and of one whose copy ran before when idle, are paused; then anything still running from an entry (c) would remove
-   * refuses as (a) does (T8.8 E2); (c) the entry at `<os>@<P>` is removed by the removal row; (d) `<os>@<P>.new` is
+   * refuses as (a) does (T8.8 E2); (c) the entry at `<os>@<P>` is removed by the removal row (#1141: before (1)'s `mkdir`
+   * and before (c), `freeName` removes a dead link there, and at the entry's `cpu`); (d) `<os>@<P>.new` is
    * renamed to `<os>@<P>`; (e) the cached verdicts of the family's programs under the pin folder and under `<os>/` go
    * (CF-35); (f) the users are resumed on every end of a switch that paused. (4) `.download/` is removed. A failure
    * removes `.new/` and `.download/` by the removal row, but the busy refusal (`.new/` only) and a rename still refused
@@ -1703,7 +1704,7 @@ export class EngineDownloadManager {
         if ((await removePinEntry(fs, pin.familyDir, pin.download)) === 'failed') {
           return await failed(new EngineStepError('filesInUse', tMain('main.engine.filesInUse')))
         }
-        await freeName(pin.download, fs) // #1141: a dead link the removal row cannot see
+        await freeName(pin.download, this.deps.log, fs) // #1141: a dead link the removal row cannot see
         await fs.mkdir(pin.download)
       }
       for (const step of steps) {
@@ -1839,8 +1840,8 @@ export class EngineDownloadManager {
         const pin = pinOf(family)
         // (c) the entry at `<os>@<P>`, by the removal row. #1141: a dead link the row cannot see, at its net's name or
         // at its own, goes first: the one keeps the folder from being deleted, the other (d) from its name.
-        if (realEngineFolder(pin.familyDir, pin.live)) await freeName(join(pin.live, 'cpu'), fs)
-        await freeName(pin.live, fs)
+        if (realEngineFolder(pin.familyDir, pin.live)) await freeName(join(pin.live, 'cpu'), this.deps.log, fs)
+        await freeName(pin.live, this.deps.log, fs)
         if (standing.has(family) && (await removePinEntry(fs, pin.familyDir, pin.live)) === 'failed') {
           return await failed(new EngineStepError('install', tMain('main.engine.filesInUse')))
         }
@@ -2228,14 +2229,16 @@ function present(p: string): boolean {
  * a `mkdir` or a rename onto the name fails. {@link present} misses one of them: `lstat` answers ENOENT for a Windows
  * junction whose target is named by its volume or its device. Dead is only what `stat` answers ENOENT for: a link that
  * leads anywhere stays, and so does one with any other answer. The link goes by its own name, `unlink` or a plain
- * `rmdir` (never a folder that holds anything), and nothing behind it is touched.
+ * `rmdir` (never a folder that holds anything), and nothing behind it is touched. Logged when one went.
  */
-async function freeName(p: string, fs: Pick<EnginePinFs, 'unlink' | 'rmdir'> = { unlink, rmdir }): Promise<void> {
+async function freeName(p: string, log: EngineLog, fs: Pick<EnginePinFs, 'unlink' | 'rmdir'> = { unlink, rmdir }): Promise<void> {
   const dead = await stat(p).then(
     () => false,
     (err: NodeJS.ErrnoException) => err.code === 'ENOENT'
   )
-  if (dead) await fs.unlink(p).catch(() => fs.rmdir(p)).catch(() => undefined)
+  if (!dead) return
+  const went = await fs.unlink(p).catch(() => fs.rmdir(p)).then(() => true, () => false)
+  if (went) log?.('Removed a dead link at an engine folder’s name', { folder: basename(p) })
 }
 
 /**
@@ -2335,7 +2338,7 @@ async function removeEngineFolder(dir: string, log: EngineLog): Promise<boolean>
       return true
     }
     // #1141: `rm` passes by a dead link that `lstat` cannot see, and the folder that holds it stays.
-    await freeName(join(dir, 'cpu'))
+    await freeName(join(dir, 'cpu'), log)
     // `recursive`: whatever sits at the marker's name goes, a folder posing as it too.
     await rm(runtimeMarkerPath(dir), { force: true, recursive: true, ...removeRetry() })
     // On Windows a scanner still reading a just-failed copy makes the delete EBUSY/EPERM for a moment:
@@ -2835,7 +2838,7 @@ export async function stageEngineInstall(
   if (present(stagingDir) && !(await removeEngineFolder(stagingDir, opts.log))) {
     throw new EngineStepError('filesInUse', tMain('main.engine.filesInUse'))
   }
-  await freeName(stagingDir)
+  await freeName(stagingDir, opts.log)
   await mkdir(stagingDir, { recursive: true })
   const staged = planInFolder(plan, stagingDir)
   await renameWithRetry(plan.zipDest, staged.zipDest)
@@ -3030,7 +3033,7 @@ async function swapEngineFolder(
   const refused = (err: unknown, keepStaging = false): EngineStepError =>
     renameMayClear(err) ? inUse(keepStaging) : new EngineStepError('install', friendlyEngineError(err), keepStaging)
   if (present(dirs.previous) && !(await removeEngineFolder(dirs.previous, log))) throw inUse()
-  await freeName(dirs.previous)
+  await freeName(dirs.previous, log)
   if (signal?.aborted) throw new Error('engine install cancelled before the swap')
   // From here the step finishes: a cancel is too late (`EngineDownloadManager.cancel`).
   onFirstRename?.()
