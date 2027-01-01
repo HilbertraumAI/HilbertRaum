@@ -3626,7 +3626,7 @@ export const pl: UiCatalog<'pl'> = {
     'Nie udało się odczytać tego zdjęcia. Zindeksuj je ponownie, aby powtórzyć próbę.',
   'main.ingest.imageOcrUnavailable':
     'Nie udało się uruchomić rozpoznawania tekstu (OCR), więc to zdjęcie zostało zapisane ' +
-    'bez czytelnego tekstu. Zindeksuj je ponownie, gdy rozpoznawanie tekstu będzie dostępne.',
+    'bez czytelnego tekstu. Spróbuj ponownie, gdy rozpoznawanie tekstu będzie dostępne.',
   'main.ingest.sourceMissing': 'Nie znaleziono importowanego pliku na dysku.',
   'main.ingest.interrupted':
     'Przetwarzanie zostało przerwane, zanim się zakończyło. Zindeksuj dokument ponownie, aby ' +

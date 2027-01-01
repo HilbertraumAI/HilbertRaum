@@ -3642,7 +3642,7 @@ export const de: Record<keyof typeof en, string> = {
   // beschädigte Sprachdatei, der Text nennt daher keine Ursache (#232, #1137).
   'main.ingest.imageOcrUnavailable':
     'Die Texterkennung (OCR) konnte nicht gestartet werden, deshalb wurde dieses Foto ohne ' +
-    'lesbaren Text gespeichert. Indexiere es neu, sobald OCR verfügbar ist.',
+    'lesbaren Text gespeichert. Versuch es erneut, sobald OCR verfügbar ist.',
   'main.ingest.sourceMissing': 'Die Quelldatei wurde nicht gefunden.',
   'main.ingest.interrupted':
     'Die Indexierung wurde unterbrochen, bevor sie fertig war. Indexiere neu, um es noch ' +

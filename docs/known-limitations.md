@@ -3307,7 +3307,7 @@ _The **`audit §N.M`** citations in the skills/extraction residuals below refer 
   at startup (execution probe, released again on success) and reports OCR **unavailable** until
   that proof passes — photos import and are stored without readable text, their row says *"Text
   recognition (OCR) could not start …"*, "Make searchable (OCR)" is not offered, and
-  the Documents screen shows a banner saying that text recognition could not start; a re-index
+  the Documents screen shows a banner saying that text recognition could not start; **Try again**
   recognizes such a photo once OCR runs. **PR #269** closed
   the gap: `tests/integration/asar-unpack-closure.test.ts` derives the worker's `require` graph
   and pins every module to an `asarUnpack` glob, and the missing packages are unpacked.

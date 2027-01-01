@@ -3797,7 +3797,7 @@ export const fr: UiCatalog<'fr'> = {
   'main.ingest.imageOcrFailed': 'Cette photo n’a pas pu être lue. Réindexez-la pour réessayer.',
   'main.ingest.imageOcrUnavailable':
     'La reconnaissance de texte (OCR) n’a pas pu démarrer\u00A0: cette photo a donc été ' +
-    'enregistrée sans texte lisible. Réindexez-la dès que l’OCR sera disponible.',
+    'enregistrée sans texte lisible. Réessayez dès que l’OCR sera disponible.',
   'main.ingest.sourceMissing': 'Le fichier de ce document est introuvable sur le disque.',
   'main.ingest.interrupted':
     'Le traitement du document a été interrompu avant la fin. Réindexez-le pour réessayer.',

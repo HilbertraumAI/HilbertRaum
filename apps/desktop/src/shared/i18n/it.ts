@@ -3647,7 +3647,7 @@ export const it: UiCatalog<'it'> = {
     'Non è stato possibile leggere questa foto. Reindicizzala per riprovare.',
   'main.ingest.imageOcrUnavailable':
     'Non è stato possibile avviare il riconoscimento del testo (OCR), quindi questa foto è ' +
-    'stata salvata senza testo leggibile. Reindicizzala quando l’OCR sarà disponibile.',
+    'stata salvata senza testo leggibile. Riprova quando l’OCR sarà disponibile.',
   'main.ingest.sourceMissing': 'File di origine non trovato sull’unità.',
   'main.ingest.interrupted':
     'L’indicizzazione si è interrotta prima del termine. Reindicizza per riprovare.',

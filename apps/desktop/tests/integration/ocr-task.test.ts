@@ -781,7 +781,7 @@ describe('photo import through the real pipeline', () => {
     expect(info.errorMessage).toBe(note)
     expect(engine?.calls ?? 0).toBe(0) // an engine that cannot run is not even asked
     // The row keeps its type and a stored copy (processDocument stores before parsing), so
-    // "re-index once OCR is available" is a real path — no scan offer (PDF-only).
+    // "Try again once OCR is available" is a real path — no scan offer (PDF-only).
     expect(info.mimeType).toBe('image/png')
     expect(readdirSync(w.storeDir).length).toBeGreaterThan(0) // the stored copy landed before the parse
     expect(info.scanDetected).toBe(false)

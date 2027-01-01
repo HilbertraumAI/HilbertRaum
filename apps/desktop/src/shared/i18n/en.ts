@@ -3583,7 +3583,7 @@ export const en = {
   // language file, so the text names no cause (#232, #1137).
   'main.ingest.imageOcrUnavailable':
     'Text recognition (OCR) could not start, so this photo was stored without readable text. ' +
-    'Re-index it once OCR is available.',
+    'Try again once OCR is available.',
   'main.ingest.sourceMissing': 'Source file not found on disk.',
   'main.ingest.interrupted': 'Ingestion was interrupted before it finished. Re-index to try again.',
   'main.ingest.fileTooLarge':

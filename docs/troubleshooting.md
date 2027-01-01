@@ -1306,7 +1306,7 @@ start. Until it is fixed, photos are stored without readable text and scans can'
 - **Download OCR files stands under the message:** the German or the English file on the drive is damaged,
   for example by a copy that was cut short. Both languages are off until it is replaced. Choose the button
   and confirm the files; text recognition then starts **without a restart**. The same download is on the
-  **AI Model** screen, and both need the internet once. Afterwards, use **Re-index** on photos you added
+  **AI Model** screen, and both need the internet once. Afterwards, use **Try again** on photos you added
   meanwhile. On a drive you set up yourself, running `fetch-runtime --family ocr` again also works: it
   replaces a file that does not match its checksum. Restart the app after it.
 - **There is no button:** restart the app first. Another program, such as an antivirus scan, may have held

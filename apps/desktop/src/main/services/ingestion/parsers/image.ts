@@ -38,7 +38,7 @@ export const IMAGE_OCR_FAILED_MESSAGE = t('en', 'main.ingest.imageOcrFailed')
 /**
  * The OCR files are on the drive but the recognizer could not start
  * (`engine.availability() === 'unavailable'`, #232 / #219). The photo is stored with this note
- * instead of the "not on this drive" copy; a re-index once OCR runs recognizes it.
+ * instead of the "not on this drive" copy; "Try again" on its row once OCR runs recognizes it.
  */
 export const IMAGE_OCR_UNAVAILABLE_MESSAGE = t('en', 'main.ingest.imageOcrUnavailable')
 
