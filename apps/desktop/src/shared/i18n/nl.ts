@@ -794,6 +794,7 @@ export const nl: UiCatalog<'nl'> = {
   'coverage.relevance.counted': 'Gebruikte secties: {covered} van {total}',
   'coverage.capped.whole': 'Omvat het hele document',
   'coverage.capped.beginning': 'Omvat het begin van het document',
+  'coverage.capped.beginningSeveral': 'Omvat niet alle documenten volledig',
   'coverage.tree.whole': 'Omvat het hele document (diep geïndexeerd)',
   'coverage.tree.beginning':
     'Omvat het begin van het document: het was te groot om volledig te lezen',

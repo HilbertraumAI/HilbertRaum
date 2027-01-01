@@ -1718,6 +1718,16 @@ evidence snapshot makes the sources direct excerpts (§16.1). The flag is honour
 map-reduce rescues, the tree and the diff compare (which shows change lines, not sections) never set it,
 and answers persisted before #643 keep their provenance rendering (no migration).
 
+**A comparison that covers only a part names no single document (2027-01-01).** The meter said "Covers the beginning
+of the document" under every cut `capped` answer, also under one that compares two documents. With more than one
+document among the sources it now says "Does not fully cover all of the documents" (`coverage.capped.beginningSeveral`),
+the review's caption in short, in the chat and in the review's summary. Nothing new is stored: the documents are
+counted from the citations (`citesSeveralDocuments`, the rule of §16.3), so older answers get it too. "The beginning"
+would not be right for both forms of a comparison: with both documents read side by side, one of them can be there in
+full; with a shortened list of changes both were compared in full, and the changes after the last listed one (at most
+200, fewer in a small window) are missing. The saved conversation still says "covers only the beginning of the
+document" (`coverageNote`, `services/chat.ts`).
+
 **Coverage fraction on the relevance path — AS BUILT (beta-feedback-2026-07 Phase 5, #24, D72).** A beta
 user couldn't tell, after an ordinary "ask my documents" answer, how much of the document it drew on — the
 relevance path stamped **no** `CoverageInfo`, so the meter showed only the flat honesty label *"Based on the
@@ -3380,7 +3390,8 @@ opens with that warning (`review.evidence.captionBeginning`, `…BeginningSevera
 adds what the sections are, each part of the answer is "Derived from document sections", each source card a
 "Section of the document". One rule in `shared/evidence-review.ts` decides for the pack, the review screen and the
 chat's source list: `evidencePaneMode` returns `beginning` for a whole-document answer with `truncated`, and
-`evidenceSourceClaim` and `namesSeveralDocuments` name the card and the documents. It reads the coverage stored
+`evidenceSourceClaim` and `namesSeveralDocuments` name the card and the documents; the label under the answer
+(`CoverageMeter`, §14.4) counts the documents by the same function. It reads the coverage stored
 with the review, so a review from before the change shows the new texts too. An answer written from labelled excerpts
 (two documents compared by reading both, or the first sections of one document when both map-reduce rescues decline)
 keeps the excerpt wording on both surfaces; only the pack adds the warning. A known gap on both: a shortened change

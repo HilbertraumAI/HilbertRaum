@@ -3527,7 +3527,8 @@ AS-BUILT shapes; P5 was renderer/i18n-only — no shared-shape changes.
   whole-doc/WEAK). Since #1154 it has a fourth class, `beginning`: a whole-document answer whose stored
   coverage is `truncated`. The same module holds `coversOnlyBeginning`, `namesSeveralDocuments` and
   `evidenceSourceClaim` (a source's stored kind, or `document_section` for such an answer); the pack, the
-  review screen and the chat's source list read these, and nothing about them is stored.
+  review screen and the chat's source list read these, and nothing about them is stored. `citesSeveralDocuments`
+  asks the same of an answer's citations, for the label under it in the chat.
 ✅ **Pack model (`main/services/evidence-pack/pack-model.ts`, pure):**
   `resolveEvidencePackOptions(raw)` (untrusted-boundary resolver — literal booleans only,
   unknown keys dropped, language kept only when `isPackLanguage` ('en'/'de'), else 'en') and

@@ -885,6 +885,7 @@ export const pl: UiCatalog<'pl'> = {
   'coverage.relevance.counted': 'Użyte sekcje: {covered} z {total}',
   'coverage.capped.whole': 'Obejmuje cały dokument',
   'coverage.capped.beginning': 'Obejmuje początek dokumentu',
+  'coverage.capped.beginningSeveral': 'Nie obejmuje w całości wszystkich dokumentów',
   'coverage.tree.whole': 'Obejmuje cały dokument (indeks pogłębiony)',
   'coverage.tree.beginning': 'Obejmuje początek dokumentu – był za duży, aby odczytać go w całości',
   'coverage.tree.partial': 'Trwa tworzenie indeksu pogłębionego – sekcje: {covered} z {total}',

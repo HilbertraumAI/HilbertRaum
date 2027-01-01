@@ -826,6 +826,7 @@ export const es: UiCatalog<'es'> = {
   'coverage.relevance.counted': 'Secciones usadas: {covered} de {total}',
   'coverage.capped.whole': 'Abarca todo el documento',
   'coverage.capped.beginning': 'Abarca el principio del documento',
+  'coverage.capped.beginningSeveral': 'No abarca por completo todos los documentos',
   'coverage.tree.whole': 'Abarca todo el documento (índice profundo)',
   'coverage.tree.beginning':
     'Abarca el principio del documento: era demasiado grande para leerlo entero',

@@ -7,6 +7,7 @@ import type {
 } from '@shared/types'
 import {
   EVIDENCE_PACK_OPTION_DEFAULTS,
+  namesSeveralDocuments,
   packLanguageFor,
   packLanguageLineKey
 } from '@shared/evidence-review'
@@ -175,7 +176,9 @@ export function ReviewSummaryView({
         )}
         {/* Coverage honesty (spec §15/§28.4): the persisted breadth claim, same vocabulary
             as the chat's meter; absent coverage renders nothing (legacy answers). */}
-        {detail.coverageSnapshot && <CoverageMeter coverage={detail.coverageSnapshot} />}
+        {detail.coverageSnapshot && (
+          <CoverageMeter coverage={detail.coverageSnapshot} severalDocuments={namesSeveralDocuments(detail.sources)} />
+        )}
         {gen?.answerTruncated === true && (
           <p className="hint review-truncated">
             <span aria-hidden="true">⚠</span> {t('review.summary.truncated')}

@@ -881,6 +881,7 @@ export const uk: UiCatalog<'uk'> = {
   'coverage.relevance.counted': 'Використано розділів: {covered} з {total}',
   'coverage.capped.whole': 'Охоплює весь документ',
   'coverage.capped.beginning': 'Охоплює початок документа',
+  'coverage.capped.beginningSeveral': 'Охоплює не всі документи повністю',
   'coverage.tree.whole': 'Охоплює весь документ (глибоко проіндексовано)',
   'coverage.tree.beginning':
     'Охоплює початок документа — він завеликий, щоб прочитати його повністю',
