@@ -7995,7 +7995,8 @@ dialog is unchanged; its job is audited like every engine job (below).
   column, or an answer drawn from knowledge packs alone) shows the "most relevant passages" fallback
   badge in the chat and gets no line in the file, so the export of a message without a stored flag is
   unchanged; and a coverage **mode** this version does not know, which the badge reads as a deep index,
-  gets no line either. `Coverage.test.tsx` holds that badge and file tell the same answers apart.
+  gets no line either. `Coverage.test.tsx` holds that badge and file tell the same answers apart, for one document and
+  for a comparison of two.
 - **A code block a cut left open is closed in the file (#1138).** A reply that is marked as cut off or stopped can end
   inside a fenced code block; a Markdown viewer then showed the note and the turns after it as code. The export adds the
   one closing line (same character, length and indentation) right after the text; the stored message and every unmarked

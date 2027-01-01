@@ -34,7 +34,7 @@ describe('SourcesDisclosure — whole-document provenance vs inline citations (F
   for (const mode of PROVENANCE_MODES) {
     it(`a ${mode}-mode answer relabels to whole-document provenance, NOT "Sources (N)"`, () => {
       const n = 1000
-      show(makeCitations(n), { ...treeCoverage(n), mode })
+      show(makeCitations(n, () => ({ documentId: 'd1' })), { ...treeCoverage(n), mode })
       // The provenance label is shown; the literal "Sources (1000)" inline-citation label is NOT.
       expect(
         screen.getByRole('button', { name: tCount('en', 'chat.sources.wholeDoc', n) })
@@ -108,6 +108,14 @@ describe('SourcesDisclosure — whole-document provenance vs inline citations (F
     fireEvent.click(screen.getByRole('button', { name: '5 document sections' }))
     expect(screen.queryByText(t('en', 'chat.sources.wholeDocCaption'))).not.toBeInTheDocument()
     expect(screen.getByText('Document sections')).toBeInTheDocument()
+  })
+
+  // A complete list of changes: the label beside the list says "all of the documents", so the heading must not name one.
+  // Told apart by their stored ids, like there: two versions of a document often share a title.
+  it('the list of a complete comparison of two documents names no single document', () => {
+    const versions = makeCitations(2, (i) => ({ sourceTitle: 'contract.pdf', documentId: `d${i + 1}` }))
+    show(versions, { mode: 'capped', chunksCovered: 2, chunksTotal: 2, truncated: false })
+    expect(screen.getByRole('button', { name: '2 document sections' })).toBeInTheDocument()
   })
 
   it('a RELEVANCE answer is unchanged: "Sources (N)", every card 1:1, with [Sn] labels', () => {

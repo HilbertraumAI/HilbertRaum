@@ -850,6 +850,8 @@ export const de: Record<keyof typeof en, string> = {
   'coverage.relevance.counted': 'Basiert auf Abschnitten: {covered} von {total}',
   'coverage.capped.whole': 'Deckt das ganze Dokument ab',
   'coverage.capped.beginning': 'Deckt den Anfang des Dokuments ab',
+  'coverage.capped.beginningSeveral': 'Deckt nicht alle Dokumente vollständig ab',
+  'coverage.capped.wholeSeveral': 'Deckt alle Dokumente vollständig ab',
   'coverage.tree.whole': 'Deckt das ganze Dokument ab (tief indexiert)',
   'coverage.tree.beginning': 'Deckt den Anfang des Dokuments ab — es war zu groß, um es vollständig zu lesen',
   'coverage.tree.partial': 'Tiefenindex läuft — {covered} von {total} Abschnitten',
@@ -1964,9 +1966,9 @@ export const de: Record<keyof typeof en, string> = {
   'privacy.data.logs': 'Logs',
   'privacy.data.loading': 'Pfade werden geladen…',
   'privacy.data.hint':
-    'Alles — importierte Dokumente, extrahierter Text, Embeddings, Chat-Verläufe, ' +
-    'erzeugte Ausgaben, Einstellungen — liegt lokal in deinem Arbeitsbereich. Zum ' +
-    'Löschen entfernst du den Arbeitsbereich-Ordner.',
+    'Importierte Dokumente, extrahierter Text, Embeddings, Chat-Verläufe, erzeugte Ausgaben ' +
+    'und die meisten Einstellungen liegen lokal in deinem Arbeitsbereich. Zum Löschen ' +
+    'entfernst du den Arbeitsbereich-Ordner.',
   'privacy.data.place.drive': 'Deine Daten liegen auf dem Laufwerk, von dem HilbertRaum läuft.',
   'privacy.data.place.computer': 'Deine Daten liegen auf diesem Computer, in deinem Benutzerkonto.',
   'privacy.data.place.computerOtherDrive':

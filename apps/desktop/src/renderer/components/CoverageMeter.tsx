@@ -36,7 +36,7 @@ interface Breadth {
 /** The breadth statement — what fraction of the document the result is based on. The conversation
  *  export says the same cases in its own English (`coverageNote`, main/services/chat.ts, #1019), a mode
  *  this version does not know aside: change both together (Coverage.test.tsx compares them). */
-function breadthOf(coverage: CoverageInfo): Breadth {
+function breadthOf(coverage: CoverageInfo, severalDocuments: boolean): Breadth {
   const { mode, treeStatus, chunksCovered, chunksTotal } = coverage
   if (mode === 'relevance') {
     // D72 (#24): a relevance answer now stamps real section counts, so show the fraction
@@ -54,9 +54,13 @@ function breadthOf(coverage: CoverageInfo): Breadth {
     return { tone: 'neutral', icon: '◐', textKey: 'coverage.relevance' }
   }
   if (mode === 'capped') {
-    return coverage.truncated
-      ? { tone: 'warning', icon: '◔', textKey: 'coverage.capped.beginning' }
-      : { tone: 'neutral', icon: '○', textKey: 'coverage.capped.whole' }
+    // A comparison reads two documents, and a cut can have left one of them whole.
+    if (!coverage.truncated) {
+      const textKey = severalDocuments ? 'coverage.capped.wholeSeveral' : 'coverage.capped.whole'
+      return { tone: 'neutral', icon: '○', textKey }
+    }
+    const textKey = severalDocuments ? 'coverage.capped.beginningSeveral' : 'coverage.capped.beginning'
+    return { tone: 'warning', icon: '◔', textKey }
   }
   if (mode === 'extract') {
     // A structured-extract listing (whole-document-analysis §4.2, Phase 3): EXHAUSTIVE OVER
@@ -104,9 +108,16 @@ function breadthOf(coverage: CoverageInfo): Breadth {
   }
 }
 
-export function CoverageMeter({ coverage }: { coverage: CoverageInfo }): JSX.Element {
+export function CoverageMeter({
+  coverage,
+  severalDocuments = false
+}: {
+  coverage: CoverageInfo
+  /** The sources name more than one document (`namesSeveralDocuments`, shared/evidence-review.ts). */
+  severalDocuments?: boolean
+}): JSX.Element {
   const { t } = useT()
-  const breadth = breadthOf(coverage)
+  const breadth = breadthOf(coverage, severalDocuments)
   // The DEPTH line only carries meaning when the result actually covers the whole document
   // at a chosen tier (a ready deep index). For capped/relevance there is no tier to show.
   const depthKey =

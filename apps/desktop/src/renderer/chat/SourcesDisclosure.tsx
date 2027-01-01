@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { Citation, CoverageInfo, PackArticleSaveResult } from '@shared/types'
-import { evidencePaneMode } from '@shared/evidence-review'
+import { citesSeveralDocuments, evidencePaneMode } from '@shared/evidence-review'
 import { Spinner } from '../components'
 import { useT, type I18n } from '../i18n'
 import { friendlyIpcError } from '../lib/errors'
@@ -24,7 +24,8 @@ import { formatCitationLabel } from '../lib/displayMap'
 //     more sections" reveal). The CoverageMeter beside it owns the breadth claim (whole /
 //     beginning / partial), so this label stays breadth-neutral and never restates it. The list
 //     of an answer that covers only the beginning can hold later sections too, so the label is
-//     "N document sections" and the caption "Document sections" instead (#1154).
+//     "N document sections" and the caption "Document sections" instead (#1154). The list of a
+//     complete comparison has that label too: "the document" would name one of the two.
 //   - LABELLED WHOLE READ (#643: mode `capped` + `labelledExcerpts`): the whole document went to the
 //     model in ONE turn, every section under its [Sn] label, so the cards are excerpts the
 //     answer cites inline — relevance framing, [Sn] on every card. The card cap still applies:
@@ -180,6 +181,8 @@ export function SourcesDisclosure({
   const wholeDocMode = coverage != null && coverage.mode !== 'relevance'
   const paneMode = evidencePaneMode(coverage)
   const isProvenance = paneMode !== 'relevance'
+  // `capped` only, like the label beside the list (CoverageMeter): the two must not disagree.
+  const severalDocuments = coverage?.mode === 'capped' && citesSeveralDocuments(citations)
   const overCap = wholeDocMode && !showAll && citations.length > PROVENANCE_CARD_CAP
   const shown = overCap ? citations.slice(0, PROVENANCE_CARD_CAP) : citations
   return (
@@ -194,7 +197,10 @@ export function SourcesDisclosure({
       >
         <span aria-hidden="true">{open ? '▾' : '▸'}</span>{' '}
         {isProvenance
-          ? tCount(paneMode === 'beginning' ? 'chat.sources.sections' : 'chat.sources.wholeDoc', citations.length)
+          ? tCount(
+              paneMode === 'beginning' || severalDocuments ? 'chat.sources.sections' : 'chat.sources.wholeDoc',
+              citations.length
+            )
           : t('chat.sources.toggle', { count: citations.length })}
       </button>
       {open && (

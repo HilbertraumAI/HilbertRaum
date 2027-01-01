@@ -852,6 +852,8 @@ export const it: UiCatalog<'it'> = {
   'coverage.relevance.counted': 'Sezioni usate: {covered} su {total}',
   'coverage.capped.whole': 'Copre l’intero documento',
   'coverage.capped.beginning': 'Copre l’inizio del documento',
+  'coverage.capped.beginningSeveral': 'Non copre per intero tutti i documenti',
+  'coverage.capped.wholeSeveral': 'Copre per intero tutti i documenti',
   'coverage.tree.whole': 'Copre l’intero documento (indicizzato a fondo)',
   'coverage.tree.beginning':
     'Copre l’inizio del documento: era troppo grande per essere letto per intero',
@@ -1956,9 +1958,9 @@ export const it: UiCatalog<'it'> = {
   'privacy.data.logs': 'Log',
   'privacy.data.loading': 'Caricamento dei percorsi…',
   'privacy.data.hint':
-    'Tutto (documenti importati, testo estratto, embedding, cronologia delle chat, risultati ' +
-    'generati, impostazioni) è salvato in locale nella tua area di lavoro. Per eliminarlo, ' +
-    'rimuovi la cartella dell’area di lavoro.',
+    'I documenti importati, il testo estratto, gli embedding, la cronologia delle chat, i ' +
+    'risultati generati e la maggior parte delle impostazioni sono salvati in locale nella tua ' +
+    'area di lavoro. Per eliminarli, rimuovi la cartella dell’area di lavoro.',
   'privacy.data.place.drive':
     'I tuoi dati si trovano sull’unità da cui viene eseguito HilbertRaum.',
   'privacy.data.place.computer':

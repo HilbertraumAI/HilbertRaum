@@ -854,6 +854,9 @@ export const en = {
   'coverage.relevance.counted': 'Based on sections: {covered} of {total}',
   'coverage.capped.whole': 'Covers the whole document',
   'coverage.capped.beginning': 'Covers the beginning of the document',
+  // The same when the sources name more than one document (a comparison): `review.evidence.captionBeginningSeveral` in short.
+  'coverage.capped.beginningSeveral': 'Does not fully cover all of the documents',
+  'coverage.capped.wholeSeveral': 'Fully covers all of the documents',
   'coverage.tree.whole': 'Covers the whole document (deeply indexed)',
   'coverage.tree.beginning': 'Covers the beginning of the document — it was too large to read in full',
   'coverage.tree.partial': 'Deep index in progress — {covered} of {total} sections',
@@ -1955,9 +1958,8 @@ export const en = {
   'privacy.data.logs': 'Logs',
   'privacy.data.loading': 'Loading paths…',
   'privacy.data.hint':
-    'Everything — imported documents, extracted text, embeddings, chat history, generated ' +
-    'outputs, settings — is stored locally under your workspace. To delete it, remove the ' +
-    'workspace folder.',
+    'Imported documents, extracted text, embeddings, chat history, generated outputs and most ' +
+    'settings are stored locally under your workspace. To delete them, remove the workspace folder.',
   // #1146: the card’s first line, by the data place; `settingsFolder`, its last, only with the data on a drive and no
   // workspace known in that folder (on the computer the folder is the data folder itself).
   'privacy.data.place.drive': 'Your data is on the drive HilbertRaum runs from.',

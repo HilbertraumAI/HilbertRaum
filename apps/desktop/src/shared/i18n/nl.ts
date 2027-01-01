@@ -794,6 +794,8 @@ export const nl: UiCatalog<'nl'> = {
   'coverage.relevance.counted': 'Gebruikte secties: {covered} van {total}',
   'coverage.capped.whole': 'Omvat het hele document',
   'coverage.capped.beginning': 'Omvat het begin van het document',
+  'coverage.capped.beginningSeveral': 'Omvat niet alle documenten volledig',
+  'coverage.capped.wholeSeveral': 'Omvat alle documenten volledig',
   'coverage.tree.whole': 'Omvat het hele document (diep geïndexeerd)',
   'coverage.tree.beginning':
     'Omvat het begin van het document: het was te groot om volledig te lezen',
@@ -1880,8 +1882,8 @@ export const nl: UiCatalog<'nl'> = {
   'privacy.data.logs': 'Logbestanden',
   'privacy.data.loading': 'Paden laden…',
   'privacy.data.hint':
-    'Alles – geïmporteerde documenten, geëxtraheerde tekst, embeddings, chatgeschiedenis, ' +
-    'gegenereerde uitvoer, instellingen – wordt lokaal in je werkruimte opgeslagen. Wil je alles ' +
+    'Geïmporteerde documenten, geëxtraheerde tekst, embeddings, chatgeschiedenis, gegenereerde ' +
+    'uitvoer en de meeste instellingen worden lokaal in je werkruimte opgeslagen. Wil je ze ' +
     'verwijderen, verwijder dan de map van de werkruimte.',
   'privacy.data.place.drive': 'Je gegevens staan op de schijf waarop HilbertRaum draait.',
   'privacy.data.place.computer':

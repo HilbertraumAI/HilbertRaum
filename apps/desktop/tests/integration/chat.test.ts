@@ -1261,6 +1261,16 @@ describe('exportTranscript — how far an answer reaches, and whether it was cut
     expect(answerNotes({ coverage_json: JSON.stringify(coverage) })).toEqual([`Note: ${note}.`])
   })
 
+  // Told apart by their stored ids: two versions of a document often share a title.
+  it.each<[string, boolean, string]>([
+    ['covers only a part', true, 'does not fully cover all of the documents'],
+    ['covers everything', false, 'fully covers all of the documents']
+  ])('names no single document when a comparison of two %s', (_what, truncated, note) => {
+    const coverage = { mode: 'capped', chunksCovered: 80, chunksTotal: 80, truncated }
+    const versions = ['d1', 'd2'].map((documentId, i) => ({ label: `S${i + 1}`, sourceTitle: 'contract.pdf', documentId }))
+    expect(answerNotes({ coverage_json: JSON.stringify(coverage) }, versions)).toEqual([`Note: ${note}.`])
+  })
+
   // Read as a deep index, as the badge reads it, this row would say "covers the whole document (deeply indexed)".
   it('says nothing of the reach for a mode this version does not know', () => {
     const coverage = { mode: 'graph', treeStatus: 'ready', chunksCovered: 9, chunksTotal: 9 }
