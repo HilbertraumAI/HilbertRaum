@@ -4209,11 +4209,13 @@ inside the other silences the outer one.**
   Automation and MSAA events, no screen reader):
   a message that comes into the mounted region, or changes in it, raises the same two events as before; a region that comes
   into the page with its message in it, as the chat's does when its layout comes back, raises both with the role and none
-  without it, so it keeps the role there. The price of the shape without the role: UI Automation calls the region a group
-  instead of an alert, and someone who reads through the page no longer meets the word "alert" at the message. One region
-  always has the role and still raises an empty alert when it comes into the page: the lock screen's failure banner
-  (`WorkspaceGate.tsx`, one of the frozen files of BUILD_STATE §5 item 3). The by-ear check above is owed for the new
-  shape too.
+  without it, so it keeps the role there. The price of the shape without the role: UI Automation calls the region a
+  group instead of an alert, and someone who reads through the page no longer meets the word "alert" at the message. The
+  lock screen and the create form, which kept the role always, have the same region since 0.2.0, so a start and a lock
+  raise no empty alert any more. Measured in the built app on Electron 45: a wrong password, the same one again with the
+  same words, one after a lock, and a refused create each raise the same two events with the words as before. The card
+  "HilbertRaum could not start" keeps the role from its mount: its text comes two frames after the card, and without the
+  role it raised nothing. The by-ear check above is owed for the new shape too.
 
 Accepted as-is, with reasons:
 

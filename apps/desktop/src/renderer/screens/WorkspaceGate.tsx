@@ -3,6 +3,7 @@ import {
   Banner,
   BrandMark,
   Button,
+  ErrorRegion,
   Modal,
   PasswordField,
   PasswordStrengthMeter,
@@ -138,19 +139,23 @@ const UPDATE_CAN_FIX: readonly WorkspaceFailureReason[] = ['workspace_newer', 'v
 
 /**
  * The failure banner of the gate's cards (SH-2, #145; #1024; app-update T6.5; T6.9b F1a, review-4 D-1 point 4, ruling
- * G2): `ErrorBanner`'s look and its always-mounted `role="alert"` region, which holds the failure's text alone. The update
+ * G2): `ErrorBanner`'s look and its always-mounted region (`ErrorRegion`), which holds the failure's text alone. The update
  * import stands after the region, inside the banner's box ("inside the failure banner", record §3.4 (i)), so a change of
- * the import is no change inside the alert (T6.8's A3: each one re-read the whole failure) and the import says what is
- * news in its own polite region. The alert element is the same node before and after a failure arrives: a region
- * inserted already holding its text is missed (#436, M-U1). `components/ErrorBanner.tsx` stays as it is for its other
- * users; nothing inside this alert region carries a live role either.
+ * the import is no change inside the region (T6.8's A3: each one re-read the whole failure) and the import says what is
+ * news in its own polite region. The region is the same node before and after a failure arrives: one inserted already
+ * holding its text is missed (#436, M-U1). Nothing inside it carries a live role either. _Was:_ `role="alert"` always,
+ * so each start and each lock raised an alert with no words (#1093; what each form raises: `components/ErrorBanner.tsx`).
  */
 function FailureBanner({
   message,
+  failedCard = false,
   keep = false,
   children
 }: {
   message: string | null
+  /** The card itself is the failure (the start-failure card): its region has `role="alert"` from the start. Its text
+   *  comes two frames after the card, and measured without the role Chromium raised no event for it (#1093). */
+  failedCard?: boolean
   /** The import stays on the card with no failure shown (T6.9b F1b, lens 4 m-6): while a password sent again is being
    *  checked, the banner's run or answer is not taken off the card; the same control stands there, unbannered. */
   keep?: boolean
@@ -165,9 +170,7 @@ function FailureBanner({
         </span>
       )}
       <div className={show ? 'banner-text' : undefined}>
-        <div className="error-banner-region" role="alert" aria-live="assertive">
-          {show ? message : null}
-        </div>
+        <ErrorRegion filled={failedCard || show}>{show ? message : null}</ErrorRegion>
         {(show || keep) && children}
       </div>
     </div>
@@ -608,7 +611,7 @@ export function WorkspaceGate({ state, onUnlocked, onStateChange }: Props): JSX.
               the alert region, inside the banner's box (T6.9b F1a); this card has no prepared update's card, so a
               prepared update shows as one plain line under the button (L4 m-1), and "Restart and update" under that
               line, with the help that names Settings (T7.1 part C; offers.json `places` row 2). */}
-          <FailureBanner message={startError}>
+          <FailureBanner message={startError} failedCard>
             {offersUpdates && (
               <ImportControl updates={updates} intro={null} keepWorking={false} inBanner stagedLine offer />
             )}

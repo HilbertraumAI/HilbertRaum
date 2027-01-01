@@ -345,7 +345,9 @@ The current dark palette survives as the dark theme (lightly tuned per §4.3).
   itself) is `aria-live="assertive" aria-atomic="true"` and has `role="alert"` only where it comes
   into the page already holding its message: Chromium raises an alert event for every
   `role="alert"` element that comes into the page, an empty one too, and none for a filled region
-  without the role (#1093).
+  without the role (#1093). A screen that always has a failure to say and says it right after its mount
+  (the card "HilbertRaum could not start") passes `filled` from the start: measured without the role, it
+  was silent.
   **`role="status"` is itself a live region** (implicit
   `aria-live="polite"`), so NOTHING inside an always-mounted region may carry `role="status"`
   or `role="alert"`: the nearest live-region ancestor governs, and a nested one is inserted
