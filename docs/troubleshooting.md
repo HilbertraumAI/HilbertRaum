@@ -739,11 +739,11 @@ versions never stand side by side. If you replace the app by hand instead, quit 
 delete its app file from the drive, and only then start the new one (see "Two app versions on the
 drive" below). If the app says **"This workspace was last used with a newer version
 of HilbertRaum, so this version can’t open it. Your workspace is unchanged. …"**, you started an
-older copy on a workspace a newer copy has already opened: nothing was changed. Install the newer
-version as the message says: choose **Install update from a file…** and pick its update file, then
-choose **Restart and update**. Once HilbertRaum has opened again with the newer version, unlock as
-usual and the workspace opens normally. Or start the newer copy (put its app back on the drive in
-place of this one). Copies up to 0.1.59 cannot give that message; they open the workspace anyway. The
+older copy on a workspace a newer copy has already opened: nothing was changed. If the message
+names **Install update from a file…**, choose it, pick the newer version's update file, then choose
+**Restart and update**. Once HilbertRaum has opened again with the newer version, unlock as usual
+and the workspace opens normally. If it doesn't name that button, this copy can't install an update
+here: start the newer copy instead (put its app back on the drive in place of this one). Copies up to 0.1.59 cannot give that message; they open the workspace anyway. The
 same message also covers the encrypted workspace's own files (issue #845): its
 `config/workspace.json` or its encrypted data in a format a newer copy wrote. The unlock screen
 shows it whatever password you type, because the older copy cannot check a password in a format
@@ -776,11 +776,11 @@ key file are as they were.
 What to do:
 
 - **A newer version was used on this drive** (another computer's copy, or a newer version this drive
-  ran before): open the workspace with that newer version. Install it as the message says: choose
-  **Install update from a file…**, pick the newer version's update file, then choose **Restart and
-  update**; HilbertRaum opens again with the newer version, which opens the workspace normally. Or
-  put that version's app back on the drive in place of this one (never both side by side, see "Two
-  app versions on the drive" below).
+  ran before): open the workspace with that newer version. If the message names **Install update from a
+  file…**, choose it, pick the newer version's update file, then choose **Restart and update**;
+  HilbertRaum opens again with the newer version, which opens the workspace normally. If it doesn't
+  name that button, put that version's app back on the drive in place of this one (never both side
+  by side, see "Two app versions on the drive" below).
 - **No newer version was ever used on this drive:** the workspace's database may be damaged instead.
   Do not create a new workspace and do not delete anything: **keep the files as they are**. Quit the
   app, copy the whole `workspace/` and `config/` folders somewhere safe, then restore the workspace
