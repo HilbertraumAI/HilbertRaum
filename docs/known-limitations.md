@@ -3753,7 +3753,9 @@ All of these are decided scope, not oversights; the design record's §7 carries 
   Redistributable once; "Check again" or the next try then says that a file is gone.
 - **The AI engine's graphics library (`ggml-vulkan.dll`) can go without a word.** If an antivirus program takes it
   after the session's check, the engine still starts and the model runs on the processor, without a notice.
-  The next start of HilbertRaum finds the file gone and offers to install the engine again (#1026, open).
+  The app's status, which the chat and Diagnostics show, goes on naming the graphics card (packaged app on
+  Windows, 2027-01-01). The next start of HilbertRaum finds the file gone and offers to install the engine
+  again (#1026, open).
 
 ## GPU acceleration ([`architecture.md`](architecture.md) GPU record)
 
