@@ -1427,10 +1427,14 @@ export class EngineDownloadManager {
     // the main build alone must not move a net's unfinished swap (`<os>/cpu.new`, `cpu.old`) away with it.
     const logs: RecoveryLogs = { info: this.deps.log, warn: this.deps.log }
     const recovered: InstallStep[] = []
-    const recoverStep = (step: InstallStep): void => {
+    const recoverStep = async (step: InstallStep): Promise<void> => {
       const folders: Array<[RuntimeDownloadPlan, boolean]> = [[step.plan, step.main]]
       if (step.main && step.cpuNet) folders.push([step.cpuNet, false])
       for (const [plan, main] of folders) {
+        // #1141: a dead link at the folder's own name stops this recovery and the archive's `mkdir`. The net's name only
+        // inside a real install folder: nothing is removed through a link.
+        const inside = dirname(plan.extractTo)
+        if (main || realEngineFolder(dirname(inside), inside)) await freeName(plan.extractTo)
         try {
           // #986 review 3: a copy moved in is a new program at those paths: its cached verdicts go now,
           // and the job's listeners hear of it when the job ends, whatever the outcome.
@@ -1457,7 +1461,7 @@ export class EngineDownloadManager {
           ...held
         })
       }
-      recoverStep(step)
+      await recoverStep(step)
     }
     if (recovered.length > 0) this.recoveredSteps.set(job.jobId, recovered)
     const fetched: RuntimeDownloadPlan[] = []
@@ -1699,6 +1703,7 @@ export class EngineDownloadManager {
         if ((await removePinEntry(fs, pin.familyDir, pin.download)) === 'failed') {
           return await failed(new EngineStepError('filesInUse', tMain('main.engine.filesInUse')))
         }
+        await freeName(pin.download, fs) // #1141: a dead link the removal row cannot see
         await fs.mkdir(pin.download)
       }
       for (const step of steps) {
@@ -1832,7 +1837,10 @@ export class EngineDownloadManager {
       }
       for (const family of families) {
         const pin = pinOf(family)
-        // (c) the entry at `<os>@<P>`, by the removal row.
+        // (c) the entry at `<os>@<P>`, by the removal row. #1141: a dead link the row cannot see, at its net's name or
+        // at its own, goes first: the one keeps the folder from being deleted, the other (d) from its name.
+        if (realEngineFolder(pin.familyDir, pin.live)) await freeName(join(pin.live, 'cpu'), fs)
+        await freeName(pin.live, fs)
         if (standing.has(family) && (await removePinEntry(fs, pin.familyDir, pin.live)) === 'failed') {
           return await failed(new EngineStepError('install', tMain('main.engine.filesInUse')))
         }
@@ -2216,12 +2224,18 @@ function present(p: string): boolean {
 }
 
 /**
- * Free a name that {@link present} calls free (#1141). A Windows junction whose target is named by its volume or its
- * device and is gone answers ENOENT to `lstat` and still stands there: a `mkdir` or a rename onto its name fails. A plain
- * `rmdir` takes such a junction (or an empty folder), never a folder that holds anything.
+ * Free a name at which only a dead link stands (#1141): its target is gone, or lies on a disk that is not connected, so
+ * a `mkdir` or a rename onto the name fails. {@link present} misses one of them: `lstat` answers ENOENT for a Windows
+ * junction whose target is named by its volume or its device. Dead is only what `stat` answers ENOENT for: a link that
+ * leads anywhere stays, and so does one with any other answer. The link goes by its own name, `unlink` or a plain
+ * `rmdir` (never a folder that holds anything), and nothing behind it is touched.
  */
-async function freeName(p: string): Promise<void> {
-  if (!present(p)) await rmdir(p).catch(() => undefined)
+async function freeName(p: string, fs: Pick<EnginePinFs, 'unlink' | 'rmdir'> = { unlink, rmdir }): Promise<void> {
+  const dead = await stat(p).then(
+    () => false,
+    (err: NodeJS.ErrnoException) => err.code === 'ENOENT'
+  )
+  if (dead) await fs.unlink(p).catch(() => fs.rmdir(p)).catch(() => undefined)
 }
 
 /**
@@ -2320,6 +2334,8 @@ async function removeEngineFolder(dir: string, log: EngineLog): Promise<boolean>
       await removeNonFolder(dir)
       return true
     }
+    // #1141: `rm` passes by a dead link that `lstat` cannot see, and the folder that holds it stays.
+    await freeName(join(dir, 'cpu'))
     // `recursive`: whatever sits at the marker's name goes, a folder posing as it too.
     await rm(runtimeMarkerPath(dir), { force: true, recursive: true, ...removeRetry() })
     // On Windows a scanner still reading a just-failed copy makes the delete EBUSY/EPERM for a moment:

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import { lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative, sep } from 'node:path'
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
 
@@ -1294,6 +1294,51 @@ describe.skipIf(!ARCH_OK)('F-31: the download way in pin-folder mode (record §6
       nothingLeft('a tampered archive', r, before)
       expect(runsFrom(r.d, 'llama_cpp')).toBe(fill(`runtime/llama.cpp/{rt}/llama-server{exe}`))
       expect(spies.events.filter((e) => e.startsWith('invalidate ')), 'no copy moved: no verdict dropped').toEqual([])
+    })
+  }, testBudgetMs(40_000))
+
+  // #1141: a junction to a volume path whose target is gone answers ENOENT to `lstat`, so the removal row calls its name
+  // free; the `mkdir` and the switch's rename found it taken, in every install. A standing pin folder that holds one
+  // could not be deleted. in01's job, with such a junction at one name.
+  const deadJunction = (r: Run, link: string): void => {
+    const target = join(r.d.outside, 'gone')
+    mkdirSync(target)
+    mkdirSync(dirname(link), { recursive: true })
+    VOLUME_JUNCTION![1](target, link)
+    r.d.links.push(link)
+    rmdirSync(target)
+    expect(existsSync(link)).toBe(false)
+    expect(readdirSync(dirname(link))).toContain(basename(link)) // it leads nowhere, and there it stands
+  }
+  it.runIf(VOLUME_JUNCTION?.[2]).each([
+    ['its archives\u{2019} folder', `${PIN_PATH}.download`],
+    ['the pin folder', PIN_PATH],
+    ['the net of the pin folder that stands', `${PIN_PATH}/cpu`]
+  ] as const)('a dead junction at %s: the engine is installed there all the same (#1141)', async (_label, path) => {
+    await withRun(IN01, async (r, before) => {
+      deadJunction(r, at(r.d.root, path))
+      await job(r, IN01, IN01.event.job!)
+      expect(r.modeBefore.llama_cpp).toBe('pinFolder')
+      expect(r.jobEnd?.job).toMatchObject({ status: 'done', error: null })
+      checkAfter(
+        path,
+        r.d,
+        { paths: { [PIN_PATH]: { installed: 'llama-{rt}-b13000' }, [`${PIN_PATH}/cpu`]: { installed: 'llama-{rt}-cpu-b13000', onlyOn: ['win32', 'linux'] }, [`${PIN_PATH}.new`]: 'absent', [`${PIN_PATH}.download`]: 'absent', 'runtime/llama.cpp/{rt}': 'unchanged' }, rest: 'runtime' },
+        before
+      )
+    })
+  }, testBudgetMs(40_000))
+
+  // The removal row takes a link at the pin's name by its own name; a dead link in the folder behind it is not the job's.
+  it.runIf(VOLUME_JUNCTION?.[2])('a dead junction behind a link at the pin folder\u{2019}s name stays (#1141)', async () => {
+    await withRun(IN01, async (r) => {
+      const elsewhere = join(r.d.outside, 'elsewhere')
+      deadJunction(r, join(elsewhere, 'cpu'))
+      symlinkSync(elsewhere, at(r.d.root, PIN_PATH), 'junction')
+      r.d.links.push(at(r.d.root, PIN_PATH))
+      await job(r, IN01, IN01.event.job!)
+      expect(r.jobEnd?.job.status).toBe('done')
+      expect(readdirSync(elsewhere)).toEqual(['cpu'])
     })
   }, testBudgetMs(40_000))
 
