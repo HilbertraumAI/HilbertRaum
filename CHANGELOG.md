@@ -283,8 +283,9 @@ does work in 0.1.67 is told in its own section below. The ten entries about it s
 - **When text recognition (OCR) can't start, the app no longer blames its own version.** A damaged language file can be the
   cause as well, so the messages now only say that it could not start. Two messages about exporting an original file that is
   missing or has changed no longer promise an export that may not work either (#1137, #1146).
-- **Texts about models, the AI engine and other files no longer say "on this drive" when your data is on the computer.** On the AI Model screen, the tab "On this drive" is now called "Installed". The list of other computers on the
-  Performance screen shows only when your data is on a drive (#1146).
+- **Texts about models, the AI engine and other files no longer say "on this drive" when your data is on the computer.** On the
+  AI Model screen, the tab "On this drive" is now called "Installed". The list of other computers on the Performance screen
+  shows only when your data is on a drive (#1155).
 - **On Windows, the window no longer freezes while the app checks a model's file,** for example after a download or with
   **Check all model files**. It stood still for up to two seconds at a time. The check is also faster: about three times in
   our measurement.
