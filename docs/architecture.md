@@ -18059,14 +18059,28 @@ _2026-12-20, branch `fix/1112-unlink-held-files`. Code that ships removes files 
   before, it was emptied first. The error is EPERM as before. And a refused link whose target is gone is now reported
   (one that `lstat` sees); before, that passed for removed. Everything else answers as before: old and new were compared
   over 33 cases on Windows (Node and Electron) and 13 on Linux.
+- **A dead link at a name an engine install needs.** A link whose target is gone keeps its name taken, so every install
+  stopped there. At `<os>` and its `cpu` the archive's recursive `mkdir` answered ENOENT, for every kind of link (an
+  ordinary junction too; a symbolic link on Linux answers the same, measured). At `<os>@<P>.download` the plain `mkdir`
+  answered EEXIST, and at `<os>@<P>` the switch's rename EPERM until its 12 s of retries were over: there only for a
+  junction that `lstat` cannot see, because the removal row takes the others. Such a junction at the `cpu` of a copy to be
+  deleted kept that copy, as `<os>.old` or at `<os>@<P>`. A job now frees such a name first (`freeName` in
+  `runtime-download.ts`): `<os>` and `cpu` before its own recovery, so that a whole `.old` can move back; `.download`
+  before its `mkdir`; `<os>@<P>` and its `cpu` right before the entry there is removed; the `cpu` of a copy before that
+  copy is deleted; `<os>.new` and `<os>.old` as the stage and the swap reach them.
+  - *Dead* is only what `stat` answers ENOENT for. A link that leads anywhere stays, and so does one that runs in a circle
+    or to a place that gives another answer. What a swap or the removal row does with a link that works is unchanged.
+  - The link goes by its own name, `unlink` and then a plain `rmdir`; a `cpu` only inside a real folder, never through a
+    link.
+  - A link to a disk that is not connected counts as dead: the install the user asked for needs its name.
+  - The start frees only the `cpu` of a leftover copy it deletes. A dead link at `<os>` that `lstat` cannot see leaves a
+    cut-off swap as it is until the next install.
 - **Left.** Node's asynchronous `rm` stops at a refused link on Windows (measured), but its set for macOS and Linux still
   holds EPERM (rimraf.js), so the sticky-bit case above is open there. Another program can still swap a folder for a link
   between two steps of a removal. A link that a network server follows by itself arrives as a plain folder, and no
   program on this side can tell. A junction that `lstat` cannot see is still passed by where it is the path itself
-  (`removeSync` and `rm` answer "nothing there"). At the engine installer's `<os>.new` and `<os>.old` it made every
-  install fail (the stage's `mkdir`: ENOENT; the swap's first rename: EPERM), so the installer now gives a name it calls
-  free one plain `rmdir` there (`freeName`); at the names of the engine folders themselves (`<os>`, its `cpu`,
-  `<os>@<P>`) and at `<os>@<P>.download` nothing does. And `rm` still leaves a folder that holds one, with ENOTEMPTY.
+  (`removeSync` and `rm` answer "nothing there"). And `rm` still leaves a folder that holds one, with ENOTEMPTY: an
+  engine copy with one at another name than its `cpu` stays at `<os>.old`, and the next install ends `filesInUse`.
   An EPERM from deep inside a folder makes every folder above it walk its content a second time, as before #1141: a
   refused link is tried 2 to the power of its depth times (measured: 256 times in 0.2 s at 8 folders down, 4,096 in
   3.3 s at 12).
