@@ -12,6 +12,7 @@ const seams = vi.hoisted(() => ({
   rmWaits: null as ((path: string) => Promise<void> | null) | null,
   rmdirRefuses: null as ((path: string) => boolean) | null,
   unlinkRefuses: null as ((path: string) => boolean) | null,
+  statRefuses: null as ((path: string) => boolean) | null,
   resolveRefuses: false,
   onRename: null as ((from: string, to: string) => void) | null
 }))
@@ -40,6 +41,10 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     unlink: async (...args: Parameters<typeof orig.unlink>) => {
       if (seams.unlinkRefuses?.(String(args[0]))) throw errno('EPERM')
       return orig.unlink(...args)
+    },
+    stat: async (...args: Parameters<typeof orig.stat>) => {
+      if (seams.statRefuses?.(String(args[0]))) throw errno('EPERM')
+      return orig.stat(...args)
     }
   }
   return { ...mocked, default: mocked }
@@ -102,7 +107,7 @@ import type { EngineDownloadJob } from '../../src/shared/types'
 import { makeSizeOnlyZip, makeTarGz, makeZip } from '../helpers/archives'
 import { hangingFetch, runToEnd } from '../helpers/download-fixtures'
 import { hangBudgetMs } from '../helpers/hang-budget'
-import { FOLDER_LINKS, UNSEEN_JUNCTIONS, unlinkFolder } from '../helpers/folder-links'
+import { FOLDER_LINKS, UNSEEN_JUNCTIONS, unlinkFolder, type FolderLink } from '../helpers/folder-links'
 import { fingerprintTree } from '../helpers/read-only-witness'
 import { initBinaryVerification, verifyBinaryBeforeSpawn } from '../../src/main/services/binary-verifier'
 import { allowReading, denyReading, verifierInert } from '../helpers/binary-fixtures'
@@ -115,6 +120,7 @@ afterEach(() => {
   seams.rmWaits = null
   seams.rmdirRefuses = null
   seams.unlinkRefuses = null
+  seams.statRefuses = null
   seams.resolveRefuses = false
   seams.onRename = null
 })
@@ -931,6 +937,17 @@ const heldEnd =
     ? { reason: 'filesInUse', matches: (error: string | null) => error === tMain('main.engine.filesInUse') }
     : { reason: 'install', matches: (error: string | null) => error !== null && error !== tMain('main.engine.filesInUse') }
 
+/** A link at `at` made by `make`, its target gone again (#1141). */
+function deadLink(rootPath: string, make: FolderLink, at: string): void {
+  const target = join(rootPath, 'target')
+  mkdirSync(target)
+  mkdirSync(dirname(at), { recursive: true })
+  make(target, at)
+  rmdirSync(target)
+  expect(existsSync(at)).toBe(false)
+  expect(readdirSync(dirname(at))).toContain(basename(at)) // it leads nowhere, and there it stands
+}
+
 describe('the staged swap in an engine job (#986)', () => {
   // #986 gap 1: the `cpu/` net lives inside the main folder; the main build's swap must not lose it.
   it('an update swaps the new copy in, carries the cpu/ net over and deletes the replaced copy after the job', async () => {
@@ -1149,13 +1166,7 @@ describe('the staged swap in an engine job (#986)', () => {
     it.skipIf(!can).each(['.new', '.old'])(`${kind}, its target gone, at %s: the update goes through (#1141)`, async (suffix) => {
       const { rootPath, manifestsDir } = makeDrive()
       copy(liveDir(rootPath), 'b150')
-      const at = `${liveDir(rootPath)}${suffix}`
-      const target = join(rootPath, 'target')
-      mkdirSync(target)
-      make(target, at)
-      rmdirSync(target)
-      expect(existsSync(at)).toBe(false)
-      expect(readdirSync(dirname(at))).toContain(basename(at)) // unseen, and there
+      deadLink(rootPath, make, `${liveDir(rootPath)}${suffix}`)
 
       const mgr = manager()
       const started = await mgr.start({ rootPath, manifestsDir, gates: ALLOW, ...update })
@@ -1617,6 +1628,114 @@ describe('the staged swap in an engine job (#986)', () => {
     expect({ extracted, paused }).toEqual({ extracted: 0, paused: 0 })
     expect(fingerprintTree(liveDir(rootPath))).toEqual(before)
     expect(layout(rootPath)).toEqual({ live: 'engine b150|b150', net: 'net b200|b200', ...NOTHING_LEFT })
+  })
+})
+
+// #1141, the engine folders' own names. Their `mkdir` for the archive answered ENOENT over a dead link of any kind, so
+// every install ended at its download. The job frees such a name first; a link that leads anywhere is not its to free.
+const NET_ALONE = { families: ['llama_cpp' as const], reinstall: true as const, reinstallBuilds: { llama_cpp: { main: false, cpuNet: true } } }
+const NO_DOWNLOAD = (async () => new Response('', { status: 503 })) as unknown as FetchFn
+describe.each(FOLDER_LINKS)('an engine job and %s at an engine folder’s own name (#1141)', (_kind, make, can) => {
+  it.skipIf(!can).each([
+    {
+      name: 'the install folder, on a first install',
+      build: () => undefined,
+      at: '',
+      request: {},
+      expected: { live: 'engine b200|b200', net: 'absent' }
+    },
+    {
+      name: 'the install folder, the replaced copy kept beside it: it comes back before a download that fails',
+      build: (root: string) => copy(`${liveDir(root)}.old`, 'b150'),
+      at: '',
+      request: {},
+      fetchImpl: NO_DOWNLOAD,
+      expected: { live: 'engine b150|b150', net: 'absent' }
+    },
+    {
+      name: 'the cpu/ net, which the job installs',
+      build: (root: string) => copy(liveDir(root), 'b200'),
+      at: '/cpu',
+      request: NET_ALONE,
+      expected: { live: 'engine b200|b200', net: 'net b200|b200' }
+    },
+    {
+      name: 'the cpu/ net, in the copy the job replaces',
+      build: (root: string) => copy(liveDir(root), 'b150'),
+      at: '/cpu',
+      request: update,
+      expected: { live: 'engine b200|b200', net: 'absent' }
+    },
+    {
+      name: 'the cpu/ net, in a replaced copy an earlier job could not delete',
+      build: (root: string) => {
+        copy(liveDir(root), 'b150')
+        copy(`${liveDir(root)}.old`, 'b100')
+      },
+      at: '.old/cpu',
+      request: update,
+      expected: { live: 'engine b200|b200', net: 'absent' }
+    }
+  ])('its target gone: $name', async ({ build, at, request, fetchImpl, expected }) => {
+    const { rootPath, manifestsDir } = makeDrive()
+    build(rootPath)
+    const link = `${liveDir(rootPath)}${at}`
+    deadLink(rootPath, make, link)
+    const lines: Array<[string, unknown]> = []
+    const mgr = manager({ log: (m, meta) => lines.push([m, meta]), ...(fetchImpl ? { fetchImpl } : {}) })
+    const started = await mgr.start({ rootPath, manifestsDir, gates: ALLOW, ...request })
+    expect((await settle(mgr, started.jobId)).status).toBe(fetchImpl ? 'failed' : 'done')
+    expect(layout(rootPath)).toEqual({ ...expected, ...NOTHING_LEFT })
+    // One line, by the folder's own name alone; none for the names at which nothing stood.
+    expect(lines.filter(([m]) => m.includes('dead link'))).toEqual([[expect.any(String), { folder: basename(link) }]])
+  })
+
+  // Each download fails, so no swap comes to move the link aside.
+  it.skipIf(!can).each([
+    { name: 'the install folder', build: () => undefined, at: '', request: {} },
+    { name: 'the cpu/ net', build: (root: string) => copy(liveDir(root), 'b200'), at: '/cpu', request: NET_ALONE },
+    { name: 'the install folder, a look through it refused', build: () => undefined, at: '', request: {}, refused: true }
+  ])('it leads to a folder: it stays, and the folder as it was: $name', async ({ build, at, request, refused }) => {
+    const { rootPath, manifestsDir } = makeDrive()
+    const target = join(rootPath, 'elsewhere')
+    mkdirSync(target)
+    mkdirSync(dirname(liveDir(rootPath)), { recursive: true })
+    build(rootPath)
+    const link = `${liveDir(rootPath)}${at}`
+    make(target, link)
+    if (refused) seams.statRefuses = (p) => p === link
+    const mgr = manager({ fetchImpl: NO_DOWNLOAD })
+    const started = await mgr.start({ rootPath, manifestsDir, gates: ALLOW, ...request })
+    expect((await settle(mgr, started.jobId)).status).toBe('failed')
+    expect(readdirSync(target)).toEqual([])
+    writeFileSync(join(target, 'behind'), 'reached')
+    expect(readFileSync(join(link, 'behind'), 'utf8')).toBe('reached')
+  })
+
+  it.skipIf(!can)('a dead link behind a link that works stays: nothing is removed through one', async () => {
+    const { rootPath, manifestsDir } = makeDrive()
+    const elsewhere = join(rootPath, 'elsewhere')
+    copy(elsewhere, 'b200')
+    deadLink(rootPath, make, join(elsewhere, 'cpu'))
+    mkdirSync(dirname(liveDir(rootPath)), { recursive: true })
+    make(elsewhere, liveDir(rootPath))
+    const mgr = manager()
+    const started = await mgr.start({ rootPath, manifestsDir, gates: ALLOW, ...NET_ALONE })
+    const { status } = await settle(mgr, started.jobId)
+    expect(readdirSync(elsewhere)).toContain('cpu')
+    expect(existsSync(join(elsewhere, 'cpu'))).toBe(false) // the dead link still, no folder the job made in its place
+    expect(status).toBe('failed')
+  })
+
+  it.skipIf(!can)('one the system cannot follow to an end stays: only “no such folder” frees a name', async () => {
+    const { rootPath, manifestsDir } = makeDrive()
+    const live = liveDir(rootPath)
+    mkdirSync(dirname(live), { recursive: true })
+    make(live, live) // onto itself: ELOOP
+    const mgr = manager()
+    const started = await mgr.start({ rootPath, manifestsDir, gates: ALLOW })
+    expect((await settle(mgr, started.jobId)).status).toBe('failed')
+    expect(readdirSync(dirname(live))).toEqual([HOST_OS])
   })
 })
 
