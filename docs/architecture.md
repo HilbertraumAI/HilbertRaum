@@ -6641,7 +6641,8 @@ every key of the copy's own marker before the first spawn of a session; "Engine 
 **Residuals.** A file a scanner takes days after the install is not shown in the status (b3, a
 follow-up: it needs copy in ten catalogs and an answer to "stop the model first" for a repair while a
 model runs on the processor). The pre-spawn re-hash covers the program only (`security-model.md`, a
-follow-up). The model downloader still flushes its weights synchronously (a follow-up). The job's own
+follow-up). The model downloader still flushed its weights synchronously (*fixed by #1016: "In-app model
+downloader", Mechanics*). The job's own
 recovery, before its download, renames without the gate (it needs leftovers to act; a non-goal). An
 archive whose list cannot be read installs without the member check. A marker written before this
 change gains nothing until a reinstall, an update or a `fetch-runtime` run rewrites it. A plain install
@@ -7722,7 +7723,17 @@ engine and OCR managers (#752), so a start in the moment after a cancel is refus
 put a second writer on the `.part`; stopping the hash is what keeps that moment short, since a
 latch alone would have refused every restart for the rest of the hash. A complete `.part` that
 settles in place (F-13) is fsynced before its rename, like a fresh download (F-34, #752): the
-hash reads the page cache, so it says nothing about the device. One download at a time; jobs are
+hash reads the page cache, so it says nothing about the device. Both flushes run on the thread pool
+(`flushToDeviceAsync`, #1016), so the app keeps answering while the device takes the bytes; the
+synchronous flush of a 2 GB file held the main thread for 0.4 to 0.9 s on an NVMe disk, under Node and in
+Electron 43's main process alike (on a removable exFAT stick under Windows nothing was left to flush: 1 ms).
+A job reads `verifying` from the last written byte on (`downloadToFile`'s `onBodyWritten`, in the engine and
+OCR managers too), so the flush belongs to the check: a cancel there keeps the `.part` and renames nothing. The flush
+itself cannot be stopped, so a start right after that cancel is refused until it ends. A quit does not stop it either: the
+process ends only when the flush has (measured in Electron 43 on Windows and Linux), the complete `.part` stays,
+and the next start of that download checks and settles it. An app update handed off in that moment counts the flush
+against the time its script waits for the app to end (30 s on macOS and Linux, at least that on Windows): a longer
+flush ends that try with `timeout`, and nothing has moved. One download at a time; jobs are
 in-memory, polled over `downloads:start/get/cancel` (the Phase-4 import precedent — no new
 event channels; since #314 `downloads:list`/`downloads:dismiss` let a reloaded renderer re-attach). On a VERIFIED success the checksum cache is **primed** with the hash just
 computed (`models.ts` `primeChecksum`, keyed by the file's size+mtime) so the Models screen's
@@ -7745,7 +7756,8 @@ a REAL flip (read before the write, the local-API discipline) and reports it to 
 installers), each isolated so one fault neither skips the other nor fails the save. Each manager's
 `networkSwitched(on, onStopped)`, over one shared `NetworkSwitch` (downloads.ts): off cancels a job `queued` or
 `downloading` at once (the model's `.part` kept, as for a cancel); a job in a local phase (the model's or OCR's
-check, the engine's archive check or extraction) runs on and stops at its next network request, so a model whose
+check, the engine's archive check or extraction; the flush before each check included, #1016) runs on and
+stops at its next network request, so a model whose
 bytes are all on the drive still installs, and Resume — refused while the network is off — is never needed just
 to check a file already there. On before that request withdraws the stop. A start whose planning straddled a
 switch-off (the planner can hash a present file for minutes) is refused when its plan is done, unless the switch
@@ -17951,10 +17963,13 @@ _2026-12-20, branch `fix/1112-unlink-held-files`. Code that ships removes files 
   holds EPERM (rimraf.js), so the sticky-bit case above is open there. Another program can still swap a folder for a link
   between two steps of a removal. A link that a network server follows by itself arrives as a plain folder, and no
   program on this side can tell. A junction that `lstat` cannot see is still passed by where it is the path itself
-  (`removeSync` and `rm` answer "nothing there"), which is what blocks an engine install at a temporary name; and `rm`
-  still leaves a folder that holds one, with ENOTEMPTY. An EPERM from deep inside a folder makes every folder above it
-  walk its content a second time, as before #1141: a refused link is tried 2 to the power of its depth times
-  (measured: 256 times in 0.2 s at 8 folders down, 4,096 in 3.3 s at 12).
+  (`removeSync` and `rm` answer "nothing there"). At the engine installer's `<os>.new` and `<os>.old` it made every
+  install fail (the stage's `mkdir`: ENOENT; the swap's first rename: EPERM), so the installer now gives a name it calls
+  free one plain `rmdir` there (`freeName`); at the names of the engine folders themselves (`<os>`, its `cpu`,
+  `<os>@<P>`) and at `<os>@<P>.download` nothing does. And `rm` still leaves a folder that holds one, with ENOTEMPTY.
+  An EPERM from deep inside a folder makes every folder above it walk its content a second time, as before #1141: a
+  refused link is tried 2 to the power of its depth times (measured: 256 times in 0.2 s at 8 folders down, 4,096 in
+  3.3 s at 12).
 
 ## App scheme `hilbertraum://app/` — design record (#560)
 

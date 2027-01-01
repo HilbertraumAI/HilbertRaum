@@ -78,10 +78,10 @@ vi.mock('node:timers/promises', async (importOriginal) => {
 })
 
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { isAbsolute, join } from 'node:path'
+import { basename, dirname, isAbsolute, join } from 'node:path'
 import { stringify } from 'yaml'
 import {
   EngineDownloadManager,
@@ -102,7 +102,7 @@ import type { EngineDownloadJob } from '../../src/shared/types'
 import { makeSizeOnlyZip, makeTarGz, makeZip } from '../helpers/archives'
 import { hangingFetch, runToEnd } from '../helpers/download-fixtures'
 import { hangBudgetMs } from '../helpers/hang-budget'
-import { FOLDER_LINKS, unlinkFolder } from '../helpers/folder-links'
+import { FOLDER_LINKS, UNSEEN_JUNCTIONS, unlinkFolder } from '../helpers/folder-links'
 import { fingerprintTree } from '../helpers/read-only-witness'
 import { initBinaryVerification, verifyBinaryBeforeSpawn } from '../../src/main/services/binary-verifier'
 import { allowReading, denyReading, verifierInert } from '../helpers/binary-fixtures'
@@ -1142,6 +1142,27 @@ describe('the staged swap in an engine job (#986)', () => {
     // Two builds never mix: nothing of the stale staging folder reached the install.
     expect(existsSync(join(liveDir(rootPath), 'stale.dll'))).toBe(false)
   })
+
+  // #1141: `lstat` answers ENOENT for such a junction, but its name is taken: the stage's mkdir answered ENOENT, the
+  // swap's first rename EPERM, in every install until somebody removed it by hand.
+  for (const [kind, make, can] of UNSEEN_JUNCTIONS) {
+    it.skipIf(!can).each(['.new', '.old'])(`${kind}, its target gone, at %s: the update goes through (#1141)`, async (suffix) => {
+      const { rootPath, manifestsDir } = makeDrive()
+      copy(liveDir(rootPath), 'b150')
+      const at = `${liveDir(rootPath)}${suffix}`
+      const target = join(rootPath, 'target')
+      mkdirSync(target)
+      make(target, at)
+      rmdirSync(target)
+      expect(existsSync(at)).toBe(false)
+      expect(readdirSync(dirname(at))).toContain(basename(at)) // unseen, and there
+
+      const mgr = manager()
+      const started = await mgr.start({ rootPath, manifestsDir, gates: ALLOW, ...update })
+      expect(await settle(mgr, started.jobId)).toMatchObject({ status: 'done', error: null })
+      expect(layout(rootPath)).toEqual({ live: 'engine b200|b200', net: 'absent', ...NOTHING_LEFT })
+    })
+  }
 
   it('a stale .old that cannot be deleted fails the job before the install folder is touched', async () => {
     const { rootPath, manifestsDir } = makeDrive()

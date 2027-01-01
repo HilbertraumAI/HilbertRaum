@@ -12,7 +12,7 @@ import {
   planModelDownloads,
   downloadToFile,
   failureReason,
-  flushToDevice,
+  flushToDeviceAsync,
   isDiskError,
   modelWeightMaxBytes,
   verifyDownloadedFile,
@@ -562,6 +562,9 @@ export class DownloadManager {
           },
           onProgress: (received) => {
             job.receivedBytes = baseBytes + prefix + received
+          },
+          onBodyWritten: () => {
+            job.status = 'verifying'
           }
         })
         this.deps.log?.('Model download finished, verifying', {
@@ -574,7 +577,6 @@ export class DownloadManager {
         // signal is the explicit cancel flag (no status-narrowing cast needed).
         if (controller.signal.aborted) return false // keep the .part for resume
 
-        job.status = 'verifying'
         const verify = await this.verifyPart(part, task, job, controller.signal)
         // BE-4 (full-audit 2026-07-10): honour a cancel that landed DURING the hash — before
         // acting on the verify result. Same contract as a mid-download cancel: the `.part` is
@@ -751,7 +753,9 @@ export class DownloadManager {
     // ok (verified) or placeholder (cannot verify): the bytes are complete either way. The hash
     // read them through the page cache, so it says nothing about the device, and a stream that
     // ended on failure never reached `downloadToFile`'s flush (#752, F-34).
-    flushToDevice(part)
+    await flushToDeviceAsync(part)
+    // #1016: the flush is awaited, so a cancel can land during it too: nothing is renamed.
+    if (controller.signal.aborted) return 'cancelled'
     this.finishVerifiedFile(job, task, hashStore, baseBytes, verify)
     return 'done'
   }

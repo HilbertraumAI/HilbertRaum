@@ -2957,7 +2957,8 @@ picks one for this way. The workspace's lock drops `files` and `ignored` from ma
   binaryPath, sha256, ...}` (escape-guarded) · `runtimeBinaryName(os)`.
 - `verifyDownloadedFile(path, expected, label?, signal?) → {ok, actual, reason}` (placeholder/missing/
   mismatch are NOT a pass; an aborted `signal` rejects, #752) · `downloadToFile(url, dest, {fetchImpl?,
-  onProgress?})` (injected fetch) · `flushToDevice(path)` (best-effort fsync before a rename) ·
+  onProgress?, onBodyWritten?})` (injected fetch; `onBodyWritten` after the last byte, before the flush,
+  #1016) · `flushToDeviceAsync(path)` (best-effort fsync before a rename, off the main thread) ·
   `isDiskError(err)` · `failureReason(err)` (a content-free label for a failed download, never its
   message) · `formatAssetPlan(modelTasks, runtimePlan)`.
 ✅ **`scripts/`** (self-contained, dual `.ps1`/`.sh`, OS-native downloader; `.ps1` pure ASCII):
