@@ -76,7 +76,6 @@ const KEEPS: readonly { readonly reason: string; readonly keys: readonly string[
     reason: 'speed and free space of the storage: a computer’s own storage is a drive too',
     keys: [
       'models.usesSpace',
-      'models.verifyAllHint',
       'perf.verdict.notChecked',
       'perf.tile.drive',
       'perf.rating.slowDrive',
@@ -100,10 +99,6 @@ const KEEPS: readonly { readonly reason: string; readonly keys: readonly string[
     keys: ['perf.others.title', 'perf.others.hint', 'perf.others.none', 'perf.model.perDrive']
   },
   {
-    reason: 'they name "a drive you set up yourself" beside the download for everybody else',
-    keys: ['docs.scan.ocrMissing', 'main.task.needsOcr']
-  },
-  {
     reason: 'only a damaged app gets here, because it brings its own download lists; what the text advises is for a drive set up with the scripts',
     keys: [
       'docs.scan.ocrMissingOffline',
@@ -121,6 +116,45 @@ const KEEPS: readonly { readonly reason: string; readonly keys: readonly string[
       'main.dialog.helperBlocked.text',
       'main.dialog.goBackBlocked.text'
     ]
+  }
+]
+
+/**
+ * Texts that name a drive in one other sense only: these words are left out of the search, in every language, and any
+ * other drive in the same text counts, so "on this drive" cannot come back beside them.
+ */
+const KEEPS_WORDS: readonly { readonly reason: string; readonly keys: readonly string[]; readonly words: { readonly [C in UiLanguage]: string } }[] = [
+  {
+    reason: 'the way for a drive somebody set up with the scripts, beside the download for everybody else',
+    keys: ['docs.scan.ocrMissing', 'main.task.needsOcr'],
+    words: {
+      en: 'a drive you set up yourself',
+      de: 'einem selbst eingerichteten Laufwerk',
+      es: 'una unidad que hayas configurado tú',
+      fr: 'un disque que vous avez préparé vous-même',
+      it: 'un’unità che hai configurato tu',
+      nl: 'een schijf die je zelf hebt ingesteld',
+      pl: 'samodzielnie skonfigurowanym dysku',
+      tr: 'sürücüyü kendiniz kurduysanız',
+      ru: 'вы настраивали диск сами',
+      uk: 'ви самі налаштовували диск'
+    }
+  },
+  {
+    reason: 'the speed of the storage: a computer’s own storage is a drive too',
+    keys: ['models.verifyAllHint'],
+    words: {
+      en: 'a slow drive',
+      de: 'einem langsamen Laufwerk',
+      es: 'una unidad lenta',
+      fr: 'un disque lent',
+      it: 'un’unità lenta',
+      nl: 'een trage schijf',
+      pl: 'powolnym dysku',
+      tr: 'yavaş bir sürücüde',
+      ru: 'медленном диске',
+      uk: 'повільному диску'
+    }
   }
 ]
 
@@ -169,6 +203,8 @@ interface CensusLists {
   readonly keeps: readonly string[]
   /** Keys excused in the named languages only. */
   readonly keepsIn: Readonly<Record<string, readonly string[]>>
+  /** Keys that may name a drive in these words only, by language. */
+  readonly keepsWords: Readonly<Record<string, Readonly<Record<string, string>>>>
   /** Computer forms that may name a drive. */
   readonly forms: readonly string[]
 }
@@ -188,7 +224,7 @@ function hasComputerForm(key: string, english: Catalog): boolean {
 function placeProblems(
   catalogs: Readonly<Record<string, Catalog>>,
   drive: Readonly<Record<string, RegExp>>,
-  { keeps, keepsIn, forms }: CensusLists
+  { keeps, keepsIn, keepsWords, forms }: CensusLists
 ): string[] {
   const english = catalogs.en
   const problems: string[] = []
@@ -198,8 +234,11 @@ function placeProblems(
       if (!drive[language].test(text)) continue
       const listed = englishKeyOf(key, english)
       naming.add(listed)
+      const words = keepsWords[listed]?.[language]
       if (key.includes(MARK)) {
         if (!forms.includes(key)) problems.push(`${language}: ${key} still names a drive`)
+      } else if (words !== undefined) {
+        if (drive[language].test(text.replace(words, ''))) problems.push(`${language}: ${key} names a drive besides “${words}”`)
       } else if (
         !(key.startsWith(DRIVE_ONLY_PREFIX) && !SHOWN_EVERYWHERE.includes(key)) &&
         !hasComputerForm(listed, english) &&
@@ -210,7 +249,7 @@ function placeProblems(
       }
     }
   }
-  const all = [...keeps, ...Object.keys(keepsIn), ...forms]
+  const all = [...keeps, ...Object.keys(keepsIn), ...Object.keys(keepsWords), ...forms]
   for (const key of all) {
     if (!naming.has(key)) problems.push(`stale entry ${key}: no text of that key names a drive`)
     else if (!forms.includes(key) && hasComputerForm(key, english)) problems.push(`stale entry ${key}: it has a computer form`)
@@ -227,6 +266,7 @@ describe('every text that names a drive is true with the data on the computer, o
       placeProblems(catalogs, DRIVE_WORDS, {
         keeps: KEEPS.flatMap(({ keys }) => keys),
         keepsIn: Object.fromEntries(KEEPS_IN.flatMap(({ keys }) => Object.entries(keys))),
+        keepsWords: Object.fromEntries(KEEPS_WORDS.flatMap(({ keys, words }) => keys.map((key) => [key, words]))),
         forms: FORMS_NAMING_A_DRIVE
       }),
       'give the text a `<key>@computer` form (every catalog), or list it with the reason why it stays'
@@ -253,6 +293,7 @@ describe('the census on fixture catalogs (what it must catch)', () => {
     'docs.pages@computer.one': '{count} page read on this computer',
     'docs.pages@computer.other': '{count} pages read on this computer',
     'perf.speed': 'Drive speed',
+    'docs.add': 'Not installed. Add it on a drive you set up yourself.',
     'docs.gone': 'The file is gone.'
   }
   const russian: Catalog = {
@@ -261,9 +302,15 @@ describe('the census on fixture catalogs (what it must catch)', () => {
     'docs.pages.one': '{count} страница на этом диске',
     'docs.pages.few': '{count} страницы на этом диске',
     'docs.pages.other': '{count} страницы на этом диске',
-    'perf.speed': 'Скорость диска'
+    'perf.speed': 'Скорость диска',
+    'docs.add': 'Не установлено. Если вы настраивали диск сами, добавьте.'
   }
-  const lists: CensusLists = { keeps: ['perf.speed'], keepsIn: {}, forms: [] }
+  const lists: CensusLists = {
+    keeps: ['perf.speed'],
+    keepsIn: {},
+    keepsWords: { 'docs.add': { en: 'a drive you set up yourself', ru: 'вы настраивали диск сами' } },
+    forms: []
+  }
 
   it.each<[string, Catalog, Catalog, CensusLists, string[]]>([
     ['nothing in a complete pair of catalogs, plural forms included', english, russian, lists, []],
@@ -301,6 +348,13 @@ describe('the census on fixture catalogs (what it must catch)', () => {
       { ...russian, 'perf.speed': 'Скорость' },
       lists,
       ['stale entry perf.speed: no text of that key names a drive']
+    ],
+    [
+      'the place beside the words a text may keep',
+      english,
+      { ...russian, 'docs.add': 'На этом диске его нет. Если вы настраивали диск сами, добавьте.' },
+      lists,
+      ['ru: docs.add names a drive besides “вы настраивали диск сами”']
     ],
     [
       'a language that is not on a one-language entry',
