@@ -4952,8 +4952,8 @@ reviews accepted as built is below, grouped by part.
   without a marker, but a copy with a hand-written marker that names the pinned version, back-end and
   the program's own sha256 is not caught, and `fetch-runtime --commercial` skips it as installed. A Kit
   is therefore built into a fresh target. On a DIY drive the app starts an unmarked copy unchecked and
-  reports its version as unknown (#1059 stays open for that DIY case; app-update T5.14, class-A review
-  F5; `app-updates.md` §9.5).
+  reports its version as unknown (#1059: a named limit of a DIY drive, where no script copies the engine
+  and so none could write its marker; app-update T5.14, class-A review F5; `app-updates.md` §9.5).
 
 **The update log, `updates/update.log` (W-14; T3.2, T3.10)**
 - **Anyone holding the drive can read when it was started and when someone tried to unlock it**, wrong

@@ -3401,9 +3401,9 @@ the hook's step (2b) saves from; `reconcileDrive`, which plans anew at (2c); `wr
 writing an owned file, which "Go back"'s restore uses too) through `NODE_RECONCILE_FS` (the staging calls plus
 the mode change, which T8.8a fix round 1 moved onto the work file's own handle before the rename, K2). Whether
 the bundle ships a path is read from the table's `shipped` marks, never from the bundle folder. Not built: the
-plan's exFAT row on the macOS leg (an `hdiutil` image where a mode change fails); that a failed mode change is
-ignored is held by fault injection only (golden `owned-hashes/reconcile.json` `r13-chmod-fails`), a follow-up
-(T8.8a fix round 1, D-R, r4 m7). The generator `scripts/release/owned-hashes.mjs` takes about 2 minutes (117 s measured: one `git`
+plan's exFAT row on the macOS leg (an `hdiutil` image where a mode change fails, and a rename cut short there,
+#1110); what stands in for it is in §10.10, "Not run on a real exFAT volume" (T8.8a fix round 1, D-R, r4 m7). The
+generator `scripts/release/owned-hashes.mjs` takes about 2 minutes (117 s measured: one `git`
 spawn per object read) and refuses a clone without a `v*` tag; the freshness test is `owned-hashes-table.test.ts`;
 `release.yml`'s payload job runs `--check`. So every pull request that changes an owned file
 (`docs/user-guide.md`, `docs/troubleshooting.md`, `PRIVACY.md`, `LICENSE`, `THIRD-PARTY-NOTICES.md`,
@@ -7074,7 +7074,8 @@ as installed (the class-A review's F5; an older `drive-layout.md` told DIY build
 So a Kit is built into a fresh target, never from an older master drive (the ritual says so:
 [`packaging.md`](packaging.md) "Building Kits from a release"). _Was:_ "A hand-compiled copy has no marker, so
 the gate refuses a Kit that carries one in place of the listed build." On a DIY drive the app starts such a copy unchecked
-and reports its version as unknown (#1059 stays open for that DIY case; T5.14; _Was:_ "a locally
+and reports its version as unknown (#1059: a named limit of a DIY drive, where no script copies the engine and
+so none could write its marker; T5.14; _Was:_ "a locally
 compiled macOS or Linux voice engine … has no marker, and no gate check looks at it (a follow-up
 candidate: a marker for a locally compiled engine)"); the engine walk does not see files under
 a top-level `cpu*/` folder of a copy whose family has no such build, a link to a folder, or a dangling
@@ -8720,6 +8721,7 @@ events (§1.6), as data fixtures whose expected values do not come from the code
 | Bytes | every file has its line in `tests/fixtures/golden-fixtures.sha256` (§10.7's row) |
 | Where they run | `overlay/` in `updates-overlay-discovery.test.ts`, `updates-overlay-sources.test.ts` and `updates-overlay-skills.test.ts`; `owned-hashes/` in `reconcile.test.ts`; `hook/` in `updates-post-update.test.ts` and `drive-release-writer.test.ts`; `after-update/` in `updates-after-update.test.ts`, `AfterUpdateCard.test.tsx`, `preload-after-update.test.ts` and `update-service-deps.test.ts`; `go-back/` in `updates-go-back.test.ts`, `UpdatesGoBack.test.tsx`, `drive-release-writer.test.ts`, `update-log.test.ts` and `update-service-deps.test.ts`; `codes-p8.json` in the notice and card suites (`HomeUpdateNotice`, `UpdatesTab`, `WorkspaceGate`, `AfterUpdateCard`, `UpdatesGoBack`) and in `updates-post-update.test.ts` and `updates-support-details.test.ts`; `outcome-p8.json` and `offers-p8.json` in `updates-go-back.test.ts` and `UpdatesGoBack.test.tsx` (`offers-p8.json` also in `updates-handoff.test.ts`); `vectors-p8.json` in `update-log.test.ts`; `writes-p8.json` in `drive-release-writer.test.ts`; `pr8a` in `updates-go-back.test.ts` |
 | Frozen | as the rows they pin freeze (§1.6); a new case is a new row or file; a changed golden after release 1 is an owner call (§1.5) |
+| Not run on a real exFAT volume (#1110) | the plan's row on the macOS leg (an exFAT image made with `hdiutil`) was not built; rows of `owned-hashes/reconcile.json` stand in for it, in an ordinary folder. `r13-chmod-fails`: a mode change that fails, as on exFAT, is ignored and the file is written. `r14-work-name-left-by-a-kill`: a cut `<P>.tmp` left beside the old `P`; the next run replaces `P` and leaves no `.tmp`. An absent `P` is written again (`r13`, `r14`). No row holds the state an unplug during the rename can leave on exFAT, `P` absent **and** its `<P>.tmp` there (§6.3 "How it writes"): that the next run mends it follows from the two halves and is not run |
 
 ### 10.11 PR-8b's goldens: the engine pin folders, the tar children, the engine offer (PR-8b)
 
