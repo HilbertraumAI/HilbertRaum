@@ -4215,7 +4215,9 @@ inside the other silences the outer one.**
   raise no empty alert any more. Measured in the built app on Electron 45: a wrong password, the same one again with the
   same words, one after a lock, and a refused create each raise the same two events with the words as before. The card
   "HilbertRaum could not start" keeps the role from its mount: its text comes two frames after the card, and without the
-  role it raised nothing. The by-ear check above is owed for the new shape too.
+  role it raised nothing; when the app answers slowly at the start, that card still raises one alert without words before
+  the one with its text. The by-ear check above is owed for the new shape too, and for the buttons of the update screens,
+  which are described by the text beside them since 0.2.0 (#1092): that was read from Chromium's accessibility tree only.
 
 Accepted as-is, with reasons:
 
@@ -5155,9 +5157,10 @@ accepted as built, each limit also stated in the record:
   program holds its probe file (up to about 36 s; in one test walk a call answered 10 s after the press,
   with the probe file held for 9 s), and a drive
   read the system never returns keeps it waiting for as long. Until it answers, the copy, import and
-  "Don't install this update" buttons stay disabled. Its "Copied" (or "Could not copy") shows only beside the same
-  button: also when you left and are back before it answers, but not on another screen, and not when you come back
-  later, so press the button again if you are not sure
+  "Don't install this update" buttons stay disabled. Its "Copied" (or "Could not copy") shows beside the button you
+  pressed. If that one is gone or covered when it answers, it shows beside a copy button you can see that belongs to the
+  same message (or stands at the foot of a screen, as the pressed one did), also on another screen. If you can see none,
+  nothing tells you, also not when you come back later, so press the button again if you are not sure
   ([`app-updates.md`](app-updates.md) §3.5, the `updates:supportDetails` row).
 - **The copied support details can still hold parts of a path or a name.** The lines copied from the
   drive's logs pass the log redaction as a best effort: the rest of a path, a file name, this

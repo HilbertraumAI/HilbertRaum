@@ -336,7 +336,8 @@ describe('SupportCopy — the pending call of this window (record §3.5 `busy` r
     held.resolve(DETAILS)
     await waitFor(() => expect(later).toBeEnabled())
     await waitFor(() => expect(copyToClipboard).toHaveBeenCalledWith(BLOCK))
-    // The answer's line belongs to the place of the press, which is gone; this button is another place's (#1093).
+    // The answer's line belongs to the message of the press, whose button is gone; this button is another one's (#1093).
+    await nextFrames()
     expect(screen.getByRole('status')).toBeEmptyDOMElement()
   })
 
@@ -381,6 +382,47 @@ describe('SupportCopy — the pending call of this window (record §3.5 `busy` r
     expect(screen.getByRole('status')).toBeEmptyDOMElement()
     await user.click(screen.getByRole('button', { name: COPY }))
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(COPIED))
+  })
+
+  // #1093 item 3, two buttons of one message: the line in the import button's place stands in the unlock card's failure
+  // banner and in the sheet over it, each with its copy button in "Details for support". The result goes to the one the
+  // user can see: the banner's stands first in the page, but behind the sheet, where nothing is seen or said.
+  it.each([
+    ['its details opened again', true],
+    ['its details left closed', false]
+  ])('pressed in the unlock screen’s sheet, the sheet closed and opened again before the answer, %s', async (_title, opened) => {
+    const user = userEvent.setup()
+    const held = deferred<SupportDetailsAnswer>()
+    const copyToClipboard = vi.fn(async () => true)
+    stubApi({
+      updatesStatus: vi.fn(async () => updatesStatus()),
+      unlockWorkspace: vi.fn(async () => ({ ok: false as const, reason: 'workspace_newer' as const, message: 'main' })),
+      updatesSupportDetails: vi.fn(() => held.promise),
+      copyToClipboard,
+      onAfterUpdateChanged: vi.fn(() => () => {})
+    })
+    render(<WorkspaceGate state={LOCKED_ENCRYPTED_WORKSPACE} onUnlocked={vi.fn()} />)
+    await user.type(screen.getByPlaceholderText('Password'), 'nope')
+    await user.click(screen.getByRole('button', { name: /^unlock$/i }))
+    const behind = (await screen.findByText(NOT_A_DRIVE_TEXT)).closest('.banner') as HTMLElement
+    const openSheet = async (): Promise<HTMLElement> => {
+      await user.click(screen.getByRole('button', { name: 'Updates and help…' }))
+      const sheet = await screen.findByRole('dialog', { name: 'Updates and help' })
+      return (await within(sheet).findByText(NOT_A_DRIVE_TEXT)).closest('.banner') as HTMLElement
+    }
+    const line = (notice: HTMLElement): Element => notice.querySelector('.tech-details .actions [role="status"]')!
+
+    await user.click(within(await openSheet()).getByText('Details for support'))
+    await user.click(within(screen.getByRole('dialog')).getAllByRole('button', { name: COPY })[0]!)
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    const again = await openSheet()
+    if (opened) await user.click(within(again).getByText('Details for support'))
+    held.resolve(DETAILS)
+    await waitFor(() => expect(copyToClipboard).toHaveBeenCalledTimes(1))
+    await nextFrames()
+    expect(line(again).textContent).toBe(opened ? COPIED : '')
+    expect(line(behind).textContent).toBe('')
   })
 
   // Q7's two moves: Home → Settings (a lock or the nav unmounts Home), and the gate → Home (the unlock unmounts the gate).
