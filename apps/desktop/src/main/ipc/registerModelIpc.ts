@@ -17,9 +17,10 @@ import type {
   SpeedSampleIdentity
 } from '../../shared/types'
 import type { ModelManifest } from '../../shared/manifest'
-import { readRuntimeMarker } from '../services/assets'
+import { fileErrorCode, readRuntimeMarker } from '../services/assets'
 import { llamaServerDir } from '../services/runtime/sidecar'
 import { clearModelLoadLatch } from '../services/runtime/factory'
+import { isHeldCode, isModelFileHeldError, ModelFileHeldError, readModelFiles } from '../services/runtime/model-file-hold'
 import {
   buildModelList,
   checksumCacheStats,
@@ -160,15 +161,33 @@ export function liveChatRecommendation(s: AppSettings, manifests: ModelManifest[
 }
 
 /**
- * Start the runtime for a chat model, enforcing the spec §7.4 install gate (shared by
- * the `startRuntime` IPC handler and the startup auto-start). Throws on any refusal.
+ * Start the runtime for a chat model with nobody waiting for the answer: after unlock, after an engine install or a
+ * "Check again". Throws on any refusal, as {@link startRequestedModel} does; its callers log it. #1102: a model file held
+ * by another program is told in the notice bar as well, or the model would just not be there.
  */
 export async function startModelRuntime(ctx: AppContext, modelId: string): Promise<RuntimeStatus> {
+  try {
+    return await startRequestedModel(ctx, modelId)
+  } catch (err) {
+    if (isModelFileHeldError(err)) ctx.runtimeNotice?.(err.message, 'models')
+    throw err
+  }
+}
+
+/**
+ * Start the runtime for a chat model, enforcing the spec §7.4 install gate. Throws on any refusal, in the words the
+ * screen that asked shows.
+ */
+async function startRequestedModel(ctx: AppContext, modelId: string): Promise<RuntimeStatus> {
   // #599: "starting" counts from the request — the weight check below takes minutes on a freshly
   // copied drive, and a refusal in that window must say "is starting", not "start one first".
   const release = ctx.runtime.beginStartRequest()
   try {
     return await startModelRuntimeNow(ctx, modelId)
+  } catch (err) {
+    // The screen has the sentence; the log is where support can see it, wherever in the start the hold was met.
+    if (isModelFileHeldError(err)) log.warn('Model start ended: another program holds a file of the model', { modelId })
+    throw err
   } finally {
     release()
   }
@@ -204,6 +223,52 @@ function pushIfVerdictsChanged(
       return
     }
   }
+}
+
+/**
+ * `computeInstallState` for an action of the user. #1102: a file it cannot read threw the raw error onto the screen, with
+ * the full path in it. A held file is said as that; any other read error does not end by waiting, so the file failed its
+ * check. Anything that is no read error is rethrown.
+ */
+async function checkInstallState(
+  manifest: ModelManifest,
+  rootPath: string,
+  opts: Parameters<typeof computeInstallState>[2]
+): Promise<ModelState> {
+  try {
+    return await computeInstallState(manifest, rootPath, opts)
+  } catch (err) {
+    const code = fileErrorCode(err)
+    if (code === null || code.startsWith('ERR_')) throw err
+    log.warn('A model file could not be read for its check', { modelId: manifest.id, code })
+    if (isHeldCode(code)) throw new ModelFileHeldError()
+    throw new Error(tMain('main.models.startDamaged', { name: manifest.displayName }))
+  }
+}
+
+/**
+ * #1102: `buildModelList` leaves out a model whose file its check could not read, so the card was gone just when the user
+ * looked at it. Take it from a list made without that check (`unchecked`): a held file then reads as present, which is
+ * what the list says of every model it did not check. After any other read error the file counts as one that failed its
+ * check, the state that offers the download again. `errors` is the list's own `<id>: <message>` channel.
+ */
+async function withUnreadableModels(
+  listed: ModelInfo[],
+  errors: readonly string[],
+  unchecked: () => Promise<{ models: ModelInfo[] }>
+): Promise<ModelInfo[]> {
+  const codes = new Map<string, string>()
+  for (const line of errors) {
+    const readError = /^([^:]+): (E[A-Z0-9]+|UNKNOWN): /.exec(line)
+    if (readError) codes.set(readError[1], readError[2])
+  }
+  if (codes.size === 0) return listed
+  const known = new Map(listed.map((m) => [m.id, m]))
+  return (await unchecked()).models.map((m) => {
+    const code = codes.get(m.id)
+    const failed = code !== undefined && !isHeldCode(code) && m.state === 'installed'
+    return known.get(m.id) ?? (failed ? { ...m, state: 'checksum_failed' } : m)
+  })
 }
 
 async function startModelRuntimeNow(ctx: AppContext, modelId: string): Promise<RuntimeStatus> {
@@ -245,7 +310,7 @@ async function startModelRuntimeNow(ctx: AppContext, modelId: string): Promise<R
   // #959: this check can change a model's file verdict too. It needs no push of its own: `startModelRuntime`
   // releases its start request (#599) after this, and that release is a runtime change, which the Performance
   // screen already follows (`runtime.onChange` in `main/index.ts`), refused start or not.
-  const state = await computeInstallState(found.manifest, ctx.paths.rootPath, {
+  const state = await checkInstallState(found.manifest, ctx.paths.rootPath, {
     developerMode: lenient,
     hashStore: createSettingsHashStore(() => ctx.db, ctx.paths.rootPath)
   })
@@ -286,6 +351,11 @@ async function startModelRuntimeNow(ctx: AppContext, modelId: string): Promise<R
       })
     )
   }
+
+  // #1102: a file checked before is not read above. Look at it now, before the running model is stopped for one that
+  // cannot be loaded; a hold that begins later is met by the ladder, with the same answer.
+  const weightPaths = manifestFiles(ctx.paths.rootPath, found.manifest).map((f) => f.path)
+  if (state === 'installed' && (await readModelFiles(weightPaths)) === 'held') throw new ModelFileHeldError()
 
   // Wave 8 ruling (a) (step 4-8, resolving the scoped Opus review of step 4-7's finding C3): a
   // REAL committed switch (the model this call will load differs from what is actually running,
@@ -358,7 +428,7 @@ async function startModelRuntimeNow(ctx: AppContext, modelId: string): Promise<R
     weightBytes: manifestReadBytes(ctx.paths.rootPath, found.manifest),
     // #114: the same file set as paths, in load order — the concurrent prefetch
     // reads them sequentially alongside the first rung's load.
-    weightPaths: manifestFiles(ctx.paths.rootPath, found.manifest).map((f) => f.path),
+    weightPaths,
     // #182: the manifest's opt-in, not a decision. The ladder gates it on the hardware it
     // actually finds and silently drops it when the machine cannot benefit.
     speculativeDecoding: found.manifest.speculativeDecoding ?? null,
@@ -688,7 +758,7 @@ export function registerModelIpc(ctx: AppContext): void {
       const controller = verifyRunId ? new AbortController() : undefined
       if (verifyRunId && controller) verifyRuns.set(verifyRunId, controller)
       try {
-        const { models, manifestErrors } = await buildModelList({
+        const listOpts: BuildModelListOptions = {
           manifestSources: ctx.manifestSources,
           rootPath: ctx.paths.rootPath,
           developerMode: developerLeniency(ctx, s.developerMode),
@@ -719,7 +789,8 @@ export function registerModelIpc(ctx: AppContext): void {
           // #420: the renderer's id tags this pass's progress events, so the bar and the Cancel
           // button address the same run.
           ...(verifyRunId ? { runId: verifyRunId, signal: controller?.signal } : {})
-        })
+        }
+        const { models, manifestErrors } = await buildModelList(listOpts)
         if (manifestErrors.length > 0) {
           log.warn('Invalid model manifests skipped', manifestErrors)
         }
@@ -741,7 +812,9 @@ export function registerModelIpc(ctx: AppContext): void {
             models.filter((m) => m.state !== 'checksum_failed').map((m) => ({ id: m.id, role: m.role }))
           )
         }
-        return models
+        return await withUnreadableModels(models, manifestErrors, () =>
+          buildModelList({ ...listOpts, onlyVerifyModelId: null, onProgress: undefined })
+        )
       } finally {
         // Only ever retire our own registration.
         if (verifyRunId && verifyRuns.get(verifyRunId) === controller) verifyRuns.delete(verifyRunId)
@@ -822,7 +895,7 @@ export function registerModelIpc(ctx: AppContext): void {
     // after the user checked (or replaced) the weight walks the rungs again instead of going
     // straight to the session's "cannot be loaded" verdict.
     clearModelLoadLatch(modelId)
-    const state = await computeInstallState(found.manifest, ctx.paths.rootPath, {
+    const state = await checkInstallState(found.manifest, ctx.paths.rootPath, {
       developerMode: developerLeniency(ctx, getSettings(ctx.db).developerMode),
       hashStore: store
     })
@@ -845,7 +918,7 @@ export function registerModelIpc(ctx: AppContext): void {
     // on a chat handoff) doesn't hang. No-op when no build is running; the build is left
     // resumable (it rebuilds from the warm cache under the new model).
     ctx.docTasks?.abortActiveBuild()
-    return startModelRuntime(ctx, modelId)
+    return startRequestedModel(ctx, modelId)
   })
 
   // The Models screen's one primary action per installed chat card (beta #27, D70): select the
@@ -890,7 +963,7 @@ export function registerModelIpc(ctx: AppContext): void {
     // the next launch + can be retried — so a transient start failure keeps the user's choice
     // rather than silently reverting it. The install/RAM gates inside startModelRuntime still throw
     // and DON'T start (the UI already disables the button for those, so this is the non-UI guard).
-    return startModelRuntime(ctx, modelId)
+    return startRequestedModel(ctx, modelId)
   })
 
   // #599: the AI Model card's "Restart" for a model that stopped responding. The app offers it and

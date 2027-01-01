@@ -29,7 +29,7 @@ import { log } from '../logging'
 // Node applies the new list to TLS connections opened afterwards on this thread; Chromium has its
 // own verifier and is not affected. The two `tls` functions are read off the module at the call,
 // not imported by name: on a Node without them (`getCACertificates` came in 22.15,
-// `setDefaultCACertificates` in 24.5; the repo's floor is 22.12) the call fails and is caught,
+// `setDefaultCACertificates` in 24.5; the repo's floor is 22.18) the call fails and is caught,
 // where a named import would fail to load every module that imports assets.ts.
 // Record: architecture.md "Electron fuses — design record (#562)" §8 (#564 amendment).
 

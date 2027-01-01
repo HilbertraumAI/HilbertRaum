@@ -508,19 +508,19 @@ describe('SkillsTab — reconcile-error notice (SKA-32)', () => {
     [
       'one newer folder only',
       { errorCount: 0, errorCodes: [], needsNewerAppCount: 1 },
-      [/^1 skill on this drive was made for a newer version of HilbertRaum and is skipped\./],
+      [/^1 skill was made for a newer version of HilbertRaum and is skipped\./],
       [/could not be read/]
     ],
     [
       'two newer folders only',
       { errorCount: 0, errorCodes: [], needsNewerAppCount: 2 },
-      [/^2 skills on this drive were made for a newer version of HilbertRaum and are skipped\./],
+      [/^2 skills were made for a newer version of HilbertRaum and are skipped\./],
       [/could not be read/]
     ],
     [
       'newer and unreadable folders',
       { errorCount: 1, errorCodes: ['invalidManifest'], needsNewerAppCount: 2 },
-      [/^2 skills on this drive were made for a newer version/, /^1 skill folder could not be read/],
+      [/^2 skills were made for a newer version/, /^1 skill folder could not be read/],
       []
     ],
     ['unreadable folders only', { errorCount: 2, errorCodes: ['invalidManifest'] }, [/^2 skill folders could not be read/], [/newer version/]],
@@ -545,7 +545,7 @@ describe('SkillsTab — reconcile-error notice (SKA-32)', () => {
       }))
       renderTab()
       expect(
-        await screen.findByText(/^2 Skills auf diesem Laufwerk wurden für eine neuere Version von HilbertRaum erstellt/)
+        await screen.findByText(/^2 Skills wurden für eine neuere Version von HilbertRaum erstellt/)
       ).toBeInTheDocument()
     } finally {
       window.localStorage.clear()

@@ -18,6 +18,7 @@ import { probeGpuDevices } from './gpu'
 import { displayDevice, primaryUsefulDevice } from '../../../shared/gpu-rules'
 import { startModelPrefetch, type ModelPrefetch } from './prefetch'
 import { isEngineCannotRunError, isEngineFilesUnreadableError, type EngineCannotRunError } from './engine-load'
+import { engineWasRefusedModelFile, isModelFileHeldError, ModelFileHeldError, readModelFiles } from './model-file-hold'
 import { isNextModelLoadSuppressed, recordModelLoadRead } from '../read-speed'
 import {
   failureSignature,
@@ -467,7 +468,10 @@ class LadderRuntime implements ModelRuntime {
     // consumes index 0 without opening a load window, and gating on the index would have
     // silently switched both off on every machine that skips it.
     let attempted = 0
-    for (const rung of this.rungs) {
+    // #1102: a rung whose engine was refused a model file the app can read goes in once more, once per walk.
+    const walk = [...this.rungs]
+    let triedAgain = false
+    for (const [at, rung] of walk.entries()) {
       // CODE-2: cancelled between rungs — abort the walk instead of paying the next
       // rung's health timeout.
       if (this.cancelled) throw cancelledStartError()
@@ -588,6 +592,23 @@ class LadderRuntime implements ModelRuntime {
           continue
         }
         const reason = err instanceof Error ? err.message : String(err)
+        // #1102: another program holds a file of the model just now (a virus scanner, a backup). Every rung reads
+        // that same file, so the walk ends here, on any rung, and proves nothing: no GPU failure is persisted, no
+        // model latched, an MTP latch of this walk's rung 1a is taken back. The start fails with the sentence the user
+        // reads; no demo runtime, because the button that was pressed is the next step.
+        const files = await readModelFiles(this.opts.weightPaths ?? [this.opts.modelPath])
+        if (this.cancelled) throw cancelledStartError() // CODE-2: an await in the walk is a cancellation point
+        if (files === 'held') {
+          if (speculativeLatched) speculativeSuppressed.delete(this.opts.modelId)
+          throw new ModelFileHeldError()
+        }
+        // …or it held the file and let go while the engine was on its way out: this rung once more. An engine refused
+        // for good fails again, and that failure counts as it always did.
+        if (files === 'readable' && !triedAgain && engineWasRefusedModelFile(reason)) {
+          triedAgain = true
+          walk.splice(at + 1, 0, rung)
+          continue
+        }
         // #182: rung 1a failing says nothing about the GPU — the plain GPU rung is next in
         // the walk and IS the device verdict. Never persist `gpuAutoDisabled` here (an
         // unsupported flag on an older runtime would otherwise exile the machine to CPU),
@@ -744,7 +765,8 @@ class LadderRuntime implements ModelRuntime {
       // start may run lower (on the processor) than the machine allows, for this session and without a
       // notice. Nothing was latched; the next start walks again. Said once, in the selection's log line.
       const unreadableNote = sawUnreadable ? '; a higher rung could not read the engine files just now' : ''
-      this.deps.onSelect?.('llama', this.opts, `started via ${rung.label} (backend: ${this.backend}${labelNote}${unreadableNote})`)
+      const heldNote = triedAgain ? '; the engine could not open the model file at first' : ''
+      this.deps.onSelect?.('llama', this.opts, `started via ${rung.label} (backend: ${this.backend}${labelNote}${unreadableNote}${heldNote})`)
       // benchmark.md "Your model": what this start's log said about where the model landed.
       // Recorded after the backend label so the observation carries the same verdict the UI
       // shows; the observer (IPC layer) persists it. Never throws into the start.
@@ -1111,8 +1133,11 @@ export interface GpuCrashFallbackDeps {
   /** Persist `gpuAutoDisabled` + `gpuLastError`; must never throw. */
   persistFailure: (reason: string) => void
   /** Surface the friendly one-line notice (renderer broadcast + log). */
-  notify?: (message: string) => void
+  notify?: CrashNotify
 }
+
+/** The notice bar; `target` adds the button to the AI Model screen. */
+type CrashNotify = (message: string, target?: 'models') => void
 
 /** One-line human summary of an unexpected sidecar exit, used by the crash handlers. */
 function describeExit(info: UnexpectedExitInfo): string {
@@ -1122,13 +1147,24 @@ function describeExit(info: UnexpectedExitInfo): string {
 }
 
 /**
+ * #1102: a crash restart that met a model file held by another program leaves no model running, and no button was pressed
+ * that could say so; the notice does. Any other failed restart surfaces on the user's next start.
+ */
+function sayIfHeld(notify?: CrashNotify): (err: unknown) => void {
+  return (err) => {
+    if (isModelFileHeldError(err)) notify?.(err.message, 'models')
+  }
+}
+
+/**
  * Shared shape of the mid-generation auto-restart handlers: react once, restart the same
  * model ONCE, and never loop. Re-entrancy guarded — overlapping crash reports while a
  * restart is in flight are ignored.
  */
 function createCrashAutoRestart(
   react: (opts: RuntimeStartOptions, info: UnexpectedExitInfo) => void,
-  restart: (opts: RuntimeStartOptions) => Promise<unknown>
+  restart: (opts: RuntimeStartOptions) => Promise<unknown>,
+  notify?: CrashNotify
 ): (opts: RuntimeStartOptions, info: UnexpectedExitInfo) => void {
   let restarting = false
   return (opts, info) => {
@@ -1140,7 +1176,7 @@ function createCrashAutoRestart(
     // true forever, and EVERY future crash auto-fallback is silently suppressed (M-C3).
     try {
       void restart(opts)
-        .catch(() => undefined) // a failed restart surfaces on the user's next start
+        .catch(sayIfHeld(notify))
         .finally(() => {
           restarting = false
         })
@@ -1165,7 +1201,7 @@ export function createGpuCrashAutoFallback(
   return createCrashAutoRestart((_opts, info) => {
     deps.persistFailure(describeExit(info))
     deps.notify?.(tMain('main.runtime.compatibilityMode'))
-  }, deps.restart)
+  }, deps.restart, deps.notify)
 }
 
 /**
@@ -1183,12 +1219,12 @@ export function createSpeculativeCrashAutoFallback(deps: {
   restart: (opts: RuntimeStartOptions) => Promise<unknown>
   /** Observability only — never persisted as a GPU fault. */
   onCrash?: (reason: string) => void
-  notify?: (message: string) => void
+  notify?: CrashNotify
 }): (opts: RuntimeStartOptions, info: UnexpectedExitInfo) => void {
   return createCrashAutoRestart((_opts, info) => {
     deps.onCrash?.(describeExit(info))
     deps.notify?.(tMain('main.runtime.speedUpDisabled'))
-  }, deps.restart)
+  }, deps.restart, deps.notify)
 }
 
 /**
@@ -1209,7 +1245,7 @@ export function createCpuCrashAutoRestart(deps: {
   admitsWork?: () => boolean
   /** Observability only (the audit event). */
   onCrash?: (reason: string) => void
-  notify?: (message: string) => void
+  notify?: CrashNotify
 }): (opts: RuntimeStartOptions, info: UnexpectedExitInfo) => void {
   const restarted = new Set<string>()
   // Overlapping reports while a restart or stop is in flight are the same crash. (`LlamaServer`
@@ -1226,7 +1262,7 @@ export function createCpuCrashAutoRestart(deps: {
     // restart()/stop() may throw synchronously — never leave the latch stuck (M-C3).
     try {
       void (first ? deps.restart(opts) : deps.stop(opts))
-        .catch(() => undefined) // a failed restart surfaces on the user's next start
+        .catch(sayIfHeld(deps.notify))
         .finally(() => {
           busy = false
         })

@@ -174,7 +174,7 @@ its own window says so and lets you allow it. Whether to change these settings (
 App & browser control → Smart App Control, or your antivirus program's settings) is your decision;
 the app cannot override them.
 
-**"Some of its files on this drive are missing or damaged".** A library that the engine keeps next
+**"Some of its files are missing or damaged".** A library that the engine keeps next
 to its program could not be loaded, which usually means an interrupted copy. The same message comes when
 the engine's install record (`.hilbertraum-runtime.json` in the engine folder) is cut short or damaged:
 without it the app cannot check the engine's files, so it does not start them. Choose **Install the
@@ -246,11 +246,10 @@ the AI Model screen offers **Install voice engine** ("Add voice dictation"). Wha
 - **Linux:** glibc 2.34 or newer, as for the AI engine (Ubuntu 22.04, Debian 12 or Fedora 36, or
   newer), and a processor with AVX2. It needs no other system library.
 
-On an older Linux or a processor without AVX2 the voice engine cannot run. On an older Linux the
-app says so. On a processor without AVX2 it only says, each time, that the recording could not be
-transcribed ("Could not transcribe that — try again." for a dictation), and the AI Model screen
-shows no problem (a known limitation). On an Intel
-Mac or a Linux computer with an ARM processor there is no voice engine to install: the dictation
+On an older Linux or a processor without AVX2 the voice engine cannot run, and the app says so once
+the first recording has failed. The AI Model screen then says what is missing. A processor without
+AVX2 cannot be helped: nothing you install changes it, so the app offers no **Check again** there. On
+an Intel Mac or a Linux computer with an ARM processor there is no voice engine to install: the dictation
 hint says that voice dictation is not available on this computer yet, the speech-model card that
 the app cannot install the voice engine on this computer, and an audio import fails with "not
 available on this operating system yet". Everything else works.
@@ -391,7 +390,7 @@ program that removes or holds the new files.
 ### "The new AI engine's files are damaged"
 
 The new engine's folder lost one of its files, or its install record (`.hilbertraum-runtime.json`) is
-damaged, after it was installed. The notice says "Some of its files on this drive are missing or
+damaged, after it was installed. The notice says "Some of its files are missing or
 damaged. Install it again to replace them." and "Until then, HilbertRaum keeps working with the
 current engine.": your models keep running on the engine the drive had before. (For the voice engine
 the title is "The new voice engine's files are damaged.") To repair it:
@@ -594,7 +593,7 @@ can't run on this computer"**, a file is not missing — see the entry of that n
 
 ---
 
-## "… can't be started: its model file isn't on this drive yet."
+## "… can't be started: its model file is not installed yet."
 
 The model's weight file is missing from the `models/` folder (the AI Model screen shows it as
 **Not downloaded**). Add the file (above), or choose a model already shown as **Installed**. The app
@@ -740,11 +739,11 @@ versions never stand side by side. If you replace the app by hand instead, quit 
 delete its app file from the drive, and only then start the new one (see "Two app versions on the
 drive" below). If the app says **"This workspace was last used with a newer version
 of HilbertRaum, so this version can’t open it. Your workspace is unchanged. …"**, you started an
-older copy on a workspace a newer copy has already opened: nothing was changed. Install the newer
-version as the message says: choose **Install update from a file…** and pick its update file, then
-choose **Restart and update**. Once HilbertRaum has opened again with the newer version, unlock as
-usual and the workspace opens normally. Or start the newer copy (put its app back on the drive in
-place of this one). Copies up to 0.1.59 cannot give that message; they open the workspace anyway. The
+older copy on a workspace a newer copy has already opened: nothing was changed. If the message
+names **Install update from a file…**, choose it, pick the newer version's update file, then choose
+**Restart and update**. Once HilbertRaum has opened again with the newer version, unlock as usual
+and the workspace opens normally. If it doesn't name that button, this copy can't install an update
+here: start the newer copy instead (put its app back on the drive in place of this one). Copies up to 0.1.59 cannot give that message; they open the workspace anyway. The
 same message also covers the encrypted workspace's own files (issue #845): its
 `config/workspace.json` or its encrypted data in a format a newer copy wrote. The unlock screen
 shows it whatever password you type, because the older copy cannot check a password in a format
@@ -777,11 +776,11 @@ key file are as they were.
 What to do:
 
 - **A newer version was used on this drive** (another computer's copy, or a newer version this drive
-  ran before): open the workspace with that newer version. Install it as the message says: choose
-  **Install update from a file…**, pick the newer version's update file, then choose **Restart and
-  update**; HilbertRaum opens again with the newer version, which opens the workspace normally. Or
-  put that version's app back on the drive in place of this one (never both side by side, see "Two
-  app versions on the drive" below).
+  ran before): open the workspace with that newer version. If the message names **Install update from a
+  file…**, choose it, pick the newer version's update file, then choose **Restart and update**;
+  HilbertRaum opens again with the newer version, which opens the workspace normally. If it doesn't
+  name that button, put that version's app back on the drive in place of this one (never both side
+  by side, see "Two app versions on the drive" below).
 - **No newer version was ever used on this drive:** the workspace's database may be damaged instead.
   Do not create a new workspace and do not delete anything: **keep the files as they are**. Quit the
   app, copy the whole `workspace/` and `config/` folders somewhere safe, then restore the workspace
@@ -1275,7 +1274,7 @@ A scan attached in a **chat** fails the same way, and the chat offers **Go to Do
 attach it again. **Back to chat** at the top of Documents returns you to the conversation. Such
 a row has no **Try again**: it would read the same pictures and fail again.
 
-If the row says *"…needs the OCR files, which are not on this drive"*, the drive has no OCR
+If the row says *"…needs the OCR files, which are not installed"*, the drive has no OCR
 language files yet (commercially-built drives already include them). Use the row's **Download
 OCR files** button (or *"Text recognition for scans and photos (optional)"* on the **AI Model**
 screen): confirm the files (German, English and the page-orientation data, about 8.6 MB), and once they are downloaded and
@@ -1299,15 +1298,15 @@ it fetches only what that older list names).
 
 ---
 
-## "Text recognition (OCR) is not available in this build"
+## "Text recognition (OCR) could not start"
 
-**Documents** says this when the text-recognition files are on the drive but text recognition could not
+**Documents** says this when the text-recognition files are installed but text recognition could not
 start. Until it is fixed, photos are stored without readable text and scans can't be made searchable.
 
 - **Download OCR files stands under the message:** the German or the English file on the drive is damaged,
   for example by a copy that was cut short. Both languages are off until it is replaced. Choose the button
   and confirm the files; text recognition then starts **without a restart**. The same download is on the
-  **AI Model** screen, and both need the internet once. Afterwards, use **Re-index** on photos you added
+  **AI Model** screen, and both need the internet once. Afterwards, use **Try again** on photos you added
   meanwhile. On a drive you set up yourself, running `fetch-runtime --family ocr` again also works: it
   replaces a file that does not match its checksum. Restart the app after it.
 - **There is no button:** restart the app first. Another program, such as an antivirus scan, may have held
@@ -1658,7 +1657,7 @@ mean:
 
 - "… must be downloaded again after the update": the new version needs other files for that model
   than the ones on the drive; the model can't be used until they are downloaded, at the model under
-  **On this drive** on the AI Model screen (or under **Browse models**).
+  **Installed** on the AI Model screen (or under **Browse models**).
 - "… is no longer available for download. The copy on this drive keeps working.": nothing to do.
 - "HilbertRaum now includes a model with the same ID as your own model definition {id}, and uses its
   own.": you once added a model definition of your own, as a file of its own in the drive's
@@ -1881,8 +1880,8 @@ the saved copy before you share it. If something you expected wasn't handled:
 ## The Images screen says it needs a vision model
 
 The **Images** screen ("ask about an image") uses a separate **vision model** that may not be on
-your drive. If the screen shows a calm *"Image understanding needs a local vision model on this
-drive"* card, choose **Go to AI Model**: it opens the AI Model screen on the vision model. Download
+your drive. If the screen shows a calm *"Image understanding needs a local vision model."*
+card, choose **Go to AI Model**: it opens the AI Model screen on the vision model. Download
 it there — it's an optional download, like the larger chat models, so internet access must be
 enabled in Settings (see the User Guide §5). There is nothing to start afterwards: the vision model
 has no **Use** button, and its row says the Images screen picks its vision model automatically.

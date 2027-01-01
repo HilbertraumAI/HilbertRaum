@@ -2952,7 +2952,9 @@ re-encrypts (the bullet below).
   after it. Every such operation now registers with the **plaintext-operation registry**
   (`services/ingestion/plaintext-ops.ts`, held as `ctx.plaintextOps`) *before* it writes and
   releases in its `finally` (a doc-task's own transients — the OCR source PDF, a materialised
-  output's `.parse.md` — register too, as `doc-task`). Lock and quit **abort** the registry
+  output's `.parse.md` — register too, as `doc-task`). One kind holds no document content: a quit
+  registers the clearing of a copied access key (`clipboard-clear`; "The OS clipboard" below),
+  with no file, so that its teardown waits for it, one second at most. Lock and quit **abort** the registry
   together with the other aborts (before the awaited sidecar stops), **await its settle** after
   the doc-task settle within the same bound
   (`LOCK_TASK_SETTLE_TIMEOUT_MS` / `SHUTDOWN_TASK_SETTLE_TIMEOUT_MS`, 5 s), then **shred every
@@ -3172,7 +3174,7 @@ worth naming so "everything stays on the drive" is not read as "nothing touches 
   summaries, translations, image answers, evidence-review hashes, the two diagnostics copies and
   the local-API address — write straight to the OS clipboard through the `writeClipboard` IPC,
   with no wipe and no timer. The one exception is the local-API *key* copy, which clears itself
-  after 60 s if the clipboard still holds the key. Once text is on the OS clipboard it is outside
+  after 60 s, or at a quit before that, if the clipboard still holds the key (a crash or a killed app leaves it). Once text is on the OS clipboard it is outside
   the drive: Windows clipboard history (Win+V) keeps it, and cross-device clipboard sync (Windows
   "cloud clipboard", macOS Universal Clipboard) forwards it to other devices if the user has that
   turned on. Owner decision #227 ruled **document only** on 2026-09-03 — no timed clear ships;

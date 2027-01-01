@@ -1177,7 +1177,7 @@ export class EngineDownloadManager {
     const controller = new AbortController()
     this.active = { jobId: job.jobId, controller }
     this.runSettled = false // F-33: busy until run() actually settles (not just until cancelled)
-    this.deps.log?.('Engine download started', {
+    this.deps.log?.(opts.archiveSource ? 'Engine install from a file started' : 'Engine download started', {
       jobId: job.jobId,
       families: steps.map((s) => `${s.family}:${s.plan.os}/${s.plan.arch}/${s.plan.backend}`),
       ...(reinstall ? { reinstall } : {}),
@@ -1309,7 +1309,7 @@ export class EngineDownloadManager {
       job.status = 'cancelled'
       this.noteEnd(job, 'cancelled')
       if (this.active?.jobId === jobId) this.active.controller.abort()
-      this.deps.log?.('Engine download cancelled', { jobId })
+      this.deps.log?.(job.way === 'file' ? 'Engine install from a file cancelled' : 'Engine download cancelled', { jobId })
     }
     return { ...job }
   }
@@ -1932,6 +1932,9 @@ export class EngineDownloadManager {
         },
         onProgress: (received) => {
           job.receivedBytes = received
+        },
+        onBodyWritten: () => {
+          job.status = 'verifying'
         }
       })
       if (controller.signal.aborted) {
@@ -1943,7 +1946,6 @@ export class EngineDownloadManager {
         bytes: job.receivedBytes
       })
 
-      job.status = 'verifying'
       const verify = await (this.deps.verifyImpl ?? verifyDownloadedFile)(plan.zipDest, plan.sha256)
       // CODE-13 (mirrors downloads.ts BE-4): honour a cancel that landed DURING the hash —
       // before acting on the verify result. Nothing extracts, no marker is written, the
@@ -2164,7 +2166,8 @@ export class EngineDownloadManager {
       this.noteEnd(job, 'install')
     }
     this.deps.log?.('Engine install failed', {
-      error: String(err),
+      // #1118: a step's own message speaks of a download, and no window shows it for an install from a file.
+      error: job.way === 'file' && err instanceof EngineStepError ? err.reason : String(err),
       ...(keep ? { kept: 'the only whole copies, for the next attempt or start' } : {})
     })
     return 'failed'
@@ -2210,6 +2213,15 @@ function present(p: string): boolean {
   } catch {
     return false
   }
+}
+
+/**
+ * Free a name that {@link present} calls free (#1141). A Windows junction whose target is named by its volume or its
+ * device and is gone answers ENOENT to `lstat` and still stands there: a `mkdir` or a rename onto its name fails. A plain
+ * `rmdir` takes such a junction (or an empty folder), never a folder that holds anything.
+ */
+async function freeName(p: string): Promise<void> {
+  if (!present(p)) await rmdir(p).catch(() => undefined)
 }
 
 /**
@@ -2807,6 +2819,7 @@ export async function stageEngineInstall(
   if (present(stagingDir) && !(await removeEngineFolder(stagingDir, opts.log))) {
     throw new EngineStepError('filesInUse', tMain('main.engine.filesInUse'))
   }
+  await freeName(stagingDir)
   await mkdir(stagingDir, { recursive: true })
   const staged = planInFolder(plan, stagingDir)
   await renameWithRetry(plan.zipDest, staged.zipDest)
@@ -3001,6 +3014,7 @@ async function swapEngineFolder(
   const refused = (err: unknown, keepStaging = false): EngineStepError =>
     renameMayClear(err) ? inUse(keepStaging) : new EngineStepError('install', friendlyEngineError(err), keepStaging)
   if (present(dirs.previous) && !(await removeEngineFolder(dirs.previous, log))) throw inUse()
+  await freeName(dirs.previous)
   if (signal?.aborted) throw new Error('engine install cancelled before the swap')
   // From here the step finishes: a cancel is too late (`EngineDownloadManager.cancel`).
   onFirstRename?.()

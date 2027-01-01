@@ -959,9 +959,9 @@ then `config/drive-release.json` (the apps, start files and engines now on the d
 helper under `scripts/lib/` (`write-kit-support.mjs`, `write-drive-release.mjs`, run as
 `node --no-warnings …`), so the builder needs **Node.js 22.18 or later** on `PATH`: the helpers load
 the app's own format modules through Node's type stripping, and refuse an older Node with one line.
-That is above the 22.12 the repo's `engines.node` asks for: a Node from 22.12 to 22.17 installs the
-repo but cannot build a Kit. The builder checks node, the month and an existing `config/kit-support.txt`
-before step 1 (a refused month exits 2, the rest 1); a helper that ends there without a line of its
+The repo's `engines.node` asks for the same version (#1063; before, for 22.12, and a Node from 22.12 to
+22.17 installed the repo but could not build a Kit). npm only warns about an older Node. The builder
+checks node, the month and an existing `config/kit-support.txt` before step 1 (a refused month exits 2, the rest 1); a helper that ends there without a line of its
 own (a file missing from the checkout) is named in one line, `write-kit-support.mjs failed (exit N)
 before step 1: run it by hand with --check to see why`, and the build stops with exit 1. **The
 support end is written once:** a re-run with the same month keeps the file untouched (a run that
@@ -1257,10 +1257,11 @@ an `Unknown cli config` warning in a run log as an error.
 
 **Why both Node majors, and why the explicit pinned-npm install (AUD-26).** The two versions are the
 two ends of what the repo *claims*, and each was previously an unexercised claim: `22.x` is the
-`engines.node >= 22.12` floor the app promises to run on (raised from 22.5 by Electron 43 — wave
-DEP-4, `architecture.md` "Electron 39 → 43" record; `node:sqlite` itself only needs 22.5),
-and `24.x` is what **every** `release.yml` leg builds under (one exact 24.x since #1077; that file's
-header says when to raise it, together with `update-walk.yml`'s) — including the Windows leg that re-runs
+`engines.node >= 22.18` floor the repo promises to run on (raised from 22.5 to 22.12 by Electron 43 — wave
+DEP-4, `architecture.md` "Electron 39 → 43" record — and to 22.18 for the drive and release scripts, which
+need Node's type stripping, #1063; `node:sqlite` itself only needs 22.5; the leg takes the newest 22.x, 22.24.0
+on 2026-12-31, so 22.18 itself is not run), and `24.x` is what **every** `release.yml` leg builds
+under (one exact 24.x since #1077; that file's header says when to raise it, together with `update-walk.yml`'s) — including the Windows leg that re-runs
 the full suite on the tagged commit. Gating only one leaves the other a declaration nothing tests.
 A `npm install -g npm@11.6.2` step (right after `actions/setup-node`, before `npm ci`) makes the
 pinned `packageManager: npm@11.6.2` the npm that actually installs on every leg: Node 22 bundles
@@ -1823,7 +1824,8 @@ part 1's rows 60, part 3's 20, part 8's 45, the image rows 50; `ubuntu-24-04` pa
 55, part 3's 20, part 8's 45, the image rows 45 (_Was:_ the job limits 225, 165, 270 and 270 minutes and
 the rows 23, 5, 6 and 5, before P11b's engine rows). Part 3 as a whole (a real exFAT stick), parts 4 to 7
 (sticks, a model, the AI engine, the owner) and part 8's `EP`, `MS`, `MS-K`, `TC-E` and `TB-E` (a stick, a
-model, an app of each system on one drive) run on the project's own Windows PC, not here.
+model, an app of each system on one drive) run on the project's own Windows PC, not here. When parts 4 to 7 run
+again: [`app-updates.md`](app-updates.md) §10.4, "When parts 4 to 7 run again".
 
 **Every job, in this order.** Checkout without a token; Node `24.24.0`, `release.yml`'s exact version (#1077),
 with no npm cache; a check of Node's architecture; the runner-facts step (one `runner fact:` line per fact, the
@@ -3124,7 +3126,7 @@ build's `audio-input` entitlement (below) is unverified.
 ### Verifying a packaged build on macOS (owner-run, #560, #562)
 
 There is no Mac in the project's test setup, so this is the protocol for one. From a checkout
-with `npm ci` done, on macOS with Node ≥ 22.12:
+with `npm ci` done, on macOS with Node ≥ 22.18:
 
 ```bash
 # build `--mac dir` from the checkout and verify it (no Developer ID: tests resetAdHocDarwinSignature)

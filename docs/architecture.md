@@ -2523,7 +2523,7 @@ explicitly out of scope.
     `chat.noModel.open`. Every button opens the new virtual target `models:voice`: the AI Model
     screen on Browse, filtered to the Voice task, where the speech model is listed whether or
     not it is installed and the voice-engine banner sits above it. Before, the link landed on
-    "On this drive", which by definition does not list a missing model.
+    "On this drive" (the tab "Installed" since #1155), which by definition does not list a missing model.
   - **`engine-unsupported`.** The hint has no button, and the mic is labelled "not available on
     this operating system". The speech-model card on the AI Model screen says the model alone
     does not enable dictation or audio import there. Its download stays offered, because a drive
@@ -2553,7 +2553,7 @@ explicitly out of scope.
 - **#539 amendment — the `models:voice` landing becomes the rule for every missing optional
   model.** Three more buttons had the defect #527 fixed: Images' "Go to AI Model" (all three
   unavailable reasons), Translate's "Go to AI Model", and the Documents row item "Get the
-  translation model…". Each landed on "On this drive" whenever any model was installed. They now
+  translation model…". Each landed on that same tab whenever any model was installed. They now
   open `models:images` / `models:translation`.
   - **One table.** `ModelsScreen`'s `FOCUS` maps each focus to its task (`voice` → transcriber,
     `images` → vision, `translation` → translation) and to the engine families whose missing-engine
@@ -2916,7 +2916,8 @@ deu+eng `best_int`, tesseract.js 7.0.0, DesktopDiT i7-8700):
   10 windows, and the reduce belt cuts the joined partials' tail and flags the summary
   `truncated`, #682 — it was stored as complete until then). Hard
   ceiling: **12 map calls** (≈ a ~50-page document at the default context); beyond it the
-  summary covers the beginning and is flagged `truncated` (the UI says so honestly).
+  summary covers the beginning and is flagged `truncated` (the UI says so honestly, and since
+  #1139 a copied or saved summary starts with a line that says it: `shared/summary-export.ts`).
 - **Persistence (D25):** additive nullable `documents.summary_json`
   (`{ text, modelId, createdAt, truncated }`, `ensureColumn` migration). Cleared FIRST by
   `reindexDocument` (content may have changed — even a failed re-parse clears it); gone
@@ -5161,6 +5162,7 @@ Hardware legs still open: two processes on NVIDIA/Windows, AMD/Windows, a Mac.
 | Rungs 1–2 both fail (binary-level breakage) | rung 3 pure-CPU build |
 | The OS refuses the program (a missing system library like `libgomp.so.1`, a system too old, the Visual C++ runtime missing, Smart App Control) | `EngineCannotRunError` on every rung it hits → **neither verdict**: nothing persisted, nothing latched, the probe answers *unknown*; the session verdict drives the AI Model banner and `main.runtime.engineCannotRun`; Check again or a restart heals it (#530, "Engine load failures — design record") |
 | Another program holds a file of the engine as it starts (an antivirus scan, a backup) | `EngineFilesUnreadableError` on every rung it hits → nothing persisted, nothing latched, neither the GPU nor the model named; the files-unreadable notice, and the next start checks the files again (#1102, "Engine load failures" §15) |
+| Another program holds the model's own file at that moment | `ModelFileHeldError`: the walk ends → nothing persisted, nothing latched, no demo runtime; "could not be read just now" on the card or in the notice bar, and the same button starts it later (#1102, "Engine load failures" §17) |
 | Stale flag after a driver upgrade | "Try GPU again" (re-probes, clears flags) |
 
 **Release acceptance:** the manual 9-machine hardware matrix lives in **BUILD_STATE §5**
@@ -5259,6 +5261,7 @@ caller's old handling byte for byte.
 | exit 0xC0E90002 | `blocked` (code integrity / Smart App Control) |
 | exit 0xC0000022 (#1102, §15) | `blocked` (the loader was denied a library: security software, a file permission) |
 | exit 0xC0000043, Windows spawn error EBUSY (#1102, §15) | none, null: another program holds the file; `noteEngineFileHeld` answers it as `unreadable` |
+| the voice engine on Linux ends with SIGILL and `/proc/cpuinfo` lists no `avx2` (`classifyMissingAvx2`, #1079, §18) | `processor-unsupported` (no refusal at the start: the program runs until its first AVX2 instruction) |
 | Windows spawn error EPERM / `UNKNOWN` / EACCES (`classifySpawnError` — policy, security software, quarantine); only an error of the spawn (`syscall` `spawn…`), never a failed `kill()` the child's `'error'` event also reports (#658 review) | `blocked` |
 
 `classifyLoadFailureMessage` applies the same classifier to a stored message (the `exited before
@@ -5743,7 +5746,7 @@ install never fetches it.
   the `cpu/` net is the verdict's only reporter, and the main build otherwise. That matches §9's clear
   rule, under which a main build that reported clears the verdict whatever reported after it.
 - No contract change: the request (`{ families, reinstall: true }`), the job, `EngineProblem` and
-  the renderer are as they were. The banner sentence ("Some of its files on this drive are missing or
+  the renderer are as they were. The banner sentence ("Some of its files are missing or
   damaged") fits the `cpu/` net as well.
 
 **Real-app verification (2026-10-14, DesktopDiT, GTX 1070 Ti, dev build, scratch Kit roots; D: and
@@ -6087,6 +6090,101 @@ cause. Since #1012 (§13) the check before the start reports `files-damaged` too
   "#1026" (installed, a file changed, refused by the real check, installed again through the real handler);
   `runtime-ladder-exit-wiring.test.ts` "#1026" (a library taken after the check: the same start and "Check again" say so;
   an engine that starts is not hashed again).
+
+### §17 #1102, the model's own file — a start that meets a held model file blames nothing (2026-12-31)
+
+§15 repaired the engine's files. The model's file had the same fault. When another program (an antivirus
+scan, a backup) held it at the moment of a start, every rung failed alike, so the ladder blamed the model and
+refused it for the session. When the hold ended between two rungs, the processor rung started and the graphics
+card was switched off for the workspace. When the file had no checksum on record yet, the check before the
+start met the hold and its raw error, with the full path, was the text on the card; the card itself then
+vanished from the list, which leaves out a model whose check fails to read.
+
+**Measured** (Windows 11, Node 24.23, llama.cpp b11146 with `--device none`, the first 12 MB of a 4B model
+on NVMe; the engine ends with exit code 1 each time):
+
+| The model file | Opening it and reading one byte in Node | The engine's first error line |
+|---|---|---|
+| open in another program with no sharing | EBUSY at the open | `failed to open GGUF file '…' (Permission denied)` |
+| its first MiB locked | EBUSY at the read | `failed to read magic` |
+| open for writing by a program that shares reading | works | none: it loads |
+| permission to read denied | EPERM | `failed to open GGUF file '…' (Permission denied)` |
+| a folder in its place | EISDIR | `failed to open GGUF file '…' (Permission denied)` |
+| deleted, or deleted while another program has it open | ENOENT | `… (No such file or directory)` |
+| other bytes; shortened to 4 KB | works | `invalid magic characters`; `failed to read key-value pairs` |
+
+- **Only EBUSY is "held"** (`runtime/model-file-hold.ts`). The engine's line cannot tell a hold from a
+  denied permission, so the app reads one byte of each of the model's files itself. EBUSY ends when the other
+  program lets go. EPERM, EISDIR, EIO and ENOENT do not end by waiting, so they never read as "try again in a
+  minute"; they keep the verdict of a broken file.
+- **The ladder ends the walk at the first rung that meets a hold** and throws `ModelFileHeldError`. All rungs
+  read the same file, so a lower one could only fail too, or start on the processor when the hold ends in
+  between and hide a working graphics card. As in §13 nothing is persisted or latched, and an MTP latch of the
+  same walk is taken back. There is no demo runtime: the start simply fails, the sentence is on the card, and
+  the button beside it is the next step.
+- **A hold that ends while the engine is on its way out** leaves only the engine's line. On Windows a walk
+  whose engine was refused a file the app can read gives that rung one more attempt, once per walk. It starts
+  when the hold is over. When only the engine is refused, for good, it fails again and that counts as it always
+  did. macOS and Linux have no sharing violation, so there a "Permission denied" is a denial at once.
+- **Before the ladder.** The check before a start and "Verify checksum" answer a held file with the same
+  sentence and any other read error with `main.models.startDamaged` (the log gets the code, no text gets the
+  path). A model checked earlier is not read by that check, so its files are looked at once more before the
+  running model is stopped: choosing a held model leaves the running one running. The model list takes a model
+  its check could not read from a pass without that check: a held file reads as present, and after any other
+  read error the card is in the state that offers the download again.
+- **Who is told.** A pressed button gets the sentence as its error. A start nobody waits for (after unlock,
+  after an engine install or "Check again", after a crash) sends it to the notice bar, with the button to the AI
+  Model screen.
+- **Not covered.**
+  - The other models (search, reranking, translation, images, voice). Their start check treats a read error as
+    "not proven damaged" and starts the engine, which then fails as for a broken file. Search, reranking and
+    translation latch that and stay off until "Check all model files" or a restart; images try again after their
+    short pause, voice at the next recording.
+  - A hold by a byte lock that ends before the app looks. The engine's line is then the one of a damaged file.
+- **Tests:** `model-file-held.test.ts` (each state of the table through the ladder and the runtime manager, the
+  extra attempt, the IPC handlers, the list, the start after unlock and the crash restarts).
+
+### §18 #1079 — a Linux processor without AVX2 is named (2026-12-31)
+
+The Linux voice engine this project builds keeps ggml's non-native x64 baseline (AVX2, FMA, F16C;
+`scripts/build-voice-engine.sh`), in one program with no variant for older processors. On a processor without
+AVX2 it dies at every run. The app said "Could not transcribe that — try again." each time and recorded
+nothing.
+
+**Measured** with the published Linux archive, 2026-12-31. No computer without AVX2 was at hand. So a small
+virtual machine (KVM on an i7-8700, WSL's own kernel) ran it on a processor whose AVX state the kernel can
+never switch on: there the processor itself refuses every AVX and AVX2 instruction, and the kernel lists
+neither. A processor that has AVX and lacks AVX2 cannot be made that way. For it a tracer put a breakpoint on
+each of the program's instructions such a processor lacks and ended it with SIGILL at the first one reached.
+
+| The published `whisper-cli` | The list names `avx2` | `--help` | A transcription |
+|---|---|---|---|
+| virtual machine, the processor as it is | yes | exit 0 | works |
+| virtual machine, no AVX and no AVX2 | no | exit 0 | SIGILL at once, before the model file is read; the app's transcriber answers with this verdict |
+| virtual machine, AVX2 only left out of the list | no | exit 0 | works; no verdict |
+| tracer, AVX without AVX2 (7,395 places) | not asked | exit 0 | SIGILL at the same point |
+
+- **Two facts together, after a run that failed.** `classifyMissingAvx2` answers yes only when the program
+  ended with SIGILL and the kernel's list of what the processor has (`flags` in `/proc/cpuinfo`) names no
+  `avx2`. A broken program can end with SIGILL on any computer, and the list says nothing about the program on
+  the drive, which may be one compiled without AVX2 (`drive-layout.md`). No list, no `flags` line (ARM),
+  another signal, another system: the old message stays.
+- **Not asked before the first run**, so the first recording still fails before the app can say why. The
+  verdict lasts for the session, as every other one, because the drive can be in another computer tomorrow.
+- **It joins the verdict store** as the reason `processor-unsupported`. So the dictation, the import, the
+  speech-model card and Diagnostics speak without a change of their own.
+- **No "Check again".** The check starts the program with `--help`, which works on such a processor, so it
+  would say "The voice engine runs again." The card has no button for this reason
+  (`engineProblemCanBeRechecked`), and `recheckFamily` leaves the verdict alone when the chat engine's button
+  checks every engine. A transcription that works clears it, and so does a voice engine installed anew.
+- **Not measured:** a real computer of that age, with its own kernel and its own desktop.
+- **Not covered.** The Windows voice engine (upstream's build) needs AVX2 as well and has no variant either (977
+  such instructions in its one `ggml-cpu.dll`; read from the program, not run on such a processor). It would
+  end with an exit code that nothing here classifies, and Windows gives the app no list to read. The Mac's is built for Apple Silicon. The
+  AI engine (chat, search, reranking, translation, images) picks one of several processor variants it carries
+  and needs no AVX2.
+- **Tests:** `transcriber.test.ts` "a processor without AVX2 (#1079)" (the verdict and each case without one),
+  `engine-recheck.test.ts`, `EngineProblem.test.tsx`.
 
 ## In-app engine updates — design record (#516, 2026-10-05)
 
@@ -6641,7 +6739,8 @@ every key of the copy's own marker before the first spawn of a session; "Engine 
 **Residuals.** A file a scanner takes days after the install is not shown in the status (b3, a
 follow-up: it needs copy in ten catalogs and an answer to "stop the model first" for a repair while a
 model runs on the processor). The pre-spawn re-hash covers the program only (`security-model.md`, a
-follow-up). The model downloader still flushes its weights synchronously (a follow-up). The job's own
+follow-up). The model downloader still flushed its weights synchronously (*fixed by #1016: "In-app model
+downloader", Mechanics*). The job's own
 recovery, before its download, renames without the gate (it needs leftovers to act; a non-goal). An
 archive whose list cannot be read installs without the member check. A marker written before this
 change gains nothing until a reinstall, an update or a `fetch-runtime` run rewrites it. A plain install
@@ -6989,11 +7088,12 @@ a form (`MessageKey` leaves the forms out): `placedKeyFor` picks it, and only wh
 `tests/unit/i18n.test.ts` holds the promise that a drive reads as before: over all keys and all ten
 languages, the place `'drive'` gives the base text, and `'computer'` gives another text exactly where
 a form exists. `tests/unit/i18n-place-census.test.ts` holds the other half: a text that names the
-drive has a form, or is on the list of texts that rightly name it (a prepared drive's policy, updates),
-or is on the list "still owed" (88 texts, most of them about documents, models and performance). A new text that says "drive"
+drive has a form, or is on the list of texts that rightly name it, each with its reason (a prepared
+drive's policy, the storage's speed, a drive used on several computers). Three of them may name it in one
+phrase only (`KEEPS_WORDS`), so "on this drive" beside it is still found. A new text that says "drive"
 fails there until it is decided, except under `updates.`: that group is excused as a whole, because the
 update's texts about a drive show on a prepared drive only. The one that shows everywhere,
-`updates.support.what`, is named there and still owed. Rejected: a `{place}` parameter (the word bends with case and
+`updates.support.what`, is named there and has its form. Rejected: a `{place}` parameter (the word bends with case and
 preposition in most of the ten languages) and a text per place at each call.
 
 ### §3.2 The setting and its resolution
@@ -7310,11 +7410,12 @@ one, and each glossary is pinned on top of its catalog file.
 - **A support report carries an English copy** (open-issues wave, #812, 2026-11-14; open-issues
   wave owner call G-7). The report builders (`buildAppRuntimeReport` and `buildBenchmarkReport` in
   `DiagnosticsTab.tsx`, `buildReport` in `PerformanceScreen.tsx`) take one `LanguageBinding`
-  (`{ t, tCount, lang }`, `components/translator.ts`; `useT()`'s value is one) instead of separate
+  (`{ t, tCount, lang, dataPlace }`, `components/translator.ts`; `useT()`'s value is one) instead of separate
   arguments, so a report is built in one language throughout. `withEnglishCopy(binding, build)`
   returns `build(binding)` in an English or German interface; in any other it returns that
   report, a divider line naming English by its registry name (`--- English ---`), then
-  `build(englishBinding)`. The three Copy buttons copy through it. The English half has plain
+  `build` with the English binding for the same place of the data (#1155: with the data on the computer the
+  English half says so too). The three Copy buttons copy through it. The English half has plain
   spaces throughout, as the English catalog does, and equals the report an English interface
   copies from the same data (`DiagnosticsCopySave.test.tsx`, `PerformanceScreen.test.tsx`, through
   the real buttons in every registered language). The languages a report is read in as it is,
@@ -7722,7 +7823,17 @@ engine and OCR managers (#752), so a start in the moment after a cancel is refus
 put a second writer on the `.part`; stopping the hash is what keeps that moment short, since a
 latch alone would have refused every restart for the rest of the hash. A complete `.part` that
 settles in place (F-13) is fsynced before its rename, like a fresh download (F-34, #752): the
-hash reads the page cache, so it says nothing about the device. One download at a time; jobs are
+hash reads the page cache, so it says nothing about the device. Both flushes run on the thread pool
+(`flushToDeviceAsync`, #1016), so the app keeps answering while the device takes the bytes; the
+synchronous flush of a 2 GB file held the main thread for 0.4 to 0.9 s on an NVMe disk, under Node and in
+Electron 43's main process alike (on a removable exFAT stick under Windows nothing was left to flush: 1 ms).
+A job reads `verifying` from the last written byte on (`downloadToFile`'s `onBodyWritten`, in the engine and
+OCR managers too), so the flush belongs to the check: a cancel there keeps the `.part` and renames nothing. The flush
+itself cannot be stopped, so a start right after that cancel is refused until it ends. A quit does not stop it either: the
+process ends only when the flush has (measured in Electron 43 on Windows and Linux), the complete `.part` stays,
+and the next start of that download checks and settles it. An app update handed off in that moment counts the flush
+against the time its script waits for the app to end (30 s on macOS and Linux, at least that on Windows): a longer
+flush ends that try with `timeout`, and nothing has moved. One download at a time; jobs are
 in-memory, polled over `downloads:start/get/cancel` (the Phase-4 import precedent — no new
 event channels; since #314 `downloads:list`/`downloads:dismiss` let a reloaded renderer re-attach). On a VERIFIED success the checksum cache is **primed** with the hash just
 computed (`models.ts` `primeChecksum`, keyed by the file's size+mtime) so the Models screen's
@@ -7745,7 +7856,8 @@ a REAL flip (read before the write, the local-API discipline) and reports it to 
 installers), each isolated so one fault neither skips the other nor fails the save. Each manager's
 `networkSwitched(on, onStopped)`, over one shared `NetworkSwitch` (downloads.ts): off cancels a job `queued` or
 `downloading` at once (the model's `.part` kept, as for a cancel); a job in a local phase (the model's or OCR's
-check, the engine's archive check or extraction) runs on and stops at its next network request, so a model whose
+check, the engine's archive check or extraction; the flush before each check included, #1016) runs on and
+stops at its next network request, so a model whose
 bytes are all on the drive still installs, and Resume — refused while the network is off — is never needed just
 to check a file already there. On before that request withdraws the stop. A start whose planning straddled a
 switch-off (the planner can hash a present file for minutes) is refused when its plan is done, unless the switch
@@ -15122,8 +15234,8 @@ action row).
 
 Entry points (spec §9): the message action row gains **Review evidence / Continue review**
 (+ Draft/Ready chip, joined additively by ⚠ Outdated) gated by the shared
-`isReviewEligible` predicate (an answer with citations or coverage, or, since #976, one that already
-has a review; before #976 a documents conversation made every answer eligible) + a renderer streaming gate; `SourcesDisclosure` carries a
+`isReviewEligible` predicate (an answer with citations or coverage, a list answer's aside since #1152, or, since
+#976, one that already has a review; before #976 a documents conversation made every answer eligible) + a renderer streaming gate; `SourcesDisclosure` carries a
 quiet footer action. `ScreenId 'review'` has NO nav-rail entry and is reachable only
 through App's handoff slot (`openReview({reviewId}|{messageId})`, the `chatScope` idiom);
 `resolveNavTarget('review')` deliberately falls to home. The workspace is two-pane (spec
@@ -15688,8 +15800,8 @@ they rest on._
   leaves an existing file untouched; nothing else in `ocr/` is touched. `OcrInstallManager`:
   a synchronous single-flight latch plus a run-settled latch, cancel in every live state (the
   `.part` is removed), the job reaches `'done'` only after `activate` (the slot refresh) resolved,
-  and a nothing-to-fetch start is refused (a backstop — the UI itself shows "already on this drive —
-  restart" when every file is present, the hand-copied case). A download that failed on the DRIVE
+  and a nothing-to-fetch start is refused (a backstop — the UI itself says that the files are already
+  installed and asks for a restart when every file is present, the hand-copied case). A download that failed on the DRIVE
   (EACCES/EPERM/EROFS/ENOSPC/…) reads "could not be saved to this drive", not "check the internet";
   a present file that cannot be hashed at start reads as friendly copy, never a raw path. Logs carry language codes, byte counts and outcomes only.
 - **One shared-seam fix** (`assets.ts` `downloadToFile`): a FAILED download now rejects only once
@@ -16789,8 +16901,8 @@ PR on top of Dependabot's commit. What the review found, none of it visible to C
   Filed as #554 and #555 and fixed in PR #556: each re-checks `signal.aborted` after the await,
   and each regression test lands the abort in the gap by ordering, not by a timer.
 - **#550: the `lib` is ES2024 in both programs.** Every runtime has ES2024: Electron 43 (Node 24,
-  Chromium 150) and Node 22.12, the engines floor that runs the tests and `out/tools`. ES2025 is
-  not available everywhere (Node 22 lacks `Promise.try` and `RegExp.escape`). With type-fest's
+  Chromium 150) and Node 22.12, then the engines floor (22.18 since #1063), which runs the tests and
+  `out/tools`. ES2025 is not available everywhere (Node 22 lacks `Promise.try` and `RegExp.escape`). With type-fest's
   `esnext` reference removed, as streamdown 2.6's tree removes it, ES2022 gives exactly the three
   `isWellFormed` errors and ES2024 gives none, in both programs. Until streamdown 2.6 lands, the web
   program still gets `esnext` by accident. Taking 2.6 (`@dependabot unignore streamdown`, then
@@ -17836,8 +17948,8 @@ the history of that figure.
 - macOS and Linux: nothing ran there. On macOS 12 the Finder should refuse the app, since Electron's `Info.plist` names
   the minimum version and electron-builder leaves it alone. `Start HilbertRaum.command` starts the program directly, so
   that message is not expected there (read from the source).
-- **A key copied less than 60 seconds before the app quits stays on the Windows clipboard**, on 43.10.1 and 45.8.3 alike.
-  The comment in `registerLocalApiIpc.ts` says otherwise. Older than this wave.
+- A key copied less than 60 seconds before the app quit stayed on the Windows clipboard, on 43.10.1 and 45.8.3 alike (older
+  than this wave). The quit clears it since (`registerLocalApiIpc.ts`, `clearAtQuit`); a crash or a killed app leaves it.
 - Owed to people: a drag and drop of a file, a start by double-click from a drive, the shortcuts on a keyboard, and the
   rows that `app-updates.md` measured on 43 and its §10.6 repeats after a new major.
 
@@ -17951,10 +18063,13 @@ _2026-12-20, branch `fix/1112-unlink-held-files`. Code that ships removes files 
   holds EPERM (rimraf.js), so the sticky-bit case above is open there. Another program can still swap a folder for a link
   between two steps of a removal. A link that a network server follows by itself arrives as a plain folder, and no
   program on this side can tell. A junction that `lstat` cannot see is still passed by where it is the path itself
-  (`removeSync` and `rm` answer "nothing there"), which is what blocks an engine install at a temporary name; and `rm`
-  still leaves a folder that holds one, with ENOTEMPTY. An EPERM from deep inside a folder makes every folder above it
-  walk its content a second time, as before #1141: a refused link is tried 2 to the power of its depth times
-  (measured: 256 times in 0.2 s at 8 folders down, 4,096 in 3.3 s at 12).
+  (`removeSync` and `rm` answer "nothing there"). At the engine installer's `<os>.new` and `<os>.old` it made every
+  install fail (the stage's `mkdir`: ENOENT; the swap's first rename: EPERM), so the installer now gives a name it calls
+  free one plain `rmdir` there (`freeName`); at the names of the engine folders themselves (`<os>`, its `cpu`,
+  `<os>@<P>`) and at `<os>@<P>.download` nothing does. And `rm` still leaves a folder that holds one, with ENOTEMPTY.
+  An EPERM from deep inside a folder makes every folder above it walk its content a second time, as before #1141: a
+  refused link is tried 2 to the power of its depth times (measured: 256 times in 0.2 s at 8 folders down, 4,096 in
+  3.3 s at 12).
 
 ## App scheme `hilbertraum://app/` — design record (#560)
 
@@ -18378,7 +18493,7 @@ under `ELECTRON_RUN_AS_NODE`, loopback only):
   `fingerprint256`, so every default certificate stays as it was and a connection that verified
   before still does. When nothing new is left, the list is not touched. It reads both `tls`
   functions off the module at the call rather than importing them by name, so on a Node without
-  them (the repo's floor is 22.12) the call fails and is caught instead of every module that
+  them (the repo's floor is 22.18) the call fails and is caught instead of every module that
   imports `assets.ts` failing to load.
 - It is **lazy**. Its one caller is `downloadToFile` (`assets.ts`), after the URL check and before
   the request. Every in-app downloader (models, the AI engine, the knowledge-pack tools, the OCR
@@ -18626,7 +18741,7 @@ model through **five** lanes: chat/RAG, doc tasks, skill runs, the benchmark, an
   renderer on three IPC surfaces. It lives in its own single-row `local_api_token` table, read and
   written main-side only.
 - The renderer never holds the key: it receives `hr-…abcd`, copying runs main-side through
-  Electron's clipboard with a best-effort 60 s clear, and rotation both re-mints and aborts every
+  Electron's clipboard with a best-effort clear after 60 s or at a quit, and rotation both re-mints and aborts every
   external stream the old key admitted.
 - The card is **shown disabled with its reason** under a forbidding policy, never hidden — a
   silently absent card is a transparency regression a managed-drive user cannot recover from.

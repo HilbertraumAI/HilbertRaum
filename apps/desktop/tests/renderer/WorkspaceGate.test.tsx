@@ -28,7 +28,7 @@ import { deferred } from '../helpers/deferred'
 import { catalogOf } from '../helpers/i18n-catalogs'
 import { modelInfo } from '../helpers/model-fixtures'
 import { renderInLanguage } from '../helpers/render-language'
-import { assertNoUnexpectedApiCalls, stubApi } from '../helpers/renderer'
+import { assertNoUnexpectedApiCalls, errorRegion, stubApi } from '../helpers/renderer'
 import { DESKTOP_ROOT } from '../helpers/repo-files'
 import { MAY_SHOW_STANDING, preparedDrive, readyDrive, standingStatus, updatesStatus, type NoticeStanding } from '../helpers/status'
 import type { PreloadApi } from '../../src/preload'
@@ -448,13 +448,13 @@ describe('WorkspaceGate — a create refused because a workspace is on the drive
     const user = userEvent.setup()
     const { getWorkspaceState, onUnlocked } = await onRefusableCreate(user)
     // The create step's own region, in the document and empty before the refusal.
-    const region = screen.getByRole('alert')
+    const region = errorRegion()
     expect(region).toBeEmptyDOMElement()
     await user.click(screen.getByRole('button', { name: /create workspace/i }))
 
     expect(await screen.findByRole('heading', { name: /unlock your workspace/i })).toBeInTheDocument()
     // The same element after the switch, the refusal now inside it.
-    expect(screen.getByRole('alert')).toBe(region)
+    expect(errorRegion()).toBe(region)
     expect(region).toHaveTextContent(t('en', 'main.workspace.exists'))
     expect(document.activeElement).toBe(screen.getByPlaceholderText('Password'))
     expect(getWorkspaceState).toHaveBeenCalledTimes(1)
@@ -598,7 +598,7 @@ describe('WorkspaceGate — unlock/create failures render in the gate’s langua
       appVersion: APP_VERSION
     })
     expect(screen.queryByText(t('de', 'main.workspace.vaultDamaged'))).not.toBeInTheDocument()
-    for (const region of screen.getAllByRole('alert')) expect(region).not.toHaveTextContent(/backup/i)
+    expect(errorRegion()).not.toHaveTextContent(/backup/i)
   })
 
   // App-update T2.6: X01 (`main.workspace.newer`, unlock and create) and C01 (`.schemaUnreadable`, unlock only) name
@@ -693,6 +693,7 @@ describe('WorkspaceGate — a back-end start that failed (#1024)', () => {
   // #436 / M-U1: a region inserted already holding its text is missed by screen readers. Measured in the dev app, an
   // effect alone still put the region and its text in the same frame; the text now waits two animation frames. The
   // frames themselves are the real app's to show; this row holds that the first render leaves the region empty.
+  // This card's region keeps role="alert" from its mount: measured without it, its text raised no event (#1093).
   it('mounts the alert region empty and puts the text in it afterwards', async () => {
     stubApi({})
     render(<WorkspaceGate state={startFailed('drive_full', 'ENOSPC')} onUnlocked={vi.fn()} />)
@@ -828,7 +829,7 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
       await user.type(screen.getByPlaceholderText('Password'), 'nope')
       await user.click(screen.getByRole('button', { name: /^unlock$/i }))
     }
-    await waitFor(() => expect(screen.getByRole('alert')).not.toBeEmptyDOMElement())
+    await waitFor(() => expect(errorRegion()).not.toBeEmptyDOMElement())
     return { answer, reads }
   }
 
@@ -863,15 +864,16 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
    * region, inside the box (T6.9b F1a, review-4 D-1 point 4).
    */
   async function findBannerBox(): Promise<HTMLElement> {
-    await waitFor(() => expect(screen.getByRole('alert')).not.toBeEmptyDOMElement())
-    const box = screen.getByRole('alert').closest('.banner')
+    await waitFor(() => expect(errorRegion()).not.toBeEmptyDOMElement())
+    const box = errorRegion().closest('.banner')
     expect(box).not.toBeNull()
     return box as HTMLElement
   }
 
-  /** Every live role or attribute inside an element, as the B3 rows read them. */
+  /** Every live role or attribute inside an element, as the B3 rows read them. A banner's region is `assertive` with and
+   *  without `role="alert"`, which it also gets when a refusal comes right after the card (`ErrorBanner.tsx`, #1093). */
   const liveIn = (el: HTMLElement): Array<string | null> =>
-    Array.from(el.querySelectorAll('[role], [aria-live]'), (n) => n.getAttribute('role') ?? n.getAttribute('aria-live'))
+    Array.from(el.querySelectorAll('[role], [aria-live]'), (n) => n.getAttribute('aria-live') ?? n.getAttribute('role'))
 
   describe('the button inside the failure banner (record §3.4 (i))', () => {
     // B2: the refusals an update can fix: a workspace from a newer version (the vault-format refusal answers
@@ -888,7 +890,7 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
       // T6.9b F1a (ruling G2): in the banner's box, after its alert region, not inside it.
       const button = await within(await findBannerBox()).findByRole('button', { name: IMPORT })
       expect(button).toBeEnabled()
-      expect(screen.getByRole('alert')).not.toContainElement(button)
+      expect(errorRegion()).not.toContainElement(button)
     })
 
     // B2: a refusal an update can't fix shows no import, a wrong password first among them.
@@ -923,15 +925,15 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
     // line in its place, stands after it inside the banner's box, outside the region. The box's other live elements are
     // the import's own polite region and, on a notice, the copy line ("Copy update details for support").
     it.each<[string, UpdatesStatus, string, Array<string | null>]>([
-      ['the button', OFFERED, IMPORT, ['alert', 'status']],
-      ['the line in its place', updatesStatus(), NOT_A_DRIVE_TEXT, ['alert', 'status', 'status']]
+      ['the button', OFFERED, IMPORT, ['assertive', 'status']],
+      ['the line in its place', updatesStatus(), NOT_A_DRIVE_TEXT, ['assertive', 'status', 'status']]
     ])('%s: one alert region holding the failure’s text alone, the import after it in the box', async (_title, status, shown, live) => {
       const user = userEvent.setup()
       await refuse(user, 'unlock', 'workspace_newer', status)
-      const region = screen.getByRole('alert')
+      const region = errorRegion()
       const box = await findBannerBox()
       const control = await within(box).findByText(shown)
-      expect(screen.getAllByRole('alert')).toHaveLength(1)
+      expect(errorRegion()).toBe(region)
       expect(region.childElementCount).toBe(0)
       expect(region).not.toContainElement(control)
       expect(region.compareDocumentPosition(control) & FOLLOWS).toBeTruthy()
@@ -947,12 +949,12 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
         import: { state: 'copying', done: 1, total: 4, update: { version: '0.2.0', issued: null, summary: null }, notices: [] }
       })
       await refuse(user, 'unlock', 'workspace_newer', copying)
-      const region = screen.getByRole('alert')
+      const region = errorRegion()
       const box = await findBannerBox()
       const label = await within(box).findByText('Copying the update to this drive and checking it… 25%')
       expect(region).not.toContainElement(label)
       expect(region.childElementCount).toBe(0)
-      expect(liveIn(box)).toEqual(['alert', 'status'])
+      expect(liveIn(box)).toEqual(['assertive', 'status'])
     })
   })
 
@@ -1272,7 +1274,7 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
 
     /** Every live role or attribute inside an element, as the B3 rows read them. */
     const liveInside = (el: HTMLElement): Array<string | null> =>
-      Array.from(el.querySelectorAll('[role], [aria-live]'), (n) => n.getAttribute('role') ?? n.getAttribute('aria-live'))
+      Array.from(el.querySelectorAll('[role], [aria-live]'), (n) => n.getAttribute('aria-live') ?? n.getAttribute('role'))
 
     it.each([
       ['on a Kit', true],
@@ -1312,7 +1314,7 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
         updatesSupportDetails: details,
         copyToClipboard: vi.fn(async () => true)
       })
-      const region = screen.getByRole('alert')
+      const region = errorRegion()
       const box = await findBannerBox()
       await within(box).findByText(NOT_A_DRIVE_TEXT)
       await user.click(within(box).getByRole('button', { name: COPY }))
@@ -1320,7 +1322,7 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
       expect(await within(box).findByText(COPIED)).toHaveAttribute('role', 'status')
       expect(liveInside(region)).toEqual([])
       expect(region).not.toHaveTextContent(COPIED)
-      expect(screen.getAllByRole('alert')).toHaveLength(1)
+      expect(errorRegion()).toBe(region)
     })
 
     // Q7 and rulings Q7 (T6.5): the banner and the sheet share the window's pending call; the drive check's text shows
@@ -1350,7 +1352,7 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
       expect(within(banner).getByText(SWEEPING)).toBeInTheDocument()
       expect(screen.getAllByText(SWEEPING)).toHaveLength(1)
       // T6.9b F1a (ruling G2): the box holds its alert region and the import's own polite region, nothing else live.
-      expect(liveInside(banner)).toEqual(['alert', 'status'])
+      expect(liveInside(banner)).toEqual(['assertive', 'status'])
 
       held.resolve(DETAILS)
       await waitFor(() => expect(bannerButton).toBeEnabled())
@@ -1424,7 +1426,7 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
       const answer = deferred<ImportFileAnswer>()
       await reach(user, { updatesStatus: vi.fn(async () => current), updatesImportFile: vi.fn(() => answer.promise) })
       const box = await findBannerBox()
-      const alert = screen.getByRole('alert')
+      const alert = errorRegion()
       const failure = alert.textContent
       const button = await within(box).findByRole('button', { name: IMPORT })
       const region = regionIn(box)
@@ -1443,7 +1445,7 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
       expect(line).not.toHaveAttribute('role')
       expect(button.compareDocumentPosition(line) & FOLLOWS).toBeTruthy()
       // The alert is the same element, still holding the failure's text alone; the button kept the focus.
-      expect(screen.getByRole('alert')).toBe(alert)
+      expect(errorRegion()).toBe(alert)
       expect(alert.childElementCount).toBe(0)
       expect(alert.textContent).toBe(failure)
       expect(document.activeElement).toBe(button)
@@ -1477,7 +1479,7 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
       await user.click(button)
       const notice = (await within(box).findByText(NOT_GENUINE_TEXT)).closest('.banner') as HTMLElement
       await waitFor(() => expect(saidIn(regionIn(box))).toEqual([NOT_GENUINE_TEXT]))
-      expect(screen.getByRole('alert')).not.toContainElement(notice)
+      expect(errorRegion()).not.toContainElement(notice)
 
       await user.click(within(notice).getByRole('button', { name: 'Dismiss' }))
       expect(within(box).queryByText(NOT_GENUINE_TEXT)).not.toBeInTheDocument()
@@ -1527,7 +1529,7 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
 
       await user.type(screen.getByPlaceholderText('Password'), 'again')
       await user.click(screen.getByRole('button', { name: /^unlock$/i }))
-      await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(t('en', 'main.workspace.wrongPassword')))
+      await waitFor(() => expect(errorRegion()).toHaveTextContent(t('en', 'main.workspace.wrongPassword')))
       const box = await findBannerBox()
       expect(within(box).getByText(CHOOSING)).toBeVisible()
       expect(within(box).getByRole('button', { name: 'Cancel' })).toBeVisible()
@@ -1586,7 +1588,7 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
       await user.click(within(box).getByRole('button', { name: IMPORT }))
       current = during
       expect(await within(box).findByText(text)).toBeVisible()
-      expect(liveIn(box)).toEqual(['alert', 'status', 'status'])
+      expect(liveIn(box)).toEqual(['assertive', 'status', 'status'])
     })
 
     // Lens 4 m-7: one primary per view, and on the card it is the unlock: the banner's import button and the question's
@@ -1713,7 +1715,7 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
       expect(screen.queryByRole('button', { name: DISCARD })).not.toBeInTheDocument()
       expect(screen.queryByRole('heading', { name: 'Prepared update' })).not.toBeInTheDocument()
       // No live element of its own: the box keeps its alert region and the import's polite region.
-      expect(liveIn(box)).toEqual(['alert', 'status'])
+      expect(liveIn(box)).toEqual(['assertive', 'status'])
     })
 
     it('the start-failure card: after this window’s import prepared an update, the offer stands under the plain line', async () => {
@@ -1744,7 +1746,7 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
       // T7.9 part C (record §5.7 "The unlock card", offers.json `places`): the unlock card's notice place holds the offer,
       // outside the banner; the create form has no such place. _Was:_ no READY_TEXT on the card, and one in the page
       // with the sheet open (T7.1 part C, when the card had no notice place).
-      const card = screen.getByRole('alert').closest('form') as HTMLElement
+      const card = errorRegion().closest('form') as HTMLElement
       expect(within(card).queryAllByText(READY_TEXT)).toHaveLength(form === 'unlock' ? 1 : 0)
       expect(within(box).queryByText(READY_TEXT)).not.toBeInTheDocument()
       const sheet = await openSheet(user)
@@ -1844,7 +1846,7 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
 
       await user.type(screen.getByPlaceholderText('Password'), 'again')
       await user.click(screen.getByRole('button', { name: /^unlock$/i }))
-      await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(t('en', 'main.workspace.wrongPassword')))
+      await waitFor(() => expect(errorRegion()).toHaveTextContent(t('en', 'main.workspace.wrongPassword')))
       const box = await findBannerBox()
       expect(within(box).getByText(rehash(50))).toBeVisible()
       expect(within(box).getByRole('button', { name: IMPORT })).toHaveAttribute('aria-disabled', 'true')
@@ -2105,7 +2107,7 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
 
         await user.type(screen.getByPlaceholderText('Password'), 'again')
         await user.click(screen.getByRole('button', { name: /^unlock$/i }))
-        await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(t('en', 'main.workspace.wrongPassword')))
+        await waitFor(() => expect(errorRegion()).toHaveTextContent(t('en', 'main.workspace.wrongPassword')))
         await act(async () => {})
         expect(within(await findBannerBox()).getByRole('button', { name: IMPORT })).toBeInTheDocument()
         expect(unlock).toHaveBeenCalledTimes(2)
@@ -2537,7 +2539,7 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
     ])('%s: a workspace refused as newer shows %s (T7.8 A4)', async (_title, key, form, status) => {
       const user = userEvent.setup()
       await refuse(user, form, 'workspace_newer', status)
-      expect(screen.getByRole('alert').textContent).toBe(t('en', key, { version: APP_VERSION, address: UPDATE_ADDRESS }))
+      expect(errorRegion().textContent).toBe(t('en', key, { version: APP_VERSION, address: UPDATE_ADDRESS }))
     })
 
     // The final review's F1 (owner 2026-12-27; record §5.7 "The unlock card"): X01 and C01 tell the user to choose "Install
@@ -2556,8 +2558,8 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
       const user = userEvent.setup()
       await refuse(user, form, reason, status)
       expect(await within(await findBannerBox()).findByText(`Reference: ${code}`)).toBeInTheDocument()
-      expect(screen.getByRole('alert').textContent).toBe(t('en', key))
-      expect(screen.getByRole('alert')).not.toHaveTextContent(IMPORT)
+      expect(errorRegion().textContent).toBe(t('en', key))
+      expect(errorRegion()).not.toHaveTextContent(IMPORT)
       expect(screen.queryByRole('button', { name: IMPORT })).not.toBeInTheDocument()
     })
 
@@ -2576,7 +2578,7 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
       const user = userEvent.setup()
       await refuse(user, 'unlock', reason, status)
       await within(await findBannerBox()).findByText(under)
-      expect(screen.getByRole('alert').textContent).toBe(t('en', key, { version: APP_VERSION, address: UPDATE_ADDRESS }))
+      expect(errorRegion().textContent).toBe(t('en', key, { version: APP_VERSION, address: UPDATE_ADDRESS }))
     })
 
     // At a slow start the update status can answer after the refusal (record §4.5 "The start step"). The text follows it,
@@ -2585,11 +2587,11 @@ describe('WorkspaceGate — the update import (app-update T6.5)', () => {
       const user = userEvent.setup()
       const status = deferred<UpdatesStatus>()
       await refuse(user, 'unlock', NEWER, OFFERED, { updatesStatus: vi.fn(() => status.promise) })
-      const alert = screen.getByRole('alert')
+      const alert = errorRegion()
       expect(alert).toHaveTextContent(IMPORT)
       status.resolve(NOT_AVAILABLE)
       await waitFor(() => expect(alert.textContent).toBe(t('en', 'main.workspace.newerNoImport')))
-      expect(screen.getByRole('alert')).toBe(alert)
+      expect(errorRegion()).toBe(alert)
     })
 
     // T7.8 A1, A2 (record §3.7 "Where the focus goes"; §5.7 "The unlock card"): a press in the card's place that is
@@ -3127,7 +3129,7 @@ describe('WorkspaceGate — the older-than-drive notice (app-update T7.9 part B)
     expect(await screen.findByText(textOf('1.2.0', '1.0.0'))).toBeVisible()
     await act(async () => {})
     expect(screen.getByRole('heading', { level: 1, name: TITLE })).toBeInTheDocument()
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(document.querySelector('[aria-live="assertive"]')).toBeNull()
   })
 
   // Rulings Q7: main's check before the attempt answers `{ ok: false, reason: 'older_than_drive' }` with a main text
@@ -3219,7 +3221,7 @@ describe('WorkspaceGate — the older-than-drive notice (app-update T7.9 part B)
       await user.type(screen.getByPlaceholderText('Password'), 'longenough')
       await user.click(screen.getByRole('button', { name: /^unlock$/i }))
     }
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(t('en', 'gate.error.generic')))
+    await waitFor(() => expect(errorRegion()).toHaveTextContent(t('en', 'gate.error.generic')))
     expect(screen.queryByRole('heading', { level: 1, name: TITLE })).not.toBeInTheDocument()
     expect(screen.queryByText('main’s text')).not.toBeInTheDocument()
   })

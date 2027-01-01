@@ -7,7 +7,7 @@ import { WorkspaceGate } from '../../src/renderer/screens/WorkspaceGate'
 import type { WorkspaceStateInfo, WorkspaceActionResult, ModelInfo } from '../../src/shared/types'
 import { t } from '../../src/shared/i18n'
 import { LOCKED_ENCRYPTED_WORKSPACE, UNLOCKED_ENCRYPTED_WORKSPACE, gateReadStubs } from '../helpers/app-shell'
-import { assertNoUnexpectedApiCalls, stubApi } from '../helpers/renderer'
+import { assertNoUnexpectedApiCalls, errorRegion, stubApi } from '../helpers/renderer'
 
 // F20 (audit full-audit-2026-06-29 postmerge): the CREATE flow swaps the whole card per
 // `phase` (welcome → password → finishing → starter). A keyboard / screen-reader user who
@@ -178,7 +178,7 @@ describe('WorkspaceGate — the older-than-drive notice: its heading takes the f
 
 // SH-12 + SH-2 (frontend audit 2026-08-09, #145): a WRONG password empties the field and
 // disables the submit button focus was sitting on — the retry path must steer focus back to
-// the field, and the error must live in an ALWAYS-mounted alert region so the FIRST failure
+// the field, and the error must live in an ALWAYS-mounted assertive region so the FIRST failure
 // is announced (a freshly inserted role="alert" element is missed by many screen readers).
 // A failed CREATE is the same keyboard dead end on the password step (#860 R2).
 describe('WorkspaceGate — failed unlock or create: focus + announcement (SH-2/SH-12)', () => {
@@ -186,7 +186,7 @@ describe('WorkspaceGate — failed unlock or create: focus + announcement (SH-2/
     ['unlock', 'wrong_password', 'main.workspace.wrongPassword'],
     ['create', 'error', 'main.workspace.createFailed']
   ] as const)(
-    're-focuses the password field after a failed %s (SH-12), the error in the always-mounted alert region (SH-2)',
+    're-focuses the password field after a failed %s (SH-12), the error in the always-mounted region (SH-2)',
     async (call, reason, shown) => {
       const user = userEvent.setup()
       const answer = vi.fn(async (): Promise<WorkspaceActionResult> => ({ ok: false, reason, message: 'It failed.' }))
@@ -195,10 +195,13 @@ describe('WorkspaceGate — failed unlock or create: focus + announcement (SH-2/
       if (call === 'create') await user.click(screen.getByRole('button', { name: /get started/i }))
 
       const pw = await screen.findByPlaceholderText('Password')
-      // The alert region is there, empty, BEFORE any failure: that makes the first message a text swap inside a live
-      // region (announced) instead of a freshly inserted, pre-filled alert (missed by many screen readers).
-      const region = screen.getByRole('alert')
+      // The region is there, empty, BEFORE any failure: that makes the first message a text swap inside a live
+      // region (announced) instead of a freshly inserted, pre-filled alert (missed by many screen readers). It has no
+      // role="alert" while it is empty: Chromium raises an alert event for every such element that comes into the page,
+      // so each start and each lock raised one with no words (#1093).
+      const region = errorRegion()
       expect(region).toBeEmptyDOMElement()
+      expect(screen.queryByRole('alert')).toBeNull()
       if (call === 'unlock') {
         await user.type(pw, 'nope')
         await user.click(screen.getByRole('button', { name: /unlock/i }))
@@ -212,10 +215,31 @@ describe('WorkspaceGate — failed unlock or create: focus + announcement (SH-2/
       // (pre-fix it stayed on the now-disabled submit button — a keyboard dead end).
       // The gate shows its own copy for the reason, not main's `message` (UI-languages owner call D-17 (a)).
       await screen.findByText(t('en', shown))
-      expect(screen.getByRole('alert')).toBe(region)
+      expect(errorRegion()).toBe(region)
       expect(region).toHaveTextContent(t('en', shown))
       expect((pw as HTMLInputElement).value).toBe('')
       await waitFor(() => expect(document.activeElement).toBe(pw))
     }
   )
+
+  // #1093, the other half: a region that comes into the page already holding its message raises no event without the role
+  // (measured). On the gate only the create form can: refused, "Back", and forward again.
+  it('a refusal that still stands when the create form comes back is an alert (#1093)', async () => {
+    const user = userEvent.setup()
+    stubApi({
+      ...gateReadStubs(),
+      createWorkspace: vi.fn(async (): Promise<WorkspaceActionResult> => ({ ok: false, reason: 'error', message: 'It failed.' }))
+    })
+    render(<WorkspaceGate state={UNINITIALIZED} onUnlocked={vi.fn()} />)
+    await user.click(screen.getByRole('button', { name: /get started/i }))
+    await user.type(await screen.findByPlaceholderText('Password'), 'longenough')
+    await user.type(screen.getByPlaceholderText('Confirm password'), 'longenough')
+    await user.click(screen.getByRole('button', { name: /create workspace/i }))
+    await screen.findByText(t('en', 'main.workspace.createFailed'))
+
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    await user.click(screen.getByRole('button', { name: /get started/i }))
+    expect(screen.getByRole('alert')).toHaveTextContent(t('en', 'main.workspace.createFailed'))
+    expect(screen.getByRole('alert')).toBe(errorRegion())
+  })
 })

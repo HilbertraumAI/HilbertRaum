@@ -445,17 +445,18 @@ export function aggregateExtractions(
       .get(...(chunkFilter ? chunkFilter.params : [])) as unknown as { n: number }
   ).n
 
-  // fullyChunked: no in-scope indexed document is missing the `fully_chunked` marker (C4).
+  // fullyChunked: every in-scope document is indexed and has the `fully_chunked` marker (C4). One that is not indexed
+  // counts too (#1152): a re-index over the section limit fails and keeps the old sections with their extract rows, and
+  // those are no longer the whole document.
   const docFilter = buildScopeFilter(scope, 'd.id')
-  const docWhere = docFilter ? ` AND ${docFilter.sql}` : ''
-  const notFullyChunked = (
-    db
-      .prepare(
-        `SELECT COUNT(*) AS n FROM documents d
-         WHERE d.status = 'indexed' AND d.fully_chunked IS NULL${docWhere}`
-      )
-      .get(...(docFilter ? docFilter.params : [])) as unknown as { n: number }
-  ).n
+  const docWhere = docFilter ? ` WHERE ${docFilter.sql}` : ''
+  const docs = db
+    .prepare(
+      `SELECT COUNT(*) AS n,
+              COUNT(CASE WHEN d.status = 'indexed' AND d.fully_chunked IS NOT NULL THEN 1 END) AS whole
+       FROM documents d${docWhere}`
+    )
+    .get(...(docFilter ? docFilter.params : [])) as unknown as { n: number; whole: number }
 
   return {
     recordType,
@@ -463,6 +464,7 @@ export function aggregateExtractions(
     scannedChunks,
     unparsedChunks,
     totalChunks,
-    fullyChunked: notFullyChunked === 0
+    documents: docs.n,
+    fullyChunked: docs.whole === docs.n
   }
 }

@@ -228,8 +228,8 @@ export function DocumentsScreen({
   // the install activates the engine mid-session (#410), so the offer can appear without a
   // restart or a navigation.
   const [ocrAvailable, setOcrAvailable] = useState(false)
-  // Why it is off (#232): 'missing' (no files) vs 'unavailable' (files present, recognizer cannot
-  // run in this build → the banner below + a scan-row copy that does not claim the files are missing).
+  // Why it is off (#232): 'missing' (no files) vs 'unavailable' (files present, recognizer could not
+  // start → the banner below + a scan-row copy that does not claim the files are missing).
   const [ocrState, setOcrState] = useState<OcrState>('missing')
   // "Ask these documents" selection (indexed documents only).
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())

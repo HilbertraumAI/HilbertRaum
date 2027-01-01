@@ -55,6 +55,9 @@ export type TranscriberMissing = 'model' | 'engine' | 'model-and-engine' | 'engi
  *   - `'files-damaged'`      — a library the ENGINE ships next to its program is missing or broken;
  *   - `'vc-runtime-missing'` — Windows lacks the Microsoft Visual C++ runtime every engine imports;
  *   - `'blocked'`            — Windows code integrity (Smart App Control) refused the program.
+ * One reason is no refusal at its start (#1079):
+ *   - `'processor-unsupported'` — the program ran into an instruction this computer's processor does not have
+ *                              (Linux: the voice engine needs AVX2). Nothing the user can install changes that.
  */
 export type EngineProblemReason =
   | 'library-missing'
@@ -62,6 +65,7 @@ export type EngineProblemReason =
   | 'files-damaged'
   | 'vc-runtime-missing'
   | 'blocked'
+  | 'processor-unsupported'
 
 /**
  * The engine families an {@link EngineProblem} can name (#530). The knowledge-pack tools are
@@ -931,7 +935,7 @@ export interface ModelInfo {
   declaredRole?: string
   /**
    * #847: for a `needsNewerApp` entry only — every file it declares exists on the drive (existence only, no
-   * hash). The presence contract the "On this drive" view reads for these entries (design-guidelines §15).
+   * hash). The presence contract the "Installed" view reads for these entries (design-guidelines §15).
    */
   filesPresent?: boolean
 }
@@ -2218,13 +2222,16 @@ export interface CoverageInfo {
   /**
    * Sections scanned but unparseable by the extract pass (mode `extract`, Phase 3). Surfaced
    * in the listing coverage line ("across N sections scanned (k unparsed)") so an item missed
-   * in an unparsed section is never silently dropped from a "list every X" answer (H7).
+   * in an unparsed section is never silently dropped from a "list every X" answer (H7). Since #1152 the list
+   * answer stores it, 0 included, and no other answer does: that is how the two are told apart
+   * (`isListingCoverage`, shared/evidence-review.ts).
    */
   unparsedChunks?: number
   /**
    * True when EVERY in-scope document is fully chunked (the `fully_chunked` invariant). Gates
    * the "whole document" wording of an extract listing — a legacy truncated doc says "sections
-   * scanned", never "whole document" (mode `extract`; H7/C4).
+   * scanned", never "whole document" (mode `extract`; H7/C4). A list answer (#1152) stores true only when it
+   * may say "the whole document" (`listingCoverage`): the label reads this field alone.
    */
   fullyChunked?: boolean
   /**
@@ -2308,7 +2315,9 @@ export interface ExtractionListing {
   unparsedChunks: number
   /** Total sections in scope (the coverage denominator). */
   totalChunks: number
-  /** True when every in-scope document is fully chunked (gates "whole document" wording). */
+  /** Documents in scope, whatever their state: "the whole document" is said of one only (#1152). */
+  documents: number
+  /** True when every in-scope document is indexed and fully chunked (gates "whole document" wording). */
   fullyChunked: boolean
 }
 
@@ -3286,7 +3295,7 @@ export interface ResidentModelRow {
    * no hash). False for a catalog model that is not downloaded, and for a row with no manifest
    * (no model, or an active model outside the catalog). Unless the row is `loaded` (loaded beats
    * `onDrive`, #914 code review: a weight deleted while the runtime holds it open), the screen
-   * shows "not on this drive" instead of "not loaded", and `totals.ramAllMb` leaves the row out.
+   * shows "not installed" instead of "not loaded", and `totals.ramAllMb` leaves the row out.
    */
   onDrive: boolean
   /**
@@ -3417,7 +3426,7 @@ export interface PerformanceSnapshot {
      * shown as "0.0 GB"). `onDrive` (#914 code review): its files are on this drive
      * (`manifestFilesPresent`) or it is resident right now (loaded beats `onDrive`, as on the
      * rows). False → "Your model" claims no size on disk and no fit: the line leaves the size out,
-     * no verdict is stated, and the pill says "not on this drive". `fileCheck` (#933): its row's
+     * no verdict is stated, and the pill says "not installed". `fileCheck` (#933): its row's
      * `fileCheck`, or `'ok'` while it is resident (loaded beats it); absent reads as `'ok'`. Not
      * `'ok'` → "Your model" claims no fit either, and the pill says what its row says.
      */

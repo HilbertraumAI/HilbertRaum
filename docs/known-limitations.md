@@ -377,8 +377,9 @@ password recovery — are documented in
 - **What the app says about the place of your data, and what it does not (#1146).** With no prepared drive, the
   workspace and the models are on the computer, in the app-data folder of the user's account, and the texts about it
   say so. What is left:
-  - 88 texts still say "drive" there, most of them on the Documents, AI Model, Performance and Chat screens, and
-    the note on what the details copied for support hold. They are listed as "still owed" in `tests/unit/i18n-place-census.test.ts`.
+  - Five texts still speak of the drive there: four about the OCR files and one about the AI engine. They show only
+    when the download lists the app brings with it are missing or damaged, and what they advise is for a drive set up
+    with the scripts. `tests/unit/i18n-place-census.test.ts` lists them with every other text that rightly names a drive.
   - The app cannot move a workspace from the computer to a drive. `troubleshooting.md` ("My data is on the
     computer, not on my stick") describes the move by hand.
   - "Not on the drive you started HilbertRaum from" shows only when that is certain. It is left out on a Mac (macOS
@@ -1344,8 +1345,9 @@ password recovery — are documented in
   - on every system, another program can swap a folder for a link between two steps of a delete;
   - a link that a network server follows by itself arrives as a plain folder, and its content is deleted as such;
   - a Windows junction whose target is named by its volume and is gone looks like "nothing there" to the app: an engine
-    folder that holds one is not removed by the asynchronous `rm`, and at exactly one of the engine installer's
-    temporary names it makes every engine install fail (by reading, not seen in a run) until it is removed by hand with
+    folder that holds one is not removed by the asynchronous `rm`. At the installer's temporary names `<os>.new` and
+    `<os>.old` it no longer stops an engine install. At the name of an engine folder itself (`<os>`, its `cpu`, or
+    `<os>@<version>` and its `.download`) it still does (by reading, not seen in a run), until it is removed by hand with
     `rmdir`.
 - Sidecar port selection has a small TOCTOU window between `findFreePort()` and the spawn.
   `LlamaServer.start` retries a bind-class immediate exit ONCE on a fresh port (REL-1), and a
@@ -1661,8 +1663,11 @@ _The **`audit §N.M`** citations in the skills/extraction residuals below refer 
 - **Very long documents get a beginning-only summary (the map-call ceiling).** The
   budgeted map-reduce caps at **12 map calls** (≈ a ~50-page document at the default
   4096-token context) — Deep map-reduce over a 1000-chunk corpus on a CPU laptop is not a
-  v1 promise (D25). The summary is flagged `truncated` and the UI says so honestly; the
-  whole document remains searchable/answerable in RAG. A smaller `contextTokens` setting
+  v1 promise (D25). The summary is flagged `truncated` and the UI says so honestly; a copied or
+  saved summary starts with a line that says the same (#1139); the whole document remains
+  searchable/answerable in RAG. "Copy" under a chat answer needs no such line: an answer from the
+  beginning of a long document starts with one of its own (#996); a comparison with a shortened list of
+  changes has none. A smaller `contextTokens` setting
   shrinks the per-call budget and hits the ceiling sooner.
 - **Summary input is the stored chunks, not a re-parse (D25).** Adjacent chunks overlap by
   ~80 tokens, so stitched windows repeat a little text (harmless for summarization).
@@ -1716,7 +1721,9 @@ _The **`audit §N.M`** citations in the skills/extraction residuals below refer 
   pass grammar-constrains the reply (D55 `responseSchema`), so unparsed sections should be RARE on
   the real runtime — the remaining causes are a thinking model burning the token budget on
   reasoning and a reply cut off at the cap, and an explicit "Build deep index" re-run retries them. The "whole document" wording is
-  shown only when every in-scope document is fully indexed (`fully_chunked`). An **unmapped/ad-hoc
+  shown only for one document that is fully indexed (`fully_chunked`) with every section scanned; several
+  documents show the number of sections (#1152). The label under the answer says the same; a list from an
+  older version has no label, only its first line. An **unmapped/ad-hoc
   "{X}"** (no precomputed type: "list all the abbreviations", "how many pages") is **not** answered
   as a list — it gets an answer from the most relevant passages, led by a short heads-up ("…so it may
   miss items") when those passages left part of the documents out (true since #641, 2026-10-11; before
@@ -3121,10 +3128,11 @@ _The **`audit §N.M`** citations in the skills/extraction residuals below refer 
 - **The voice engine exists for three computers only.** The pin lists upstream's Windows x64
   build and, since app-update T5.14, the project's macOS arm64 build (built for macOS 12 or
   later; the app itself needs macOS 13 since Electron 45) and Linux x64 build (glibc 2.34 or
-  later, and a processor with AVX2: one without it cannot run it, and the app then reports only
-  its generic transcription failure, since a program killed by an illegal instruction is not
-  classified as "cannot run"; app-update T5.14's smoke). On
-  any other computer (an Intel Mac, Linux arm64) audio import fails friendly unless a
+  later, and a processor with AVX2: one without it cannot run it. The first recording fails, and
+  from then on the app says why, #1079, `architecture.md` "Engine load failures" §18). The
+  Windows build needs AVX2 too, and there the app reports only its generic transcription failure,
+  each time (read from the program and the code, not run). On any other computer (an Intel Mac,
+  Linux arm64) audio import fails friendly unless a
   DIY drive carries a copy compiled from the pinned tag (see `drive-layout.md`). Since #527
   the app says this rather than blaming the speech model. The import failure reads "not
   available on this operating system yet" (its English is stored with the document, F-26), the
@@ -3298,9 +3306,9 @@ _The **`audit §N.M`** citations in the skills/extraction residuals below refer 
   (#232)** made any such failure a per-document error: a packaged build proves the worker once
   at startup (execution probe, released again on success) and reports OCR **unavailable** until
   that proof passes — photos import and are stored without readable text, their row says *"Text
-  recognition (OCR) could not run in this build …"*, "Make searchable (OCR)" is not offered, and
-  the Documents screen shows a banner saying the OCR files are on the drive but the recognizer
-  could not start; a re-index recognizes such a photo once OCR runs. **PR #269** closed
+  recognition (OCR) could not start …"*, "Make searchable (OCR)" is not offered, and
+  the Documents screen shows a banner saying that text recognition could not start; **Try again**
+  recognizes such a photo once OCR runs. **PR #269** closed
   the gap: `tests/integration/asar-unpack-closure.test.ts` derives the worker's `require` graph
   and pins every module to an `asarUnpack` glob, and the missing packages are unpacked.
   **Measured 2026-09-02 on a packaged Windows build** with the `deu`+`eng` language files: the
@@ -3745,7 +3753,9 @@ All of these are decided scope, not oversights; the design record's §7 carries 
   Redistributable once; "Check again" or the next try then says that a file is gone.
 - **The AI engine's graphics library (`ggml-vulkan.dll`) can go without a word.** If an antivirus program takes it
   after the session's check, the engine still starts and the model runs on the processor, without a notice.
-  The next start of HilbertRaum finds the file gone and offers to install the engine again (#1026, open).
+  The app's status, which the chat and Diagnostics show, goes on naming the graphics card (packaged app on
+  Windows, 2027-01-01). The next start of HilbertRaum finds the file gone and offers to install the engine
+  again (#1026, open).
 
 ## GPU acceleration ([`architecture.md`](architecture.md) GPU record)
 
@@ -4209,11 +4219,18 @@ inside the other silences the outer one.**
   Automation and MSAA events, no screen reader):
   a message that comes into the mounted region, or changes in it, raises the same two events as before; a region that comes
   into the page with its message in it, as the chat's does when its layout comes back, raises both with the role and none
-  without it, so it keeps the role there. The price of the shape without the role: UI Automation calls the region a group
-  instead of an alert, and someone who reads through the page no longer meets the word "alert" at the message. One region
-  always has the role and still raises an empty alert when it comes into the page: the lock screen's failure banner
-  (`WorkspaceGate.tsx`, one of the frozen files of BUILD_STATE §5 item 3). The by-ear check above is owed for the new
-  shape too.
+  without it, so it keeps the role there. A screen whose first read is refused at once puts its message into the region a
+  few milliseconds after it came, and without the role about two such openings in five raised nothing: since 0.2.0 a region
+  that has not stood for a quarter of a second takes the role together with its first message, and the AI Model screen's
+  "Could not load models" is such a region too. The price of the shape without the role: UI Automation calls the region a
+  group instead of an alert, and someone who reads through the page no longer meets the word "alert" at the message. The
+  lock screen and the create form, which kept the role always, have the same region since 0.2.0, so a start and a lock
+  raise no empty alert any more. Measured in the built app on Electron 45: a wrong password, the same one again with the
+  same words, one after a lock, and a refused create each raise the same two events with the words as before. The card
+  "HilbertRaum could not start" keeps the role from its mount: its text comes two frames after the card, and without the
+  role it raised nothing; when the app answers slowly at the start, that card still raises one alert without words before
+  the one with its text. The by-ear check above is owed for the new shape too, and for the buttons of the update screens,
+  which are described by the text beside them since 0.2.0 (#1092): that was read from Chromium's accessibility tree only.
 
 Accepted as-is, with reasons:
 
@@ -4269,6 +4286,14 @@ reports and phase plans were working papers; their full text lives in git histor
   app's download list has no build of the tools for the computer (every published download has one; an app
   you build for an ARM computer with Windows or Linux has none) or can't be read. The panel then only says
   that the tools are missing.
+- **A Cancel in the last moment of the tools' install does nothing and says nothing (#1137).** The install
+  ends by renaming the checked new copy to the tools' folder. From the first rename on it finishes whatever
+  is pressed, because a stop between two renames could leave no tools at all. **Cancel download** then
+  changes nothing on the screen: the progress line stays until the tools are there or the install has
+  failed, and only the diagnostics log notes that the cancel came too late. Normally that is a moment; if
+  another program on Windows holds a file there, each of up to three renames is tried for up to 12 seconds.
+  A Cancel before that stops the install. The AI engine's install ends with the same step and takes a late
+  Cancel the same way.
 - **On Windows, an archive can only be added if its file name, and any folder it sits in outside
   the app's own folder, is made of ASCII characters.** Both pinned kiwix-tools 3.8.1 programs
   mis-read an umlaut, an accent or any other non-ASCII character on their command line. Since #787
@@ -4937,8 +4962,8 @@ reviews accepted as built is below, grouped by part.
   without a marker, but a copy with a hand-written marker that names the pinned version, back-end and
   the program's own sha256 is not caught, and `fetch-runtime --commercial` skips it as installed. A Kit
   is therefore built into a fresh target. On a DIY drive the app starts an unmarked copy unchecked and
-  reports its version as unknown (#1059 stays open for that DIY case; app-update T5.14, class-A review
-  F5; `app-updates.md` §9.5).
+  reports its version as unknown (#1059: a named limit of a DIY drive, where no script copies the engine
+  and so none could write its marker; app-update T5.14, class-A review F5; `app-updates.md` §9.5).
 
 **The update log, `updates/update.log` (W-14; T3.2, T3.10)**
 - **Anyone holding the drive can read when it was started and when someone tried to unlock it**, wrong
@@ -5153,7 +5178,10 @@ accepted as built, each limit also stated in the record:
   program holds its probe file (up to about 36 s; in one test walk a call answered 10 s after the press,
   with the probe file held for 9 s), and a drive
   read the system never returns keeps it waiting for as long. Until it answers, the copy, import and
-  "Don't install this update" buttons stay disabled, and no "Copied" is shown on another screen
+  "Don't install this update" buttons stay disabled. Its "Copied" (or "Could not copy") shows beside the button you
+  pressed. If that one is gone or covered when it answers, it shows beside a copy button you can see that belongs to the
+  same message (or stands at the foot of a screen, as the pressed one did), also on another screen. If you can see none,
+  nothing tells you, also not when you come back later, so press the button again if you are not sure
   ([`app-updates.md`](app-updates.md) §3.5, the `updates:supportDetails` row).
 - **The copied support details can still hold parts of a path or a name.** The lines copied from the
   drive's logs pass the log redaction as a best effort: the rest of a path, a file name, this
@@ -5658,8 +5686,10 @@ The AI engine:
   takes hold of only after its check keeps the packs off until the pack set changes or the app restarts. And
   when an earlier version switched the graphics card off because the engine's program file itself was held, "Try
   GPU again" is still needed once; after a held library of the engine the card is switched on again by itself.
-- **A model file that another program holds still blames the model** (#1102, open): that fix covers the engine's
-  own files only.
+- **A held file of a model other than the chat model is not recognised** (#1102; the chat model's start is
+  fixed). While another program holds the file of the search, reranking, translation, image or voice model at the
+  moment that model starts, the app says that it could not start, as for a broken file. For search, reranking and
+  translation that stays so until "Check all model files" or a restart (read from the code, not run).
 - **On a PC whose engine has no separate CPU copy, four cases were not walked**: an interruption while
   that copy is carried over, a reinstall refused by the running model, the server a killed app leaves
   behind, and a held marker of that copy alone. The engine's own tests cover the states (the review of

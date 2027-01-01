@@ -762,7 +762,7 @@ describe('photo import through the real pipeline', () => {
 
   // #232 / #219: the OCR files are on the drive but the
   // packaged recognizer cannot run — the photo is stored (a re-index recognizes it later) and
-  // its row carries the "could not run in this build" note, never the "files missing" copy and
+  // its row carries the "could not start" note, never the "files missing" copy and
   // never a crash. The engine is not even asked. Without OCR files at all, the photo is stored
   // the same way with the "files missing" note.
   it.each([
@@ -781,7 +781,7 @@ describe('photo import through the real pipeline', () => {
     expect(info.errorMessage).toBe(note)
     expect(engine?.calls ?? 0).toBe(0) // an engine that cannot run is not even asked
     // The row keeps its type and a stored copy (processDocument stores before parsing), so
-    // "re-index once OCR is available" is a real path — no scan offer (PDF-only).
+    // "Try again once OCR is available" is a real path — no scan offer (PDF-only).
     expect(info.mimeType).toBe('image/png')
     expect(readdirSync(w.storeDir).length).toBeGreaterThan(0) // the stored copy landed before the parse
     expect(info.scanDetected).toBe(false)

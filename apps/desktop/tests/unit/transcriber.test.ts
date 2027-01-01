@@ -38,9 +38,16 @@ const stalledCopy = vi.hoisted(() => ({
   /** The copy's own write stream, so a row can wait for its handle to close. */
   writer: null as null | NodeJS.EventEmitter
 }))
+// #1079: this computer's processor list, while a row sets one: the text of `/proc/cpuinfo`, or the error its read ends in.
+const cpuinfo = vi.hoisted(() => ({ answer: null as null | string | Error }))
 vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs')>()
   const { Readable } = await import('node:stream')
+  const readFileSync = ((...args: Parameters<typeof actual.readFileSync>) => {
+    if (args[0] !== '/proc/cpuinfo' || cpuinfo.answer === null) return actual.readFileSync(...args)
+    if (cpuinfo.answer instanceof Error) throw cpuinfo.answer
+    return cpuinfo.answer
+  }) as typeof actual.readFileSync
   const createReadStream = ((...args: Parameters<typeof actual.createReadStream>) => {
     if (!stalledCopy.armed) return actual.createReadStream(...args)
     const source = new Readable({ read() {} })
@@ -53,7 +60,7 @@ vi.mock('node:fs', async (importOriginal) => {
     if (stalledCopy.armed) stalledCopy.writer = writer
     return writer
   }) as typeof actual.createWriteStream
-  const mocked = { ...actual, createReadStream, createWriteStream }
+  const mocked = { ...actual, createReadStream, createWriteStream, readFileSync }
   return { ...mocked, default: mocked }
 })
 
@@ -728,6 +735,55 @@ describe('WhisperCliTranscriber — OS loader refusal (#530)', () => {
     await transcriber.transcribe('a.mp3', { workDir: dir }).catch(() => undefined)
     expect(spawnOptions[0]?.windowsHide).toBe(true)
     expect(spawnOptions[0]?.cwd).toBe(resolve(dir))
+  })
+})
+
+// #1079: the published Linux voice engine needs AVX2 and dies of SIGILL without it, at every run. The signal alone is
+// no proof and the processor list alone says nothing about the program, so the verdict needs both; anything less
+// keeps the old message. The lists are the `flags` lines of an i5-2500K and an i7-8700, shortened, and an ARM one.
+describe('WhisperCliTranscriber — a processor without AVX2 (#1079)', () => {
+  afterEach(() => {
+    cpuinfo.answer = null
+    resetEngineProblemsForTest()
+  })
+
+  const list = (flags: string): string =>
+    [0, 1].map((n) => `processor\t: ${n}\nvendor_id\t: GenuineIntel\nflags\t\t: ${flags}\nbugs\t\t: spectre_v2\n`).join('\n')
+  const NO_AVX2 = list('fpu sse sse2 ssse3 cx16 sse4_1 sse4_2 popcnt aes xsave avx lahf_lm')
+  const WITH_AVX2 = list('fpu sse sse2 ssse3 fma cx16 sse4_1 sse4_2 popcnt aes xsave avx f16c bmi1 avx2 bmi2')
+  const ARM = 'processor\t: 0\nBogoMIPS\t: 108.00\nFeatures\t: fp asimd evtstrm aes crc32 cpuid\n'
+  const workDir = (): string => mkdtempSync(join(tmpdir(), 'hilbertraum-whisper-1079-'))
+
+  it('SIGILL on a processor that lists no AVX2 is the typed verdict', async () => {
+    cpuinfo.answer = NO_AVX2
+    const { transcriber } = fakeCliTranscriber({ signal: 'SIGILL', platform: 'linux' })
+    const err = await transcriber.transcribe('a.wav', { workDir: workDir() }).catch((e: unknown) => e)
+    const verdict = { family: 'whisper_cpp', reason: 'processor-unsupported', os: 'linux', exit: 'signal SIGILL' }
+    expect(isEngineCannotRunError(err)).toBe(true)
+    expect((err as EngineCannotRunError).problem).toEqual(verdict)
+    expect(engineProblemFor('whisper_cpp')).toEqual(verdict)
+  })
+
+  it.each<[string, NodeJS.Signals, string | Error, NodeJS.Platform]>([
+    ['the processor lists AVX2', 'SIGILL', WITH_AVX2, 'linux'],
+    ['the list cannot be read', 'SIGILL', Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' }), 'linux'],
+    ['the list has no x86 flags', 'SIGILL', ARM, 'linux'],
+    ['it died another way', 'SIGSEGV', NO_AVX2, 'linux'],
+    ['the computer is a Mac, whose voice engine needs no AVX2', 'SIGILL', NO_AVX2, 'darwin']
+  ])('no verdict when %s', async (_label, signal, answer, platform) => {
+    cpuinfo.answer = answer
+    const { transcriber } = fakeCliTranscriber({ signal, platform })
+    const err = await transcriber.transcribe('a.wav', { workDir: workDir() }).catch((e: unknown) => e)
+    expect((err as Error).message).toBe(`whisper-cli was terminated (${signal})`)
+    expect(engineProblemFor('whisper_cpp')).toBeNull()
+  })
+
+  // A drive may carry a voice engine compiled without AVX2: the list alone must never stop a run.
+  it('an engine that runs without AVX2 transcribes, and nothing is recorded', async () => {
+    cpuinfo.answer = NO_AVX2
+    const { transcriber } = fakeCliTranscriber({ json: WHISPER_JSON, platform: 'linux' })
+    expect(await transcriber.transcribe('a.wav', { workDir: workDir() })).toHaveLength(2)
+    expect(engineProblemFor('whisper_cpp')).toBeNull()
   })
 })
 

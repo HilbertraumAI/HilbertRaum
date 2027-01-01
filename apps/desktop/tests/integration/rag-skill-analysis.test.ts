@@ -458,7 +458,7 @@ describe('askDocuments — a ticked knowledge pack on the answers that never que
       extract: true,
       question: 'Zähle die Ausgaben',
       skillId: null,
-      coverage: undefined,
+      coverage: 'extract', // #1152: a listing stores how much was read; the line in `contains` is its own
       contains: t('en', 'analysis.listing.item', { value: '45,90 EUR', count: 1 }),
       outcomes: SKIPPED
     },
@@ -495,7 +495,7 @@ describe('askDocuments — a ticked knowledge pack on the answers that never que
       extract: true,
       question: 'Zähle die Ausgaben',
       skillId: null,
-      coverage: undefined,
+      coverage: 'extract', // #1152: a listing stores how much was read; the line in `contains` is its own
       contains: t('en', 'analysis.listing.item', { value: '45,90 EUR', count: 1 }),
       outcomes: undefined
     }

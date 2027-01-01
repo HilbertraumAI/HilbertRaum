@@ -269,7 +269,7 @@ describe('#190 stored-copy audit — the report is safe to paste in public', () 
 })
 
 describe('#190 diagnostic — the read-only capabilities it depends on', () => {
-  it('node:sqlite honours { readOnly: true } on the engines floor (>= 22.12)', () => {
+  it('node:sqlite honours { readOnly: true } on the engines floor (>= 22.18)', () => {
     // The diagnostic opens the decrypted COPY read-only as its innermost guard. CI runs both ends
     // of the supported Node range, so this asserts the option is real on the 22.x leg rather than
     // trusting the docs — if a floor bump ever loses it, this goes red before the drive does.

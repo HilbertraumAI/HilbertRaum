@@ -95,6 +95,20 @@ const KEEPS: readonly { readonly reason: string; readonly keys: readonly string[
     keys: ['main.download.fileTooBigForDrive']
   },
   {
+    reason: 'a drive that is used on several computers: with the data on the computer the Performance screen leaves them out (DataPlaceTexts.test.tsx)',
+    keys: ['perf.others.title', 'perf.others.hint', 'perf.others.none', 'perf.model.perDrive']
+  },
+  {
+    reason: 'only a damaged app gets here, because it brings its own download lists; what the text advises is for a drive set up with the scripts',
+    keys: [
+      'docs.scan.ocrMissingOffline',
+      'docs.photo.ocrMissingOffline',
+      'main.ocr.noSources',
+      'main.ocr.sourcesMismatch',
+      'main.engine.unverifiablePlaceholder'
+    ]
+  },
+  {
     reason: 'shown only on a prepared drive',
     keys: [
       'main.workspace.schemaUnreadable',
@@ -102,6 +116,45 @@ const KEEPS: readonly { readonly reason: string; readonly keys: readonly string[
       'main.dialog.helperBlocked.text',
       'main.dialog.goBackBlocked.text'
     ]
+  }
+]
+
+/**
+ * Texts that name a drive in one other sense only: these words are left out of the search, in every language, and any
+ * other drive in the same text counts, so "on this drive" cannot come back beside them.
+ */
+const KEEPS_WORDS: readonly { readonly reason: string; readonly keys: readonly string[]; readonly words: { readonly [C in UiLanguage]: string } }[] = [
+  {
+    reason: 'the way for a drive somebody set up with the scripts, beside the download for everybody else',
+    keys: ['docs.scan.ocrMissing', 'main.task.needsOcr'],
+    words: {
+      en: 'a drive you set up yourself',
+      de: 'einem selbst eingerichteten Laufwerk',
+      es: 'una unidad que hayas configurado tú',
+      fr: 'un disque que vous avez préparé vous-même',
+      it: 'un’unità che hai configurato tu',
+      nl: 'een schijf die je zelf hebt ingesteld',
+      pl: 'samodzielnie skonfigurowanym dysku',
+      tr: 'sürücüyü kendiniz kurduysanız',
+      ru: 'вы настраивали диск сами',
+      uk: 'ви самі налаштовували диск'
+    }
+  },
+  {
+    reason: 'the speed of the storage: a computer’s own storage is a drive too',
+    keys: ['models.verifyAllHint'],
+    words: {
+      en: 'a slow drive',
+      de: 'einem langsamen Laufwerk',
+      es: 'una unidad lenta',
+      fr: 'un disque lent',
+      it: 'un’unità lenta',
+      nl: 'een trage schijf',
+      pl: 'powolnym dysku',
+      tr: 'yavaş bir sürücüde',
+      ru: 'медленном диске',
+      uk: 'повільному диску'
+    }
   }
 ]
 
@@ -127,8 +180,7 @@ const KEEPS_IN: readonly { readonly reason: string; readonly keys: Readonly<Reco
       'main.ingest.sourceMissing': ['fr', 'it', 'nl', 'pl', 'tr', 'ru', 'uk'],
       'main.docs.previewGone': ['fr', 'it', 'nl', 'pl', 'tr', 'ru', 'uk'],
       'main.docs.exportGone': ['fr', 'it', 'nl', 'pl', 'tr', 'ru', 'uk'],
-      'settings.workspace.plaintextHint': ['de'],
-      'settings.workspace.encryptedHint': ['tr']
+      'settings.workspace.plaintextHint': ['de']
     }
   },
   {
@@ -136,113 +188,9 @@ const KEEPS_IN: readonly { readonly reason: string; readonly keys: Readonly<Reco
     keys: { 'gate.place.drive.detail': ['es', 'fr', 'it', 'nl', 'pl', 'tr', 'ru', 'uk'] }
   },
   {
-    reason: 'names "the drive’s policy", which only a prepared drive has, and shows only where that policy acts',
-    keys: { 'privacy.networkState.disabledByPolicy': ['es', 'fr', 'it', 'pl'], 'privacy.network.policyNo': ['fr', 'pl'], 'diag.audit.policy_warning': ['fr', 'it', 'pl'] }
-  },
-  {
     reason: 'Turkish uses one word for a drive and for a graphics driver',
     keys: { 'diag.gpu.tryHint': ['tr'] }
-  },
-  {
-    reason: 'STILL OWED, like the list below: the translation names the drive where English does not',
-    keys: { 'privacy.network.byPolicy': ['fr', 'pl'], 'main.download.presentUnverified': ['es', 'pl'], 'models.empty.lineBefore': ['tr'] }
   }
-]
-
-/**
- * STILL OWED (docs/known-limitations.md): "on this drive" as the place of the models, the AI engine, the OCR files, the
- * knowledge packs, the performance records and the details copied for support. True in the narrow sense, but a person who started the app from a USB stick
- * reads "this drive" as the stick. A key leaves this list when it gets its computer form; none may join it.
- */
-const STILL_OWED: readonly string[] = [
-  'chat.skill.confirm.body',
-  'chat.dictation.unavailable',
-  'chat.dictation.needsModel',
-  'chat.dictation.needsEngine',
-  'chat.dictation.needsModelAndEngine',
-  'docs.supported.base',
-  'docs.supported.ocrExtra',
-  'docs.scan.ocrOffer',
-  'docs.ocr.unavailableBanner',
-  'docs.exportOriginal.gone',
-  'docs.audioConfirm.body',
-  'docs.previewModal.ocrInfo.one',
-  'docs.previewModal.ocrInfo.other',
-  'docs.previewModal.ocrInfoPhoto',
-  'docs.previewModal.ocrInfoPartial',
-  'docs.previewModal.ocrInfoNone.one',
-  'docs.previewModal.ocrInfoNone.other',
-  'models.library.onDrive',
-  'models.library.noFamilyOnDrive.one',
-  'models.library.noFamilyOnDrive.other',
-  'models.library.noneInstalled',
-  'models.download.retryInstalled',
-  'models.engineProblem.filesDamaged',
-  'models.engineProblem.filesDamagedReinstall',
-  'models.voiceEngine.explain',
-  'ocr.install.alreadyPresent',
-  'models.verifyAllTitle',
-  'models.verifyAllHint',
-  'models.empty.lineAfter',
-  'skills.unavailable.title',
-  'skills.delete.body',
-  'privacy.protection.plainAfter',
-  'perf.models.notOnDrive',
-  'main.ingest.imageNeedsOcr',
-  'main.translation.noModel',
-  'main.task.ocrUnavailable',
-  'main.task.ocrFailed',
-  'main.download.sourceWithdrawn',
-  'main.engine.nothingToRepair',
-  'main.engine.nothingToUpdate',
-  'main.ocr.alreadyInstalled',
-  'main.ocr.unsafeFolder',
-  'main.ocr.checksumMismatch',
-  'main.models.noManifests',
-  'main.models.startMissing',
-  'main.dictation.unavailable',
-  'packs.summary.size',
-  'packs.toolsMissing',
-  'packs.addFailed.toolsMissing',
-  'chat.scope.noPacks',
-  'chat.attach.photoNeedsOcr',
-  'images.avail.noModel',
-  'translate.avail.noModel',
-  'home.moved.restored',
-  'home.moved.restoredUndated',
-  'home.moved.measuring',
-  'home.moved.owed',
-  'docs.scan.ocrMissing',
-  'docs.scan.ocrMissingOffline',
-  'docs.photo.ocrMissingOffline',
-  'models.engineUpdate.explain',
-  'ocr.install.confirm.explain',
-  'skills.reconcile.needsNewerApp.one',
-  'skills.reconcile.needsNewerApp.other',
-  'perf.verdict.driveFast',
-  'perf.verdict.driveSlow',
-  'perf.model.perDrive',
-  'perf.autoNote',
-  'perf.observed.loadSub',
-  'perf.others.title',
-  'perf.others.hint',
-  'perf.others.none',
-  'diag.paths.loadFailed',
-  'main.benchmark.warnSlowDrive',
-  'main.benchmark.warnSlowRead',
-  'main.task.needsOcr',
-  'main.engine.unverifiablePlaceholder',
-  'main.ocr.noSources',
-  'main.ocr.sourcesMismatch',
-  'main.ocr.readFailed',
-  'main.models.unknown',
-  'packs.lead',
-  'packs.refreshing',
-  'packs.emptyLine',
-  'packs.addFailed.pathUnsupported',
-  'images.avail.incompatible',
-  'images.avail.damaged',
-  'updates.support.what'
 ]
 
 /** Computer forms that may name a drive: here it is the one the app was started from, which must not be pulled out. */
@@ -255,6 +203,8 @@ interface CensusLists {
   readonly keeps: readonly string[]
   /** Keys excused in the named languages only. */
   readonly keepsIn: Readonly<Record<string, readonly string[]>>
+  /** Keys that may name a drive in these words only, by language. */
+  readonly keepsWords: Readonly<Record<string, Readonly<Record<string, string>>>>
   /** Computer forms that may name a drive. */
   readonly forms: readonly string[]
 }
@@ -274,7 +224,7 @@ function hasComputerForm(key: string, english: Catalog): boolean {
 function placeProblems(
   catalogs: Readonly<Record<string, Catalog>>,
   drive: Readonly<Record<string, RegExp>>,
-  { keeps, keepsIn, forms }: CensusLists
+  { keeps, keepsIn, keepsWords, forms }: CensusLists
 ): string[] {
   const english = catalogs.en
   const problems: string[] = []
@@ -284,8 +234,11 @@ function placeProblems(
       if (!drive[language].test(text)) continue
       const listed = englishKeyOf(key, english)
       naming.add(listed)
+      const words = keepsWords[listed]?.[language]
       if (key.includes(MARK)) {
         if (!forms.includes(key)) problems.push(`${language}: ${key} still names a drive`)
+      } else if (words !== undefined) {
+        if (drive[language].test(text.replace(words, ''))) problems.push(`${language}: ${key} names a drive besides “${words}”`)
       } else if (
         !(key.startsWith(DRIVE_ONLY_PREFIX) && !SHOWN_EVERYWHERE.includes(key)) &&
         !hasComputerForm(listed, english) &&
@@ -296,7 +249,7 @@ function placeProblems(
       }
     }
   }
-  const all = [...keeps, ...Object.keys(keepsIn), ...forms]
+  const all = [...keeps, ...Object.keys(keepsIn), ...Object.keys(keepsWords), ...forms]
   for (const key of all) {
     if (!naming.has(key)) problems.push(`stale entry ${key}: no text of that key names a drive`)
     else if (!forms.includes(key) && hasComputerForm(key, english)) problems.push(`stale entry ${key}: it has a computer form`)
@@ -311,16 +264,13 @@ describe('every text that names a drive is true with the data on the computer, o
   it('has a computer form or a reviewed reason, in every language', () => {
     expect(
       placeProblems(catalogs, DRIVE_WORDS, {
-        keeps: [...KEEPS.flatMap(({ keys }) => keys), ...STILL_OWED],
+        keeps: KEEPS.flatMap(({ keys }) => keys),
         keepsIn: Object.fromEntries(KEEPS_IN.flatMap(({ keys }) => Object.entries(keys))),
+        keepsWords: Object.fromEntries(KEEPS_WORDS.flatMap(({ keys, words }) => keys.map((key) => [key, words]))),
         forms: FORMS_NAMING_A_DRIVE
       }),
       'give the text a `<key>@computer` form (every catalog), or list it with the reason why it stays'
     ).toEqual([])
-  })
-
-  it('the list of the texts still owed only gets shorter', () => {
-    expect(STILL_OWED.length).toBeLessThanOrEqual(88)
   })
 
   // A pattern that misses its own language's word would let every text through. Every catalog names the drive nearly
@@ -343,6 +293,7 @@ describe('the census on fixture catalogs (what it must catch)', () => {
     'docs.pages@computer.one': '{count} page read on this computer',
     'docs.pages@computer.other': '{count} pages read on this computer',
     'perf.speed': 'Drive speed',
+    'docs.add': 'Not installed. Add it on a drive you set up yourself.',
     'docs.gone': 'The file is gone.'
   }
   const russian: Catalog = {
@@ -351,9 +302,15 @@ describe('the census on fixture catalogs (what it must catch)', () => {
     'docs.pages.one': '{count} страница на этом диске',
     'docs.pages.few': '{count} страницы на этом диске',
     'docs.pages.other': '{count} страницы на этом диске',
-    'perf.speed': 'Скорость диска'
+    'perf.speed': 'Скорость диска',
+    'docs.add': 'Не установлено. Если вы настраивали диск сами, добавьте.'
   }
-  const lists: CensusLists = { keeps: ['perf.speed'], keepsIn: {}, forms: [] }
+  const lists: CensusLists = {
+    keeps: ['perf.speed'],
+    keepsIn: {},
+    keepsWords: { 'docs.add': { en: 'a drive you set up yourself', ru: 'вы настраивали диск сами' } },
+    forms: []
+  }
 
   it.each<[string, Catalog, Catalog, CensusLists, string[]]>([
     ['nothing in a complete pair of catalogs, plural forms included', english, russian, lists, []],
@@ -391,6 +348,13 @@ describe('the census on fixture catalogs (what it must catch)', () => {
       { ...russian, 'perf.speed': 'Скорость' },
       lists,
       ['stale entry perf.speed: no text of that key names a drive']
+    ],
+    [
+      'the place beside the words a text may keep',
+      english,
+      { ...russian, 'docs.add': 'На этом диске его нет. Если вы настраивали диск сами, добавьте.' },
+      lists,
+      ['ru: docs.add names a drive besides “вы настраивали диск сами”']
     ],
     [
       'a language that is not on a one-language entry',

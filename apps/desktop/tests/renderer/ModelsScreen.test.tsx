@@ -104,6 +104,21 @@ beforeEach(() => {
   __resetModelsScreenMemoryForTests()
 })
 
+// The sentence takes the place of the whole screen, so it comes into the page with its words: an alert, or a screen reader
+// is told nothing (#1093).
+describe('ModelsScreen — the first read of the models fails', () => {
+  it('says so in an alert', async () => {
+    stubModelsApi({
+      listModels: vi.fn(async (): Promise<ModelInfo[]> => {
+        throw new Error("Error invoking remote method 'models:list': Error: The drive did not answer.")
+      })
+    })
+    render(<ModelsScreen />)
+    expect(await screen.findByText(t('en', 'models.loadError', { error: 'The drive did not answer.' }))).toBeVisible()
+    expect(screen.getByRole('alert')).toHaveTextContent('The drive did not answer.')
+  })
+})
+
 describe('ModelsScreen — download gates (plan §6.1: explain WHY, policy vs Settings)', () => {
   it('disables Download and explains when the drive policy denies downloads', async () => {
     stub({ policy: policyStatus({ downloadsAllowed: false, settingOn: true }) })
@@ -262,6 +277,9 @@ describe('ModelsScreen — "AI Model" reframe (Phase 26, guidelines §2)', () =>
   })
 })
 
+/** The card of the model named: the library's tab has the same name as the badge "Installed". */
+const card = (name: string): HTMLElement => screen.getByText(name).closest('.model-card') as HTMLElement
+
 describe('ModelsScreen — automatic roles (Phase 36: reranker/transcriber)', () => {
   function transcriber(over: Partial<ModelInfo> = {}): ModelInfo {
     return model({
@@ -299,7 +317,7 @@ describe('ModelsScreen — automatic roles (Phase 36: reranker/transcriber)', ()
     stub({ models: [transcriber({ state: 'installed', download: undefined })] })
     render(<ModelsScreen />)
     await screen.findByText('Whisper Small (multilingual transcriber)')
-    expect(screen.getByText('Installed')).toBeInTheDocument()
+    expect(within(card('Whisper Small (multilingual transcriber)')).getByText('Installed')).toBeInTheDocument()
     expect(screen.getByText(/Installed — used automatically/i)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^select$/i })).not.toBeInTheDocument()
     expect(screen.getByText(/Turns audio recordings into searchable text/)).toBeInTheDocument()
@@ -376,7 +394,7 @@ describe('ModelsScreen — automatic roles (Phase 36: reranker/transcriber)', ()
     })
     render(<ModelsScreen />)
     await screen.findByText('Qwen2.5-VL 3B Instruct Q4')
-    expect(screen.getByText('Installed')).toBeInTheDocument()
+    expect(within(card('Qwen2.5-VL 3B Instruct Q4')).getByText('Installed')).toBeInTheDocument()
     // #914: true whether this is the drive's only vision model or one of several (the Images screen runs one pick).
     expect(screen.getByText(/the Images screen picks its vision model automatically/i)).toBeVisible()
     // Selecting/starting a vision model would claim the CHAT runtime slot and throw
@@ -423,7 +441,7 @@ describe('ModelsScreen — automatic roles (Phase 36: reranker/transcriber)', ()
     })
     render(<ModelsScreen />)
     await screen.findByText('TranslateGemma 12B (Q4_K_M)')
-    expect(screen.getByText('Installed')).toBeInTheDocument()
+    expect(within(card('TranslateGemma 12B (Q4_K_M)')).getByText('Installed')).toBeInTheDocument()
     expect(screen.getByText(/used automatically for translation/i)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^select$/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /start.*runtime/i })).not.toBeInTheDocument()
@@ -453,7 +471,6 @@ describe('ModelsScreen — automatic roles (Phase 36: reranker/transcriber)', ()
 // not behind the closed Technical details (design-guidelines §15 amendment). The installed vision
 // card also gets the one click there.
 describe('ModelsScreen — where an automatic model is used (#539)', () => {
-  const card = (name: string): HTMLElement => screen.getByText(name).closest('.model-card') as HTMLElement
   const vision = (over: Partial<ModelInfo> = {}): ModelInfo =>
     model({
       id: 'qwen2.5-vl-3b-instruct-q4',
@@ -750,7 +767,7 @@ describe('ModelsScreen — installed and catalog library views', () => {
     render(<ModelsScreen />)
     await screen.findByText('A Installed')
 
-    expect(screen.getByRole('radio', { name: 'On this drive' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('radio', { name: t('en', 'models.library.onDrive') })).toHaveAttribute('aria-checked', 'true')
     expect(screen.queryByText('B Missing')).not.toBeInTheDocument()
     await userEvent.setup().click(screen.getByRole('radio', { name: 'Browse models' }))
     const flow = [...document.querySelectorAll('.model-title')].map(
@@ -851,8 +868,8 @@ describe('ModelsScreen — a model for a newer HilbertRaum (#847)', () => {
     render(<ModelsScreen />)
     await screen.findByText('Chat OK')
 
-    // On this drive: only the one whose files are here.
-    expect(screen.getByRole('radio', { name: 'On this drive' })).toHaveAttribute('aria-checked', 'true')
+    // Installed: only the one whose files are here.
+    expect(screen.getByRole('radio', { name: t('en', 'models.library.onDrive') })).toHaveAttribute('aria-checked', 'true')
     const onDrive = within(screen.getByRole('region', { name: heading() }))
     expect(onDrive.getByText('Holo Here')).toBeVisible()
     expect(onDrive.queryByText('Holo Elsewhere')).not.toBeInTheDocument()
@@ -885,7 +902,7 @@ describe('ModelsScreen — a model for a newer HilbertRaum (#847)', () => {
 })
 
 // #527: the composer's dictation hint ("Get the speech model") opens this screen through the
-// 'models:voice' deep link. It used to land on "On this drive" — where a missing speech model, by
+// 'models:voice' deep link. It used to land on "Installed" — where a missing speech model, by
 // definition, is not listed — so the user had to find Browse and the Voice task themselves.
 describe('ModelsScreen — the speech-model deep link (#527)', () => {
   const library = (): ModelInfo[] => [
@@ -923,11 +940,11 @@ describe('ModelsScreen — the speech-model deep link (#527)', () => {
     expect(screen.getByText('Another chat model')).toBeVisible()
   })
 
-  it('without a focus the screen keeps its own default (On this drive, all tasks)', async () => {
+  it('without a focus the screen keeps its own default (Installed, all tasks)', async () => {
     stub({ models: library() })
     render(<ModelsScreen />)
     expect(await screen.findByText('Installed chat model')).toBeVisible()
-    expect(screen.getByRole('radio', { name: 'On this drive' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('radio', { name: t('en', 'models.library.onDrive') })).toHaveAttribute('aria-checked', 'true')
     expect(screen.getByRole('combobox', { name: 'Task' })).toHaveValue('all')
     expect(screen.queryByText('Whisper Small (multilingual transcriber)')).not.toBeInTheDocument()
   })
@@ -1192,8 +1209,8 @@ describe('ModelsScreen — search, tasks and model variants', () => {
       stub({ activeModelId: 'active', models: fixture() })
       render(<ModelsScreen />)
       await screen.findByText('Active model')
-      // Something is installed here, so the screen opens on "On this drive" (design-guidelines §15).
-      expect(screen.getByRole('radio', { name: 'On this drive' })).toHaveAttribute('aria-checked', 'true')
+      // Something is installed here, so the screen opens on "Installed" (design-guidelines §15).
+      expect(screen.getByRole('radio', { name: t('en', 'models.library.onDrive') })).toHaveAttribute('aria-checked', 'true')
       expect(familyOptionNames()).toEqual(['All families', 'bge', 'e5', 'whisper'])
       await user.selectOptions(screen.getByRole('combobox', { name: 'Task' }), 'documents')
       expect(familyOptionNames()).toEqual(['All families', 'bge', 'e5'])
@@ -1203,7 +1220,7 @@ describe('ModelsScreen — search, tasks and model variants', () => {
       expect(familyOptionNames()).toEqual(['All families', 'bge', 'colbert', 'e5', 'phi', 'whisper'])
     })
 
-    it('keeps a family selected in Browse, marked and explained, after switching to On this drive', async () => {
+    it('keeps a family selected in Browse, marked and explained, after switching to Installed', async () => {
       const user = userEvent.setup()
       stub({ activeModelId: 'active', models: fixture() })
       render(<ModelsScreen />)
@@ -1211,14 +1228,14 @@ describe('ModelsScreen — search, tasks and model variants', () => {
       await user.click(screen.getByRole('radio', { name: 'Browse models' }))
       await user.selectOptions(familySelect(), 'phi')
       expect(await screen.findByText('New chat model')).toBeVisible()
-      await user.click(screen.getByRole('radio', { name: 'On this drive' }))
+      await user.click(screen.getByRole('radio', { name: t('en', 'models.library.onDrive') }))
       // The selection survives the view change — never silently dropped or swapped to another family.
       expect(familySelect()).toHaveValue('phi')
       expect(
         within(familySelect()).getByRole('option', { name: 'phi (none in this view)' })
       ).toBeInTheDocument()
       expect(
-        await screen.findByText('No phi models are on this drive. Browse models shows 1 model.')
+        await screen.findByText('No phi models are installed. Browse models shows 1 model.')
       ).toBeVisible()
       await user.click(screen.getByRole('button', { name: 'Browse models' }))
       // The advertised count matches exactly what Browse then lists.
@@ -1279,14 +1296,14 @@ describe('ModelsScreen — search, tasks and model variants', () => {
     render(<ModelsScreen />)
     await user.click(await screen.findByRole('button', { name: 'Download' }))
     await user.click(screen.getByRole('button', { name: 'Start download' }))
-    await user.click(screen.getByRole('radio', { name: 'On this drive' }))
+    await user.click(screen.getByRole('radio', { name: t('en', 'models.library.onDrive') }))
     await user.type(screen.getByRole('searchbox'), 'no match')
     const progress = within(screen.getByRole('region', { name: 'Current model download' }))
     expect(progress.getByText(downloading.displayName)).toBeVisible()
     await user.click(progress.getByRole('button', { name: 'Cancel download' }))
     expect(cancel).toHaveBeenCalledWith('filtered-job')
     expect(screen.queryByRole('region', { name: 'Current model download' })).not.toBeInTheDocument()
-    expect(screen.getByRole('radio', { name: 'On this drive' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('radio', { name: t('en', 'models.library.onDrive') })).toHaveAttribute('aria-checked', 'true')
   })
 
   // The check takes minutes on a USB stick. Main has honoured a cancel there since BE-4, but this
@@ -2278,7 +2295,7 @@ describe('ModelsScreen — terminal download results stay visible (PR #302 F2, B
       } else if (control === 'family') {
         await user.selectOptions(screen.getByRole('combobox', { name: 'Family' }), 'e5')
       } else {
-        await user.click(screen.getByRole('radio', { name: 'On this drive' }))
+        await user.click(screen.getByRole('radio', { name: t('en', 'models.library.onDrive') }))
       }
 
       // No ROW carries the model any more — only the panel does.
@@ -3038,9 +3055,9 @@ describe('ModelsScreen — repair visibility and group face (PR #302 F3/F5, C1)'
       render(<ModelsScreen />)
       await screen.findByText(active.displayName)
 
-      // The default view is On this drive; the damaged model is ON the drive (its files are
+      // The default view is Installed; the damaged model is listed there (its files are
       // there, they just failed verification) and its whole recovery action lives on this row.
-      expect(screen.getByRole('radio', { name: 'On this drive' })).toHaveAttribute(
+      expect(screen.getByRole('radio', { name: t('en', 'models.library.onDrive') })).toHaveAttribute(
         'aria-checked',
         'true'
       )
@@ -3054,13 +3071,13 @@ describe('ModelsScreen — repair visibility and group face (PR #302 F3/F5, C1)'
     }
   )
 
-  it('finds the damaged model by its exact name while On this drive is selected', async () => {
+  it('finds the damaged model by its exact name while Installed is selected', async () => {
     const healthy = variant('healthy', 'Healthy model', { state: 'installed' })
     const damaged = variant('damaged', 'Damaged model Q6_K', { state: 'checksum_failed' })
     stubLibrary({ models: () => [healthy, damaged] })
     render(<ModelsScreen />)
     await screen.findByText(healthy.displayName)
-    expect(screen.getByRole('radio', { name: 'On this drive' })).toHaveAttribute(
+    expect(screen.getByRole('radio', { name: t('en', 'models.library.onDrive') })).toHaveAttribute(
       'aria-checked',
       'true'
     )
@@ -3085,7 +3102,7 @@ describe('ModelsScreen — repair visibility and group face (PR #302 F3/F5, C1)'
       render(<ModelsScreen onNavigate={vi.fn()} />)
       await screen.findByText(damaged.displayName)
 
-      expect(screen.getByRole('radio', { name: 'On this drive' })).toHaveAttribute(
+      expect(screen.getByRole('radio', { name: t('en', 'models.library.onDrive') })).toHaveAttribute(
         'aria-checked',
         'true'
       )
@@ -3141,7 +3158,7 @@ describe('ModelsScreen — repair visibility and group face (PR #302 F3/F5, C1)'
     expect(control.getByRole('button', { name: 'Download' })).toBeEnabled()
   })
 
-  it('a damaged-only drive still starts in Browse, and On this drive lists the damaged row', async () => {
+  it('a damaged-only drive still starts in Browse, and Installed lists the damaged row', async () => {
     const damaged = variant('damaged-only', 'Only damaged model', { state: 'checksum_failed' })
     stubLibrary({ models: () => [damaged] })
     render(<ModelsScreen />)
@@ -3153,7 +3170,7 @@ describe('ModelsScreen — repair visibility and group face (PR #302 F3/F5, C1)'
       'aria-checked',
       'true'
     )
-    await userEvent.setup().click(screen.getByRole('radio', { name: 'On this drive' }))
+    await userEvent.setup().click(screen.getByRole('radio', { name: t('en', 'models.library.onDrive') }))
     expect(screen.getByText(damaged.displayName)).toBeVisible()
     expect(screen.queryByText(t('en', 'models.library.noneInstalled'))).not.toBeInTheDocument()
   })
@@ -3164,7 +3181,7 @@ describe('ModelsScreen — repair visibility and group face (PR #302 F3/F5, C1)'
     render(<ModelsScreen />)
     await screen.findByText(active.displayName)
 
-    expect(screen.getByRole('radio', { name: 'On this drive' })).toHaveAttribute(
+    expect(screen.getByRole('radio', { name: t('en', 'models.library.onDrive') })).toHaveAttribute(
       'aria-checked',
       'true'
     )

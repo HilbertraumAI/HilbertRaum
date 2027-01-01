@@ -1351,7 +1351,7 @@ describe('a quoted label is the real one — PR-7b’s update texts (app-update 
   // PR-8a's texts (app-update T8.7a) follow the same rule: the go-back card's questions, refusals and failures name
   // "Continue going back to version {version}" / "Continue going back", P7's "Let it finish first", "Try again" and
   // "Not now", the sheet "Updates and help" and the start file; the "After the update" card names the AI Model screen's
-  // "Browse models" and "On this drive". A row's third entry, when it has one, stands for NAMES_ITS_LABELS: PR_8A_NAMES
+  // "Browse models" and "Installed". A row's third entry, when it has one, stands for NAMES_ITS_LABELS: PR_8A_NAMES
   // holds the languages T8.7a has translated, and its part B adds pl, tr, ru and uk (until then their English
   // placeholder quotes nothing). A row's fourth entry lists labels the text may quote but need not: the stray-quote
   // check accepts them byte for byte and the naming check ignores them, as for the AI Model screen's rail word

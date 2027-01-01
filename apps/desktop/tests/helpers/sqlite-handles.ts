@@ -108,7 +108,7 @@ export interface CloseResult {
 /**
  * Close every recorded handle and empty the registry. Never throws: `close()` on a handle the
  * suite already closed throws `ERR_INVALID_STATE` ("database is not open"), which is counted.
- * (`isOpen` would say so without the throw, but it is newer than the engines floor, Node 22.12.)
+ * (`isOpen`, from Node 22.15, would say so without the throw.)
  */
 export function closeTrackedHandles(sqlite: SqliteModuleLike): CloseResult {
   const result: CloseResult = { closed: 0, alreadyClosed: 0 }

@@ -101,16 +101,15 @@ export const tr: UiCatalog<'tr'> = {
     'Yine de devam edebilirsiniz. Uygulama açılmazsa HilbertRaum dokümantasyonundaki sorun ' +
     'giderme kılavuzuna bakın.',
   'home.moved.restored':
-    'Bu sürücü en son farklı bir bilgisayarda kullanıldı. Bu bilgisayarın değerleri daha önceki ' +
-    'bir kontrolden ({when}) geliyor; az önce hiçbir şey ölçülmedi.',
+    'HilbertRaum en son farklı bir bilgisayarda kullanıldı. Bu bilgisayarın değerleri daha ' +
+    'önceki bir kontrolden ({when}) geliyor; az önce hiçbir şey ölçülmedi.',
   'home.moved.restoredUndated':
-    'Bu sürücü en son farklı bir bilgisayarda kullanıldı. Bu bilgisayarın değerleri daha önceki ' +
-    'bir kontrolden geliyor; az önce hiçbir şey ölçülmedi.',
+    'HilbertRaum en son farklı bir bilgisayarda kullanıldı. Bu bilgisayarın değerleri daha ' +
+    'önceki bir kontrolden geliyor; az önce hiçbir şey ölçülmedi.',
   'home.moved.measuring':
-    'Bu sürücü daha önce bu bilgisayarda kullanılmadı. Arka planda bir kontrol çalışıyor; ' +
-    'kontrol bitince Performans ekranı değerleri gösterir.',
-  'home.moved.owed':
-    'Bu sürücü bu bilgisayarda henüz kontrol edilmedi, bu yüzden bu bilgisayar için değer yok.',
+    'Bu bilgisayar henüz kontrol edilmedi. Arka planda bir kontrol çalışıyor; kontrol bitince ' +
+    'Performans ekranı değerleri gösterir.',
+  'home.moved.owed': 'Bu bilgisayar henüz kontrol edilmedi, bu yüzden değer yok.',
   'home.checking': 'Kontrol ediliyor…',
   'home.workspace.label': 'Çalışma alanı',
   'home.workspace.encrypted': 'Şifreli – uygulama kapalıyken parolanızla kilitli',
@@ -397,8 +396,7 @@ export const tr: UiCatalog<'tr'> = {
   'chat.skill.run.categorizeOffer': 'İşlemleri kategorilere ayır',
   'chat.skill.run.dismiss': 'Kapat',
   'chat.skill.confirm.title': 'Bu araç çalıştırılsın mı?',
-  'chat.skill.confirm.body':
-    'Bu işlem, bu sürücüdeki belgelerden bir dosya oluşturur veya dışa aktarır.',
+  'chat.skill.confirm.body': 'Bu işlem, belgelerinizden bir dosya oluşturur veya dışa aktarır.',
   'chat.skill.confirm.target': 'Belge: {document}',
   'chat.skill.confirm.outputDocx': 'Kaydedilen kopya bu belgenin Word biçimini (.docx) korur.',
   'chat.skill.confirm.redactionScope':
@@ -473,20 +471,23 @@ export const tr: UiCatalog<'tr'> = {
   'chat.sources.wholeDoc.one': 'Belgenin {count} bölümünden yararlanıldı',
   'chat.sources.wholeDoc.other': 'Belgenin {count} bölümünden yararlanıldı',
   'chat.sources.wholeDocCaption': 'Kapsanan bölümler',
+  'chat.sources.sections.one': '{count} belge bölümü',
+  'chat.sources.sections.other': '{count} belge bölümü',
+  'chat.sources.sectionsCaption': 'Belge bölümleri',
   'chat.sources.more.one': 've {count} bölüm daha',
   'chat.sources.more.other': 've {count} bölüm daha',
   // ---- Chat: dictation (DictationButton.tsx) ----
   'chat.dictation.start': 'Mesaj dikte et',
-  'chat.dictation.unavailable': 'Sesle dikte bu sürücüde kurulu değil',
+  'chat.dictation.unavailable': 'Sesle dikte kurulu değil',
   'chat.dictation.unavailableSystem': 'Sesle dikte bu bilgisayarda kullanılamıyor',
   'chat.dictation.needsModel':
-    'Mesaj dikte etmek için konuşma modeli gerekir; bu model bu sürücüde kurulu değil. Modeli ' +
-    'Yapay zekâ modeli ekranında ekleyebilirsiniz.',
+    'Mesaj dikte etmek için konuşma modeli gerekir; bu model kurulu değil. Modeli Yapay zekâ ' +
+    'modeli ekranında ekleyebilirsiniz.',
   'chat.dictation.needsEngine':
-    'Mesaj dikte etmek için ses motoru gerekir; ses motoru bu sürücüde kurulu değil. Motoru ' +
-    'Yapay zekâ modeli ekranında kurabilirsiniz.',
+    'Mesaj dikte etmek için ses motoru gerekir; bu motor kurulu değil. Motoru Yapay zekâ modeli ' +
+    'ekranında kurabilirsiniz.',
   'chat.dictation.needsModelAndEngine':
-    'Mesaj dikte etmek için konuşma modeli ve ses motoru gerekir; bunlar henüz bu sürücüde yok. ' +
+    'Mesaj dikte etmek için konuşma modeli ve ses motoru gerekir; bunlar henüz kurulu değil. ' +
     'İkisini de Yapay zekâ modeli ekranında ekleyebilirsiniz.',
   'chat.dictation.engineUnsupported':
     'Sesle dikte bu bilgisayarda henüz kullanılamıyor: uygulama, gereken ses motorunu ' +
@@ -592,9 +593,9 @@ export const tr: UiCatalog<'tr'> = {
     'Yeniden dizinlenen: {done} / {total}. Tamamlanamayan: {failed}. Tamamlanamayan belgeler ' +
     '“Dikkat gerektirenler” bölümünde kalır.',
   'docs.supported.base':
-    'Desteklenen biçimler: TXT, Markdown, PDF, DOCX, CSV; bu sürücüde yazıya dökülen ses ' +
+    'Desteklenen biçimler: TXT, Markdown, PDF, DOCX, CSV; yerel olarak yazıya dökülen ses ' +
     'kayıtları (WAV, MP3, FLAC, OGG)',
-  'docs.supported.ocrExtra': ', ayrıca bu sürücüde okunan sayfa fotoğrafları (PNG, JPG)',
+  'docs.supported.ocrExtra': ', ayrıca yerel olarak okunan sayfa fotoğrafları (PNG, JPG)',
   'docs.preparing': 'Belgeleriniz, soru sorabilmeniz için hazırlanıyor…',
   'docs.empty.title': 'Henüz belge yok',
   'docs.empty.line': 'Soru sormak istediğiniz dosyaları içe aktarın. Her şey bu sürücüde kalır.',
@@ -611,11 +612,10 @@ export const tr: UiCatalog<'tr'> = {
   'docs.meta.type.audio': 'Ses',
   'docs.meta.type.image': 'Görsel',
   'docs.scan.ocrOffer':
-    'Sayfaları bu sürücüde okumak için bu satırdaki “Aranabilir yap (OCR)” düğmesini kullanın.',
+    'Sayfaları okumak için bu satırdaki “Aranabilir yap (OCR)” düğmesini kullanın.',
   'docs.scan.ocrMissing':
-    'Aranabilir yapmak için OCR dosyaları gerekir; bu dosyalar bu sürücüde yok. Dosyaları ' +
-    'aşağıdan indirin veya sürücüyü kendiniz kurduysanız “fetch-runtime --family ocr” komutuyla ' +
-    'ekleyin.',
+    'Aranabilir yapmak için OCR dosyaları gerekir; bu dosyalar kurulu değil. Dosyaları aşağıdan ' +
+    'indirin veya sürücüyü kendiniz kurduysanız “fetch-runtime --family ocr” komutuyla ekleyin.',
   'docs.scan.ocrMissingOffline':
     'Aranabilir yapmak için OCR dosyaları gerekir; bu dosyalar bu sürücüde yok. Eklemek için ' +
     'sürücü kurulumunu “--with-assets” seçeneğiyle yeniden çalıştırın veya yalnızca OCR ' +
@@ -629,12 +629,10 @@ export const tr: UiCatalog<'tr'> = {
   'docs.photo.ocrReady':
     'Metin tanıma artık hazır; bu fotoğrafı okumak için “Yeniden dene” düğmesini kullanın.',
   'docs.scan.ocrUnavailable':
-    'Aranabilir yapmak için metin tanıma (OCR) gerekir; ancak metin tanıma bu sürümde ' +
-    'başlatılamadı.',
+    'Aranabilir yapmak için metin tanıma (OCR) gerekir; ancak metin tanıma başlatılamadı.',
   'docs.ocr.unavailableBanner':
-    'Metin tanıma (OCR) bu sürümde kullanılamıyor: OCR dosyaları bu sürücüde, ancak tanıma ' +
-    'motoru başlatılamadı. Sorun giderilene kadar fotoğraflar okunabilir metin olmadan saklanır ' +
-    've taranmış PDF dosyaları aranabilir yapılamaz.',
+    'Metin tanıma (OCR) başlatılamadı. Sorun giderilene kadar fotoğraflar okunabilir metin ' +
+    'olmadan saklanır ve taranmış PDF dosyaları aranabilir yapılamaz.',
   'docs.stale.banner':
     'Bu belge farklı bir arama modeliyle hazırlandı; yanıtların onu bulabilmesi için belgeyi ' +
     'yeniden dizinleyin.',
@@ -665,9 +663,7 @@ export const tr: UiCatalog<'tr'> = {
     'Çeviri için çeviri modeli gerekir; modeli Yapay zekâ modeli ekranında indirin',
   'docs.export': 'Dışa aktar',
   'docs.exportOriginal': 'Özgün dosyayı dışa aktar',
-  'docs.exportOriginal.gone':
-    'Bu dosyanın kayıtlı kopyası bu sürücüde değil; bu yüzden dışa aktarılamaz. Çıkarılan ' +
-    'metnini yine de dışa aktarabilirsiniz.',
+  'docs.exportOriginal.gone': 'Bu dosyanın kayıtlı kopyası yok; bu yüzden dışa aktarılamaz.',
   'docs.exportOriginalConfirm.title': 'Özgün dosya dışa aktarılsın mı?',
   'docs.exportOriginal.warning':
     'Dışa aktarılan bu dosya, şifreli HilbertRaum çalışma alanının dışında saklanır ve çalışma ' +
@@ -691,8 +687,8 @@ export const tr: UiCatalog<'tr'> = {
   'docs.audioConfirm.contains.one': 'Bu seçimde {count} ses kaydı var ({size}).',
   'docs.audioConfirm.contains.other': 'Bu seçimde {count} ses kaydı var ({size}).',
   'docs.audioConfirm.body':
-    'Her kayıt çalışma alanınıza kopyalanır ve bu sürücüde yazıya dökülür; uzun bir kayıt biraz ' +
-    'zaman alabilir. Bu sırada uygulamayı kullanmaya devam edebilirsiniz.',
+    'Her kayıt çalışma alanınıza kopyalanır ve yerel olarak yazıya dökülür; uzun bir kayıt ' +
+    'biraz zaman alabilir. Bu sırada uygulamayı kullanmaya devam edebilirsiniz.',
   'docs.deleteConfirm.title': '“{title}” silinsin mi?',
   'docs.deleteConfirm.body':
     'Bu işlem belgeyi, çıkarılan metnini ve arama dizinini çalışma alanınızdan kalıcı olarak ' +
@@ -715,18 +711,18 @@ export const tr: UiCatalog<'tr'> = {
   'docs.previewModal.hint':
     'Çıkarılan metin (salt okunur): belge araması ve yanıtlar bu metne dayanır.',
   'docs.previewModal.ocrInfo.one':
-    'Bu sürücüde tanınan metin (OCR): {count} sayfa. Tanıma sonuçları hata içerebilir.',
+    'Tanınan metin (OCR): {count} sayfa. Tanıma sonuçları hata içerebilir.',
   'docs.previewModal.ocrInfo.other':
-    'Bu sürücüde tanınan metin (OCR): {count} sayfa. Tanıma sonuçları hata içerebilir.',
+    'Tanınan metin (OCR): {count} sayfa. Tanıma sonuçları hata içerebilir.',
   'docs.previewModal.ocrInfoPhoto':
-    'Bu fotoğraftaki metin bu sürücüde tanındı (OCR). Tanıma sonuçları hata içerebilir.',
+    'Bu fotoğraftaki metin tanındı (OCR). Tanıma sonuçları hata içerebilir.',
   'docs.previewModal.ocrInfoPartial':
-    'Metin bu sürücüde tanındı (OCR). Metin bulunan sayfa: {count} / {total}. Tanıma sonuçları ' +
-    'hata içerebilir.',
+    'Metin tanındı (OCR). Metin bulunan sayfa: {count} / {total}. Tanıma sonuçları hata ' +
+    'içerebilir.',
   'docs.previewModal.ocrInfoNone.one':
-    'Metin tanıma (OCR) bu sürücüde {count} taranmış sayfayı okudu ve metin bulamadı.',
+    'Metin tanıma (OCR) {count} taranmış sayfayı okudu ve metin bulamadı.',
   'docs.previewModal.ocrInfoNone.other':
-    'Metin tanıma (OCR) bu sürücüde {count} taranmış sayfayı okudu ve metin bulamadı.',
+    'Metin tanıma (OCR) {count} taranmış sayfayı okudu ve metin bulamadı.',
   'docs.ocr.unsure.page': 'Metin tanıma bu sayfadan emin olamadı.',
   'docs.ocr.unsure.onlyRecognized': 'Metin tanıma, tanıdığı tek sayfadan emin olamadı.',
   'docs.ocr.unsure.photo': 'Metin tanıma bu fotoğraftan emin olamadı.',
@@ -744,6 +740,7 @@ export const tr: UiCatalog<'tr'> = {
   'docs.previewModal.truncated':
     'Bu belge uzun; özet belgenin başlangıcını kapsar. Geri kalanında yine arama yapılabilir ve ' +
     'sohbette soru sorulabilir.',
+  'docs.previewModal.beginningNote': 'Not: bu özet yalnızca belgenin başını kapsıyor.',
   'docs.previewModal.regenerate': 'Yeniden oluştur',
   'docs.previewModal.copy': 'Kopyala',
   'docs.previewModal.save': 'Kaydet',
@@ -1069,7 +1066,7 @@ export const tr: UiCatalog<'tr'> = {
   'models.title': 'Yapay zekâ modeli',
   'models.library.title': 'Model kitaplığı',
   'models.library.view': 'Model kitaplığı görünümü',
-  'models.library.onDrive': 'Bu sürücüde',
+  'models.library.onDrive': 'Kurulu',
   'models.library.browse': 'Modellere göz at',
   'models.library.search': 'Modellerde ara',
   'models.library.searchPlaceholder': 'Ad, aile veya varyant…',
@@ -1081,9 +1078,9 @@ export const tr: UiCatalog<'tr'> = {
   'models.library.resetFamily': 'Tüm aileler',
   'models.library.noFamilyForTask': 'Bu göreve uyan {family} modeli yok.',
   'models.library.noFamilyOnDrive.one':
-    'Bu sürücüde {family} modeli yok. “Modellere göz at” görünümünde {count} model gösteriliyor.',
+    'Kurulu {family} modeli yok. “Modellere göz at” görünümünde {count} model gösteriliyor.',
   'models.library.noFamilyOnDrive.other':
-    'Bu sürücüde {family} modeli yok. “Modellere göz at” görünümünde {count} model gösteriliyor.',
+    'Kurulu {family} modeli yok. “Modellere göz at” görünümünde {count} model gösteriliyor.',
   'models.library.chat': 'Sohbet',
   'models.library.translation': 'Çeviri',
   'models.library.images': 'Görseller',
@@ -1101,7 +1098,7 @@ export const tr: UiCatalog<'tr'> = {
   'models.library.results.other': '{count} eşleşen varyant',
   'models.library.noMatches':
     'Bu filtrelere uyan model yok. Başka bir arama deneyin veya filtreleri temizleyin.',
-  'models.library.noneInstalled': 'Bu sürücüde henüz kullanıma hazır model yok.',
+  'models.library.noneInstalled': 'Henüz kullanıma hazır model yok.',
   'models.library.onlyActive':
     'Kurulu modeliniz yukarıda gösteriliyor. Alternatifler için kataloğa göz atın.',
   'models.library.noAlternatives': 'Bu katalogda başka model yok.',
@@ -1175,7 +1172,7 @@ export const tr: UiCatalog<'tr'> = {
   'models.download.retryUnavailable':
     'Bu model artık burada indirilmek üzere sunulmuyor; bu yüzden bu sonuçtan yeniden denenemez. ' +
     'Sonucu kapatın veya modeli kitaplıkta arayın.',
-  'models.download.retryInstalled': 'Zaten bu sürücüde.',
+  'models.download.retryInstalled': 'Zaten kurulu.',
   'models.download.withdrawn':
     'Artık indirilemiyor: yayıncı tam olarak bu dosyayı kaldırdı ({reason}). Bir sürücüde zaten ' +
     'bulunan kopyalar çalışmaya devam eder ve doğrulanabilir kalır.',
@@ -1205,11 +1202,11 @@ export const tr: UiCatalog<'tr'> = {
     'Windows’ta gereken Microsoft Visual C++ Redistributable (x64) paketi eksik. Paketi kurun, ' +
     'ardından “Yeniden kontrol et” düğmesine tıklayın.',
   'models.engineProblem.filesDamaged':
-    'Motorun bu sürücüdeki bazı dosyaları eksik veya hasarlı. Sorun giderme kılavuzu, motoru ' +
-    'nasıl yeniden kuracağınızı açıklar.',
+    'Motorun bazı dosyaları eksik veya hasarlı. Sorun giderme kılavuzu, motoru nasıl yeniden ' +
+    'kuracağınızı açıklar.',
   'models.engineProblem.filesDamagedReinstall':
-    'Motorun bu sürücüdeki bazı dosyaları eksik veya hasarlı. Bu dosyaları yenileriyle ' +
-    'değiştirmek için motoru yeniden kurun.',
+    'Motorun bazı dosyaları eksik veya hasarlı. Bu dosyaları yenileriyle değiştirmek için ' +
+    'motoru yeniden kurun.',
   'models.engineProblem.pinTitle': 'Yeni yapay zekâ motorunun dosyaları hasarlı',
   'models.engineProblem.pinVoiceTitle': 'Yeni ses motorunun dosyaları hasarlı.',
   'models.engineProblem.pinKeepsWorking':
@@ -1234,9 +1231,9 @@ export const tr: UiCatalog<'tr'> = {
   'models.engineUpdate.voiceTitle': 'Ses motoru için bir güncelleme var',
   'models.engineUpdate.bothTitle': 'Yapay zekâ motoru ve ses motoru için güncellemeler var',
   'models.engineUpdate.explain':
-    'Bu sürücüdeki sürüm, bu uygulamanın beklediğinden daha eski. Güncelleme önce yeni sürümü ' +
-    'indirir; ardından dosyalar değiştirilirken modeller birkaç saniye duraklar ve seçili model ' +
-    'yeniden başlar.',
+    'Kurulu sürüm, bu uygulamanın beklediğinden daha eski. Güncelleme önce yeni sürümü indirir; ' +
+    'ardından dosyalar değiştirilirken modeller birkaç saniye duraklar ve seçili model yeniden ' +
+    'başlar.',
   'models.engineUpdate.update': 'Güncelle',
   'models.engineUpdate.done': 'Yapay zekâ motoru güncellendi.',
   'models.engineUpdate.voiceDone': 'Ses motoru güncellendi.',
@@ -1244,6 +1241,8 @@ export const tr: UiCatalog<'tr'> = {
   'models.engineProblem.blocked':
     'Windows Güvenliği motoru engelledi (Akıllı Uygulama Denetimi veya virüsten koruma ' +
     'programınız). Neler yapabileceğinizi sorun giderme kılavuzu açıklar.',
+  'models.engineProblem.processorUnsupported':
+    'AVX2 destekli bir işlemci gerekiyor. Bu bilgisayarın işlemcisi AVX2’yi desteklemiyor.',
   'models.engineProblem.demoNote':
     'O zamana kadar modeller demo modunda yanıt verir; yanıtlar simüle ediliyor.',
   'models.engineProblem.check': 'Yeniden kontrol et',
@@ -1270,7 +1269,7 @@ export const tr: UiCatalog<'tr'> = {
     'saniye duraklar.',
   'models.voiceEngine.title': 'Sesle dikte ekleyin (isteğe bağlı)',
   'models.voiceEngine.explain':
-    'Sohbet ve belge yanıtları bu sürücüde zaten çalışıyor. Ses motoru isteğe bağlıdır; yalnızca ' +
+    'Sohbet ve belge yanıtları zaten çalışıyor. Ses motoru isteğe bağlıdır; yalnızca ' +
     'mesajlarınızı mikrofonunuzla dikte etmek istiyorsanız kurun.',
   'models.voiceEngine.install': 'Ses motorunu kur',
   'models.packTools.row': 'Bilgi paketi araçları: kurulu değil',
@@ -1284,8 +1283,8 @@ export const tr: UiCatalog<'tr'> = {
   'ocr.install.confirm.title': 'OCR dosyaları indirilsin mi?',
   'ocr.install.confirm.explain':
     'Metin tanıma (OCR), taranmış PDF dosyalarını ve fotoğrafı çekilmiş sayfaları bu ' +
-    'bilgisayarda okur. Bunun için aşağıdaki dosyaların bu sürücüde olması gerekir; başka hiçbir ' +
-    'şey indirilmez ve belgeleriniz hiçbir zaman bu bilgisayardan dışarı çıkmaz.',
+    'bilgisayarda okur. Bunun için aşağıdaki dosyalar gerekir; başka hiçbir şey indirilmez ve ' +
+    'belgeleriniz hiçbir zaman bu bilgisayardan dışarı çıkmaz.',
   'ocr.install.confirm.languages': 'Dosyalar',
   'ocr.install.confirm.hint':
     'Her dosya kullanılmadan önce beklenen sağlama toplamıyla karşılaştırılır.',
@@ -1301,7 +1300,7 @@ export const tr: UiCatalog<'tr'> = {
   'ocr.install.retry': 'OCR indirmesini yeniden dene',
   'ocr.install.cancel': 'OCR indirmesini iptal et',
   'ocr.install.alreadyPresent':
-    'OCR dosyaları zaten bu sürücüde. Kullanmak için HilbertRaum’u yeniden başlatın.',
+    'OCR dosyaları zaten kurulu. Kullanmak için HilbertRaum’u yeniden başlatın.',
   'ocr.install.outcome.activated': 'Metin tanıma hazır; yeniden başlatma gerekmez.',
   'ocr.install.outcome.restartRequired':
     'OCR dosyaları yerinde. Yeni dil dosyalarını kullanmak için HilbertRaum’u yeniden başlatın.',
@@ -1377,12 +1376,11 @@ export const tr: UiCatalog<'tr'> = {
   'models.verify': 'Sağlama toplamını doğrula',
   'models.verifyAll': 'Tüm model dosyalarını kontrol et',
   'models.verifyingAll': 'Tüm model dosyaları kontrol ediliyor…',
-  'models.verifyAllTitle':
-    'Bu sürücüdeki her model dosyasını SHA-256 değerine göre yeniden kontrol eder',
+  'models.verifyAllTitle': 'Her model dosyasını SHA-256 değerine göre yeniden kontrol eder',
   'models.verifyAllHint':
-    'Her model, siz başlattığınızda kontrol edilir. Bu işlem ise bu sürücüdeki tüm model ' +
-    'dosyalarını kontrol eder; yavaş bir sürücüde birkaç dakika sürebilir. İstediğiniz zaman ' +
-    'durdurabilirsiniz; önceden kontrol edilmiş dosyalar kontrol edilmiş olarak kalır.',
+    'Her model, siz başlattığınızda kontrol edilir. Bu işlem ise tüm model dosyalarını kontrol ' +
+    'eder; yavaş bir sürücüde birkaç dakika sürebilir. İstediğiniz zaman durdurabilirsiniz; ' +
+    'önceden kontrol edilmiş dosyalar kontrol edilmiş olarak kalır.',
   'models.verifyAllStop': 'Kontrolü durdur',
   'models.verifyAllStopping': 'Durduruluyor…',
   'models.confirm.title': '{name} indirilsin mi?',
@@ -1396,7 +1394,7 @@ export const tr: UiCatalog<'tr'> = {
     'sizinle veya belgelerinizle ilgili hiçbir şey gönderilmez.',
   'models.confirm.licenseAck': 'Bu modelin lisans koşullarını okudum ve kabul ediyorum',
   'models.empty.title': 'Model manifest dosyası bulunamadı',
-  'models.empty.lineBefore': 'YAML manifest dosyalarını sürücüdeki ',
+  'models.empty.lineBefore': 'YAML manifest dosyalarını ',
   'models.empty.lineAfter': ' klasörüne ekleyin.',
   'models.section.yourModel': 'Yapay zekâ modeliniz',
   'models.section.docSearch': 'Belge arama',
@@ -1476,8 +1474,8 @@ export const tr: UiCatalog<'tr'> = {
   'settings.workspace.contextAuto':
     'Otomatik (modelin varsayılanı); Yapay zekâ modeli ekranında değiştirebilirsiniz',
   'settings.workspace.encryptedHint':
-    'Bu çalışma alanı sürücüde şifreli olarak saklanır. Yeniden şifrelemek ve kilitlemek için ' +
-    'kenar çubuğundaki “Şimdi kilitle” düğmesini kullanın; uygulamadan çıkıldığında da otomatik ' +
+    'Bu çalışma alanı şifreli olarak saklanır. Yeniden şifrelemek ve kilitlemek için kenar ' +
+    'çubuğundaki “Şimdi kilitle” düğmesini kullanın; uygulamadan çıkıldığında da otomatik ' +
     'olarak kilitlenir.',
   'settings.workspace.plaintextHint':
     'Şifrelenmemiş geliştirici çalışma alanı: veriler şifrelenmeden saklanır. Ticari varsayılan, ' +
@@ -1596,11 +1594,11 @@ export const tr: UiCatalog<'tr'> = {
     '{count} beceri klasörü okunamadı ve atlanıyor. Her klasörde geçerli bir SKILL.md dosyası ' +
     'olmalıdır.',
   'skills.reconcile.needsNewerApp.one':
-    'Bu sürücüdeki {count} beceri HilbertRaum’un daha yeni bir sürümü için yapıldı ve atlanıyor. ' +
-    'Kullanmak için güncellemeyi Ayarlar → Güncellemeler sekmesinde kurun.',
+    '{count} beceri HilbertRaum’un daha yeni bir sürümü için yapıldı ve atlanıyor. Kullanmak ' +
+    'için önce HilbertRaum’u güncelleyin (Ayarlar → Güncellemeler).',
   'skills.reconcile.needsNewerApp.other':
-    'Bu sürücüdeki {count} beceri HilbertRaum’un daha yeni bir sürümü için yapıldı ve atlanıyor. ' +
-    'Bunları kullanmak için güncellemeyi Ayarlar → Güncellemeler sekmesinde kurun.',
+    '{count} beceri HilbertRaum’un daha yeni bir sürümü için yapıldı ve atlanıyor. Bunları ' +
+    'kullanmak için önce HilbertRaum’u güncelleyin (Ayarlar → Güncellemeler).',
   'skills.empty.title': 'Henüz beceri yok',
   'skills.empty.line':
     'Beceriler, asistana belirli bir işi nasıl yapacağını öğretir. Başlamak için bir beceri ' +
@@ -1616,7 +1614,7 @@ export const tr: UiCatalog<'tr'> = {
   'skills.dup.title':
     'Kurulu başka bir beceri de bu adı kullanıyor. Aynı anda yalnızca biri etkin olabilir.',
   'skills.unavailable.chip': 'Dosyalar eksik',
-  'skills.unavailable.title': 'Bu becerinin dosyaları artık sürücüde değil.',
+  'skills.unavailable.title': 'Bu becerinin dosyaları eksik.',
   'skills.incompatible.chip': 'Yeni sürüm gerekli',
   'skills.incompatible.title':
     'Bu beceri HilbertRaum’un daha yeni bir sürümünü gerektiriyor. Kullanmak için güncellemeyi ' +
@@ -1634,8 +1632,8 @@ export const tr: UiCatalog<'tr'> = {
   'skills.export.failed': 'Bu beceri dışa aktarılamadı.',
   'skills.delete.title': 'Bu beceri silinsin mi?',
   'skills.delete.body':
-    'Bu işlem beceriyi sürücüden kaldırır. Beceriyi daha önce kullanmış sohbetler çalışmaya ' +
-    'devam eder.',
+    'Bu işlem beceriyi HilbertRaum’dan kaldırır. Beceriyi daha önce kullanmış sohbetler ' +
+    'çalışmaya devam eder.',
   'skills.delete.confirm': 'Beceriyi sil',
   'skills.delete.done': 'Beceri silindi',
   'skills.delete.failed': 'Bu beceri silinemedi.',
@@ -1831,8 +1829,7 @@ export const tr: UiCatalog<'tr'> = {
   'privacy.protection.encryptedAfter': ' modda.',
   'privacy.protection.plainBefore': 'Çalışma alanınız ',
   'privacy.protection.plainWord': 'şifrelenmemiş geliştirici modunda',
-  'privacy.protection.plainAfter':
-    '. Dosyalar geliştirme hızı için sürücüde şifrelenmeden saklanır.',
+  'privacy.protection.plainAfter': '. Dosyalar geliştirme hızı için şifrelenmeden saklanır.',
   'privacy.protection.plainWarning':
     'Şifrelenmemiş geliştirici modu ticari varsayılan değildir. Ticari sürücüler şifreli modu ' +
     'kullanır: anahtar paroladan türetilir ve hiçbir şey şifrelenmeden saklanmaz. Paylaşılan ' +
@@ -1998,6 +1995,7 @@ export const tr: UiCatalog<'tr'> = {
     'motor dosyaları, yeni bir kurulumun hemen ardından hasarlı olarak bildirildi',
   'diag.engine.reason.vcRuntimeMissing': 'Visual C++ Redistributable paketi eksik',
   'diag.engine.reason.blocked': 'Windows Güvenliği tarafından engellendi',
+  'diag.engine.reason.processorUnsupported': 'işlemcide AVX2 yok',
   'diag.accel.cpu': 'CPU',
   'diag.accel.gpuAvailable': '{name} (GPU kullanılabilir)',
   'diag.app.title': 'Uygulama ve motor',
@@ -2064,8 +2062,8 @@ export const tr: UiCatalog<'tr'> = {
   'perf.verdict.noRecommendation': 'Katalogdaki hiçbir model henüz bu bilgisayara uymuyor.',
   'perf.verdict.notChecked':
     'Hızlı bir kontrolle bellek, sürücü hızı ve bir model çalıştığında üretim hızı ölçülür.',
-  'perf.verdict.driveFast': 'Bu sürücüden modeller hızlı başlar.',
-  'perf.verdict.driveSlow': 'Bu sürücüden modeller yavaş başlar.',
+  'perf.verdict.driveFast': 'Modeller hızlı başlar.',
+  'perf.verdict.driveSlow': 'Modeller yavaş başlar.',
   'perf.tile.speed': 'Hız',
   'perf.tile.speed.unit': 'tok/s',
   'perf.tile.speed.sub': '{model} ile ölçüldü ({when})',
@@ -2153,7 +2151,7 @@ export const tr: UiCatalog<'tr'> = {
   'perf.models.device.processor': 'işlemci',
   'perf.models.loaded': 'şu an yüklü',
   'perf.models.notLoaded': 'yüklü değil',
-  'perf.models.notOnDrive': 'bu sürücüde yok',
+  'perf.models.notOnDrive': 'kurulu değil',
   'perf.models.damaged': 'dosya denetiminden geçemedi',
   'perf.models.noChecksum': 'kayıtlı sağlama toplamı yok',
   'perf.models.lifetime.session': 'yüklü kalır',
@@ -2219,8 +2217,7 @@ export const tr: UiCatalog<'tr'> = {
   'perf.startAndMeasure': 'Başlat ve ölç: {model}',
   'perf.contextSize': 'Bağlam boyutunu değiştir',
   'perf.copy': 'Raporu kopyala',
-  'perf.autoNote':
-    'İlk seferde ve bu sürücü farklı bir bilgisayara her takıldığında kendiliğinden çalışır.',
+  'perf.autoNote': 'Her bilgisayarda ilk seferde kendiliğinden çalışır.',
   'perf.failed': 'Kontrol tamamlanamadı: {error}',
   'perf.loadFailed': 'En güncel değerler okunamadı: {error}',
   'perf.retry': 'Yeniden dene',
@@ -2243,7 +2240,7 @@ export const tr: UiCatalog<'tr'> = {
   'perf.observed.answer': 'Son yanıt: {tps}\u00A0tok/s, ilk token: {ttft}\u00A0s',
   'perf.observed.answerSub': '{model}, {when}, {tokens} token',
   'perf.observed.load': 'Model başlatma: {seconds}\u00A0s',
-  'perf.observed.loadSub': '{model}, bu sürücüden okunan: {gb}\u00A0GB ({mbps}\u00A0MB/s)',
+  'perf.observed.loadSub': '{model}, okunan: {gb}\u00A0GB ({mbps}\u00A0MB/s)',
   'perf.observed.check': 'Dosya kontrolü: {seconds}\u00A0s',
   'perf.observed.checkSub': 'Tam dosya kontrolü: {model} ({when}), okunan: {gb}\u00A0GB',
   'perf.observed.oncePerModel': 'Model başına bir kez',
@@ -2307,7 +2304,7 @@ export const tr: UiCatalog<'tr'> = {
   'diag.paths.writable': 'Yazılabilir',
   'diag.paths.no': 'Hayır',
   'diag.paths.loadFailed':
-    'Sürücü ve çalışma alanı ayrıntıları henüz yüklenemedi. Bu sekmeyi yeniden açmayı deneyin.',
+    'Klasör ve çalışma alanı ayrıntıları henüz yüklenemedi. Bu sekmeyi yeniden açmayı deneyin.',
   'diag.activity.title': 'Etkinlik',
   'diag.activity.hint':
     'Uygulamanın yaptıklarının yerel kaydı: model başlatmalar, indirmeler, belge içe ' +
@@ -3240,10 +3237,10 @@ export const tr: UiCatalog<'tr'> = {
   'updates.after.models.redownloadNoSize':
     '{name} modelinin güncellemeden sonra yeniden indirilmesi gerekiyor (internet erişimi gerekir).',
   'updates.after.models.redownloadHint':
-    'Yeniden indirilmesi gereken bir model, HilbertRaum’un bu sürümünde bu sürücüdekilerden farklı ' +
-    'dosyalara ihtiyaç duyar ve bu dosyalar indirilene kadar kullanılamaz. Bunları Yapay zekâ modeli ' +
-    'ekranında indirebilirsiniz: “Bu sürücüde” görünümünde modelin yanında veya model orada ' +
-    'listelenmiyorsa “Modellere göz at” görünümünde.',
+    'Yeniden indirilmesi gereken bir model, HilbertRaum’un bu sürümünde bu sürücüdekilerden ' +
+    'farklı dosyalara ihtiyaç duyar ve bu dosyalar indirilene kadar kullanılamaz. Bunları Yapay ' +
+    'zekâ modeli ekranında indirebilirsiniz: “Kurulu” görünümünde modelin yanında veya model ' +
+    'orada listelenmiyorsa “Modellere göz at” görünümünde.',
   'updates.after.models.withdrawn':
     '{name} modeli artık indirilemiyor. Bu sürücüdeki kopya çalışmaya devam ediyor.',
   'updates.after.models.shadowed':
@@ -3350,6 +3347,11 @@ export const tr: UiCatalog<'tr'> = {
     'bir kişi de yazmış olabilir: HilbertRaum bu satırlardan, bu bilgisayarın kullanıcı adları ve ' +
     'klasörleri arasından tanıdıklarını elinden geldiğince kaldırır, ancak bir yolun parçaları, bir ' +
     'dosya adı veya bir ad kalabilir.',
+  'updates.support.what@computer':
+    'Ayrıntılar İngilizce düz metindir: bunları kopyaladığınız mesajın referans kodu (varsa) ve ' +
+    'HilbertRaum’un ve bu bilgisayarın sisteminin sürümleri. Hiçbir dosya yolu, kullanıcı adı ' +
+    'veya bilgisayar adı içermezler; belgelerinizin, sohbetlerinizin veya parolalarınızın ' +
+    'hiçbirini de içermezler.',
   'updates.support.contact': 'Bunları desteğe göndereceğiniz bir mesaja yapıştırın: {contact}',
   // ---- Main-process strings (Phase 41, i18n record §3.3 two-rule boundary) --------------
   'main.ingest.pdfScanDetected': 'Bu PDF bir tarama gibi görünüyor; henüz okunabilir metni yok.',
@@ -3391,14 +3393,16 @@ export const tr: UiCatalog<'tr'> = {
     'Arama modelinde bir sorun oluştu; bu yüzden bu belge dizinlenemedi. Yeniden deneyin.',
   'main.ingest.imageNeedsOcr':
     'Fotoğraf içe aktarma için metin tanıma (OCR) dosyaları gerekir; bu dosyalar bu sürücüde yok.',
+  'main.ingest.imageNeedsOcr@computer':
+    'Fotoğraf içe aktarma için metin tanıma (OCR) dosyaları gerekir; bu dosyalar kurulu değil.',
   'main.ingest.imageNoText':
     'Bu fotoğrafta okunabilir metin bulunamadı. Sayfanın daha net ve daha yakından çekilmiş bir ' +
     'fotoğrafını deneyin.',
   'main.ingest.imageOcrFailed':
     'Bu fotoğraf okunamadı. Yeniden denemek için fotoğrafı yeniden dizinleyin.',
   'main.ingest.imageOcrUnavailable':
-    'Metin tanıma (OCR) bu sürümde çalışamadı; bu yüzden bu fotoğraf okunabilir metin olmadan ' +
-    'saklandı. OCR kullanılabilir olduğunda fotoğrafı yeniden dizinleyin.',
+    'Metin tanıma (OCR) başlatılamadı; bu yüzden bu fotoğraf okunabilir metin olmadan ' +
+    'saklandı. OCR kullanılabilir olduğunda yeniden deneyin.',
   'main.ingest.sourceMissing': 'Kaynak dosya sürücüde bulunamadı.',
   'main.ingest.interrupted':
     'Belgenin işlenmesi tamamlanmadan yarıda kesildi. Yeniden denemek için belgeyi yeniden ' +
@@ -3436,6 +3440,9 @@ export const tr: UiCatalog<'tr'> = {
     'Sürücü hızı ölçülemedi; bu yüzden öneride yalnızca RAM ve CPU dikkate alınıyor.',
   'main.benchmark.warnSlowDrive':
     'Bu sürücü görece yavaş. Modeller yine de çalışır, ancak yüklenmeleri daha uzun sürebilir.',
+  'main.benchmark.warnSlowDrive@computer':
+    'Bu bilgisayar dosyaları görece yavaş okuyor. Modeller yine de çalışır, ancak yüklenmeleri ' +
+    'daha uzun sürebilir.',
   'main.benchmark.warnSpeedSkipped':
     'Model başka bir işle meşgul olduğu için metin üretim hızı bu kez ölçülmedi. Aşağıdaki ' +
     'profil yalnızca RAM, CPU ve sürücü hızına dayanıyor; tam bir ölçüm için modeli başka hiçbir ' +
@@ -3443,6 +3450,9 @@ export const tr: UiCatalog<'tr'> = {
   'main.benchmark.warnSlowRead':
     'Bu sürücüden okuma hızı yaklaşık {mbps}\u00A0MB/s olarak ölçüldü. Bir model başlatılırken ' +
     'dosyasının tamamı bu hızla okunur; bu yüzden bu sürücüde model başlatma yavaş olacak.',
+  'main.benchmark.warnSlowRead@computer':
+    'Bu bilgisayarda dosya okuma hızı yaklaşık {mbps}\u00A0MB/s olarak ölçüldü. Bir model ' +
+    'başlatılırken dosyasının tamamı bu hızla okunur; bu yüzden model başlatma yavaş olacak.',
   'main.benchmark.warnVeryLowTokens':
     'Yüklü modelle ({model}) metin üretimi çok yavaştı; bu yüzden atanan profil bir düzey ' +
     'düşürüldü. Bu model önerilen modelden büyükse önerilen modeli başlatın ve hız testini ' +
@@ -3630,8 +3640,8 @@ export const tr: UiCatalog<'tr'> = {
     'Çalışan bir yapay zekâ modeli yok. Yapay zekâ modeli ekranını açıp önce bir model başlatın.',
   'main.modelStarting': 'Yapay zekâ modeli başlatılıyor. Birazdan yeniden deneyin.',
   'main.translation.noModel':
-    'Çeviri için çeviri modeli gerekir; bu model bu sürücüde kurulu değil. Modeli Yapay zekâ ' +
-    'modeli ekranında indirebilirsiniz.',
+    'Çeviri için çeviri modeli gerekir; bu model kurulu değil. Modeli Yapay zekâ modeli ' +
+    'ekranında indirebilirsiniz.',
   'main.translation.startFailed':
     'Çeviri modeli başlatılamadı; cihazda boş bellek azalmış olabilir. Diğer uygulamaları ' +
     'kapatın veya HilbertRaum’u yeniden başlatın, ardından yeniden deneyin.',
@@ -3712,19 +3722,17 @@ export const tr: UiCatalog<'tr'> = {
     'Bu belgenin kayıtlı kopyası okunamadı. Belgeyi yeniden içe aktarın, ardından yeniden ' +
     'deneyin.',
   'main.task.needsOcr':
-    'Metin tanıma için OCR dosyaları gerekir; bu dosyalar bu sürücüde yok. Dosyaları taranmış ' +
+    'Metin tanıma için OCR dosyaları gerekir; bu dosyalar kurulu değil. Dosyaları taranmış ' +
     'belgedeki veya Yapay zekâ modeli ekranındaki “OCR dosyalarını indir” düğmesiyle indirin ya ' +
     'da sürücüyü kendiniz kurduysanız “fetch-runtime --family ocr” komutuyla ekleyin.',
-  'main.task.ocrUnavailable':
-    'Metin tanıma (OCR) bu sürümde kullanılamıyor: OCR dosyaları bu sürücüde, ancak tanıma ' +
-    'motoru başlatılamadı.',
+  'main.task.ocrUnavailable': 'Metin tanıma (OCR) başlatılamadı.',
   'main.task.ocrNotAScan':
     'Bu yolla yalnızca tarama olarak algılanan veya taranmış sayfalar içeren bir PDF aranabilir ' +
     'yapılabilir.',
   'main.task.ocrNoText':
     'Bu taramada okunabilir metin bulunamadı. Sayfalar boş veya çok bulanık olabilir.',
   'main.task.ocrFailed':
-    'Bu tarama okunamadı. Belgenin hâlâ sürücüde olduğundan emin olun, ardından yeniden deneyin.',
+    'Bu tarama okunamadı. Yeniden deneyin; yine okunamazsa belgeyi yeniden içe aktarın.',
   'main.task.documentBusyIngesting':
     'Bu belge hâlâ içe aktarılıyor veya yeniden dizinleniyor. Bu işlemin bitmesini bekleyin, ' +
     'ardından yeniden deneyin.',
@@ -3744,7 +3752,7 @@ export const tr: UiCatalog<'tr'> = {
   'main.download.noSource': '“{modelId}” modelinin manifest dosyasında indirme kaynağı yok.',
   'main.download.sourceWithdrawn':
     '“{modelId}” modelinin yayıncısı tam olarak bu dosyayı kaldırdı; bu yüzden dosya artık ' +
-    'indirilemiyor ({reason}). Bu sürücüde zaten bulunan modeller çalışmaya devam eder.',
+    'indirilemiyor ({reason}). Zaten kurulu olan modeller çalışmaya devam eder.',
   'main.download.alreadyVerified': 'Bu model zaten indirildi ve doğrulandı.',
   'main.download.presentUnverified':
     'Bu modelin dosyası zaten mevcut. Manifest dosyasında henüz gerçek bir sağlama toplamı yok; ' +
@@ -3813,10 +3821,10 @@ export const tr: UiCatalog<'tr'> = {
     'geçerli sorunun yanıtlanmasını bekleyin, ardından yeniden deneyin. Bu bildirim kaybolmazsa ' +
     'uygulamayı yeniden başlatın.',
   'main.engine.badRequest': 'Motor kurulum isteği anlaşılamadı. Yeniden deneyin.',
-  'main.engine.nothingToRepair': 'Onarılacak bir şey yok: bu sürücüdeki motorda hasar bulunmadı.',
+  'main.engine.nothingToRepair': 'Onarılacak bir şey yok: motorda hasar bulunmadı.',
   'main.engine.nothingToUpdate':
-    'Güncellenecek bir şey yok: bu sürücüdeki motorlar zaten bu uygulamanın kullandığı sürümde ' +
-    'veya daha yeni.',
+    'Güncellenecek bir şey yok: kurulu motorlar zaten bu uygulamanın kullandığı sürümde veya ' +
+    'daha yeni.',
   'main.engine.updateBusy':
     'Yapay zekâ motoru şu anda kullanımda (bir yanıt, içe aktarma, çeviri veya belge görevi ' +
     'sürüyor). Bu işlem bittiğinde güncellemeyi yeniden deneyin.',
@@ -3839,12 +3847,15 @@ export const tr: UiCatalog<'tr'> = {
     'kullandığı dosyaları içeriyor; bu yüzden hiçbir şey indirilmedi. Dosyaları bunun yerine ' +
     'sürücü kurulum betikleriyle ekleyin (“fetch-runtime --family ocr”).',
   'main.ocr.alreadyInstalled':
-    'OCR dosyaları zaten bu sürücüde. Metin tanıma hâlâ sunulmuyorsa HilbertRaum’u yeniden ' +
-    'başlatın.',
+    'OCR dosyaları zaten kurulu. Metin tanıma hâlâ sunulmuyorsa HilbertRaum’u yeniden başlatın.',
   'main.ocr.unsafeFolder':
     'Bu sürücüdeki “ocr” klasörü sıradan bir klasör değil (başka bir konuma yönlendiriyor ' +
     'olabilir); bu yüzden hiçbir şey yazılmadı. Bunu “ocr” adlı sıradan bir klasörle değiştirin, ' +
     'ardından yeniden deneyin.',
+  'main.ocr.unsafeFolder@computer':
+    'HilbertRaum’un veri klasöründeki “ocr” klasörü sıradan bir klasör değil (başka bir konuma ' +
+    'yönlendiriyor olabilir); bu yüzden hiçbir şey yazılmadı. Bunu “ocr” adlı sıradan bir ' +
+    'klasörle değiştirin, ardından yeniden deneyin.',
   'main.ocr.writeFailed':
     'OCR dosyaları bu sürücüye kaydedilemedi. Sürücünün dolu veya yazmaya karşı korumalı ' +
     'olmadığını kontrol edin, ardından yeniden deneyin.',
@@ -3854,12 +3865,15 @@ export const tr: UiCatalog<'tr'> = {
   'main.ocr.downloadFailed':
     'OCR dosyaları indirilemedi. İnternet bağlantısını kontrol edin, ardından yeniden deneyin.',
   'main.ocr.checksumMismatch':
-    'İndirilen bir OCR dosyası beklenen sağlama toplamıyla eşleşmediği için atıldı; bu sürücüde ' +
-    'zaten bulunan dosyalar değiştirilmedi. Yeniden deneyin.',
+    'İndirilen bir OCR dosyası beklenen sağlama toplamıyla eşleşmediği için atıldı; zaten ' +
+    'kurulu olan dosyalar değiştirilmedi. Yeniden deneyin.',
   'main.ocr.readFailed':
     'Bu sürücüde zaten bulunan OCR dosyaları okunamadı: sürücü çıkarılmış olabilir veya ' +
     'dosyaları başka bir program kullanıyor olabilir. Sürücüyü kontrol edin, ardından yeniden ' +
     'deneyin.',
+  'main.ocr.readFailed@computer':
+    'Bu bilgisayarda zaten bulunan OCR dosyaları okunamadı: dosyaları başka bir program ' +
+    'kullanıyor olabilir. Birazdan yeniden deneyin.',
   'main.ocr.unknownJob':
     'Bu OCR indirmesi artık izlenmiyor. Dosyalar hâlâ eksikse indirmeyi yeniden başlatın.',
   'main.docs.locked': 'Çalışma alanı kilitli. Belgeleri yönetmek için kilidini açın.',
@@ -3880,12 +3894,12 @@ export const tr: UiCatalog<'tr'> = {
     'Belge dosyası artık sürücüde değil. Dışa aktarmak için belgeyi yeniden içe aktarın.',
   'main.docs.exportOriginalChanged':
     'Bu dosyanın yalnızca size ait kopyası hâlâ mevcut ve bu kopya içe aktarıldığından beri ' +
-    'değişti; yani artık özgün dosya değil. Bunun yerine çıkarılan metni dışa aktarın.',
+    'değişti; yani artık özgün dosya değil ve dışa aktarılmadı.',
   'main.docs.noStoredTranscript':
     'Bu kayıt için henüz saklanmış bir transkript yok. Yeniden yazıya dökmek için kaydı yeniden ' +
     'dizinleyin.',
-  'main.models.noManifests': 'Bu sürücüde model listesi bulunamadı: model-manifests klasörü eksik.',
-  'main.models.unknown': 'Bu model artık bu sürücünün model listesinde yok.',
+  'main.models.noManifests': 'Model listesi bulunamadı: model-manifests klasörü eksik.',
+  'main.models.unknown': 'Bu model artık model listesinde yok.',
   'main.models.activeUnavailable':
     '{model} modeli HilbertRaum’un bu sürümünde kullanılamıyor, bu yüzden başlatılmadı. Yapay zekâ ' +
     'modeli ekranında başka bir model seçin.',
@@ -3893,7 +3907,9 @@ export const tr: UiCatalog<'tr'> = {
   'main.models.startDamaged':
     '“{name}” modeli dosya denetiminden geçemediği için başlatılmadı. Yapay zekâ modeli ekranından ' +
     'yeniden indirin.',
-  'main.models.startMissing': '“{name}” modeli başlatılamıyor: model dosyası henüz bu sürücüde yok.',
+  'main.models.startMissing': '“{name}” modeli başlatılamıyor: model dosyası henüz kurulu değil.',
+  'main.models.fileHeld':
+    'Yapay zekâ modelinin dosyası şu anda okunamadı. Başka bir program onu kullanıyor olabilir (örneğin bir virüs taraması veya yedekleme). Bir dakika sonra yeniden deneyin.',
   'main.models.startNeedsRam':
     '“{name}” modeli için en az {min}\u00A0GB RAM gerekir (bu bilgisayarda yaklaşık {ram}\u00A0GB ' +
     'var). Daha küçük bir model seçin: kalite yine çok iyi olur.',
@@ -3923,8 +3939,8 @@ export const tr: UiCatalog<'tr'> = {
     'için mikrofon izninin verildiğini kontrol edin, ardından yeniden deneyin.',
   'main.dictation.tooShort': 'Kayıt, konuşma içeremeyecek kadar kısaydı; yeniden deneyin.',
   'main.dictation.unavailable':
-    'Sesle dikte bu sürücüde henüz kullanılamıyor; neyin eksik olduğunu Yapay zekâ modeli ' +
-    'ekranında görebilirsiniz.',
+    'Sesle dikte henüz kullanılamıyor; neyin eksik olduğunu Yapay zekâ modeli ekranında ' +
+    'görebilirsiniz.',
   'main.dictation.failed': 'Bu kayıt yazıya dökülemedi; yeniden deneyin.',
   'main.dictation.tooLong':
     'Bu kayıt dikte için fazla uzun. Uzun kayıtlar için ses dosyasını bunun yerine belge olarak ' +
@@ -4166,25 +4182,32 @@ export const tr: UiCatalog<'tr'> = {
     'Sohbetin yanıt verirken kullanabileceği çevrimdışı başvuru arşivleri (ZIM dosyaları; ' +
     'örneğin çevrimdışı bir Wikipedia). Dosyalar bulundukları yerde kullanılır ve hiçbir zaman ' +
     'kopyalanmaz: dosyaları sürücüdeki zim klasörüne koyun veya buradan ekleyin.',
+  'packs.lead@computer':
+    'Sohbetin yanıt verirken kullanabileceği çevrimdışı başvuru arşivleri (ZIM dosyaları; ' +
+    'örneğin çevrimdışı bir Wikipedia). Dosyalar bulundukları yerde kullanılır ve hiçbir zaman ' +
+    'kopyalanmaz: dosyaları buradan ekleyin.',
   'packs.summary.count.one': '{count} paket',
   'packs.summary.count.other': '{count} paket',
   'packs.summary.enabled.one': '{count} etkin',
   'packs.summary.enabled.other': '{count} etkin',
-  'packs.summary.size': 'bu sürücüde {size}',
+  'packs.summary.size': 'toplam {size}',
   'packs.loading': 'Paketler yükleniyor…',
-  'packs.refreshing': 'Sürücüde paketler aranıyor…',
+  'packs.refreshing': 'Paketler aranıyor…',
   'packs.emptyTitle': 'Henüz bilgi paketi yok',
   'packs.emptyLine':
     'Tek dosyalık bir .zim arşivini library.kiwix.org adresinden indirin, ardından buradan ' +
     'ekleyin veya sürücüdeki zim klasörüne kopyalayın.',
+  'packs.emptyLine@computer':
+    'Tek dosyalık bir .zim arşivini library.kiwix.org adresinden indirin, ardından buradan ' +
+    'ekleyin.',
   'packs.copyLibrary': 'Kiwix kitaplığının adresini kopyala',
   'packs.copiedToast': 'library.kiwix.org kopyalandı',
   'packs.copyFailed': 'Kopyalanamadı; adres: library.kiwix.org',
   'packs.setup.title': 'Tek seferlik kurulum: bilgi paketi araçları',
   'packs.toolsMissing':
-    'Bu sürücüde kiwix-tools programları kurulu değil; bu yüzden paket eklenemez ve paketlerde ' +
-    'arama yapılamaz. Kurulum adımı için sorun giderme kılavuzundaki “The panel says kiwix-tools ' +
-    'are missing” başlığına bakın.',
+    'Gerekli kiwix-tools programları kurulu değil; bu yüzden paket eklenemez ve paketlerde ' +
+    'arama yapılamaz. Kurulum adımı için sorun giderme kılavuzundaki “The panel says ' +
+    'kiwix-tools are missing” başlığına bakın.',
   'packs.tools.install': 'Bilgi paketi araçlarını kur…',
   'packs.tools.confirm.title': 'Bilgi paketi araçları kurulsun mu?',
   'packs.tools.confirm.explain':
@@ -4208,9 +4231,9 @@ export const tr: UiCatalog<'tr'> = {
   'packs.addPartial': 'Eklenemeyen arşiv: {failed} / {total}.',
   'packs.addFailed.notAZim': 'Seçilen dosya okunabilir bir ZIM arşivi değil.',
   'packs.addFailed.toolsMissing':
-    'Bu sürücüde kiwix-tools programları kurulu değil; bu yüzden paket eklenemez ve paketlerde ' +
-    'arama yapılamaz. Kurulum adımı için sorun giderme kılavuzundaki “The panel says kiwix-tools ' +
-    'are missing” başlığına bakın.',
+    'Gerekli kiwix-tools programları kurulu değil; bu yüzden paket eklenemez ve paketlerde ' +
+    'arama yapılamaz. Kurulum adımı için sorun giderme kılavuzundaki “The panel says ' +
+    'kiwix-tools are missing” başlığına bakın.',
   'packs.addFailed.manager':
     'Arşiv kiwix-manage tarafından okunamadı. Dosyanın eksiksiz olduğunu kontrol edip yeniden ' +
     'deneyin.',
@@ -4218,6 +4241,11 @@ export const tr: UiCatalog<'tr'> = {
     'Windows’ta kiwix-manage bu arşivi okuyamıyor, çünkü dosyanın adı veya klasörü bir umlaut, ' +
     'aksanlı bir harf ya da başka bir ASCII dışı karakter (ç, ğ, ı, ş gibi) içeriyor. Dosyayı bu ' +
     'tür karakterler içermeyen bir adla sürücünün zim/ klasörüne kopyalayın ve yeniden ekleyin.',
+  'packs.addFailed.pathUnsupported@computer':
+    'Windows’ta kiwix-manage bu arşivi okuyamıyor, çünkü dosyanın adı veya klasörü bir umlaut, ' +
+    'aksanlı bir harf ya da başka bir ASCII dışı karakter (ç, ğ, ı, ş gibi) içeriyor. Dosyayı, ' +
+    'klasör adlarında ve dosya adında bu tür karakterler bulunmayan bir konuma kopyalayın ve ' +
+    'yeniden ekleyin.',
   'packs.addFailed.newerFormat':
     'Bu arşiv, HilbertRaum’un bu sürümünün okuyabildiğinden daha yeni bir ZIM biçimi kullanıyor; bu ' +
     'yüzden eklenmedi. Belki HilbertRaum’un daha yeni bir sürümü onu ekleyebilir.',
@@ -4274,7 +4302,7 @@ export const tr: UiCatalog<'tr'> = {
     'Henüz okunamayan bir dosya yanıtlara hiçbir şey katmaz. Nedenini ve ne yapmanız gerektiğini ' +
     'Belgeler ekranında görebilirsiniz.',
   'chat.scope.noProjects': 'Henüz proje yok',
-  'chat.scope.noPacks': 'Bu sürücüde henüz bilgi paketi yok.',
+  'chat.scope.noPacks': 'Henüz bilgi paketi yok.',
   'chat.scope.addPacks': 'Paket ekle…',
   'chat.scope.archivedFallback': 'Bu proje arşivlendi; yanıtlar Kitaplığınızdan geliyor.',
   'chat.scope.answeringFrom': 'Yanıt kaynağı: {source}',
@@ -4302,8 +4330,8 @@ export const tr: UiCatalog<'tr'> = {
     'katılır; yeniden eklemeniz gerekmez.',
   'chat.attach.photoNeedsOcr':
     '{name} bir sayfanın fotoğrafı; okunması için OCR dosyaları gerekiyor ve bu dosyalar henüz ' +
-    'bu sürücüde yok. Belgeler ekranında “OCR dosyalarını indir” düğmesini, ardından bu dosya ' +
-    'için “Yeniden dene” düğmesini kullanın. Dosya ardından bu sohbete kendiliğinden katılır; ' +
+    'kurulu değil. Belgeler ekranında “OCR dosyalarını indir” düğmesini, ardından bu dosya için ' +
+    '“Yeniden dene” düğmesini kullanın. Dosya ardından bu sohbete kendiliğinden katılır; ' +
     'yeniden eklemeniz gerekmez.',
   'chat.attach.goToDocuments': 'Belgeler ekranına git',
   // ---- Images — "Ask about an image" (image-understanding §5/§11, Phase V3) ----
@@ -4311,12 +4339,11 @@ export const tr: UiCatalog<'tr'> = {
   'images.empty.body':
     'Bir ekran görüntüsü, grafik, form, fiş veya fotoğraf hakkında soru sorun. Her şey yerelde ' +
     'kalır.',
-  'images.avail.noModel': 'Görsel anlama için bu sürücüde yerel bir görsel modeli gerekir.',
+  'images.avail.noModel': 'Görsel anlama için yerel bir görsel modeli gerekir.',
   'images.avail.noRuntime': 'Görsel anlama için önce yapay zekâ motorunun kurulması gerekir.',
-  'images.avail.incompatible':
-    'Bu sürücüdeki görsel modeli daha yeni bir yapay zekâ motoru gerektiriyor.',
+  'images.avail.incompatible': 'Kurulu görsel modeli daha yeni bir yapay zekâ motoru gerektiriyor.',
   'images.avail.damaged':
-    'Bu sürücüdeki görsel modeli dosya denetiminden geçemedi. Yapay zekâ modeli ekranından yeniden ' +
+    'Kurulu görsel modeli dosya denetiminden geçemedi. Yapay zekâ modeli ekranından yeniden ' +
     'indirin.',
   'images.avail.cta': 'Yapay zekâ modeli ekranına git',
   'images.avail.ocrPointer':
@@ -4426,7 +4453,7 @@ export const tr: UiCatalog<'tr'> = {
     'Metni yazın veya yapıştırın, dilleri seçin ve yerel olarak çevirin. Hiçbir şey bu ' +
     'bilgisayardan dışarı çıkmaz.',
   'translate.starting': 'Çeviri modeli hazırlanıyor…',
-  'translate.avail.noModel': 'Çeviri için bu sürücüde çeviri modeli gerekir.',
+  'translate.avail.noModel': 'Çeviri için çeviri modeli gerekir.',
   'translate.avail.hint':
     'Modeli Yapay zekâ modeli ekranında bir kez indirin; sonrasında çeviri tamamen çevrimdışı ' +
     'çalışır.',
@@ -4578,6 +4605,12 @@ export const tr: UiCatalog<'tr'> = {
   'review.evidence.captionWholeDoc':
     'Bu yanıt, belgenin tamamının analiziyle elde edildi. Gösterilen bölümler köken bilgisidir; ' +
     'cümle düzeyinde kaynak atfı yok.',
+  'review.evidence.captionBeginning':
+    'Bu yanıt yalnızca belgenin başını kapsıyor. Gösterilen bölümler köken bilgisidir; cümle ' +
+    'düzeyinde kaynak atfı yok. Aralarında bu yanıtın kapsamadığı bölümler de olabilir.',
+  'review.evidence.captionBeginningSeveral':
+    'Bu yanıt belgelerin tümünü tam olarak kapsamıyor. Gösterilen bölümler köken bilgisidir; ' +
+    'cümle düzeyinde kaynak atfı yok. Aralarında bu yanıtın kapsamadığı bölümler de olabilir.',
   'review.evidence.captionStructured':
     'Bu yanıt, yerel olarak çıkarılan verileri kullandı. Verilerin çıkarıldığı kaynak metin ' +
     'bölümleri aşağıda gösteriliyor.',
@@ -4597,6 +4630,7 @@ export const tr: UiCatalog<'tr'> = {
   'review.evidence.linkingItem': 'İnceleme maddesi {n} için dayanaklar bağlanıyor',
   'review.source.kind.direct_excerpt': 'Doğrudan alıntı',
   'review.source.kind.whole_document_provenance': 'Belgenin tamamının analizine dayanan köken',
+  'review.source.kind.document_section': 'Belge bölümü',
   'review.source.kind.structured_record': 'Çıkarılan kayıt',
   'review.source.unresolved': 'Kaynağın kimliği belirlenemedi',
   'review.source.archive':
@@ -4641,6 +4675,7 @@ export const tr: UiCatalog<'tr'> = {
   'review.item.aria': 'İnceleme maddesi {n}',
   'review.item.noMarker': 'Bu metinde doğrudan kaynak atfı yok',
   'review.item.wholeDocDerived': 'Belgenin tamamının analiziyle elde edildi',
+  'review.item.sectionsDerived': 'Belge bölümlerinden elde edildi',
   'review.item.noteLabel': 'Not',
   'review.item.notePlaceholder': 'Not ekleyin (isteğe bağlı)',
   'review.item.viewEvidence': 'Dayanakları göster',

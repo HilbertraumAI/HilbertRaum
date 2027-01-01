@@ -173,8 +173,8 @@ blocks you.
 
 ## 5. Pick and start a model
 
-1. Open **AI Model**. Your current model stays at the top. The **Model library** below defaults
-   to **On this drive** when models are installed; **Browse models** shows the full catalog of
+1. Open **AI Model**. Your current model stays at the top. The **Model library** below opens
+   on **Installed** once you have a model; **Browse models** shows the full catalog of
    alternatives, including downloads. Search by name, family, or exact variant, and filter by
    task or family. The family list only ever offers families the current view and task can
    show; a family that stops applying after you switch view or task stays selected and marked
@@ -199,7 +199,7 @@ blocks you.
    - **Needs ≥N GB RAM** — this computer has less memory than the model's minimum, so it
      can't be selected or started here. Pick a smaller model — quality stays great.
    - **Can't verify** — a required file is present but its checksum didn't match. The model stays listed
-     under **On this drive** with its **Download** action, so you can repair it without hunting
+     under **Installed** with its **Download** action, so you can repair it without hunting
      through the catalog; if it is one of several variants of the same model, that group opens
      automatically so the damaged version is visible straight away. (If the publisher has since
      withdrawn the file, the row explains that instead of offering a download.)
@@ -349,7 +349,7 @@ hardware check the app already runs when you first set up, and turns the numbers
 you can read at a glance instead of a raw table.
 
 **The verdict and four tiles.** One sentence at the top sums up how your model does here — for
-example *"Runs Qwen3.5 9B at about 24 tokens per second. Model starts from this drive are
+example *"Runs Qwen3.5 9B at about 24 tokens per second. Model starts are
 fast."* — and four tiles below it each carry a rating word, never just a colour:
 
 - **Speed** — tokens per second, with the model and date it was measured. A reading counted from
@@ -374,7 +374,7 @@ message, and always says which computer it describes, so a report copied on a di
 is never mistaken for this one's.
 
 **Your model.** A row under the tiles about the model you actually have selected. If that model's
-files are not on this drive, the row says **not on this drive** and makes no estimate. Before its
+files are not on this drive, the row says **not installed** and makes no estimate. Before its
 first start on this computer it is an estimate from the file size alone, and the note says the
 context cache is measured once the model starts. After a start, with the context size and
 graphics setting you currently have, the row switches to what actually happened: on the graphics
@@ -396,7 +396,7 @@ the model you are chatting with, so its row can say either "graphics card" or "p
 depending on this computer and what else is loaded — never "by design". A row reads **loaded**
 only once that service is actually running and ready, not while it is still starting. A model
 that is not on this drive keeps its row, so you can see what it would take before you download
-it, and reads **not on this drive** instead. A model on this drive that the app won't start reads
+it, and reads **not installed** instead. A model on this drive that the app won't start reads
 **failed its file check** (Check all model files found its file damaged) or **no checksum on
 record** (see the AI Model screen's **No checksum**) instead of **not loaded**. Below the rows: a
 card line for chat and translation (what each is resident on the graphics card for, against its
@@ -417,7 +417,8 @@ as you use the app — an app restart clears them, but the read speeds behind th
 file-check rows are also kept with the Drive tile above, so that part of what you just did is not
 lost when the session ends.
 
-**Other computers this drive has been used on.** Every other computer this drive has visited,
+**Other computers this drive has been used on.** This part is there only when your data is on a
+drive, not when it is on the computer. It lists every other computer this drive has visited,
 newest first, each with its own speed, model, hardware and date, and the same rating pills you
 see above (**Slow drive** below 100 MB/s; **Approximate** wherever the speed reading was not the
 model's own timing).
@@ -623,7 +624,7 @@ search model than the one currently active, and takes a moment per file.
 scanner's output) has no readable text, so the app tells you honestly: *"This PDF looks
 like a scan — it has no readable text yet."* If your drive has the OCR files, the row
 offers a **Make searchable (OCR)** button right on the row. If it says the OCR files are
-*not on this drive*, the row offers **Download OCR files** instead: a short confirmation shows
+*not installed*, the row offers **Download OCR files** instead: a short confirmation shows
 the files (German, English and the page-orientation data, about 8.6 MB together, Apache-2.0) and
 where they come from, and once they are downloaded and checked, text recognition starts working
 **without a restart** — the row then offers **Make searchable (OCR)**. (The same download is on
@@ -637,7 +638,7 @@ per-page progress and a Cancel button; the last step reads *"Finishing — makin
 searchable…"* while the recognized text is indexed. Closing the window while the pages are read asks
 first (§12). When it finishes, the document is a normal
 searchable document; answers cite it **by page**, and **Preview** shows the recognized text per
-page with a *"Text recognized on this drive (OCR)"* note that counts the pages on which text was
+page with a *"Text recognized (OCR)"* note that counts the pages on which text was
 found — recognition is good on clean scans but can contain errors on blurry ones. **Sideways or
 upside-down pages** are turned upright before they are read: when a page reads poorly, the app
 checks which way up its text is and reads it again turned that way (this uses the page-orientation
@@ -1532,7 +1533,7 @@ something about the models on your drive, the same card lists them:
   access."
 - **Changes to your models**: a model that "must be downloaded again after the update" (this version
   needs other files for it than the ones on the drive: download them on the **AI Model** screen, at
-  the model under **On this drive** or, if it isn't listed there, under **Browse models**); a model
+  the model under **Installed** or, if it isn't listed there, under **Browse models**); a model
   that "is no longer available for download. The copy on this drive keeps working."; and a model
   definition of your own (a file you put into the drive's `model-manifests` folder) whose ID
   HilbertRaum now uses itself: "HilbertRaum now includes a model with the same ID as your own model

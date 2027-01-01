@@ -10,7 +10,7 @@ import type { ModelInfo } from '@shared/types'
 /**
  * Usable right now — no download needed. This is the VERIFIED/startable meaning: it drives the
  * picker order and the first-visit view choice, and the main process gates starts on the same
- * states. It is NOT the whole "On this drive" view any more — that view also lists known damaged
+ * states. It is NOT the whole "Installed" view any more — that view also lists known damaged
  * (`checksum_failed`) entries so they can be repaired; see `isModelOnDrive`.
  */
 export function isModelInstalled(m: ModelInfo): boolean {
@@ -18,7 +18,7 @@ export function isModelInstalled(m: ModelInfo): boolean {
 }
 
 /**
- * What the "On this drive" view shows (F3, Gate C1): a model that is usable right now, OR one
+ * What the "Installed" view shows (F3, Gate C1): a model that is usable right now, OR one
  * whose files are present but failed their checksum — the state whose whole recovery action
  * ("re-download it") lives on that row, so hiding it left the user no way back.
  *
@@ -45,7 +45,7 @@ export function isModelRunnableHere(m: ModelInfo): boolean {
  *
  * Three keys, in order:
  *  1. **Installed first** — a model already on the drive is usable now, while the rest cost a
- *     multi-GB download. It stays PRIMARY in Browse. (The On this drive view filters by the
+ *     multi-GB download. It stays PRIMARY in Browse. (The Installed view filters by the
  *     wider `isModelOnDrive`, so a damaged entry is listed too; it sorts with the rest.)
  *  2. **Recommended first** (issue #93 item 3) — the ★ card leads its group. On a fresh
  *     install with nothing on the drive, the recommendation is the ONE actionable answer the

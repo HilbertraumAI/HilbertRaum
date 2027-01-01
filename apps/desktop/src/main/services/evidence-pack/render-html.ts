@@ -113,10 +113,19 @@ const RELATION_KEY: Record<'supports' | 'qualifies' | 'contradicts' | 'context',
   context: 'review.relation.context'
 }
 
-const KIND_KEY: Record<EvidencePackSource['kind'], MessageKey> = {
+const KIND_KEY: Record<EvidencePackSource['claim'], MessageKey> = {
   direct_excerpt: 'packExport.evidence.kindDirect',
   whole_document_provenance: 'packExport.evidence.kindProvenance',
+  // #1140: the register of an answer that covers only the beginning can hold every section of the document.
+  document_section: 'packExport.evidence.kindSection',
   structured_record: 'packExport.evidence.kindStructured'
+}
+
+const MODE_KEY: Record<EvidencePackModel['honesty']['paneMode'], MessageKey> = {
+  relevance: 'packExport.coverage.modeRelevance',
+  whole_doc: 'packExport.coverage.modeWholeDoc',
+  beginning: 'packExport.coverage.modeBeginning',
+  structured: 'packExport.coverage.modeStructured'
 }
 
 // The embedded stylesheet — see the PRINT CONTRACT in the module header before changing.
@@ -342,9 +351,7 @@ export function renderEvidencePackHtml(model: EvidencePackModel): string {
     push(`<li class="pack-source" id="src-${src.index}">`)
     const marker = src.machineLabel ? `[${esc(localizeLabel(lang, src.machineLabel))}] ` : ''
     push(`<h3>${marker}${esc(src.documentTitle)}</h3>`)
-    // #1140: the register of an answer that covers only the beginning can hold every section of the document.
-    const sectionOnly = model.honesty.beginningOnly && src.kind === 'whole_document_provenance'
-    push(`<p class="hint">${s(sectionOnly ? 'packExport.evidence.kindSection' : KIND_KEY[src.kind])}</p>`)
+    push(`<p class="hint">${s(KIND_KEY[src.claim])}</p>`)
     // ZIM wave (#294 review M11): a knowledge-pack article's readable provenance (the pack
     // title) plus its stable machine locator (pack UUID + entry path) — the section itself
     // renders below in the where-line like a document's, since `sectionLabel` is populated
@@ -404,15 +411,7 @@ export function renderEvidencePackHtml(model: EvidencePackModel): string {
   if (beginningOnly) {
     warning(s(severalDocuments ? 'packExport.coverage.beginningOnlySeveral' : 'packExport.coverage.beginningOnly'))
   }
-  const modeKey: MessageKey =
-    model.honesty.paneMode === 'relevance'
-      ? 'packExport.coverage.modeRelevance'
-      : model.honesty.paneMode === 'structured'
-        ? 'packExport.coverage.modeStructured'
-        : beginningOnly
-          ? 'packExport.coverage.modeBeginning'
-          : 'packExport.coverage.modeWholeDoc'
-  push(`<p>${s(modeKey)}</p>`)
+  push(`<p>${s(MODE_KEY[model.honesty.paneMode])}</p>`)
   // Such an answer can carry the counts of the whole document: a deep index counts what it was built from, a read in
   // parts every section. They would say that all of it was used, so neither this section nor the technical details
   // state them. Fewer sections than the document has are what the answer used.

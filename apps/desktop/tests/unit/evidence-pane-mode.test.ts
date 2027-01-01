@@ -25,4 +25,14 @@ describe('evidencePaneMode — weak-degrade mapping (FIX-7c)', () => {
     expect(evidencePaneMode(cov('tree', { chunksCovered: 3, chunksTotal: 3, labelledExcerpts: true }))).toBe('whole_doc')
     expect(evidencePaneMode(unknownMode({ chunksCovered: 3, chunksTotal: 3, labelledExcerpts: true }))).toBe('whole_doc')
   })
+
+  // The answer to a document too long to read covers only its beginning: no surface may call that a whole-document answer.
+  it('#1154: a stored cut makes a whole-document answer "beginning", whatever its mode; excerpts and extracted records keep their class', () => {
+    expect(evidencePaneMode(cov('tree', { truncated: true }))).toBe('beginning')
+    expect(evidencePaneMode(cov('capped', { truncated: true }))).toBe('beginning')
+    expect(evidencePaneMode(unknownMode({ truncated: true }))).toBe('beginning')
+    expect(evidencePaneMode(cov('tree', { truncated: false }))).toBe('whole_doc')
+    expect(evidencePaneMode(cov('capped', { truncated: true, labelledExcerpts: true }))).toBe('relevance')
+    expect(evidencePaneMode(cov('extract', { truncated: true }))).toBe('structured')
+  })
 })

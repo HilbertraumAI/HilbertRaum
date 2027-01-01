@@ -98,6 +98,18 @@ describe('SourcesDisclosure — whole-document provenance vs inline citations (F
     ).not.toBeInTheDocument()
   })
 
+  // The list can hold every section of the document, also those after the part the answer covers.
+  it.each<[string, CoverageInfo]>([
+    ['from the deep index', { ...treeCoverage(5), truncated: true }],
+    ['read in parts', { mode: 'capped', chunksCovered: 5, chunksTotal: 5, truncated: true }]
+  ])('the list of an answer that covers only the beginning claims neither the document nor covered sections: %s (#1154)', (_what, coverage) => {
+    show(makeCitations(5), coverage)
+    expect(screen.queryByRole('button', { name: tCount('en', 'chat.sources.wholeDoc', 5) })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '5 document sections' }))
+    expect(screen.queryByText(t('en', 'chat.sources.wholeDocCaption'))).not.toBeInTheDocument()
+    expect(screen.getByText('Document sections')).toBeInTheDocument()
+  })
+
   it('a RELEVANCE answer is unchanged: "Sources (N)", every card 1:1, with [Sn] labels', () => {
     const n = 30
     const container = show(makeCitations(n), { mode: 'relevance', chunksCovered: 0, chunksTotal: 0 })

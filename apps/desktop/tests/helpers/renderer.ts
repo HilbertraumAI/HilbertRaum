@@ -75,7 +75,8 @@ export function assertNoUnexpectedApiCalls(): void {
 
 /**
  * The shared `ErrorBanner`'s region (the download panel's too), empty or not. It is an assertive live region that has
- * `role="alert"` only where it was mounted already holding a message (#1093), so a query by role finds it only there.
+ * `role="alert"` only where its first message came with it or right after it (#1093), so a query by role does not
+ * always find it.
  * Throws unless `root` holds exactly one.
  */
 export function errorRegion(root: ParentNode = document): HTMLElement {

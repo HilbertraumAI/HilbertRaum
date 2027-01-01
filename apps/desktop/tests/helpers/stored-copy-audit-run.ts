@@ -48,7 +48,7 @@ import {
 //  • `config/workspace.json` and `workspace/hilbertraum.sqlite.enc` are COPIED to a scratch
 //    directory outside the drive; the COPY is what gets decrypted and opened.
 //  • The copy is opened `new DatabaseSync(path, { readOnly: true })` — supported on the repo's
-//    Node floor (`engines.node >= 22.12`), which `stored-copy-audit.test.ts` proves in CI on the
+//    Node floor (`engines.node >= 22.18`), which `stored-copy-audit.test.ts` proves in CI on the
 //    22.x leg rather than taking on trust.
 //  • The unlock is re-implemented over the copy by REUSING the shipped primitives
 //    (`readVaultDescriptor`, `deriveKey`, `verifyKey`, `decrypt` for the v2 envelope unwrap,

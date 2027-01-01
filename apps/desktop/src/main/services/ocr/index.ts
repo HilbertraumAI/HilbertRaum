@@ -50,7 +50,7 @@ export interface OcrOrientation {
  *   - `'probing'`     — packaged build, probe not settled yet (recognitions still attempt);
  *   - `'unavailable'` — the worker could not start: a gap in this build, or a damaged language
  *                       file on the drive (#1049, #1137). Recognitions are skipped with the
- *                       per-document "could not run in this build" note.
+ *                       per-document "could not start" note.
  */
 export type OcrAvailability = 'available' | 'probing' | 'unavailable'
 

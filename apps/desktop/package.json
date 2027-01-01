@@ -25,7 +25,7 @@
     "screenshot": "npm run preview:build && ELECTRON_DISABLE_SANDBOX=1 xvfb-run -a electron --no-sandbox scripts/screenshot.mjs"
   },
   "engines": {
-    "node": ">=22.12"
+    "node": ">=22.18"
   },
   "dependencies": {
     "@noble/hashes": "^2.5.1",

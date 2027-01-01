@@ -12,7 +12,7 @@
 #    HILBERTRAUM_OCR_DIR=<dir with deu/eng.traineddata.gz>   include OCR (a drive's ocr/ folder)
 #    PROBE_ARGS='--scan <pdf> --scan-words "A,B"'            extra args for the probe
 #
-#  Needs macOS, Node >= 22.12 and this repo's node_modules (`npm ci`); codesign, PlistBuddy,
+#  Needs macOS, Node >= 22.18 and this repo's node_modules (`npm ci`); codesign, PlistBuddy,
 #  ditto, sqlite3 and pbpaste ship with macOS. Everything runs against SCRATCH folders under
 #  $TMPDIR — never against a real drive. Prints PASS / FAIL / NOTE lines; paste the output into
 #  the issue or PR it verifies.

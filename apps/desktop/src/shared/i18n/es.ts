@@ -86,16 +86,15 @@ export const es: UiCatalog<'es'> = {
     'Puedes continuar de todos modos. Si la aplicación no se abre, lee la guía de solución de ' +
     'problemas de la documentación de HilbertRaum.',
   'home.moved.restored':
-    'Esta unidad se usó por última vez en otro equipo. Los valores de este equipo son de una ' +
+    'HilbertRaum se usó por última vez en otro equipo. Los valores de este equipo son de una ' +
     'comprobación anterior, del {when}: esta vez no se midió nada.',
   'home.moved.restoredUndated':
-    'Esta unidad se usó por última vez en otro equipo. Los valores de este equipo son de una ' +
+    'HilbertRaum se usó por última vez en otro equipo. Los valores de este equipo son de una ' +
     'comprobación anterior: esta vez no se midió nada.',
   'home.moved.measuring':
-    'Es la primera vez que se usa esta unidad en este equipo. Hay una comprobación en curso en ' +
-    'segundo plano; la pantalla Rendimiento mostrará los valores cuando termine.',
-  'home.moved.owed':
-    'Esta unidad no se ha comprobado todavía en este equipo, así que no hay valores.',
+    'Este equipo todavía no se ha comprobado. Hay una comprobación en curso en segundo plano; ' +
+    'la pantalla Rendimiento mostrará los valores cuando termine.',
+  'home.moved.owed': 'Este equipo todavía no se ha comprobado, así que no hay valores.',
   'home.checking': 'Comprobando…',
   'home.workspace.label': 'Espacio de trabajo',
   'home.workspace.encrypted': 'Cifrado: se bloquea con tu contraseña al cerrar la aplicación',
@@ -423,8 +422,7 @@ export const es: UiCatalog<'es'> = {
   'chat.skill.run.categorizeOffer': 'Clasificar movimientos',
   'chat.skill.run.dismiss': 'Descartar',
   'chat.skill.confirm.title': '¿Ejecutar esta herramienta?',
-  'chat.skill.confirm.body':
-    'Esto crea o exporta un archivo a partir de los documentos de esta unidad.',
+  'chat.skill.confirm.body': 'Esto crea o exporta un archivo a partir de tus documentos.',
   'chat.skill.confirm.target': 'Documento: {document}',
   'chat.skill.confirm.outputDocx':
     'La copia guardada conserva el formato Word de este documento (.docx).',
@@ -505,23 +503,27 @@ export const es: UiCatalog<'es'> = {
   'chat.sources.wholeDoc.many': 'A partir del documento: {count} de secciones',
   'chat.sources.wholeDoc.other': 'A partir del documento: {count} secciones',
   'chat.sources.wholeDocCaption': 'Secciones abarcadas',
+  'chat.sources.sections.one': '{count} sección de documento',
+  'chat.sources.sections.many': '{count} de secciones de documentos',
+  'chat.sources.sections.other': '{count} secciones de documentos',
+  'chat.sources.sectionsCaption': 'Secciones de documentos',
   'chat.sources.more.one': 'y {count} sección más',
   'chat.sources.more.many': 'y {count} de secciones más',
   'chat.sources.more.other': 'y {count} secciones más',
   // ---- Chat: dictation (DictationButton.tsx) ----
   'chat.dictation.start': 'Dictar un mensaje',
-  'chat.dictation.unavailable': 'El dictado por voz no está instalado en esta unidad',
+  'chat.dictation.unavailable': 'El dictado por voz no está instalado',
   'chat.dictation.unavailableSystem':
     'El dictado por voz no está disponible en este equipo',
   'chat.dictation.needsModel':
-    'Para dictar un mensaje se necesita el modelo de voz, que no está instalado en esta unidad. ' +
-    'Puedes agregarlo en la pantalla Modelo de IA.',
+    'Para dictar un mensaje se necesita el modelo de voz, que no está instalado. Puedes ' +
+    'agregarlo en la pantalla Modelo de IA.',
   'chat.dictation.needsEngine':
-    'Para dictar un mensaje se necesita el motor de voz, que no está instalado en esta unidad. ' +
-    'Puedes instalarlo en la pantalla Modelo de IA.',
+    'Para dictar un mensaje se necesita el motor de voz, que no está instalado. Puedes ' +
+    'instalarlo en la pantalla Modelo de IA.',
   'chat.dictation.needsModelAndEngine':
-    'Para dictar un mensaje se necesitan el modelo de voz y el motor de voz, que aún no están en ' +
-    'esta unidad. Puedes agregar ambos en la pantalla Modelo de IA.',
+    'Para dictar un mensaje se necesitan el modelo de voz y el motor de voz, que aún no están ' +
+    'instalados. Puedes agregar ambos en la pantalla Modelo de IA.',
   'chat.dictation.engineUnsupported':
     'El dictado por voz aún no está disponible en este equipo: la aplicación no puede ' +
     'instalar aquí el motor de voz que necesita.',
@@ -637,9 +639,9 @@ export const es: UiCatalog<'es'> = {
     'Documentos reindexados: {done} de {total}; con errores: {failed}. Los documentos con errores se ' +
     'quedan en «Requiere atención».',
   'docs.supported.base':
-    'Formatos compatibles: TXT, Markdown, PDF, DOCX, CSV y grabaciones de audio (WAV, MP3, FLAC, ' +
-    'OGG), que se transcriben en esta unidad',
-  'docs.supported.ocrExtra': ', además de fotos de páginas (PNG, JPG), que se leen en esta unidad',
+    'Formatos compatibles: TXT, Markdown, PDF, DOCX, CSV y grabaciones de audio (WAV, MP3, ' +
+    'FLAC, OGG), que se transcriben localmente',
+  'docs.supported.ocrExtra': ', además de fotos de páginas (PNG, JPG), que se leen localmente',
   'docs.preparing': 'Preparando tus documentos para que puedas hacer preguntas sobre ellos…',
   'docs.empty.title': 'Todavía no hay documentos',
   'docs.empty.line':
@@ -657,10 +659,9 @@ export const es: UiCatalog<'es'> = {
   'docs.meta.type.text': 'Texto',
   'docs.meta.type.audio': 'Audio',
   'docs.meta.type.image': 'Imagen',
-  'docs.scan.ocrOffer':
-    'Usa «Habilitar búsqueda (OCR)» en esta fila para leer las páginas en esta unidad.',
+  'docs.scan.ocrOffer': 'Usa «Habilitar búsqueda (OCR)» en esta fila para leer las páginas.',
   'docs.scan.ocrMissing':
-    'Para habilitar la búsqueda hacen falta los archivos de OCR, que no están en esta unidad. ' +
+    'Para habilitar la búsqueda hacen falta los archivos de OCR, que no están instalados. ' +
     'Descárgalos aquí abajo o, en una unidad que hayas configurado tú, agrégalos con ' +
     '«fetch-runtime --family ocr».',
   'docs.scan.ocrMissingOffline':
@@ -677,12 +678,10 @@ export const es: UiCatalog<'es'> = {
     'El reconocimiento de texto ya está listo: usa «Volver a intentarlo» para leer esta foto.',
   'docs.scan.ocrUnavailable':
     'Para habilitar la búsqueda hace falta el reconocimiento de texto (OCR), que no pudo ' +
-    'iniciarse en esta versión.',
+    'iniciarse.',
   'docs.ocr.unavailableBanner':
-    'El reconocimiento de texto (OCR) no está disponible en esta versión: los archivos de OCR ' +
-    'están en esta unidad, pero el reconocimiento de texto no pudo iniciarse. Las fotos se ' +
-    'guardan sin texto legible y no se puede habilitar la búsqueda en los PDF escaneados hasta ' +
-    'que se solucione.',
+    'El reconocimiento de texto (OCR) no pudo iniciarse. Las fotos se guardan sin texto legible ' +
+    'y no se puede habilitar la búsqueda en los PDF escaneados hasta que se solucione.',
   'docs.stale.banner':
     'Este documento se preparó con otro modelo de búsqueda: reindéxalo para que las respuestas ' +
     'puedan encontrarlo.',
@@ -715,8 +714,7 @@ export const es: UiCatalog<'es'> = {
   'docs.export': 'Exportar',
   'docs.exportOriginal': 'Exportar archivo original',
   'docs.exportOriginal.gone':
-    'La copia guardada de este archivo no está en esta unidad, así que no se puede exportar. Aun ' +
-    'así, puedes exportar su texto extraído.',
+    'Falta la copia guardada de este archivo, así que no se puede exportar.',
   'docs.exportOriginalConfirm.title': '¿Exportar el archivo original?',
   'docs.exportOriginal.warning':
     'Este archivo exportado se guarda fuera del espacio de trabajo cifrado de HilbertRaum y no ' +
@@ -743,8 +741,8 @@ export const es: UiCatalog<'es'> = {
   'docs.audioConfirm.contains.other':
     'Esta selección contiene {count} grabaciones de audio ({size}).',
   'docs.audioConfirm.body':
-    'Cada grabación se copia en tu espacio de trabajo y se transcribe en esta unidad; una ' +
-    'grabación larga puede tardar bastante. Mientras tanto, puedes seguir usando la aplicación.',
+    'Cada grabación se copia en tu espacio de trabajo y se transcribe localmente; una grabación ' +
+    'larga puede tardar bastante. Mientras tanto, puedes seguir usando la aplicación.',
   'docs.deleteConfirm.title': '¿Eliminar «{title}»?',
   'docs.deleteConfirm.body':
     'Esto elimina de forma permanente el documento, su texto extraído y su índice de búsqueda de ' +
@@ -767,29 +765,24 @@ export const es: UiCatalog<'es'> = {
   'docs.previewModal.hint':
     'Texto extraído (solo lectura): en él se basan la búsqueda en documentos y las respuestas.',
   'docs.previewModal.ocrInfo.one':
-    'Texto reconocido en esta unidad (OCR): {count} página. El reconocimiento puede contener ' +
-    'errores.',
+    'Texto reconocido (OCR): {count} página. El reconocimiento puede contener errores.',
   'docs.previewModal.ocrInfo.many':
-    'Texto reconocido en esta unidad (OCR): {count} de páginas. El reconocimiento puede contener ' +
-    'errores.',
+    'Texto reconocido (OCR): {count} de páginas. El reconocimiento puede contener errores.',
   'docs.previewModal.ocrInfo.other':
-    'Texto reconocido en esta unidad (OCR): {count} páginas. El reconocimiento puede contener ' +
-    'errores.',
+    'Texto reconocido (OCR): {count} páginas. El reconocimiento puede contener errores.',
   'docs.previewModal.ocrInfoPhoto':
-    'Texto reconocido en esta unidad (OCR) a partir de esta foto. El reconocimiento puede ' +
-    'contener errores.',
+    'Texto reconocido (OCR) a partir de esta foto. El reconocimiento puede contener errores.',
   'docs.previewModal.ocrInfoPartial':
-    'Texto reconocido en esta unidad (OCR): {count} de {total} páginas. El reconocimiento puede ' +
-    'contener errores.',
+    'Texto reconocido (OCR): {count} de {total} páginas. El reconocimiento puede contener ' +
+    'errores.',
   'docs.previewModal.ocrInfoNone.one':
-    'El reconocimiento de texto (OCR) leyó {count} página escaneada en esta unidad y no encontró ' +
-    'ningún texto.',
+    'El reconocimiento de texto (OCR) leyó {count} página escaneada y no encontró ningún texto.',
   'docs.previewModal.ocrInfoNone.many':
-    'El reconocimiento de texto (OCR) leyó {count} de páginas escaneadas en esta unidad y no ' +
-    'encontró ningún texto.',
+    'El reconocimiento de texto (OCR) leyó {count} de páginas escaneadas y no encontró ningún ' +
+    'texto.',
   'docs.previewModal.ocrInfoNone.other':
-    'El reconocimiento de texto (OCR) leyó {count} páginas escaneadas en esta unidad y no ' +
-    'encontró ningún texto.',
+    'El reconocimiento de texto (OCR) leyó {count} páginas escaneadas y no encontró ningún ' +
+    'texto.',
   'docs.ocr.unsure.page': 'El reconocimiento de texto tuvo dudas con esta página.',
   'docs.ocr.unsure.onlyRecognized':
     'El reconocimiento de texto tuvo dudas con la única página que reconoció.',
@@ -809,6 +802,7 @@ export const es: UiCatalog<'es'> = {
   'docs.previewModal.truncated':
     'Este documento es largo: el resumen abarca su comienzo. En el resto puedes seguir buscando ' +
     'y haciendo preguntas en el chat.',
+  'docs.previewModal.beginningNote': 'Nota: este resumen solo abarca el principio del documento.',
   'docs.previewModal.regenerate': 'Volver a generar',
   'docs.previewModal.copy': 'Copiar',
   'docs.previewModal.save': 'Guardar',
@@ -1138,7 +1132,7 @@ export const es: UiCatalog<'es'> = {
   'models.title': 'Modelo de IA',
   'models.library.title': 'Biblioteca de modelos',
   'models.library.view': 'Vista de la biblioteca de modelos',
-  'models.library.onDrive': 'En esta unidad',
+  'models.library.onDrive': 'Instalados',
   'models.library.browse': 'Explorar modelos',
   'models.library.search': 'Buscar modelos',
   'models.library.searchPlaceholder': 'Nombre, familia o variante…',
@@ -1150,13 +1144,12 @@ export const es: UiCatalog<'es'> = {
   'models.library.resetFamily': 'Todas las familias',
   'models.library.noFamilyForTask': 'No hay modelos de la familia {family} para esta tarea.',
   'models.library.noFamilyOnDrive.one':
-    'No hay modelos de la familia {family} en esta unidad. En «Explorar modelos» hay {count} ' +
-    'modelo.',
+    'No hay modelos de la familia {family} instalados. En «Explorar modelos» hay {count} modelo.',
   'models.library.noFamilyOnDrive.many':
-    'No hay modelos de la familia {family} en esta unidad. En «Explorar modelos» hay {count} de ' +
+    'No hay modelos de la familia {family} instalados. En «Explorar modelos» hay {count} de ' +
     'modelos.',
   'models.library.noFamilyOnDrive.other':
-    'No hay modelos de la familia {family} en esta unidad. En «Explorar modelos» hay {count} ' +
+    'No hay modelos de la familia {family} instalados. En «Explorar modelos» hay {count} ' +
     'modelos.',
   'models.library.chat': 'Chat',
   'models.library.translation': 'Traducción',
@@ -1176,7 +1169,7 @@ export const es: UiCatalog<'es'> = {
   'models.library.results.other': '{count} variantes coincidentes',
   'models.library.noMatches':
     'Ningún modelo coincide con estos filtros. Prueba otra búsqueda o borra los filtros.',
-  'models.library.noneInstalled': 'Todavía no hay modelos listos para usar en esta unidad.',
+  'models.library.noneInstalled': 'Todavía no hay modelos listos para usar.',
   'models.library.onlyActive':
     'Arriba se muestra tu modelo instalado. Explora el catálogo para encontrar alternativas.',
   'models.library.noAlternatives': 'No hay más modelos en este catálogo.',
@@ -1251,7 +1244,7 @@ export const es: UiCatalog<'es'> = {
   'models.download.retryUnavailable':
     'Este modelo ya no se ofrece para descargar aquí, así que no se puede volver a intentar ' +
     'desde este resultado. Descártalo o busca el modelo en la biblioteca.',
-  'models.download.retryInstalled': 'Ya está en esta unidad.',
+  'models.download.retryInstalled': 'Ya está instalado.',
   'models.download.withdrawn':
     'Ya no se puede descargar: el proveedor retiró este archivo concreto ({reason}). Las copias ' +
     'que ya están en una unidad siguen funcionando y se pueden seguir verificando.',
@@ -1283,11 +1276,10 @@ export const es: UiCatalog<'es'> = {
     'En Windows falta el Microsoft Visual C++ Redistributable (x64) que el motor necesita. ' +
     'Instálalo y luego elige «Volver a comprobar».',
   'models.engineProblem.filesDamaged':
-    'Algunos archivos del motor en esta unidad faltan o están dañados. La guía de solución de ' +
-    'problemas explica cómo volver a configurarlo.',
+    'Algunos archivos del motor faltan o están dañados. La guía de solución de problemas ' +
+    'explica cómo volver a configurarlo.',
   'models.engineProblem.filesDamagedReinstall':
-    'Algunos archivos del motor en esta unidad faltan o están dañados. Vuelve a instalarlo para ' +
-    'reemplazarlos.',
+    'Algunos archivos del motor faltan o están dañados. Vuelve a instalarlo para reemplazarlos.',
   'models.engineProblem.pinTitle': 'Los archivos del nuevo motor de IA están dañados',
   'models.engineProblem.pinVoiceTitle': 'Los archivos del nuevo motor de voz están dañados.',
   'models.engineProblem.pinKeepsWorking':
@@ -1313,9 +1305,9 @@ export const es: UiCatalog<'es'> = {
   'models.engineUpdate.bothTitle':
     'Hay actualizaciones disponibles del motor de IA y del motor de voz',
   'models.engineUpdate.explain':
-    'Esta unidad tiene una versión más antigua que la que espera esta aplicación. La ' +
-    'actualización descarga primero la versión nueva; después, los modelos se pausan unos ' +
-    'segundos mientras se reemplazan los archivos y el modelo seleccionado vuelve a iniciarse.',
+    'La versión instalada es más antigua que la que espera esta aplicación. La actualización ' +
+    'descarga primero la versión nueva; después, los modelos se pausan unos segundos mientras ' +
+    'se reemplazan los archivos y el modelo seleccionado vuelve a iniciarse.',
   'models.engineUpdate.update': 'Actualizar',
   'models.engineUpdate.done': 'Se actualizó el motor de IA.',
   'models.engineUpdate.voiceDone': 'Se actualizó el motor de voz.',
@@ -1323,6 +1315,8 @@ export const es: UiCatalog<'es'> = {
   'models.engineProblem.blocked':
     'La seguridad de Windows bloqueó el motor (Control inteligente de aplicaciones o tu ' +
     'antivirus). La guía de solución de problemas explica qué puedes hacer.',
+  'models.engineProblem.processorUnsupported':
+    'El motor necesita un procesador con AVX2. El procesador de este equipo no lo admite.',
   'models.engineProblem.demoNote':
     'Hasta entonces, los modelos responden en modo de demostración: las respuestas son simuladas.',
   'models.engineProblem.check': 'Volver a comprobar',
@@ -1350,8 +1344,8 @@ export const es: UiCatalog<'es'> = {
     'reemplazan los archivos.',
   'models.voiceEngine.title': 'Agregar el dictado por voz (opcional)',
   'models.voiceEngine.explain':
-    'El chat y las respuestas sobre documentos ya funcionan en esta unidad. El motor de voz es ' +
-    'opcional: instálalo solo si quieres dictar mensajes con el micrófono.',
+    'El chat y las respuestas sobre documentos ya funcionan. El motor de voz es opcional: ' +
+    'instálalo solo si quieres dictar mensajes con el micrófono.',
   'models.voiceEngine.install': 'Instalar motor de voz',
   'models.packTools.row': 'Herramientas de los paquetes de conocimiento: sin instalar',
   'models.packTools.install': 'Instalar…',
@@ -1363,9 +1357,9 @@ export const es: UiCatalog<'es'> = {
     'Descargar los archivos de idioma del reconocimiento de texto (OCR) para escaneos y fotos',
   'ocr.install.confirm.title': '¿Descargar los archivos de OCR?',
   'ocr.install.confirm.explain':
-    'El reconocimiento de texto (OCR) lee los PDF escaneados y las páginas fotografiadas en este ' +
-    'equipo. Necesita los archivos de abajo en esta unidad: no se descarga nada más, y tus ' +
-    'documentos nunca salen de este equipo.',
+    'El reconocimiento de texto (OCR) lee los PDF escaneados y las páginas fotografiadas en ' +
+    'este equipo. Necesita los archivos de abajo: no se descarga nada más, y tus documentos ' +
+    'nunca salen de este equipo.',
   'ocr.install.confirm.languages': 'Archivos',
   'ocr.install.confirm.hint':
     'Antes de usar cada archivo, se compara con su suma de comprobación esperada.',
@@ -1381,7 +1375,7 @@ export const es: UiCatalog<'es'> = {
   'ocr.install.retry': 'Volver a intentar la descarga de OCR',
   'ocr.install.cancel': 'Cancelar la descarga de OCR',
   'ocr.install.alreadyPresent':
-    'Los archivos de OCR ya están en esta unidad. Reinicia HilbertRaum para usarlos.',
+    'Los archivos de OCR ya están instalados. Reinicia HilbertRaum para usarlos.',
   'ocr.install.outcome.activated':
     'El reconocimiento de texto está listo; no hace falta reiniciar.',
   'ocr.install.outcome.restartRequired':
@@ -1466,13 +1460,11 @@ export const es: UiCatalog<'es'> = {
   'models.verify': 'Verificar suma de comprobación',
   'models.verifyAll': 'Comprobar todos los archivos de modelo',
   'models.verifyingAll': 'Comprobando todos los archivos de modelo…',
-  'models.verifyAllTitle':
-    'Volver a comprobar cada archivo de modelo de esta unidad con su SHA-256',
+  'models.verifyAllTitle': 'Volver a comprobar cada archivo de modelo con su SHA-256',
   'models.verifyAllHint':
     'Cada modelo se comprueba al iniciarlo. Con esta opción se comprueban, en cambio, todos los ' +
-    'archivos de modelo de esta unidad; en una unidad lenta, puede tardar varios minutos. Puedes ' +
-    'detener la comprobación en cualquier momento: los archivos ya comprobados quedan ' +
-    'comprobados.',
+    'archivos de modelo; en una unidad lenta, puede tardar varios minutos. Puedes detener la ' +
+    'comprobación en cualquier momento: los archivos ya comprobados quedan comprobados.',
   'models.verifyAllStop': 'Detener la comprobación',
   'models.verifyAllStopping': 'Deteniendo…',
   'models.confirm.title': '¿Descargar {name}?',
@@ -1487,7 +1479,7 @@ export const es: UiCatalog<'es'> = {
   'models.confirm.licenseAck': 'He leído y acepto los términos de la licencia de este modelo',
   'models.empty.title': 'No se encontraron manifiestos de modelos',
   'models.empty.lineBefore': 'Agrega manifiestos YAML a la carpeta ',
-  'models.empty.lineAfter': ' de la unidad.',
+  'models.empty.lineAfter': '.',
   'models.section.yourModel': 'Tu modelo de IA',
   'models.section.docSearch': 'Búsqueda en documentos',
   // ---- Settings (SettingsScreen.tsx — chrome + the General tab) ----
@@ -1688,14 +1680,14 @@ export const es: UiCatalog<'es'> = {
     'No se pudieron leer {count} carpetas de habilidades y se omiten. Cada carpeta necesita un ' +
     'archivo «SKILL.md» válido.',
   'skills.reconcile.needsNewerApp.one':
-    '{count} habilidad de esta unidad se creó para una versión más reciente de HilbertRaum y se ' +
-    'omite. Para usarla, instala la actualización en Ajustes → Actualizaciones.',
+    '{count} habilidad se creó para una versión más reciente de HilbertRaum y se omite. Para ' +
+    'usarla, actualiza primero HilbertRaum (Ajustes → Actualizaciones).',
   'skills.reconcile.needsNewerApp.many':
-    '{count} de habilidades de esta unidad se crearon para una versión más reciente de HilbertRaum y ' +
-    'se omiten. Para usarlas, instala la actualización en Ajustes → Actualizaciones.',
+    '{count} de habilidades se crearon para una versión más reciente de HilbertRaum y se ' +
+    'omiten. Para usarlas, actualiza primero HilbertRaum (Ajustes → Actualizaciones).',
   'skills.reconcile.needsNewerApp.other':
-    '{count} habilidades de esta unidad se crearon para una versión más reciente de HilbertRaum y se ' +
-    'omiten. Para usarlas, instala la actualización en Ajustes → Actualizaciones.',
+    '{count} habilidades se crearon para una versión más reciente de HilbertRaum y se omiten. ' +
+    'Para usarlas, actualiza primero HilbertRaum (Ajustes → Actualizaciones).',
   'skills.empty.title': 'Aún no hay habilidades',
   'skills.empty.line':
     'Las habilidades le enseñan al asistente a hacer una tarea concreta. Agrega una para empezar.',
@@ -1710,7 +1702,7 @@ export const es: UiCatalog<'es'> = {
   'skills.dup.title':
     'Otra habilidad instalada usa este nombre. Solo puede estar activa una a la vez.',
   'skills.unavailable.chip': 'Faltan archivos',
-  'skills.unavailable.title': 'Los archivos de esta habilidad ya no están en la unidad.',
+  'skills.unavailable.title': 'Faltan los archivos de esta habilidad.',
   'skills.incompatible.chip': 'Requiere actualizar',
   'skills.incompatible.title':
     'Esta habilidad necesita una versión más reciente de HilbertRaum. Para usarla, instala la ' +
@@ -1727,7 +1719,7 @@ export const es: UiCatalog<'es'> = {
   'skills.export.failed': 'No se pudo exportar esta habilidad.',
   'skills.delete.title': '¿Eliminar esta habilidad?',
   'skills.delete.body':
-    'Esto elimina la habilidad de la unidad. Los chats que ya la usaron siguen funcionando.',
+    'Esto elimina la habilidad de HilbertRaum. Los chats que ya la usaron siguen funcionando.',
   'skills.delete.confirm': 'Eliminar',
   'skills.delete.done': 'Habilidad eliminada',
   'skills.delete.failed': 'No se pudo eliminar esta habilidad.',
@@ -1878,8 +1870,7 @@ export const es: UiCatalog<'es'> = {
     'servidores remotos.',
   'privacy.network.title': 'Estado actual de la red',
   'privacy.networkState.noPolicy': 'El modo sin conexión está activado.',
-  'privacy.networkState.disabledByPolicy':
-    'Acceso a la red desactivado por la política de la unidad.',
+  'privacy.networkState.disabledByPolicy': 'Acceso a la red desactivado por la política.',
   'privacy.networkState.offDefault':
     'El modo sin conexión está activado (el acceso a internet está desactivado en Ajustes).',
   'privacy.networkState.enabled':
@@ -1941,7 +1932,7 @@ export const es: UiCatalog<'es'> = {
   'privacy.protection.plainBefore': 'Tu espacio de trabajo está en ',
   'privacy.protection.plainWord': 'modo de desarrollo sin cifrar',
   'privacy.protection.plainAfter':
-    '. Los archivos se guardan sin cifrar en la unidad para agilizar el desarrollo.',
+    '. Los archivos se guardan sin cifrar para agilizar el desarrollo.',
   'privacy.protection.plainWarning':
     'El modo de desarrollo sin cifrar no es el predeterminado de la versión comercial. Las ' +
     'unidades comerciales usan el modo cifrado: una clave derivada de la contraseña y nada ' +
@@ -2115,6 +2106,7 @@ export const es: UiCatalog<'es'> = {
     'archivos del motor marcados como dañados justo después de una instalación nueva',
   'diag.engine.reason.vcRuntimeMissing': 'falta Microsoft Visual C++ Redistributable',
   'diag.engine.reason.blocked': 'bloqueado por la seguridad de Windows',
+  'diag.engine.reason.processorUnsupported': 'el procesador no tiene AVX2',
   'diag.accel.cpu': 'Procesador (CPU)',
   'diag.accel.gpuAvailable': '{name} (GPU disponible)',
   'diag.app.title': 'Aplicación y motor',
@@ -2182,8 +2174,8 @@ export const es: UiCatalog<'es'> = {
   'perf.verdict.notChecked':
     'Una comprobación rápida mide la memoria, la velocidad de la unidad y, cuando hay un modelo ' +
     'en ejecución, la velocidad de generación.',
-  'perf.verdict.driveFast': 'Los modelos se inician rápido desde esta unidad.',
-  'perf.verdict.driveSlow': 'Los modelos se inician despacio desde esta unidad.',
+  'perf.verdict.driveFast': 'Los modelos se inician rápido.',
+  'perf.verdict.driveSlow': 'Los modelos se inician despacio.',
   'perf.tile.speed': 'Velocidad',
   'perf.tile.speed.unit': 'tok/s',
   'perf.tile.speed.sub': 'Medida con {model} el {when}',
@@ -2279,7 +2271,7 @@ export const es: UiCatalog<'es'> = {
   'perf.models.device.processor': 'procesador',
   'perf.models.loaded': 'cargado ahora',
   'perf.models.notLoaded': 'sin cargar',
-  'perf.models.notOnDrive': 'no está en esta unidad',
+  'perf.models.notOnDrive': 'sin instalar',
   'perf.models.damaged': 'no ha superado la comprobación de archivos',
   'perf.models.noChecksum': 'sin suma de comprobación registrada',
   'perf.models.lifetime.session': 'permanece cargado',
@@ -2350,9 +2342,7 @@ export const es: UiCatalog<'es'> = {
   'perf.startAndMeasure': 'Iniciar {model} y medir',
   'perf.contextSize': 'Cambiar el tamaño de contexto',
   'perf.copy': 'Copiar informe',
-  'perf.autoNote':
-    'La comprobación se hace automáticamente la primera vez y cada vez que conectas esta unidad ' +
-    'a otro equipo.',
+  'perf.autoNote': 'La comprobación se hace automáticamente la primera vez en cada equipo.',
   'perf.failed': 'No se pudo hacer la comprobación: {error}',
   'perf.loadFailed': 'No se pudieron leer los valores más recientes: {error}',
   'perf.retry': 'Volver a intentarlo',
@@ -2375,7 +2365,7 @@ export const es: UiCatalog<'es'> = {
   'perf.observed.answer': 'Última respuesta: {tps}\u00A0tok/s, primer token a los {ttft}\u00A0s',
   'perf.observed.answerSub': '{model}, {when}, tokens: {tokens}',
   'perf.observed.load': 'Carga del modelo: {seconds}\u00A0s',
-  'perf.observed.loadSub': '{model}; lectura desde esta unidad: {gb}\u00A0GB a {mbps}\u00A0MB/s',
+  'perf.observed.loadSub': '{model}; lectura: {gb}\u00A0GB a {mbps}\u00A0MB/s',
   'perf.observed.check': 'Comprobación de archivos: {seconds}\u00A0s',
   'perf.observed.checkSub':
     '{model}: comprobación completa de archivos el {when}; lectura: {gb}\u00A0GB',
@@ -2446,8 +2436,8 @@ export const es: UiCatalog<'es'> = {
   'diag.paths.writable': 'Se puede escribir',
   'diag.paths.no': 'No',
   'diag.paths.loadFailed':
-    'Todavía no se pudieron cargar los detalles de la unidad y del espacio de trabajo. Prueba a ' +
-    'volver a abrir esta pestaña.',
+    'Todavía no se pudieron cargar los detalles de las carpetas y del espacio de trabajo. ' +
+    'Prueba a volver a abrir esta pestaña.',
   'diag.activity.title': 'Actividad',
   'diag.activity.hint':
     'Un registro local de lo que hizo la aplicación: inicios de modelos, descargas, ' +
@@ -3415,9 +3405,9 @@ export const es: UiCatalog<'es'> = {
     'internet).',
   'updates.after.models.redownloadHint':
     'Un modelo que debe descargarse de nuevo necesita, en esta versión de HilbertRaum, archivos ' +
-    'distintos de los que hay en esta unidad, y no se puede usar hasta que se descarguen. Puedes ' +
-    'descargarlos en la pantalla Modelo de IA: junto al modelo en «En esta unidad» o, si no aparece ' +
-    'allí, en «Explorar modelos».',
+    'distintos de los que hay en esta unidad, y no se puede usar hasta que se descarguen. ' +
+    'Puedes descargarlos en la pantalla Modelo de IA: junto al modelo en «Instalados» o, si no ' +
+    'aparece allí, en «Explorar modelos».',
   'updates.after.models.withdrawn':
     'El modelo {name} ya no se puede descargar. La copia de esta unidad sigue funcionando.',
   'updates.after.models.shadowed':
@@ -3540,6 +3530,11 @@ export const es: UiCatalog<'es'> = {
     'otro programa o una persona también haya escrito en esos archivos: HilbertRaum quita de sus ' +
     'líneas los nombres de usuario y las carpetas de este equipo que reconoce, lo mejor que puede, ' +
     'pero pueden quedar partes de una ruta, un nombre de archivo o un nombre.',
+  'updates.support.what@computer':
+    'Los detalles son texto sin formato en inglés: la referencia del mensaje desde el que los ' +
+    'copias, si la hay, y las versiones de HilbertRaum y del sistema de este equipo. No ' +
+    'contienen rutas de archivo, ni nombres de usuario o de equipo, ni ninguno de tus ' +
+    'documentos, chats o contraseñas.',
   'updates.support.contact': 'Pégalos en un mensaje al soporte: {contact}',
   // ---- Main-process strings (Phase 41, i18n record §3.3 two-rule boundary) --------------
   'main.ingest.pdfScanDetected': 'Este PDF parece un escaneo: todavía no tiene texto legible.',
@@ -3587,13 +3582,16 @@ export const es: UiCatalog<'es'> = {
   'main.ingest.imageNeedsOcr':
     'Para importar fotos hacen falta los archivos de reconocimiento de texto (OCR), que no están ' +
     'en esta unidad.',
+  'main.ingest.imageNeedsOcr@computer':
+    'Para importar fotos hacen falta los archivos de reconocimiento de texto (OCR), que no ' +
+    'están instalados.',
   'main.ingest.imageNoText':
     'No se encontró texto legible en esta foto. Prueba con una imagen de la página más nítida y ' +
     'más cercana.',
   'main.ingest.imageOcrFailed': 'No se pudo leer esta foto. Reindéxala para volver a intentarlo.',
   'main.ingest.imageOcrUnavailable':
-    'El reconocimiento de texto (OCR) no pudo funcionar en esta versión, así que esta foto se ' +
-    'guardó sin texto legible. Reindéxala cuando el OCR esté disponible.',
+    'El reconocimiento de texto (OCR) no pudo iniciarse, así que esta foto se guardó sin ' +
+    'texto legible. Vuelve a intentarlo cuando el OCR esté disponible.',
   'main.ingest.sourceMissing': 'No se encontró el archivo original.',
   'main.ingest.interrupted':
     'La indexación se interrumpió antes de terminar. Reindexa el documento para volver a ' +
@@ -3633,6 +3631,9 @@ export const es: UiCatalog<'es'> = {
   'main.benchmark.warnSlowDrive':
     'Esta unidad es algo lenta. Los modelos seguirán funcionando, pero pueden tardar más en ' +
     'cargarse.',
+  'main.benchmark.warnSlowDrive@computer':
+    'Este equipo lee los archivos con cierta lentitud. Los modelos seguirán funcionando, pero ' +
+    'pueden tardar más en cargarse.',
   'main.benchmark.warnSpeedSkipped':
     'Esta vez no se midió la velocidad de generación de texto porque el modelo estaba ocupado ' +
     'con otra tarea. El perfil de abajo solo tiene en cuenta la RAM, el procesador y la ' +
@@ -3641,6 +3642,9 @@ export const es: UiCatalog<'es'> = {
   'main.benchmark.warnSlowRead':
     'La lectura desde esta unidad fue de unos {mbps}\u00A0MB/s. Al iniciar un modelo se lee todo su ' +
     'archivo a esa velocidad, así que en esta unidad los modelos tardarán en iniciarse.',
+  'main.benchmark.warnSlowRead@computer':
+    'La lectura de archivos en este equipo fue de unos {mbps}\u00A0MB/s. Al iniciar un modelo ' +
+    'se lee todo su archivo a esa velocidad, así que los modelos tardarán en iniciarse.',
   'main.benchmark.warnVeryLowTokens':
     'La generación de texto fue muy lenta con el modelo cargado ({model}), así que el perfil ' +
     'asignado bajó un nivel. Si ese modelo es más grande que el recomendado, inicia el modelo ' +
@@ -3845,8 +3849,8 @@ export const es: UiCatalog<'es'> = {
     'No hay ningún modelo de IA en ejecución. Abre la pantalla Modelo de IA e inicia uno primero.',
   'main.modelStarting': 'El modelo de IA se está iniciando. Vuelve a intentarlo en unos instantes.',
   'main.translation.noModel':
-    'Para traducir hace falta el modelo de traducción, que no está instalado en esta unidad. ' +
-    'Puedes descargarlo en la pantalla Modelo de IA.',
+    'Para traducir hace falta el modelo de traducción, que no está instalado. Puedes ' +
+    'descargarlo en la pantalla Modelo de IA.',
   'main.translation.startFailed':
     'El modelo de traducción no pudo iniciarse: puede que quede poca memoria libre en el ' +
     'dispositivo. Cierra otras aplicaciones o reinicia HilbertRaum y vuelve a intentarlo.',
@@ -3937,13 +3941,11 @@ export const es: UiCatalog<'es'> = {
     'No se pudo leer la copia guardada de este documento. Importa de nuevo el documento y vuelve ' +
     'a intentarlo.',
   'main.task.needsOcr':
-    'El reconocimiento de texto necesita los archivos de OCR, que no están en esta unidad. ' +
+    'El reconocimiento de texto necesita los archivos de OCR, que no están instalados. ' +
     'Descárgalos con «Descargar archivos de OCR» en el documento escaneado o en la pantalla ' +
     'Modelo de IA. En una unidad que hayas configurado tú, también puedes agregarlos con ' +
     '«fetch-runtime --family ocr».',
-  'main.task.ocrUnavailable':
-    'El reconocimiento de texto (OCR) no está disponible en esta versión: los archivos de OCR ' +
-    'están en esta unidad, pero el reconocimiento de texto no pudo iniciarse.',
+  'main.task.ocrUnavailable': 'El reconocimiento de texto (OCR) no pudo iniciarse.',
   'main.task.ocrNotAScan':
     'Solo se puede habilitar la búsqueda de esta forma en un PDF que se detectó como escaneo o ' +
     'que tiene páginas escaneadas.',
@@ -3951,8 +3953,8 @@ export const es: UiCatalog<'es'> = {
     'No se encontró texto legible en este escaneo. Puede que las páginas estén en blanco o ' +
     'demasiado borrosas.',
   'main.task.ocrFailed':
-    'No se pudo leer este escaneo. Comprueba que el documento siga en la unidad y vuelve a ' +
-    'intentarlo.',
+    'No se pudo leer este escaneo. Vuelve a intentarlo; si vuelve a fallar, importa de nuevo el ' +
+    'documento.',
   'main.task.documentBusyIngesting':
     'Este documento todavía se está importando o reindexando. Espera a que termine y vuelve a ' +
     'intentarlo.',
@@ -3976,11 +3978,12 @@ export const es: UiCatalog<'es'> = {
     'El modelo «{modelId}» no tiene ninguna dirección de descarga en su manifiesto.',
   'main.download.sourceWithdrawn':
     'El proveedor de «{modelId}» retiró este archivo concreto, así que ya no se puede descargar ' +
-    '({reason}). Los modelos que ya están en esta unidad siguen funcionando.',
+    '({reason}). Los modelos ya instalados siguen funcionando.',
   'main.download.alreadyVerified': 'Este modelo ya está descargado y verificado.',
   'main.download.presentUnverified':
-    'El archivo de este modelo ya está en la unidad. Su manifiesto todavía no tiene una suma de ' +
-    'comprobación real, así que no se puede verificar: genera una con «verify-models --generate».',
+    'El archivo de este modelo ya está presente. Su manifiesto todavía no tiene una suma de ' +
+    'comprobación real, así que no se puede verificar: genera una con «verify-models ' +
+    '--generate».',
   'main.download.licenseFirst':
     'Revisa y acepta la licencia del modelo ({license}) antes de descargarlo.',
   'main.download.notEnoughSpace':
@@ -4051,10 +4054,9 @@ export const es: UiCatalog<'es'> = {
     'intentarlo. Si el aviso no desaparece, reinicia la aplicación.',
   'main.engine.badRequest':
     'No se entendió la solicitud de instalación del motor. Vuelve a intentarlo.',
-  'main.engine.nothingToRepair':
-    'No hay nada que reparar: no se detectaron daños en el motor de esta unidad.',
+  'main.engine.nothingToRepair': 'No hay nada que reparar: no se detectaron daños en el motor.',
   'main.engine.nothingToUpdate':
-    'No hay nada que actualizar: los motores de esta unidad ya tienen la versión que usa esta ' +
+    'No hay nada que actualizar: los motores instalados ya tienen la versión que usa esta ' +
     'aplicación o una más reciente.',
   'main.engine.updateBusy':
     'El motor de IA está en uso ahora mismo (hay una respuesta, una importación, una traducción ' +
@@ -4079,12 +4081,16 @@ export const es: UiCatalog<'es'> = {
     'los archivos que usa esta versión, así que no se descargó nada. En su lugar, agrega los ' +
     'archivos con los scripts de configuración de la unidad («fetch-runtime --family ocr»).',
   'main.ocr.alreadyInstalled':
-    'Los archivos de OCR ya están en esta unidad. Si el reconocimiento de texto sigue sin estar ' +
+    'Los archivos de OCR ya están instalados. Si el reconocimiento de texto sigue sin estar ' +
     'disponible, reinicia HilbertRaum.',
   'main.ocr.unsafeFolder':
     'La carpeta «ocr» de esta unidad no es una carpeta normal (puede que apunte a otra ' +
     'ubicación), así que no se escribió nada. Reemplázala por una carpeta normal llamada «ocr» y ' +
     'vuelve a intentarlo.',
+  'main.ocr.unsafeFolder@computer':
+    'La carpeta «ocr» que está en la carpeta de datos de HilbertRaum no es una carpeta normal ' +
+    '(puede que apunte a otra ubicación), así que no se escribió nada. Reemplázala por una ' +
+    'carpeta normal llamada «ocr» y vuelve a intentarlo.',
   'main.ocr.writeFailed':
     'No se pudieron guardar los archivos de OCR en esta unidad. Comprueba que no esté llena ni ' +
     'protegida contra escritura y vuelve a intentarlo.',
@@ -4096,11 +4102,14 @@ export const es: UiCatalog<'es'> = {
     'intentarlo.',
   'main.ocr.checksumMismatch':
     'Un archivo de OCR descargado no coincidió con su suma de comprobación esperada, así que se ' +
-    'descartó. Los archivos que ya estaban en esta unidad no cambiaron. Vuelve a intentarlo.',
+    'descartó. Los archivos ya instalados no cambiaron. Vuelve a intentarlo.',
   'main.ocr.readFailed':
     'No se pudieron leer los archivos de OCR que ya están en esta unidad. Puede que la unidad se ' +
     'haya desconectado o que otro programa esté usando los archivos. Comprueba la unidad y ' +
     'vuelve a intentarlo.',
+  'main.ocr.readFailed@computer':
+    'No se pudieron leer los archivos de OCR que ya están en este equipo. Puede que otro ' +
+    'programa los esté usando. Vuelve a intentarlo en unos instantes.',
   'main.ocr.unknownJob':
     'La aplicación ya no tiene registrada esta descarga de OCR. Vuelve a iniciarla si todavía ' +
     'faltan los archivos.',
@@ -4127,13 +4136,13 @@ export const es: UiCatalog<'es'> = {
     'El archivo del documento ya no está disponible. Vuelve a importarlo para exportarlo.',
   'main.docs.exportOriginalChanged':
     'Solo queda disponible tu propia copia de este archivo, y ha cambiado desde que se importó, ' +
-    'así que ya no es el original. Exporta el texto extraído en su lugar.',
+    'así que ya no es el original y no se exportó.',
   'main.docs.noStoredTranscript':
     'Todavía no hay ninguna transcripción guardada para esta grabación. Reindéxala para volver a ' +
     'transcribirla.',
   'main.models.noManifests':
-    'No se encontró ninguna lista de modelos en esta unidad: falta la carpeta «model-manifests».',
-  'main.models.unknown': 'Este modelo ya no está en la lista de modelos de esta unidad.',
+    'No se encontró ninguna lista de modelos: falta la carpeta «model-manifests».',
+  'main.models.unknown': 'Este modelo ya no está en la lista de modelos.',
   'main.models.activeUnavailable':
     'El modelo {model} no está disponible en esta versión de HilbertRaum, así que no se ha iniciado. ' +
     'Elige otro modelo en la pantalla Modelo de IA.',
@@ -4142,7 +4151,9 @@ export const es: UiCatalog<'es'> = {
     'El modelo «{name}» no ha superado la comprobación de sus archivos, así que no se ha iniciado. ' +
     'Vuelve a descargarlo en la pantalla Modelo de IA.',
   'main.models.startMissing':
-    'El modelo «{name}» no se puede iniciar: su archivo de modelo todavía no está en esta unidad.',
+    'El modelo «{name}» no se puede iniciar: su archivo de modelo todavía no está instalado.',
+  'main.models.fileHeld':
+    'El archivo del modelo de IA no se ha podido leer en este momento. Puede que otro programa lo esté usando (por ejemplo, un análisis antivirus o una copia de seguridad). Vuelve a intentarlo dentro de un minuto.',
   'main.models.startNeedsRam':
     'El modelo «{name}» necesita al menos {min}\u00A0GB de RAM; este equipo tiene unos ' +
     '{ram}\u00A0GB. Elige un modelo más pequeño: la calidad sigue siendo excelente.',
@@ -4175,8 +4186,7 @@ export const es: UiCatalog<'es'> = {
   'main.dictation.tooShort':
     'La grabación era demasiado corta para reconocer palabras: vuelve a intentarlo.',
   'main.dictation.unavailable':
-    'El dictado por voz aún no está disponible en esta unidad: en la pantalla Modelo de IA se ' +
-    'indica qué falta.',
+    'El dictado por voz aún no está disponible: en la pantalla Modelo de IA se indica qué falta.',
   'main.dictation.failed': 'No se pudo transcribir: vuelve a intentarlo.',
   'main.dictation.tooLong':
     'Esa grabación es demasiado larga para el dictado. Para grabaciones largas, importa mejor el ' +
@@ -4442,27 +4452,34 @@ export const es: UiCatalog<'es'> = {
     'Obras de referencia sin conexión (archivos ZIM, por ejemplo una Wikipedia sin conexión) con ' +
     'las que el chat puede responder. Los archivos se usan donde están y nunca se copian: ponlos ' +
     'en la carpeta «zim» de la unidad o agrégalos aquí.',
+  'packs.lead@computer':
+    'Obras de referencia sin conexión (archivos ZIM, por ejemplo una Wikipedia sin conexión) ' +
+    'con las que el chat puede responder. Los archivos se usan donde están y nunca se copian: ' +
+    'agrégalos aquí.',
   'packs.summary.count.one': '{count} paquete',
   'packs.summary.count.many': '{count} de paquetes',
   'packs.summary.count.other': '{count} paquetes',
   'packs.summary.enabled.one': '{count} activado',
   'packs.summary.enabled.many': '{count} de activados',
   'packs.summary.enabled.other': '{count} activados',
-  'packs.summary.size': '{size} en esta unidad',
+  'packs.summary.size': '{size} en total',
   'packs.loading': 'Cargando paquetes…',
-  'packs.refreshing': 'Comprobando si hay paquetes en la unidad…',
+  'packs.refreshing': 'Comprobando si hay paquetes…',
   'packs.emptyTitle': 'Todavía no hay paquetes de conocimiento',
   'packs.emptyLine':
     'Descarga un archivo .zim no dividido en partes desde library.kiwix.org y luego agrégalo ' +
     'aquí o cópialo en la carpeta «zim» de la unidad.',
+  'packs.emptyLine@computer':
+    'Descarga un archivo .zim no dividido en partes desde library.kiwix.org y luego agrégalo ' +
+    'aquí.',
   'packs.copyLibrary': 'Copiar la dirección de la biblioteca',
   'packs.copiedToast': 'Dirección copiada: library.kiwix.org',
   'packs.copyFailed': 'No se pudo copiar. La dirección es library.kiwix.org',
   'packs.setup.title': 'Configuración inicial: las herramientas de los paquetes de conocimiento',
   'packs.toolsMissing':
-    'Los programas de kiwix-tools no están instalados en esta unidad, así que no se pueden ' +
-    'agregar paquetes ni buscar en ellos. Lee el paso de instalación en la guía de solución de ' +
-    'problemas, en la sección «The panel says kiwix-tools are missing».',
+    'Los programas de kiwix-tools no están instalados, así que no se pueden agregar paquetes ni ' +
+    'buscar en ellos. Lee el paso de instalación en la guía de solución de problemas, en la ' +
+    'sección «The panel says kiwix-tools are missing».',
   'packs.tools.install': 'Instalar las herramientas de los paquetes de conocimiento…',
   'packs.tools.confirm.title': '¿Instalar las herramientas de los paquetes de conocimiento?',
   'packs.tools.confirm.explain':
@@ -4489,9 +4506,9 @@ export const es: UiCatalog<'es'> = {
   'packs.addPartial': 'Archivos que no se pudieron agregar: {failed} de {total}.',
   'packs.addFailed.notAZim': 'El archivo elegido no es un archivo ZIM legible.',
   'packs.addFailed.toolsMissing':
-    'Los programas de kiwix-tools no están instalados en esta unidad, así que no se pueden ' +
-    'agregar paquetes ni buscar en ellos. Lee el paso de instalación en la guía de solución de ' +
-    'problemas, en la sección «The panel says kiwix-tools are missing».',
+    'Los programas de kiwix-tools no están instalados, así que no se pueden agregar paquetes ni ' +
+    'buscar en ellos. Lee el paso de instalación en la guía de solución de problemas, en la ' +
+    'sección «The panel says kiwix-tools are missing».',
   'packs.addFailed.manager':
     'La herramienta kiwix-manage no pudo leer el archivo. Comprueba que el archivo esté completo ' +
     'y vuelve a intentarlo.',
@@ -4500,6 +4517,11 @@ export const es: UiCatalog<'es'> = {
     'su carpeta contiene una diéresis, un acento u otro carácter que no es ASCII. Copia el ' +
     'archivo en la carpeta «zim/» de la unidad con un nombre sin esos caracteres y vuelve a ' +
     'agregarlo.',
+  'packs.addFailed.pathUnsupported@computer':
+    'En Windows, la herramienta kiwix-manage no puede leer este archivo porque su nombre o el ' +
+    'de su carpeta contiene una diéresis, un acento u otro carácter que no es ASCII. Copia el ' +
+    'archivo en un lugar donde ni las carpetas ni el nombre del archivo contengan esos ' +
+    'caracteres y vuelve a agregarlo.',
   'packs.addFailed.newerFormat':
     'Este archivo usa un formato ZIM más reciente del que puede leer esta versión de HilbertRaum, ' +
     'así que no se agregó. Es posible que una versión más reciente de HilbertRaum pueda agregarlo.',
@@ -4560,7 +4582,7 @@ export const es: UiCatalog<'es'> = {
     'Un archivo que aún no se puede leer no aporta nada a las respuestas. En Documentos se ' +
     'indica por qué y qué hacer.',
   'chat.scope.noProjects': 'Aún no hay proyectos',
-  'chat.scope.noPacks': 'Aún no hay paquetes de conocimiento en esta unidad.',
+  'chat.scope.noPacks': 'Aún no hay paquetes de conocimiento.',
   'chat.scope.addPacks': 'Agregar paquetes…',
   'chat.scope.archivedFallback': 'Este proyecto se archivó: las respuestas salen de tu Biblioteca.',
   'chat.scope.answeringFrom': 'Respuestas a partir de: {source}',
@@ -4588,8 +4610,8 @@ export const es: UiCatalog<'es'> = {
     'búsqueda (OCR)» en ese archivo. Después se agregará a este chat por sí solo: no hace falta ' +
     'volver a adjuntarlo.',
   'chat.attach.photoNeedsOcr':
-    '{name} es la foto de una página, y para leerla se necesitan los archivos de OCR, que aún no ' +
-    'están en esta unidad. En Documentos, usa «Descargar archivos de OCR» y luego «Volver a ' +
+    '{name} es la foto de una página, y para leerla se necesitan los archivos de OCR, que aún ' +
+    'no están instalados. En Documentos, usa «Descargar archivos de OCR» y luego «Volver a ' +
     'intentarlo» en ese archivo. Después se agregará a este chat por sí solo: no hace falta ' +
     'volver a adjuntarlo.',
   'chat.attach.goToDocuments': 'Ir a Documentos',
@@ -4598,13 +4620,12 @@ export const es: UiCatalog<'es'> = {
   'images.empty.body':
     'Haz preguntas sobre una captura de pantalla, un gráfico, un formulario, un recibo o una ' +
     'foto. Nada sale de tu equipo.',
-  'images.avail.noModel':
-    'Para entender imágenes hace falta un modelo local para imágenes en esta unidad.',
+  'images.avail.noModel': 'Para entender imágenes hace falta un modelo local para imágenes.',
   'images.avail.noRuntime': 'Para entender imágenes, primero hay que instalar el motor de IA.',
   'images.avail.incompatible':
-    'El modelo para imágenes de esta unidad necesita un motor de IA más reciente.',
+    'El modelo para imágenes instalado necesita un motor de IA más reciente.',
   'images.avail.damaged':
-    'El modelo para imágenes de esta unidad no ha superado la comprobación de sus archivos. Vuelve a ' +
+    'El modelo para imágenes instalado no ha superado la comprobación de sus archivos. Vuelve a ' +
     'descargarlo en la pantalla Modelo de IA.',
   'images.avail.cta': 'Ir a Modelo de IA',
   'images.avail.ocrPointer':
@@ -4720,7 +4741,7 @@ export const es: UiCatalog<'es'> = {
     'Escribe o pega un texto, elige los idiomas y tradúcelo de forma local. Nada sale de este ' +
     'equipo.',
   'translate.starting': 'Preparando el modelo de traducción…',
-  'translate.avail.noModel': 'Para traducir hace falta el modelo de traducción en esta unidad.',
+  'translate.avail.noModel': 'Para traducir hace falta el modelo de traducción.',
   'translate.avail.hint':
     'Descárgalo una vez en la pantalla Modelo de IA y después la traducción funcionará ' +
     'completamente sin conexión.',
@@ -4894,6 +4915,14 @@ export const es: UiCatalog<'es'> = {
   'review.evidence.captionWholeDoc':
     'Esta respuesta se obtuvo mediante un análisis del documento completo. Las secciones que se ' +
     'muestran son su procedencia y no son referencias a frases concretas.',
+  'review.evidence.captionBeginning':
+    'Esta respuesta solo abarca el principio del documento. Las secciones que se muestran son su ' +
+    'procedencia y no son referencias a frases concretas. Entre ellas puede haber secciones que ' +
+    'esta respuesta no abarca.',
+  'review.evidence.captionBeginningSeveral':
+    'Esta respuesta no abarca por completo todos los documentos. Las secciones que se muestran ' +
+    'son su procedencia y no son referencias a frases concretas. Entre ellas puede haber ' +
+    'secciones que esta respuesta no abarca.',
   'review.evidence.captionStructured':
     'Esta respuesta usó datos extraídos de forma local. Abajo se muestran los pasajes de las ' +
     'fuentes de los que se extrajeron.',
@@ -4915,6 +4944,7 @@ export const es: UiCatalog<'es'> = {
   'review.source.kind.direct_excerpt': 'Extracto directo',
   'review.source.kind.whole_document_provenance':
     'Procedencia de un análisis del documento completo',
+  'review.source.kind.document_section': 'Sección del documento',
   'review.source.kind.structured_record': 'Datos extraídos',
   'review.source.unresolved': 'No se pudo determinar la identidad de la fuente',
   'review.source.archive':
@@ -4962,6 +4992,7 @@ export const es: UiCatalog<'es'> = {
   'review.item.aria': 'Punto de revisión {n}',
   'review.item.noMarker': 'Este texto no tiene ningún marcador de fuente directo',
   'review.item.wholeDocDerived': 'Obtenido mediante un análisis del documento completo',
+  'review.item.sectionsDerived': 'Obtenido a partir de secciones de documentos',
   'review.item.noteLabel': 'Nota',
   'review.item.notePlaceholder': 'Agregar una nota (opcional)',
   'review.item.viewEvidence': 'Ver evidencia',

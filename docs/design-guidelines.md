@@ -345,7 +345,11 @@ The current dark palette survives as the dark theme (lightly tuned per §4.3).
   itself) is `aria-live="assertive" aria-atomic="true"` and has `role="alert"` only where it comes
   into the page already holding its message: Chromium raises an alert event for every
   `role="alert"` element that comes into the page, an empty one too, and none for a filled region
-  without the role (#1093).
+  without the role (#1093). A message that comes right after the region, as from a screen whose first
+  read is refused at once, can be as silent, so until the region has stood for a quarter of a second it
+  takes the role together with its first message. A screen that always has a failure to say and says it
+  right after its mount (the card "HilbertRaum could not start") passes `filled` from the start: measured
+  without the role, it was silent.
   **`role="status"` is itself a live region** (implicit
   `aria-live="polite"`), so NOTHING inside an always-mounted region may carry `role="status"`
   or `role="alert"`: the nearest live-region ancestor governs, and a nested one is inserted
@@ -405,7 +409,7 @@ the project's update page) match a message by that code in any of the ten langua
 | "Telemetry disabled." | "Nothing leaves this drive. There's no tracking to turn off." |
 | "Open AI Model" | "Go to AI Model" — never "Open" right before "AI": it reads as the company name OpenAI (#527) |
 | "Open AI Model" under "the speech model is missing" | "Get the speech model" — a hint's button names its action, and lands where the action is (#527) |
-| A button about a missing optional model opens the AI Model screen's default view | It lands on that model: Browse, filtered to its task (`models:voice` / `models:images` / `models:translation`). The default view ("On this drive") by definition does not list a missing model (#527, #539). Chat-model and engine buttons keep plain `models`: the default view shows them |
+| A button about a missing optional model opens the AI Model screen's default view | It lands on that model: Browse, filtered to its task (`models:voice` / `models:images` / `models:translation`). The default view ("Installed") by definition does not list a missing model (#527, #539). Chat-model and engine buttons keep plain `models`: the default view shows them |
 
 **Disk sizes are decimal (#768).** A size on a drive is GB = 10⁹ bytes (MB = 10⁶, KB = 10³), one
 decimal, locale-formatted (`shared/format.ts`: `fmtDiskGb`, and `fmtDiskSize` where the unit
@@ -419,7 +423,8 @@ look fine. Memory and graphics-memory figures are a different quantity and stay 
 the workspace, the models and everything else on the computer, in the user's account. So a new text that
 says "this drive" or "the drive" gets a second form, `<key>@computer`, in all ten catalogs
 (`architecture.md` i18n record §3.1), unless it is true only on a prepared drive (its policy, its
-updates). Better still, write the sentence so that it needs no place. The second form says "on this
+updates). Better still, write the sentence so that it needs no place: a model, the AI engine or the OCR
+files are "installed" or "not installed", never "on this drive" (#1155). The second form says "on this
 computer", "HilbertRaum's data folder" or "your user account", never "app data" on its own; where the
 drive's text gives advice ("check that the drive is connected"), the form gives the advice that helps on
 a computer. A sentence about the drive the app was started from shows only when that is known for certain.
@@ -1545,12 +1550,15 @@ idiom). Entry points are quiet and progressive (spec §9): the message action ro
   exit flush, a timer), it goes ahead with the switch it was shown for. The lock still drops
   an unsaved edit: the user's security action wins (`known-limitations.md`).
 - **Honesty captions are keys, not prose:** the evidence pane's per-mode caption
-  (`review.evidence.captionRelevance|WholeDoc|Structured`) and the per-item
-  "No direct source marker" / "Derived through whole-document analysis" notes are asserted
-  BY EXACT KEY in tests — whole-document provenance is never worded as citations, and
+  (`review.evidence.captionRelevance|WholeDoc|Beginning|BeginningSeveral|Structured`) and the per-item
+  "No direct source marker" / "Derived through whole-document analysis" / "Derived from document sections"
+  notes are asserted BY EXACT KEY in tests — whole-document provenance is never worded as citations, and
   provenance cards render no `[Sn]` label (the SourcesDisclosure rule, reused via the
   exported `PROVENANCE_CARD_CAP` + card markup idiom). A #643 labelled whole read is not
   provenance: its sources are direct excerpts with their labels and the relevance caption.
+  An answer that covers only the beginning of its document never reads "whole-document" here (#1154):
+  the caption opens with what it covers, above the sources, where the reviewer decides
+  ([rag-design §16.3](rag-design.md)).
 - **Deliberate deviation from spec §11.2:** no per-screen "Local · Offline" header indicator —
   the rail-foot indicator is THE single ambient privacy signal on every screen (§12.1 #2);
   duplicating it per screen is exactly what that record forbids.
@@ -1690,8 +1698,8 @@ change; nothing here touches the model recommender. Code comments cite this sect
    models sat below the fold. `orderPickerModels` (`lib/modelAvailability.ts`) adds **runnable-first as
    an unconditional second key**, with installed-first still PRIMARY (the installed/needs-download
    boundary is a labelled subheading, so runnability may only reorder cards *within* a group).
-   [**Superseded 2026-09-05 by §15:** the full-card picker's labelled subheading is gone — "On
-   this drive" is a view FILTER, not a subheading, and grouping is by variant, not by
+   [**Superseded 2026-09-05 by §15:** the full-card picker's labelled subheading is gone — "Installed"
+   (then named "On this drive") is a view FILTER, not a subheading, and grouping is by variant, not by
    installed/needs-download. `orderPickerModels`'s installed-first/recommended-first/runnable-first
    key order is unchanged and still governs group rank; see §15 "Ordering after grouping" for how
    that key order maps onto the current grouped rendering.]
@@ -1983,7 +1991,7 @@ existed. Nothing on Home or in the chat's scope picker led to packs when there w
    no-index archive — the panel's "Ask this pack" eligibility as far as a list row knows it) — and no row at all while the packs are unknown
    (older bridge, failed read: `Promise.resolve(window.api?.listKnowledgePacks?.())`). The chat
    scope picker, which used to omit the packs section when the drive had none, shows "No knowledge
-   packs on this drive yet · Add packs…" — gated on the new optional `onAddPacks` callback so a
+   packs yet. · Add packs…" — gated on the new optional `onAddPacks` callback so a
    standalone mount stays byte-identical.
 
 **As built:** `screens/DocumentsScreen.tsx` (head + switch, mode, filter, rail counts,
@@ -2098,7 +2106,7 @@ Engineering record: `architecture.md` "Engine load failures" §8.
    hint stays quiet (decision 5). One click, like "Install AI engine": the drive's copy is replaced
    only after the new archive matched its checksum.
 2. **The reason sentence names the action** when the drive allows the download: "Some of its files
-   on this drive are missing or damaged. Install it again to replace them." When the drive policy
+   are missing or damaged. Install it again to replace them." When the drive policy
    forbids downloads (an offline Kit), the button shows disabled with the policy reason and the
    sentence keeps the troubleshooting pointer. When only the Settings toggle is off, the button
    shows disabled with that reason and the sentence still names the action, since the user can
@@ -2130,6 +2138,11 @@ Engineering record: `architecture.md` "Engine load failures" §8.
    filesDamagedAfterInstallWin, filesMissingAfterInstall, reinstall, voiceReinstall, reinstalled,
    voiceReinstalled}`, `diag.engine.reason.filesDamagedAfterInstall`, `main.engine.nothingToRepair`.
    **Tests:** `EngineProblem.test.tsx` "Install the engine again (#532)".
+
+**#1079 amendment — a processor without AVX2 (2026-12-31).** The one reason with no action. The speech-model
+card's hint says "It needs a processor with AVX2. This computer's processor doesn't support it." and shows no
+button: nothing the user can install changes the processor, and Check again would report success wrongly.
+Diagnostics says "the processor has no AVX2". Engineering record: `architecture.md` "Engine load failures" §18.
 
 ### 11.18 A file attached in a chat that can't be read yet — design record (IMPLEMENTED 2026-10-05, #570–#573)
 
@@ -2882,7 +2895,7 @@ keeping the tiers and over uncapped full width:
 The growing catalog made full cards and repeated quantizations expensive to scan. The AI Model
 screen now keeps the active chat model pinned above a compact library of alternatives:
 
-- **On this drive / Browse models:** the view lists a model whose state is KNOWN to be on the
+- **Installed / Browse models** (the first was named "On this drive" before #1155): the view lists a model whose state is KNOWN to be on the
   drive — `installed`/`ready`/`running`, plus `checksum_failed` ("Can't verify"), whose files are
   present and whose entire recovery action (re-download) lives on that row (`isModelOnDrive`). A
   `checksum_failed` model with no checksum on record (`ModelInfo.noChecksum`, #932) is listed the same
@@ -2907,7 +2920,7 @@ screen now keeps the active chat model pinned above a compact library of alterna
   Settings → Updates arrives with P6). It has no Use/Start, no Download and no technical-details disclosure (its "Verify checksum"
   would be refused as an unknown model). The view rule is the PRESENCE CONTRACT this section adds:
   `filesPresent`, computed in the main process from the existence (not the hash) of every file the
-  manifest declares. "On this drive" lists an entry only when it is true — the user's "my downloaded model
+  manifest declares. "Installed" lists an entry only when it is true — the user's "my downloaded model
   vanished" case — and Browse lists every entry. `isModelOnDrive` is unchanged and still infers nothing.
   The entries serve no task and offer no family, so a task or family filter hides the section; search
   applies as to every row, and the results count includes the section's rows (so does the empty-state
@@ -2922,7 +2935,7 @@ screen now keeps the active chat model pinned above a compact library of alterna
   disagree with `visibleModels`. A family already selected that the view/task change drops from
   that set is never silently cleared or swapped: it stays the rendered value, appended to the
   `<select>` with a "(none in this view)" marker. The empty state that follows names the reason
-  instead of the generic "no models match": On this drive names the family and quotes the exact
+  instead of the generic "no models match": Installed names the family and quotes the exact
   count Browse would then list for it (same task, same active-model exclusion, same search); in
   Browse it says the family has nothing for the current task. A family-only reset button ("All
   families") sits beside "Clear filters" so recovering from a dead-end family never has to discard

@@ -418,6 +418,12 @@ function driveFor(c: Pick<FwCase, 'drive' | 'host' | 'yamlChange' | 'event'>): {
   return { d, chosen }
 }
 
+/** #1118: the app's log calls no install from a file a download, from its start to its end (`<os>@<P>.download` is a folder's name). */
+function expectNoDownloadLogged(label: string, r: Run): void {
+  expect(r.appLog.some((line) => line.startsWith('Engine install from a file started')), `${label}: its start in the app's log`).toBe(true)
+  expect(r.appLog.filter((line) => /(?<!\.)download/i.test(line)), `${label}: called a download in the app's log`).toEqual([])
+}
+
 async function runFileCase(c: FwCase): Promise<void> {
   const restore = /at one length/.test(c.event.given ?? '') ? sameLength('llama_cpp:{rt}:b13000:cpu', 'whisper_cpp:{rt}:v1.8.7') : (): void => undefined
   try {
@@ -544,6 +550,7 @@ async function runFileCase(c: FwCase): Promise<void> {
     // The file way uses no network (6.5 "The file way, the internet switch and the policy"), and #782's stop is not its.
     expect(r.fetched.filter(() => other === null), `${c.id}: nothing fetched`).toEqual([])
     expect(r.stopNotices, `${c.id}: no stop notice`).toBe(0)
+    if (answer.answer === 'started') expectNoDownloadLogged(c.id, r)
   } finally {
     restore()
   }
@@ -776,6 +783,18 @@ describe.skipIf(!ARCH_OK)('§6.5: the file way\u{2019}s rows file-way.json does 
     }))
     expect(job.fileEnd).toEqual({ reason: 'install' })
     nothingInstalled('install', d, before)
+  }, testBudgetMs(60_000))
+
+  // #1118: an unpack that fails has release 1's sentence, which speaks of a download, as the job's own message.
+  it('incomplete: an accepted archive that unpacks without its programs ends the job `incomplete`, nothing installed', async () => {
+    const { r, d, job, before } = await fw01With(() => ({
+      renamed: (to) => {
+        if (basename(to) === archiveName('llama_cpp:{rt}:b13000')) writeFileSync(to, ARCHIVES.get(fill('whisper_cpp:{rt}:v1.8.7'))!)
+      }
+    }))
+    expect(job.fileEnd).toEqual({ reason: 'incomplete' })
+    nothingInstalled('incomplete', d, before)
+    expectNoDownloadLogged('incomplete', r)
   }, testBudgetMs(60_000))
 
   // 6.5: `copy` is "a copy that fails for any reason but space"; the drive full during a copy ends the job `noSpace`
