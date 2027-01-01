@@ -4284,6 +4284,14 @@ reports and phase plans were working papers; their full text lives in git histor
   app's download list has no build of the tools for the computer (every published download has one; an app
   you build for an ARM computer with Windows or Linux has none) or can't be read. The panel then only says
   that the tools are missing.
+- **A Cancel in the last moment of the tools' install does nothing and says nothing (#1137).** The install
+  ends by renaming the checked new copy to the tools' folder. From the first rename on it finishes whatever
+  is pressed, because a stop between two renames could leave no tools at all. **Cancel download** then
+  changes nothing on the screen: the progress line stays until the tools are there or the install has
+  failed, and only the diagnostics log notes that the cancel came too late. Normally that is a moment; if
+  another program on Windows holds a file there, each of up to three renames is tried for up to 12 seconds.
+  A Cancel before that stops the install. The AI engine's install ends with the same step and takes a late
+  Cancel the same way.
 - **On Windows, an archive can only be added if its file name, and any folder it sits in outside
   the app's own folder, is made of ASCII characters.** Both pinned kiwix-tools 3.8.1 programs
   mis-read an umlaut, an accent or any other non-ASCII character on their command line. Since #787
