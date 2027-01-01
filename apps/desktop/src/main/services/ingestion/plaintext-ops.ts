@@ -13,6 +13,9 @@ import { shredFile } from '../workspace-vault'
 // Parsers that honour the abort signal (photo OCR, audio transcription) stop early; the
 // text parsers (pdfjs, mammoth, txt/csv/markdown) cannot be cancelled and are bounded by the
 // sweep instead — their transient is shredded under them at the settle bound.
+//
+// One kind is no document content: `clipboard-clear`, a copied access key being cleared from the
+// clipboard at a quit. It has no file and ignores the abort; it registers so that the quit waits for it.
 
 export type PlaintextOpKind =
   | 'preview'

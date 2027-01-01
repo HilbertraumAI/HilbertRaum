@@ -231,6 +231,23 @@ describe('local API — copy + rotate', () => {
     expect(clipboardState.text).toBe('')
   })
 
+  it('a key copied again while its last minute is being cleared stays for a minute of its own', async () => {
+    vi.useFakeTimers()
+    const { ctx, db } = makeHarness()
+    registerLocalApiIpc(ctx)
+    await invoke(handlers, IPC.localApiCopyKey)
+    let answer = (): void => undefined
+    clipboardState.answer = () => new Promise((resolve) => (answer = resolve))
+    await vi.advanceTimersByTimeAsync(60_000) // the first minute's clear waits for the clipboard's answer
+    await invoke(handlers, IPC.localApiCopyKey)
+    clipboardState.answer = async () => undefined
+    answer()
+    await vi.advanceTimersByTimeAsync(59_999)
+    expect(clipboardState.text).toBe(readToken(db))
+    await vi.advanceTimersByTimeAsync(1)
+    expect(clipboardState.text).toBe('')
+  })
+
   it('answers false when the key could not be written to the clipboard', async () => {
     const { ctx } = makeHarness()
     registerLocalApiIpc(ctx)

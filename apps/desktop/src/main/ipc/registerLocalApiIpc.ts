@@ -24,14 +24,6 @@ const CLIPBOARD_CLEAR_MS = 60_000
 /** How long a quit waits for a clipboard that does not answer. */
 const CLIPBOARD_QUIT_WAIT_MS = 1_000
 
-async function clearClipboardIfStill(token: string): Promise<void> {
-  try {
-    if ((await clipboard.readText()) === token) clipboard.clear()
-  } catch {
-    // A clipboard owned by another app / an unavailable one is not an error here.
-  }
-}
-
 export function registerLocalApiIpc(ctx: AppContext): void {
   const ipcHandle = guardedHandleFor(ctx)
   // AUD-02: the token store lives in the workspace DB, so every handler here needs the
@@ -54,7 +46,12 @@ export function registerLocalApiIpc(ctx: AppContext): void {
   const clearCopied = async (): Promise<void> => {
     const key = copied
     if (key === null) return
-    await clearClipboardIfStill(key.token)
+    try {
+      // Asked again after the answer: a key copied meanwhile reads the same and has a minute of its own.
+      if ((await clipboard.readText()) === key.token && copied === key) clipboard.clear()
+    } catch {
+      // A clipboard owned by another app / an unavailable one is not an error here.
+    }
     if (copied !== key) return
     copied = null
     app.removeListener('will-quit', clearAtQuit)

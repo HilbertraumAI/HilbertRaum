@@ -2952,7 +2952,9 @@ re-encrypts (the bullet below).
   after it. Every such operation now registers with the **plaintext-operation registry**
   (`services/ingestion/plaintext-ops.ts`, held as `ctx.plaintextOps`) *before* it writes and
   releases in its `finally` (a doc-task's own transients — the OCR source PDF, a materialised
-  output's `.parse.md` — register too, as `doc-task`). Lock and quit **abort** the registry
+  output's `.parse.md` — register too, as `doc-task`). One kind holds no document content: a quit
+  registers the clearing of a copied access key (`clipboard-clear`; "The OS clipboard" below),
+  with no file, so that its teardown waits for it, one second at most. Lock and quit **abort** the registry
   together with the other aborts (before the awaited sidecar stops), **await its settle** after
   the doc-task settle within the same bound
   (`LOCK_TASK_SETTLE_TIMEOUT_MS` / `SHUTDOWN_TASK_SETTLE_TIMEOUT_MS`, 5 s), then **shred every
