@@ -4,25 +4,35 @@ import { join } from 'node:path'
 
 // Local-API wave P4 — the three access-key IPC channels + the AppStatus surface.
 // What these pin: the FULL key never crosses IPC (only a mask), copying happens
-// main-side, rotation also aborts the streams the old key let in (SEC-F6), the advertised
-// server address follows the RUNNING port, and every handler refuses while a lock is under way
-// (the AUD-02 latch; the plainly locked vault is ipc-lock-coverage.test.ts's generic row).
+// main-side and the copy outlives neither its minute nor the app's quit, rotation also aborts
+// the streams the old key let in (SEC-F6), the advertised server address follows the RUNNING
+// port, and every handler refuses while a lock is under way (the AUD-02 latch; the plainly
+// locked vault is ipc-lock-coverage.test.ts's generic row).
 
-const clipboardState = vi.hoisted(() => ({ text: '', cleared: 0, writeFails: false }))
+const clipboardState = vi.hoisted(() => ({
+  text: '',
+  cleared: 0,
+  writeFails: false,
+  /** What a read waits for before it answers with the text of that moment. */
+  answer: async (): Promise<void> => undefined
+}))
 const ipcState = vi.hoisted(() => ({ handlers: new Map<string, unknown>() }))
-vi.mock('electron', () => ({
+vi.mock('electron', async () => ({
   ipcMain: {
     handle: (channel: string, fn: unknown) => ipcState.handlers.set(channel, fn),
     removeHandler: (channel: string) => ipcState.handlers.delete(channel)
   },
-  app: { getVersion: () => '0.0.0-test' },
+  app: Object.assign(new (await import('node:events')).EventEmitter(), { getVersion: () => '0.0.0-test' }),
   // As Electron 44 and later answer: a promise for every read and write, `clear` alone at once.
   clipboard: {
     writeText: async (t: string) => {
       if (clipboardState.writeFails) throw new Error('clipboard unavailable')
       clipboardState.text = t
     },
-    readText: async () => clipboardState.text,
+    readText: async () => {
+      await clipboardState.answer()
+      return clipboardState.text
+    },
     clear: () => {
       clipboardState.cleared++
       clipboardState.text = ''
@@ -32,8 +42,11 @@ vi.mock('electron', () => ({
   dialog: { showSaveDialog: async () => ({ canceled: true }) }
 }))
 
+import { app } from 'electron'
 import { registerLocalApiIpc } from '../../src/main/ipc/registerLocalApiIpc'
 import { registerCoreIpc } from '../../src/main/ipc/registerCoreIpc'
+import { createAppLifecycleHandlers, performShutdown } from '../../src/main/shutdown'
+import { createPlaintextOps } from '../../src/main/services/ingestion/plaintext-ops'
 import { IPC } from '../../src/shared/ipc'
 import { openDatabase } from '../../src/main/services/db'
 import { seedSettings, updateSettings } from '../../src/main/services/settings'
@@ -44,12 +57,13 @@ import { t } from '../../src/shared/i18n'
 import { tempRoot } from '../helpers/db-fixtures'
 import { ANY_SENDER, invoke, type IpcHandlers } from '../helpers/ipc'
 import { localApiStatus } from '../helpers/status'
-import { workspaceStandIn } from '../helpers/workspace-stand-in'
+import { workspaceStandIn, type WorkspaceStandIn } from '../helpers/workspace-stand-in'
 
 const handlers = ipcState.handlers as unknown as IpcHandlers
 
 interface Harness {
   ctx: AppContext
+  workspace: WorkspaceStandIn
   db: ReturnType<typeof openDatabase>
   aborted: string[]
   status: LocalApiStatus
@@ -68,25 +82,62 @@ function makeHarness(opts: { unlocked?: boolean; locking?: boolean; localApi?: b
   const status = localApiStatus({ requestsServed: 2, rejectedCount: 1 })
   const unlocked = opts.unlocked ?? true
   const locking = opts.locking ?? false
+  const workspace = workspaceStandIn({ unlocked, locking })
   const ctx = {
     trustedSenders: ANY_SENDER,
     paths: { rootPath, workspacePath, configPath },
     db,
     isDev: true,
     workspace: {
-      ...workspaceStandIn({ unlocked, locking }),
+      ...workspace,
       getState: () => ({ state: unlocked ? 'unlocked' : 'locked', mode: 'plaintext_dev' })
     },
-    runtime: { active: () => null, activeModelId: () => null, status: () => ({ running: false }) },
+    runtime: {
+      active: () => null,
+      activeModelId: () => null,
+      status: () => ({ running: false }),
+      shutdown: () => undefined,
+      stop: async () => undefined
+    },
+    embedder: {},
+    plaintextOps: createPlaintextOps(),
     localApi:
       opts.localApi === false
         ? undefined
         : {
             status: () => status,
-            abortExternalRequests: (reason: string) => aborted.push(reason)
+            abortExternalRequests: (reason: string) => aborted.push(reason),
+            stop: async () => undefined
           }
   } as unknown as AppContext
-  return { ctx, db, aborted, status }
+  return { ctx, workspace, db, aborted, status }
+}
+
+/** The app's own quit over this context: its `will-quit` handler and teardown, in place before any key is copied, as in
+ *  `index.ts`. `exits` takes what the clipboard holds at each exit of the process. */
+function quittableApp(ctx: AppContext): { quit: () => void; exits: string[] } {
+  const exits: string[] = []
+  const log = { error: () => undefined, info: () => undefined }
+  const lifecycle = createAppLifecycleHandlers({
+    performShutdown: (outcome) =>
+      performShutdown(ctx, {
+        outcome,
+        inFlightStreams: new Map(),
+        streamSettled: new Map(),
+        detachVaultKey: () => undefined,
+        log
+      }),
+    emergencyLock: () => undefined,
+    exit: () => void exits.push(clipboardState.text),
+    createWindow: () => undefined,
+    mainWindowCount: () => 0,
+    platform: 'win32',
+    quit: () => undefined,
+    killSidecarChildren: () => undefined,
+    log
+  })
+  app.on('will-quit', lifecycle.onWillQuit)
+  return { quit: () => void app.emit('will-quit', { preventDefault: () => undefined }), exits }
 }
 
 beforeEach(() => {
@@ -94,6 +145,8 @@ beforeEach(() => {
   clipboardState.text = ''
   clipboardState.cleared = 0
   clipboardState.writeFails = false
+  clipboardState.answer = async () => undefined
+  app.removeAllListeners()
   vi.useRealTimers()
 })
 
@@ -165,6 +218,19 @@ describe('local API — copy + rotate', () => {
     expect(clipboardState.text).toBe('something the user copied afterwards')
   })
 
+  it('a key copied again gets a whole minute of its own', async () => {
+    vi.useFakeTimers()
+    const { ctx, db } = makeHarness()
+    registerLocalApiIpc(ctx)
+    await invoke(handlers, IPC.localApiCopyKey)
+    await vi.advanceTimersByTimeAsync(50_000)
+    await invoke(handlers, IPC.localApiCopyKey)
+    await vi.advanceTimersByTimeAsync(59_999)
+    expect(clipboardState.text).toBe(readToken(db))
+    await vi.advanceTimersByTimeAsync(1)
+    expect(clipboardState.text).toBe('')
+  })
+
   it('answers false when the key could not be written to the clipboard', async () => {
     const { ctx } = makeHarness()
     registerLocalApiIpc(ctx)
@@ -184,6 +250,62 @@ describe('local API — copy + rotate', () => {
     // Auth is checked once at admission — without this the "apps stop working" promise
     // would be false for a stream already in flight.
     expect(aborted).toHaveLength(1)
+  })
+})
+
+describe('local API — a quit within the minute of a copied key', () => {
+  it.each([
+    ['the workspace open', false],
+    ['the workspace locked since the copy', true]
+  ])('with %s: the key is off the clipboard before the app exits', async (_state, lockFirst) => {
+    vi.useFakeTimers()
+    const { ctx, workspace, db } = makeHarness()
+    const { quit, exits } = quittableApp(ctx)
+    registerLocalApiIpc(ctx)
+    await invoke(handlers, IPC.localApiCopyKey)
+    expect(clipboardState.text).toBe(readToken(db))
+    if (lockFirst) workspace.completeLock()
+    // A slow clipboard: nothing else in this teardown takes any time, so a quit that did not wait for the answer
+    // would exit here with the key still on the clipboard.
+    let answer = (): void => undefined
+    clipboardState.answer = () => new Promise((resolve) => (answer = resolve))
+    quit()
+    await vi.advanceTimersByTimeAsync(900)
+    answer()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(exits).toEqual([''])
+  })
+
+  it.each([
+    ['something else copied since', 1_000, 'copied by the user since'],
+    ['the same key put back by the user after its minute', 60_000, 'the key']
+  ])('leaves %s on the clipboard', async (_what, after, then) => {
+    vi.useFakeTimers()
+    const { ctx, db } = makeHarness()
+    const { quit, exits } = quittableApp(ctx)
+    registerLocalApiIpc(ctx)
+    await invoke(handlers, IPC.localApiCopyKey)
+    await vi.advanceTimersByTimeAsync(after)
+    const text = then === 'the key' ? readToken(db)! : then
+    clipboardState.text = text
+    quit()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(exits).toEqual([text])
+  })
+
+  it.each([
+    ['never answers', () => new Promise<void>(() => undefined)],
+    ['refuses', async () => Promise.reject(new Error('clipboard unavailable'))]
+  ])('a clipboard that %s holds the exit for a second at most', async (_how, answer) => {
+    vi.useFakeTimers()
+    const { ctx } = makeHarness()
+    const { quit, exits } = quittableApp(ctx)
+    registerLocalApiIpc(ctx)
+    await invoke(handlers, IPC.localApiCopyKey)
+    clipboardState.answer = answer
+    quit()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(exits).toHaveLength(1)
   })
 })
 

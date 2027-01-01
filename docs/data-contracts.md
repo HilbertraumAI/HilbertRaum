@@ -815,7 +815,7 @@ concurrent-use warning only while it is TRUE, not permanently. Three IPC channel
 access key, and nothing else does: `localApi:getConnectionInfo` →
 `LocalApiConnectionInfo { serverAddress, maskedKey }` (`hr-…abcd` — the full key never crosses
 IPC), `localApi:copyKey` → boolean (Electron `clipboard` write MAIN-side + a best-effort clear
-after 60 s if the clipboard still holds it), `localApi:regenerateToken` →
+after 60 s, or at a quit before that, if the clipboard still holds it), `localApi:regenerateToken` →
 `LocalApiConnectionInfo` (rotates AND calls `LocalApiServer.abortExternalRequests`, because
 auth is checked once at admission — SEC-F6). All three refuse via `workspaceAdmitsWork`.
 `localApiServerAddress(port)` and `MIN/MAX_LOCAL_API_PORT` live in `shared/local-api.ts` so the

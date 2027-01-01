@@ -3172,7 +3172,7 @@ worth naming so "everything stays on the drive" is not read as "nothing touches 
   summaries, translations, image answers, evidence-review hashes, the two diagnostics copies and
   the local-API address — write straight to the OS clipboard through the `writeClipboard` IPC,
   with no wipe and no timer. The one exception is the local-API *key* copy, which clears itself
-  after 60 s if the clipboard still holds the key. Once text is on the OS clipboard it is outside
+  after 60 s, or at a quit before that, if the clipboard still holds the key (a crash or a killed app leaves it). Once text is on the OS clipboard it is outside
   the drive: Windows clipboard history (Win+V) keeps it, and cross-device clipboard sync (Windows
   "cloud clipboard", macOS Universal Clipboard) forwards it to other devices if the user has that
   turned on. Owner decision #227 ruled **document only** on 2026-09-03 — no timed clear ships;
