@@ -128,7 +128,7 @@ import { makeTarGz, makeZip } from '../helpers/archives'
 import { verifierInert } from '../helpers/binary-fixtures'
 import { tempRoot } from '../helpers/db-fixtures'
 import { layBundle, tableText, textBytes, type TableLine } from '../helpers/engine-world'
-import { UNSEEN_JUNCTIONS } from '../helpers/folder-links'
+import { dirSymlink, UNSEEN_JUNCTIONS } from '../helpers/folder-links'
 import { testBudgetMs, until, within } from '../helpers/hang-budget'
 import { DESKTOP_ROOT, REPO_ROOT } from '../helpers/repo-files'
 import { envelopeBytes, makeBundleSigners } from '../helpers/update-bundles'
@@ -1300,11 +1300,11 @@ describe.skipIf(!ARCH_OK)('F-31: the download way in pin-folder mode (record §6
   // #1141: a junction to a volume path whose target is gone answers ENOENT to `lstat`, so the removal row calls its name
   // free; the `mkdir` and the switch's rename found it taken, in every install. A standing pin folder that holds one
   // could not be deleted. in01's job, with such a junction at one name.
-  const deadJunction = (r: Run, link: string): void => {
+  const deadLink = (r: Run, link: string): void => {
     const target = join(r.d.outside, 'gone')
     mkdirSync(target)
     mkdirSync(dirname(link), { recursive: true })
-    VOLUME_JUNCTION![1](target, link)
+    ;(OS === 'win32' ? VOLUME_JUNCTION![1] : dirSymlink)(target, link)
     r.d.links.push(link)
     rmdirSync(target)
     expect(existsSync(link)).toBe(false)
@@ -1316,7 +1316,7 @@ describe.skipIf(!ARCH_OK)('F-31: the download way in pin-folder mode (record §6
     ['the net of the pin folder that stands', `${PIN_PATH}/cpu`]
   ] as const)('a dead junction at %s: the engine is installed there all the same (#1141)', async (_label, path) => {
     await withRun(IN01, async (r, before) => {
-      deadJunction(r, at(r.d.root, path))
+      deadLink(r, at(r.d.root, path))
       await job(r, IN01, IN01.event.job!)
       expect(r.modeBefore.llama_cpp).toBe('pinFolder')
       expect(r.jobEnd?.job).toMatchObject({ status: 'done', error: null })
@@ -1329,11 +1329,12 @@ describe.skipIf(!ARCH_OK)('F-31: the download way in pin-folder mode (record §6
     })
   }, testBudgetMs(40_000))
 
-  // The removal row takes a link at the pin's name by its own name; a dead link in the folder behind it is not the job's.
-  it.runIf(VOLUME_JUNCTION?.[2])('a dead junction behind a link at the pin folder\u{2019}s name stays (#1141)', async () => {
+  // The removal row takes a link at the pin's name by its own name; a dead link in the folder behind it is not the job's
+  // (on macOS and Linux two symbolic links).
+  it.runIf(OS !== 'win32' || VOLUME_JUNCTION?.[2])('a dead link behind a link at the pin folder\u{2019}s name stays (#1141)', async () => {
     await withRun(IN01, async (r) => {
       const elsewhere = join(r.d.outside, 'elsewhere')
-      deadJunction(r, join(elsewhere, 'cpu'))
+      deadLink(r, join(elsewhere, 'cpu'))
       symlinkSync(elsewhere, at(r.d.root, PIN_PATH), 'junction')
       r.d.links.push(at(r.d.root, PIN_PATH))
       await job(r, IN01, IN01.event.job!)

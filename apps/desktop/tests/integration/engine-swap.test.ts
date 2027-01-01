@@ -12,6 +12,7 @@ const seams = vi.hoisted(() => ({
   rmWaits: null as ((path: string) => Promise<void> | null) | null,
   rmdirRefuses: null as ((path: string) => boolean) | null,
   unlinkRefuses: null as ((path: string) => boolean) | null,
+  statRefuses: null as ((path: string) => boolean) | null,
   resolveRefuses: false,
   onRename: null as ((from: string, to: string) => void) | null
 }))
@@ -40,6 +41,10 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     unlink: async (...args: Parameters<typeof orig.unlink>) => {
       if (seams.unlinkRefuses?.(String(args[0]))) throw errno('EPERM')
       return orig.unlink(...args)
+    },
+    stat: async (...args: Parameters<typeof orig.stat>) => {
+      if (seams.statRefuses?.(String(args[0]))) throw errno('EPERM')
+      return orig.stat(...args)
     }
   }
   return { ...mocked, default: mocked }
@@ -115,6 +120,7 @@ afterEach(() => {
   seams.rmWaits = null
   seams.rmdirRefuses = null
   seams.unlinkRefuses = null
+  seams.statRefuses = null
   seams.resolveRefuses = false
   seams.onRename = null
 })
@@ -1625,10 +1631,6 @@ describe('the staged swap in an engine job (#986)', () => {
   })
 })
 
-// T8.5c (R1 F-2): F-24 promises that this release never touches a later version's engine folders: its install lives
-// beside this one as `<os>@<pin>/` (built in `<os>@<pin>.new/`), and an update file's engine archives wait in
-// `updates/engines/<version>/`. The start's row above holds the start to it; these hold every kind of engine job:
-// each such folder is byte-identical after the job and after the deletes it queued.
 // #1141, the engine folders' own names. Their `mkdir` for the archive answered ENOENT over a dead link of any kind, so
 // every install ended at its download. The job frees such a name first; a link that leads anywhere is not its to free.
 const NET_ALONE = { families: ['llama_cpp' as const], reinstall: true as const, reinstallBuilds: { llama_cpp: { main: false, cpuNet: true } } }
@@ -1691,8 +1693,9 @@ describe.each(FOLDER_LINKS)('an engine job and %s at an engine folder’s own na
   // Each download fails, so no swap comes to move the link aside.
   it.skipIf(!can).each([
     { name: 'the install folder', build: () => undefined, at: '', request: {} },
-    { name: 'the cpu/ net', build: (root: string) => copy(liveDir(root), 'b200'), at: '/cpu', request: NET_ALONE }
-  ])('it leads to a folder: it stays, and the folder as it was: $name', async ({ build, at, request }) => {
+    { name: 'the cpu/ net', build: (root: string) => copy(liveDir(root), 'b200'), at: '/cpu', request: NET_ALONE },
+    { name: 'the install folder, a look through it refused', build: () => undefined, at: '', request: {}, refused: true }
+  ])('it leads to a folder: it stays, and the folder as it was: $name', async ({ build, at, request, refused }) => {
     const { rootPath, manifestsDir } = makeDrive()
     const target = join(rootPath, 'elsewhere')
     mkdirSync(target)
@@ -1700,9 +1703,11 @@ describe.each(FOLDER_LINKS)('an engine job and %s at an engine folder’s own na
     build(rootPath)
     const link = `${liveDir(rootPath)}${at}`
     make(target, link)
+    if (refused) seams.statRefuses = (p) => p === link
     const mgr = manager({ fetchImpl: NO_DOWNLOAD })
     const started = await mgr.start({ rootPath, manifestsDir, gates: ALLOW, ...request })
     expect((await settle(mgr, started.jobId)).status).toBe('failed')
+    expect(readdirSync(target)).toEqual([])
     writeFileSync(join(target, 'behind'), 'reached')
     expect(readFileSync(join(link, 'behind'), 'utf8')).toBe('reached')
   })
@@ -1716,8 +1721,10 @@ describe.each(FOLDER_LINKS)('an engine job and %s at an engine folder’s own na
     make(elsewhere, liveDir(rootPath))
     const mgr = manager()
     const started = await mgr.start({ rootPath, manifestsDir, gates: ALLOW, ...NET_ALONE })
-    expect((await settle(mgr, started.jobId)).status).toBe('failed')
+    const { status } = await settle(mgr, started.jobId)
     expect(readdirSync(elsewhere)).toContain('cpu')
+    expect(existsSync(join(elsewhere, 'cpu'))).toBe(false) // the dead link still, no folder the job made in its place
+    expect(status).toBe('failed')
   })
 
   it.skipIf(!can)('one the system cannot follow to an end stays: only “no such folder” frees a name', async () => {
@@ -1732,6 +1739,10 @@ describe.each(FOLDER_LINKS)('an engine job and %s at an engine folder’s own na
   })
 })
 
+// T8.5c (R1 F-2): F-24 promises that this release never touches a later version's engine folders: its install lives
+// beside this one as `<os>@<pin>/` (built in `<os>@<pin>.new/`), and an update file's engine archives wait in
+// `updates/engines/<version>/`. The start's row above holds the start to it; these hold every kind of engine job:
+// each such folder is byte-identical after the job and after the deletes it queued.
 describe('an engine job leaves a later version’s engine folders as they are (T8.5c)', () => {
   /** The folders a later version owns, filled as it fills them: a marked pin folder with its net, a half-built one. */
   function laterVersion(root: string): string[] {
