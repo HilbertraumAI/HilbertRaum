@@ -1967,9 +1967,9 @@ export const pl: UiCatalog<'pl'> = {
   'privacy.data.logs': 'Dzienniki',
   'privacy.data.loading': 'Wczytywanie ścieżek…',
   'privacy.data.hint':
-    'Wszystko – zaimportowane dokumenty, wyodrębniony tekst, dane wyszukiwania, historia czatów, ' +
-    'wygenerowane wyniki i ustawienia – jest przechowywane lokalnie w twoim obszarze roboczym. ' +
-    'Aby wszystko usunąć, usuń folder obszaru roboczego.',
+    'Zaimportowane dokumenty, wyodrębniony tekst, dane wyszukiwania, historia czatów, ' +
+    'wygenerowane wyniki i większość ustawień są przechowywane lokalnie w twoim obszarze ' +
+    'roboczym. Aby je usunąć, usuń folder obszaru roboczego.',
   'privacy.data.place.drive': 'Twoje dane są na dysku, z którego działa HilbertRaum.',
   'privacy.data.place.computer':
     'Twoje dane są na tym komputerze, w folderze twojego konta użytkownika.',

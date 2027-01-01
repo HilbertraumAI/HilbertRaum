@@ -1807,9 +1807,9 @@ export const tr: UiCatalog<'tr'> = {
   'privacy.data.logs': 'Günlükler',
   'privacy.data.loading': 'Konumlar yükleniyor…',
   'privacy.data.hint':
-    'Her şey (içe aktarılan belgeler, çıkarılan metinler, gömme vektörleri, sohbet geçmişi, ' +
-    'oluşturulan çıktılar, ayarlar) çalışma alanınızın altında yerel olarak saklanır. Bunların ' +
-    'hepsini silmek için çalışma alanı klasörünü kaldırın.',
+    'İçe aktarılan belgeler, çıkarılan metinler, gömme vektörleri, sohbet geçmişi, oluşturulan ' +
+    'çıktılar ve ayarların çoğu çalışma alanınızın altında yerel olarak saklanır. Bunları ' +
+    'silmek için çalışma alanı klasörünü kaldırın.',
   'privacy.data.place.drive': 'Verileriniz, HilbertRaum’un çalıştırıldığı sürücüde.',
   'privacy.data.place.computer': 'Verileriniz bu bilgisayarda, kullanıcı hesabınızın klasöründe.',
   'privacy.data.place.computerOtherDrive':
