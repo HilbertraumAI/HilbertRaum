@@ -700,16 +700,14 @@ export const de: Record<keyof typeof en, string> = {
     'nutze dann „Erneut versuchen“, um dieses Foto zu lesen.',
   'docs.photo.ocrReady':
     'Die Texterkennung ist jetzt bereit — nutze „Erneut versuchen“, um dieses Foto zu lesen.',
-  // Scan-Zeile + Banner, wenn die OCR-Dateien da sind, aber die Erkennung nicht startet (#232;
-  // Standardtext aus #219, Freigabe durch den Owner offen).
+  // Scan-Zeile + Banner, wenn die OCR-Dateien da sind, aber die Erkennung nicht startet (#232, #1137).
   'docs.scan.ocrUnavailable':
-    'Zum Durchsuchbar-Machen wird die Texterkennung (OCR) benötigt, die in dieser Version nicht ' +
-    'gestartet werden konnte.',
+    'Zum Durchsuchbar-Machen wird die Texterkennung (OCR) benötigt, die nicht gestartet werden ' +
+    'konnte.',
   'docs.ocr.unavailableBanner':
-    'Die Texterkennung (OCR) ist in dieser Version nicht verfügbar: Die OCR-Dateien liegen auf ' +
-    'diesem Laufwerk, aber die Erkennung konnte nicht gestartet werden. Fotos werden ohne ' +
-    'lesbaren Text gespeichert und gescannte PDFs können nicht durchsuchbar gemacht werden, ' +
-    'bis das behoben ist.',
+    'Die Texterkennung (OCR) konnte nicht gestartet werden. Fotos werden ohne lesbaren Text ' +
+    'gespeichert und gescannte PDFs können nicht durchsuchbar gemacht werden, bis das behoben ' +
+    'ist.',
   'docs.stale.banner':
     'Dieses Dokument wurde mit einem anderen Suchmodell vorbereitet — indexiere es neu, ' +
     'damit Antworten es finden können.',
@@ -749,7 +747,7 @@ export const de: Record<keyof typeof en, string> = {
   // (review.export.encryptionWarning, wortgleich).
   'docs.exportOriginal': 'Originaldatei exportieren',
   'docs.exportOriginal.gone':
-    'Die gespeicherte Kopie dieser Datei liegt nicht auf diesem Laufwerk und kann daher nicht exportiert werden. Der extrahierte Text lässt sich weiterhin exportieren.',
+    'Die gespeicherte Kopie dieser Datei fehlt und kann daher nicht exportiert werden.',
   'docs.exportOriginalConfirm.title': 'Originaldatei exportieren?',
   'docs.exportOriginal.warning':
     'Diese exportierte Datei liegt außerhalb des verschlüsselten HilbertRaum-Arbeitsbereichs und ist nicht durch dein Arbeitsbereich-Passwort geschützt.',
@@ -3630,11 +3628,11 @@ export const de: Record<keyof typeof en, string> = {
     'näheren Bild der Seite.',
   'main.ingest.imageOcrFailed':
     'Dieses Foto konnte nicht gelesen werden. Indexiere es neu, um es noch einmal zu versuchen.',
-  // OCR-Dateien vorhanden, aber die Erkennung läuft in dieser Version nicht (#232; Standardtext
-  // aus #219, Freigabe durch den Owner offen).
+  // OCR-Dateien vorhanden, aber die Erkennung startet nicht: eine Lücke in der App oder eine
+  // beschädigte Sprachdatei, der Text nennt daher keine Ursache (#232, #1137).
   'main.ingest.imageOcrUnavailable':
-    'Die Texterkennung (OCR) konnte in dieser Version nicht ausgeführt werden, deshalb wurde ' +
-    'dieses Foto ohne lesbaren Text gespeichert. Indexiere es neu, sobald OCR verfügbar ist.',
+    'Die Texterkennung (OCR) konnte nicht gestartet werden, deshalb wurde dieses Foto ohne ' +
+    'lesbaren Text gespeichert. Indexiere es neu, sobald OCR verfügbar ist.',
   'main.ingest.sourceMissing': 'Die Quelldatei wurde nicht gefunden.',
   'main.ingest.interrupted':
     'Die Indexierung wurde unterbrochen, bevor sie fertig war. Indexiere neu, um es noch ' +
@@ -4007,10 +4005,8 @@ export const de: Record<keyof typeof en, string> = {
     'Lade sie mit „OCR-Dateien herunterladen“ beim gescannten Dokument oder im ' +
     'KI-Modell-Bereich herunter — oder ergänze sie auf einem selbst eingerichteten Laufwerk mit ' +
     '„fetch-runtime --family ocr“.',
-  // Dateien vorhanden, aber die Erkennung startet in dieser Version nicht (#232).
-  'main.task.ocrUnavailable':
-    'Die Texterkennung (OCR) ist in dieser Version nicht verfügbar: Die OCR-Dateien liegen auf ' +
-    'diesem Laufwerk, aber die Erkennung konnte nicht gestartet werden.',
+  // Dateien vorhanden, aber die Erkennung startet nicht (#232, #1137).
+  'main.task.ocrUnavailable': 'Die Texterkennung (OCR) konnte nicht gestartet werden.',
   'main.task.ocrNotAScan':
     'Nur ein PDF, das als Scan erkannt wurde oder gescannte Seiten enthält, kann auf diesem Weg ' +
     'durchsuchbar gemacht werden.',
@@ -4202,7 +4198,7 @@ export const de: Record<keyof typeof en, string> = {
     'Die Dokumentdatei ist nicht mehr vorhanden. Importiere sie neu, um sie zu exportieren.',
   'main.docs.exportOriginalChanged':
     'Nur deine eigene Kopie dieser Datei ist noch vorhanden, und sie hat sich seit dem Import ' +
-    'geändert — sie ist also nicht mehr das Original. Exportiere stattdessen den extrahierten Text.',
+    'geändert — sie ist also nicht mehr das Original und wurde nicht exportiert.',
   'main.docs.noStoredTranscript':
     'Für diese Aufnahme ist noch kein Transkript gespeichert. Indexiere sie neu, um sie ' +
     'noch einmal zu transkribieren.',

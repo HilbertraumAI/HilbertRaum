@@ -152,11 +152,11 @@ describe('photo parser (.png/.jpg OCR on import)', () => {
 
   // #232 / #219: in a packaged build whose
   // OCR worker cannot run, a photo is imported WITHOUT recognition and the row carries the
-  // "could not run in this build" note. This is a NEW path — before the fix an engine was either
+  // "could not start" note. This is a NEW path — before the fix an engine was either
   // present (auto-OCR, which crashed the packaged app) or null (`IMAGE_NEEDS_OCR_MESSAGE`, whose
   // copy says the OCR files are not on the drive — FALSE for a kit that carries them). Watched
   // fail pre-fix: the parser ignores `availability()` and calls `recognize()`.
-  it('#232 interim: an engine that cannot run in this build skips OCR and records the unavailable note', async () => {
+  it('#232 interim: an engine that could not start skips OCR and records the unavailable note', async () => {
     const dir = tmp()
     const p = join(dir, 'page.png')
     writeFileSync(p, TINY_PNG)

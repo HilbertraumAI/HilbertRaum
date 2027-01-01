@@ -659,12 +659,10 @@ export const nl: UiCatalog<'nl'> = {
   'docs.photo.ocrReady':
     'De tekstherkenning is nu klaar: gebruik “Opnieuw proberen” om deze foto te lezen.',
   'docs.scan.ocrUnavailable':
-    'Voor het doorzoekbaar maken is tekstherkenning (OCR) nodig, maar die kon in deze versie ' +
-    'niet starten.',
+    'Voor het doorzoekbaar maken is tekstherkenning (OCR) nodig, maar die kon niet starten.',
   'docs.ocr.unavailableBanner':
-    'Tekstherkenning (OCR) is in deze versie niet beschikbaar: de OCR-bestanden staan op deze ' +
-    'schijf, maar de herkenning kon niet starten. Foto’s worden zonder leesbare tekst opgeslagen ' +
-    'en gescande PDF’s kunnen niet doorzoekbaar worden gemaakt totdat dit is opgelost.',
+    'Tekstherkenning (OCR) kon niet starten. Foto’s worden zonder leesbare tekst opgeslagen en ' +
+    'gescande PDF’s kunnen niet doorzoekbaar worden gemaakt totdat dit is opgelost.',
   'docs.stale.banner':
     'Dit document is met een ander zoekmodel voorbereid: indexeer het opnieuw, zodat antwoorden ' +
     'het kunnen vinden.',
@@ -696,8 +694,8 @@ export const nl: UiCatalog<'nl'> = {
   'docs.export': 'Exporteren',
   'docs.exportOriginal': 'Origineel bestand exporteren',
   'docs.exportOriginal.gone':
-    'De opgeslagen kopie van dit bestand staat niet op deze schijf, dus het bestand kan niet ' +
-    'worden geëxporteerd. Je kunt de geëxtraheerde tekst nog wel exporteren.',
+    'De opgeslagen kopie van dit bestand ontbreekt, dus het bestand kan niet worden ' +
+    'geëxporteerd.',
   'docs.exportOriginalConfirm.title': 'Het originele bestand exporteren?',
   'docs.exportOriginal.warning':
     'Dit geëxporteerde bestand staat buiten de versleutelde werkruimte van HilbertRaum en wordt ' +
@@ -3532,8 +3530,8 @@ export const nl: UiCatalog<'nl'> = {
   'main.ingest.imageOcrFailed':
     'Deze foto kon niet worden gelezen. Indexeer de foto opnieuw om het nog eens te proberen.',
   'main.ingest.imageOcrUnavailable':
-    'Tekstherkenning (OCR) kon in deze versie niet draaien, dus deze foto is zonder leesbare ' +
-    'tekst opgeslagen. Indexeer de foto opnieuw zodra OCR beschikbaar is.',
+    'Tekstherkenning (OCR) kon niet starten, dus deze foto is zonder leesbare tekst ' +
+    'opgeslagen. Indexeer de foto opnieuw zodra OCR beschikbaar is.',
   'main.ingest.sourceMissing': 'Het bestand is niet op de schijf gevonden.',
   'main.ingest.interrupted':
     'Het importeren is onderbroken voordat het klaar was. Indexeer het document opnieuw om het ' +
@@ -3880,9 +3878,7 @@ export const nl: UiCatalog<'nl'> = {
     'Download ze met “OCR-bestanden downloaden” bij het gescande document of op het scherm ' +
     'AI-model, of voeg ze op een schijf die je zelf hebt ingesteld toe met “fetch-runtime ' +
     '--family ocr”.',
-  'main.task.ocrUnavailable':
-    'Tekstherkenning (OCR) is in deze versie niet beschikbaar: de OCR-bestanden staan op deze ' +
-    'schijf, maar de herkenning kon niet starten.',
+  'main.task.ocrUnavailable': 'Tekstherkenning (OCR) kon niet starten.',
   'main.task.ocrNotAScan':
     'Alleen een PDF-bestand dat als scan is herkend, of dat gescande pagina’s bevat, kan op deze ' +
     'manier doorzoekbaar worden gemaakt.',
@@ -4069,8 +4065,7 @@ export const nl: UiCatalog<'nl'> = {
     'exporteren.',
   'main.docs.exportOriginalChanged':
     'Alleen je eigen kopie van dit bestand is nog beschikbaar, en die is sinds het importeren ' +
-    'gewijzigd: het is dus niet meer het origineel. Exporteer in plaats daarvan de geëxtraheerde ' +
-    'tekst.',
+    'gewijzigd: het is dus niet meer het origineel en is niet geëxporteerd.',
   'main.docs.noStoredTranscript':
     'Voor deze opname is nog geen transcript opgeslagen. Indexeer de opname opnieuw om nog eens ' +
     'te transcriberen.',

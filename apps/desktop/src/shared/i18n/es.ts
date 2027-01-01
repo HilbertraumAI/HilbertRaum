@@ -681,12 +681,10 @@ export const es: UiCatalog<'es'> = {
     'El reconocimiento de texto ya está listo: usa «Volver a intentarlo» para leer esta foto.',
   'docs.scan.ocrUnavailable':
     'Para habilitar la búsqueda hace falta el reconocimiento de texto (OCR), que no pudo ' +
-    'iniciarse en esta versión.',
+    'iniciarse.',
   'docs.ocr.unavailableBanner':
-    'El reconocimiento de texto (OCR) no está disponible en esta versión: los archivos de OCR ' +
-    'están en esta unidad, pero el reconocimiento de texto no pudo iniciarse. Las fotos se ' +
-    'guardan sin texto legible y no se puede habilitar la búsqueda en los PDF escaneados hasta ' +
-    'que se solucione.',
+    'El reconocimiento de texto (OCR) no pudo iniciarse. Las fotos se guardan sin texto legible ' +
+    'y no se puede habilitar la búsqueda en los PDF escaneados hasta que se solucione.',
   'docs.stale.banner':
     'Este documento se preparó con otro modelo de búsqueda: reindéxalo para que las respuestas ' +
     'puedan encontrarlo.',
@@ -719,8 +717,7 @@ export const es: UiCatalog<'es'> = {
   'docs.export': 'Exportar',
   'docs.exportOriginal': 'Exportar archivo original',
   'docs.exportOriginal.gone':
-    'La copia guardada de este archivo no está en esta unidad, así que no se puede exportar. Aun ' +
-    'así, puedes exportar su texto extraído.',
+    'Falta la copia guardada de este archivo, así que no se puede exportar.',
   'docs.exportOriginalConfirm.title': '¿Exportar el archivo original?',
   'docs.exportOriginal.warning':
     'Este archivo exportado se guarda fuera del espacio de trabajo cifrado de HilbertRaum y no ' +
@@ -3600,8 +3597,8 @@ export const es: UiCatalog<'es'> = {
     'más cercana.',
   'main.ingest.imageOcrFailed': 'No se pudo leer esta foto. Reindéxala para volver a intentarlo.',
   'main.ingest.imageOcrUnavailable':
-    'El reconocimiento de texto (OCR) no pudo funcionar en esta versión, así que esta foto se ' +
-    'guardó sin texto legible. Reindéxala cuando el OCR esté disponible.',
+    'El reconocimiento de texto (OCR) no pudo iniciarse, así que esta foto se guardó sin ' +
+    'texto legible. Reindéxala cuando el OCR esté disponible.',
   'main.ingest.sourceMissing': 'No se encontró el archivo original.',
   'main.ingest.interrupted':
     'La indexación se interrumpió antes de terminar. Reindexa el documento para volver a ' +
@@ -3949,9 +3946,7 @@ export const es: UiCatalog<'es'> = {
     'Descárgalos con «Descargar archivos de OCR» en el documento escaneado o en la pantalla ' +
     'Modelo de IA. En una unidad que hayas configurado tú, también puedes agregarlos con ' +
     '«fetch-runtime --family ocr».',
-  'main.task.ocrUnavailable':
-    'El reconocimiento de texto (OCR) no está disponible en esta versión: los archivos de OCR ' +
-    'están en esta unidad, pero el reconocimiento de texto no pudo iniciarse.',
+  'main.task.ocrUnavailable': 'El reconocimiento de texto (OCR) no pudo iniciarse.',
   'main.task.ocrNotAScan':
     'Solo se puede habilitar la búsqueda de esta forma en un PDF que se detectó como escaneo o ' +
     'que tiene páginas escaneadas.',
@@ -4135,7 +4130,7 @@ export const es: UiCatalog<'es'> = {
     'El archivo del documento ya no está disponible. Vuelve a importarlo para exportarlo.',
   'main.docs.exportOriginalChanged':
     'Solo queda disponible tu propia copia de este archivo, y ha cambiado desde que se importó, ' +
-    'así que ya no es el original. Exporta el texto extraído en su lugar.',
+    'así que ya no es el original y no se exportó.',
   'main.docs.noStoredTranscript':
     'Todavía no hay ninguna transcripción guardada para esta grabación. Reindéxala para volver a ' +
     'transcribirla.',

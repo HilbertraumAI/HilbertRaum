@@ -163,8 +163,6 @@ const STILL_OWED: readonly string[] = [
   'docs.supported.base',
   'docs.supported.ocrExtra',
   'docs.scan.ocrOffer',
-  'docs.ocr.unavailableBanner',
-  'docs.exportOriginal.gone',
   'docs.audioConfirm.body',
   'docs.previewModal.ocrInfo.one',
   'docs.previewModal.ocrInfo.other',
@@ -190,7 +188,6 @@ const STILL_OWED: readonly string[] = [
   'perf.models.notOnDrive',
   'main.ingest.imageNeedsOcr',
   'main.translation.noModel',
-  'main.task.ocrUnavailable',
   'main.task.ocrFailed',
   'main.download.sourceWithdrawn',
   'main.engine.nothingToRepair',
@@ -320,7 +317,7 @@ describe('every text that names a drive is true with the data on the computer, o
   })
 
   it('the list of the texts still owed only gets shorter', () => {
-    expect(STILL_OWED.length).toBeLessThanOrEqual(88)
+    expect(STILL_OWED.length).toBeLessThanOrEqual(85)
   })
 
   // A pattern that misses its own language's word would let every text through. Every catalog names the drive nearly

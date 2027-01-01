@@ -1298,9 +1298,9 @@ it fetches only what that older list names).
 
 ---
 
-## "Text recognition (OCR) is not available in this build"
+## "Text recognition (OCR) could not start"
 
-**Documents** says this when the text-recognition files are on the drive but text recognition could not
+**Documents** says this when the text-recognition files are installed but text recognition could not
 start. Until it is fixed, photos are stored without readable text and scans can't be made searchable.
 
 - **Download OCR files stands under the message:** the German or the English file on the drive is damaged,

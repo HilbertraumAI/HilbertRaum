@@ -4621,7 +4621,8 @@ and C07 `skills.reconcile.needsNewerApp.one` and `.other`; C08 `analysis.newerEx
   Electron 43.10.1) (T11.5b, _Was:_ "and from the first update on a per-pull-request check that runs every
   `CREATE` and `ALTER` text of the database code on exactly that SQLite (P11b)").
 - **Persisted message values** (W-69, F-26, T2.12): `shared/persisted-messages.ts` holds the keys whose
-  English the workspace stores, an append-only alias table (`PERSISTED_ALIASES`, empty today) and the
+  English the workspace stores, an append-only alias table (`PERSISTED_ALIASES`; one entry, reworded before
+  release 1, #1137, _Was:_ "empty today") and the
   parser. The committed fixture `tests/fixtures/display-map/values.json` holds every English value each
   key ever had, oldest first, the seven keys release 1 acts on marked `actedOn`; it is in the golden
   manifest. Release 1's lookup also reads the coded form `hr:<key>?<name>=<value>&…` (whole string,

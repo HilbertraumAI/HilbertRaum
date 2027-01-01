@@ -731,10 +731,9 @@ export const pl: UiCatalog<'pl'> = {
     'Rozpoznawanie tekstu jest już gotowe – wybierz „Spróbuj ponownie”, aby odczytać to zdjęcie.',
   'docs.scan.ocrUnavailable':
     'Aby umożliwić wyszukiwanie, potrzebne jest rozpoznawanie tekstu (OCR), którego nie udało ' +
-    'się uruchomić w tej wersji aplikacji.',
+    'się uruchomić.',
   'docs.ocr.unavailableBanner':
-    'Rozpoznawanie tekstu (OCR) nie jest dostępne w tej wersji aplikacji: pliki OCR są na tym ' +
-    'dysku, ale nie udało się uruchomić rozpoznawania. Zdjęcia są zapisywane bez czytelnego ' +
+    'Nie udało się uruchomić rozpoznawania tekstu (OCR). Zdjęcia są zapisywane bez czytelnego ' +
     'tekstu, a w zeskanowanych plikach PDF nie można umożliwić wyszukiwania, dopóki problem nie ' +
     'zostanie rozwiązany.',
   'docs.stale.banner':
@@ -771,8 +770,7 @@ export const pl: UiCatalog<'pl'> = {
   'docs.export': 'Eksportuj',
   'docs.exportOriginal': 'Eksportuj oryginalny plik',
   'docs.exportOriginal.gone':
-    'Zapisanej kopii tego pliku nie ma na tym dysku, więc nie można jej wyeksportować. Nadal ' +
-    'możesz wyeksportować wyodrębniony tekst.',
+    'Brakuje zapisanej kopii tego pliku, więc nie można jej wyeksportować.',
   'docs.exportOriginalConfirm.title': 'Wyeksportować oryginalny plik?',
   'docs.exportOriginal.warning':
     'Ten wyeksportowany plik jest przechowywany poza zaszyfrowanym obszarem roboczym aplikacji ' +
@@ -3625,9 +3623,8 @@ export const pl: UiCatalog<'pl'> = {
   'main.ingest.imageOcrFailed':
     'Nie udało się odczytać tego zdjęcia. Zindeksuj je ponownie, aby powtórzyć próbę.',
   'main.ingest.imageOcrUnavailable':
-    'Nie udało się uruchomić rozpoznawania tekstu (OCR) w tej wersji aplikacji, więc to zdjęcie ' +
-    'zostało zapisane bez czytelnego tekstu. Zindeksuj je ponownie, gdy rozpoznawanie tekstu ' +
-    'będzie dostępne.',
+    'Nie udało się uruchomić rozpoznawania tekstu (OCR), więc to zdjęcie zostało zapisane ' +
+    'bez czytelnego tekstu. Zindeksuj je ponownie, gdy rozpoznawanie tekstu będzie dostępne.',
   'main.ingest.sourceMissing': 'Nie znaleziono importowanego pliku na dysku.',
   'main.ingest.interrupted':
     'Przetwarzanie zostało przerwane, zanim się zakończyło. Zindeksuj dokument ponownie, aby ' +
@@ -3954,9 +3951,7 @@ export const pl: UiCatalog<'pl'> = {
     'Rozpoznawanie tekstu wymaga plików OCR, których nie ma na tym dysku. Pobierz je przyciskiem ' +
     '„Pobierz pliki OCR” przy zeskanowanym dokumencie albo na ekranie Model AI – albo, na ' +
     'samodzielnie skonfigurowanym dysku, dodaj je poleceniem „fetch-runtime --family ocr”.',
-  'main.task.ocrUnavailable':
-    'Rozpoznawanie tekstu (OCR) nie jest dostępne w tej wersji aplikacji: pliki OCR są na tym ' +
-    'dysku, ale nie udało się uruchomić rozpoznawania.',
+  'main.task.ocrUnavailable': 'Nie udało się uruchomić rozpoznawania tekstu (OCR).',
   'main.task.ocrNotAScan':
     'W ten sposób można umożliwić wyszukiwanie tylko w pliku PDF rozpoznanym jako skan albo ' +
     'zawierającym zeskanowane strony.',
@@ -4126,8 +4121,8 @@ export const pl: UiCatalog<'pl'> = {
   'main.docs.exportGone':
     'Pliku dokumentu nie ma już na dysku. Zaimportuj go ponownie, aby go wyeksportować.',
   'main.docs.exportOriginalChanged':
-    'Dostępna jest już tylko twoja własna kopia tego pliku, a od importu została zmieniona – nie ' +
-    'jest więc już oryginałem. Zamiast tego wyeksportuj wyodrębniony tekst.',
+    'Dostępna jest już tylko twoja własna kopia tego pliku, a od importu została zmieniona – ' +
+    'nie jest więc już oryginałem i nie została wyeksportowana.',
   'main.docs.noStoredTranscript':
     'Dla tego nagrania nie zapisano jeszcze transkrypcji. Zindeksuj je ponownie, aby wykonać ' +
     'nową transkrypcję.',

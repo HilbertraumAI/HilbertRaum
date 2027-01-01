@@ -45,7 +45,7 @@ export const DISPLAY_MAP_KEYS: readonly MessageKey[] = [
   'main.ingest.imageNeedsOcr',
   'main.ingest.imageNoText',
   'main.ingest.imageOcrFailed',
-  // Photo stored without recognition because the recognizer cannot run in this build (#232).
+  // Photo stored without recognition because the recognizer could not start (#232, #1137).
   'main.ingest.imageOcrUnavailable',
   'main.ingest.sourceMissing',
   'main.ingest.interrupted',
@@ -96,7 +96,7 @@ export const INTERPOLATED_MAP_KEYS: readonly MessageKey[] = [
  *  - is plain text that an interpolated key's pattern, current or old, reads (it would take that key's rows; a current
  *    exact value is refused the same way). Two interpolated patterns that overlap are not detected (a recorded limit).
  *
- * Empty: no released value has ever changed (v0.1.8 to v0.1.66). The one old form not here is the pre-i18n
+ * No released value changed from v0.1.8 to v0.1.67. The one old form not here is the pre-i18n
  * unsupported-type wording, a hand-written pattern in `renderer/lib/displayMap.ts` (its literal would trip the
  * copy-tone guard).
  *
@@ -104,7 +104,12 @@ export const INTERPOLATED_MAP_KEYS: readonly MessageKey[] = [
  * value is often reworded because its phrase was retired. Decided (T2.12, R2 M-7): when the first alias that holds a
  * phrase on that guard's list lands, the guard skips this table, in the same change, because an alias is never shown.
  */
-export const PERSISTED_ALIASES: Readonly<Partial<Record<MessageKey, readonly string[]>>> = {}
+export const PERSISTED_ALIASES: Readonly<Partial<Record<MessageKey, readonly string[]>>> = {
+  // v0.1.60 to v0.1.67. Reworded for 0.2.0: a damaged language file can be the cause too (#1137).
+  'main.ingest.imageOcrUnavailable': [
+    'Text recognition (OCR) could not run in this build, so this photo was stored without readable text. Re-index it once OCR is available.'
+  ]
+}
 
 /** What a stored string is to this version. */
 export type PersistedMessage =
