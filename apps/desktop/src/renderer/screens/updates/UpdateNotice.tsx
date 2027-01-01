@@ -60,7 +60,7 @@ export interface UpdateNoticeProps {
   readonly heading?: ReactNode
   /** The notice's own buttons, in the frame's place for them, after its two parts (T7.9 part C; R-6). */
   readonly actions?: ReactNode
-  /** The id of the notice's text, which a notice slot's offer button is described by (T7.8 A6, as `ReadyOffer`'s). */
+  /** The id of the notice's text, which the buttons that act on it are described by (T7.8 A6, as `ReadyOffer`'s; #1092). */
   readonly textId?: string
 }
 
@@ -116,7 +116,7 @@ export function UpdateNotice({
       onDismiss={dismiss?.kind === 'notice' ? dismiss.onDismiss : undefined}
       action={
         dismiss?.kind === 'reminder' ? (
-          <Button size="sm" onClick={dismiss.onDismiss}>
+          <Button size="sm" aria-describedby={textId} onClick={dismiss.onDismiss}>
             {t('updates.reminder.dismiss')}
           </Button>
         ) : undefined
@@ -306,7 +306,7 @@ export function UpdateNoticeSlot({
   }
   // "Copy update details for support" of this window not answered yet: "Try again" is `disabled`, as the import button.
   const copyPending = useSupportCopyPending()
-  // The notice's text, which the slot's offer buttons are described by, as `ReadyOffer`'s is (T7.8 A6; rulings Q18).
+  // The notice's text, which the slot's own buttons are described by, as `ReadyOffer`'s is (T7.8 A6; rulings Q18; #1092).
   const textId = useId()
 
   const drive = status?.drive.kind === 'prepared' ? status.drive : null
@@ -461,6 +461,7 @@ export function UpdateNoticeSlot({
               />
             ) : outcome.code === 'UPD-FALLBACK' && onTryAgain !== undefined ? (
               <Button
+                aria-describedby={textId}
                 onClick={onTryAgain}
                 disabled={copyPending}
                 aria-disabled={tryAgainMarked ? true : undefined}

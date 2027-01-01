@@ -880,7 +880,9 @@ export function ModelsScreen({ focus = null, onNavigate }: ModelsScreenProps = {
     return (
       <div className="screen models-screen">
         <h1>{t('models.title')}</h1>
-        <p className="hint">{t('models.loadError', { error })}</p>
+        <ErrorRegion filled>
+          <p className="hint">{t('models.loadError', { error })}</p>
+        </ErrorRegion>
       </div>
     )
   }

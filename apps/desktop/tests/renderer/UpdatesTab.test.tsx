@@ -3579,3 +3579,41 @@ describe('Settings → Updates — UPD-APP-DAMAGED and its rank (T8.3; codes-p8.
     expect(slotCodes()).toEqual([next])
   })
 })
+
+// #1092 item 2: a hint that only stood near its button was never said with it, so a screen reader said "Cancel" and not
+// what it cancels. Each button is described by the text beside it (`aria-describedby`), as the offers' buttons are.
+describe('Settings → Updates — each button is described by the text beside it (#1092)', () => {
+  const QUESTION = { updatesImportFile: vi.fn(async () => OLD_FILE_QUESTION) }
+  const CONTINUE_STANDS = { inProgress: true, offer: { kind: 'continue', version: null, mode: 'forward', to: null } } as const
+  it.each<[button: string, described: string, status: UpdatesStatus, over?: Partial<PreloadApi>]>([
+    [IMPORT, HINT, CALM],
+    [
+      'Don’t install this update',
+      'This removes the prepared update from this drive. Your update file isn’t changed.',
+      updatesStatus({ drive: preparedDrive({ staged: { version: '0.2.0' } }) })
+    ],
+    ['Use this file anyway', OLD_FILE_QUESTION_TEXT, CALM, QUESTION],
+    ['Cancel', OLD_FILE_QUESTION_TEXT, CALM, QUESTION],
+    ['Hide for 6 months', AGE_TEXT, updatesStatus({ buildDate: '2026-01-15T08:00:00Z', drive: preparedDrive() })],
+    [
+      'Try again',
+      'Version 0.2.7 of HilbertRaum didn’t start properly, so HilbertRaum is back on version 0.0.0-test. Your workspace is unchanged.',
+      updatesStatus({ drive: preparedDrive({ outcome: outcomeOf('UPD-FALLBACK', '0.2.7') }) })
+    ],
+    [
+      'Continue the update',
+      'An update of this drive was started and isn’t finished yet. It has to be finished first.',
+      updatesStatus({ drive: preparedDrive(CONTINUE_STANDS) })
+    ],
+    // Beside a line that says updates can't be installed here: by the sentence that says this one still can.
+    [
+      'Continue the update',
+      'An update was already started on this drive. You can still finish it.',
+      updatesStatus({ drive: preparedDrive({ ...CONTINUE_STANDS, policy: { install: 'managed', maxVersion: null, file: 'read' } }) })
+    ]
+  ])('“%s”: %s', async (button, described, status, over) => {
+    const user = renderTab(status, over)
+    if (over === QUESTION) await user.click(await screen.findByRole('button', { name: IMPORT }))
+    expect(await screen.findByRole('button', { name: button })).toHaveAccessibleDescription(described)
+  })
+})

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { useState } from 'react'
-import { describe, it, expect, afterEach, vi } from 'vitest'
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
 import { render, screen, cleanup, fireEvent } from '@testing-library/react'
 import { ErrorBanner } from '../../src/renderer/components'
 import { errorRegion } from '../helpers/renderer'
@@ -24,28 +24,39 @@ describe('ErrorBanner persistent alert region (M-U1)', () => {
     expect(region).toHaveAttribute('aria-atomic', 'true')
   })
 
-  it('swaps text inside the SAME region when the error appears (not a fresh alert)', () => {
-    function Harness(): JSX.Element {
-      const [msg, setMsg] = useState<string | null>(null)
-      return (
-        <>
-          <button onClick={() => setMsg('Import failed')}>fail</button>
-          <ErrorBanner message={msg} />
-        </>
-      )
-    }
-    render(<Harness />)
-    const before = errorRegion()
-    expect(before).toBeEmptyDOMElement()
+  // Chromium's accessibility tree takes a new region in a moment after the page has it. A text that comes before that is
+  // part of the region's arrival: like a region mounted with its text, it raises no event without the role (#1093). A text
+  // in a region that has stood raises its events without the role; with it the text would be a fresh alert.
+  describe('the text comes into the SAME region', () => {
+    beforeEach(() => void vi.useFakeTimers())
+    afterEach(() => void vi.useRealTimers())
 
-    fireEvent.click(screen.getByRole('button', { name: 'fail' }))
+    it.each([
+      ['which is an alert from then on while it is still new in the page', 0, true],
+      ['which is no alert once it has stood in the page', 1000, false]
+    ])('%s', (_what, stood, alert) => {
+      function Harness(): JSX.Element {
+        const [msg, setMsg] = useState<string | null>(null)
+        return (
+          <>
+            <button onClick={() => setMsg((was) => (was === null ? 'Import failed' : null))}>fail</button>
+            <ErrorBanner message={msg} />
+          </>
+        )
+      }
+      render(<Harness />)
+      const region = errorRegion()
+      expect(region).toBeEmptyDOMElement()
+      vi.advanceTimersByTime(stood)
 
-    // Same region element instance — the region was present all along; only its text changed.
-    const after = errorRegion()
-    expect(after).toBe(before)
-    expect(after).toHaveTextContent('Import failed')
-    // No alert comes with the text either, on the region or on the inner Banner: that would be a fresh one.
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      for (const text of ['Import failed', '', 'Import failed']) {
+        fireEvent.click(screen.getByRole('button', { name: 'fail' }))
+        expect(errorRegion()).toBe(region)
+        expect(region).toHaveTextContent(text)
+        expect(screen.queryAllByRole('alert')).toEqual(alert ? [region] : [])
+        vi.advanceTimersByTime(1000)
+      }
+    })
   })
 
   // #436: the wrapper was defeated by what was nested in it. role="status" on the inner Banner

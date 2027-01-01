@@ -4217,11 +4217,18 @@ inside the other silences the outer one.**
   Automation and MSAA events, no screen reader):
   a message that comes into the mounted region, or changes in it, raises the same two events as before; a region that comes
   into the page with its message in it, as the chat's does when its layout comes back, raises both with the role and none
-  without it, so it keeps the role there. The price of the shape without the role: UI Automation calls the region a group
-  instead of an alert, and someone who reads through the page no longer meets the word "alert" at the message. One region
-  always has the role and still raises an empty alert when it comes into the page: the lock screen's failure banner
-  (`WorkspaceGate.tsx`, one of the frozen files of BUILD_STATE §5 item 3). The by-ear check above is owed for the new
-  shape too.
+  without it, so it keeps the role there. A screen whose first read is refused at once puts its message into the region a
+  few milliseconds after it came, and without the role about two such openings in five raised nothing: since 0.2.0 a region
+  that has not stood for a quarter of a second takes the role together with its first message, and the AI Model screen's
+  "Could not load models" is such a region too. The price of the shape without the role: UI Automation calls the region a
+  group instead of an alert, and someone who reads through the page no longer meets the word "alert" at the message. The
+  lock screen and the create form, which kept the role always, have the same region since 0.2.0, so a start and a lock
+  raise no empty alert any more. Measured in the built app on Electron 45: a wrong password, the same one again with the
+  same words, one after a lock, and a refused create each raise the same two events with the words as before. The card
+  "HilbertRaum could not start" keeps the role from its mount: its text comes two frames after the card, and without the
+  role it raised nothing; when the app answers slowly at the start, that card still raises one alert without words before
+  the one with its text. The by-ear check above is owed for the new shape too, and for the buttons of the update screens,
+  which are described by the text beside them since 0.2.0 (#1092): that was read from Chromium's accessibility tree only.
 
 Accepted as-is, with reasons:
 
@@ -5161,7 +5168,10 @@ accepted as built, each limit also stated in the record:
   program holds its probe file (up to about 36 s; in one test walk a call answered 10 s after the press,
   with the probe file held for 9 s), and a drive
   read the system never returns keeps it waiting for as long. Until it answers, the copy, import and
-  "Don't install this update" buttons stay disabled, and no "Copied" is shown on another screen
+  "Don't install this update" buttons stay disabled. Its "Copied" (or "Could not copy") shows beside the button you
+  pressed. If that one is gone or covered when it answers, it shows beside a copy button you can see that belongs to the
+  same message (or stands at the foot of a screen, as the pressed one did), also on another screen. If you can see none,
+  nothing tells you, also not when you come back later, so press the button again if you are not sure
   ([`app-updates.md`](app-updates.md) §3.5, the `updates:supportDetails` row).
 - **The copied support details can still hold parts of a path or a name.** The lines copied from the
   drive's logs pass the log redaction as a best effort: the rest of a path, a file name, this
