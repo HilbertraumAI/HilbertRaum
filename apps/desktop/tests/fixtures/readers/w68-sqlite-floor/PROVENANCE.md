@@ -8,10 +8,13 @@ line", `sqlite=` from `process.versions.sqlite`; "that version in the frozen reg
 No walk of a packaged build at this Electron had run when the file was written, so `candidate.sqlite` is DEP-9's
 reading of the real binary, not a startup line.
 
+Changed on 2026-12-31 for the move to Electron 45.8.3 (wave DEP-11, owner decision C75): `candidate.electron` names
+45.8.3. `candidate.sqlite` stays 3.54.1, read off the 45.8.3 binary (the same SQLite source id as in 43.10.1).
+
 One file, `floor.json`:
 - `candidate`: the release-1 candidate's Electron (`electron`) and the SQLite inside it (`sqlite`), while release 1 is
-  not tagged. An Electron bump changes both, read off the new binary (`db.ts`: the SQLite version is not a function
-  of the Node version).
+  not tagged. An Electron bump changes `electron`, and `sqlite` with it when its Node brings another SQLite: read it
+  off the new binary.
 - `release1`: `null` until the release-1 tag. Then T11.14 writes `{ "sqlite": …, "electron": … }` from release 1's
   own packaged binary (its startup line's `sqlite=`), the value the frozen register holds, and the floor is that one
   for ever.

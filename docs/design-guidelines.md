@@ -1546,12 +1546,15 @@ idiom). Entry points are quiet and progressive (spec §9): the message action ro
   exit flush, a timer), it goes ahead with the switch it was shown for. The lock still drops
   an unsaved edit: the user's security action wins (`known-limitations.md`).
 - **Honesty captions are keys, not prose:** the evidence pane's per-mode caption
-  (`review.evidence.captionRelevance|WholeDoc|Structured`) and the per-item
-  "No direct source marker" / "Derived through whole-document analysis" notes are asserted
-  BY EXACT KEY in tests — whole-document provenance is never worded as citations, and
+  (`review.evidence.captionRelevance|WholeDoc|Beginning|BeginningSeveral|Structured`) and the per-item
+  "No direct source marker" / "Derived through whole-document analysis" / "Derived from document sections"
+  notes are asserted BY EXACT KEY in tests — whole-document provenance is never worded as citations, and
   provenance cards render no `[Sn]` label (the SourcesDisclosure rule, reused via the
   exported `PROVENANCE_CARD_CAP` + card markup idiom). A #643 labelled whole read is not
   provenance: its sources are direct excerpts with their labels and the relevance caption.
+  An answer that covers only the beginning of its document never reads "whole-document" here (#1154):
+  the caption opens with what it covers, above the sources, where the reviewer decides
+  ([rag-design §16.3](rag-design.md)).
 - **Deliberate deviation from spec §11.2:** no per-screen "Local · Offline" header indicator —
   the rail-foot indicator is THE single ambient privacy signal on every screen (§12.1 #2);
   duplicating it per screen is exactly what that record forbids.
@@ -2131,6 +2134,11 @@ Engineering record: `architecture.md` "Engine load failures" §8.
    filesDamagedAfterInstallWin, filesMissingAfterInstall, reinstall, voiceReinstall, reinstalled,
    voiceReinstalled}`, `diag.engine.reason.filesDamagedAfterInstall`, `main.engine.nothingToRepair`.
    **Tests:** `EngineProblem.test.tsx` "Install the engine again (#532)".
+
+**#1079 amendment — a processor without AVX2 (2026-12-31).** The one reason with no action. The speech-model
+card's hint says "It needs a processor with AVX2. This computer's processor doesn't support it." and shows no
+button: nothing the user can install changes the processor, and Check again would report success wrongly.
+Diagnostics says "the processor has no AVX2". Engineering record: `architecture.md` "Engine load failures" §18.
 
 ### 11.18 A file attached in a chat that can't be read yet — design record (IMPLEMENTED 2026-10-05, #570–#573)
 

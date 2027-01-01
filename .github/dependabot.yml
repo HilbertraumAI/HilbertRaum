@@ -45,9 +45,9 @@ updates:
         dependency-type: production
         update-types: [minor, patch]
     ignore:
-      # Electron 44 drops macOS 12, 32-bit Windows and Linux armv7l: a customer-facing decision
-      # (BUILD_STATE §5 item 18(d)) that must never arrive as a Dependabot PR. Its own entry, so
-      # it survives any later change to the rule below.
+      # An Electron major can drop an operating system (44 dropped macOS 12, 32-bit Windows and Linux
+      # armv7l): a customer-facing decision (docs/architecture.md, wave DEP-11) that must never arrive
+      # as a Dependabot PR. Its own entry, so it survives any later change to the rule below.
       - dependency-name: electron
         update-types: ['version-update:semver-major']
       # Every other major is a deliberate wave decision too (owner ruling, wave DEP-6).

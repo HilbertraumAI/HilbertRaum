@@ -542,6 +542,11 @@ export const uk: UiCatalog<'uk'> = {
   'chat.sources.wholeDoc.many': 'Узято з документа — {count} розділів',
   'chat.sources.wholeDoc.other': 'Узято з документа — {count} розділу',
   'chat.sources.wholeDocCaption': 'Охоплені розділи',
+  'chat.sources.sections.one': '{count} розділ документа',
+  'chat.sources.sections.few': '{count} розділи документів',
+  'chat.sources.sections.many': '{count} розділів документів',
+  'chat.sources.sections.other': '{count} розділу документів',
+  'chat.sources.sectionsCaption': 'Розділи документів',
   'chat.sources.more.one': 'і ще {count} розділ',
   'chat.sources.more.few': 'і ще {count} розділи',
   'chat.sources.more.many': 'і ще {count} розділів',
@@ -852,6 +857,7 @@ export const uk: UiCatalog<'uk'> = {
   'docs.previewModal.truncated':
     'Цей документ довгий — підсумок охоплює його початок. Решта тексту й далі доступна для ' +
     'пошуку та запитань у чаті.',
+  'docs.previewModal.beginningNote': 'Примітка: цей підсумок охоплює лише початок документа.',
   'docs.previewModal.regenerate': 'Згенерувати ще раз',
   'docs.previewModal.copy': 'Скопіювати',
   'docs.previewModal.save': 'Зберегти',
@@ -1360,6 +1366,8 @@ export const uk: UiCatalog<'uk'> = {
   'models.engineProblem.blocked':
     'Засоби безпеки Windows заблокували його (Smart App Control або ваша антивірусна програма). ' +
     'У посібнику з усунення несправностей пояснено, що можна зробити.',
+  'models.engineProblem.processorUnsupported':
+    'Йому потрібен процесор із підтримкою AVX2. Процесор цього компʼютера не підтримує AVX2.',
   'models.engineProblem.demoNote':
     'Доти моделі відповідають у демонстраційному режимі — відповіді імітуються.',
   'models.engineProblem.check': 'Перевірити ще раз',
@@ -2146,6 +2154,7 @@ export const uk: UiCatalog<'uk'> = {
     'файли рушія визначено як пошкоджені одразу після нового встановлення',
   'diag.engine.reason.vcRuntimeMissing': 'бракує середовища виконання Visual C++',
   'diag.engine.reason.blocked': 'його заблокували засоби безпеки Windows',
+  'diag.engine.reason.processorUnsupported': 'процесор не має AVX2',
   'diag.accel.cpu': 'CPU',
   'diag.accel.gpuAvailable': '{name} (GPU доступний)',
   'diag.app.title': 'Застосунок і середовище виконання',
@@ -4103,6 +4112,8 @@ export const uk: UiCatalog<'uk'> = {
     'Модель «{name}» не пройшла перевірку файлів, тому її не запущено. Завантажте її знову на екрані ' +
     '«ШІ-модель».',
   'main.models.startMissing': 'Модель «{name}» не можна запустити: її файл ще не встановлено.',
+  'main.models.fileHeld':
+    'Файл ШІ-моделі зараз не вдалося прочитати. Можливо, його використовує інша програма (наприклад, антивірусна перевірка або резервне копіювання). Спробуйте ще раз за хвилину.',
   'main.models.startNeedsRam':
     'Моделі «{name}» потрібно щонайменше {min}\u00A0GB оперативної памʼяті — цей компʼютер має ' +
     'близько {ram}\u00A0GB. Виберіть меншу модель — якість залишиться високою.',
@@ -4857,6 +4868,14 @@ export const uk: UiCatalog<'uk'> = {
   'review.evidence.captionWholeDoc':
     'Цю відповідь отримано з аналізу всього документа. Показані розділи — це походження з ' +
     'аналізу всього документа, без посилань на джерела для окремих речень.',
+  'review.evidence.captionBeginning':
+    'Ця відповідь охоплює лише початок документа. Показані розділи вказують на походження ' +
+    'відповіді, без посилань на джерела для окремих речень. Серед них можуть бути розділи, яких ' +
+    'ця відповідь не охоплює.',
+  'review.evidence.captionBeginningSeveral':
+    'Ця відповідь охоплює не всі документи повністю. Показані розділи вказують на походження ' +
+    'відповіді, без посилань на джерела для окремих речень. Серед них можуть бути розділи, яких ' +
+    'ця відповідь не охоплює.',
   'review.evidence.captionStructured':
     'Для цієї відповіді використано локально витягнуті дані. Нижче показано фрагменти джерел, з ' +
     'яких їх витягнуто.',
@@ -4878,6 +4897,7 @@ export const uk: UiCatalog<'uk'> = {
   'review.evidence.linkingItem': 'Ви повʼязуєте обґрунтування з пунктом перевірки {n}',
   'review.source.kind.direct_excerpt': 'Прямий уривок',
   'review.source.kind.whole_document_provenance': 'Походження з аналізу всього документа',
+  'review.source.kind.document_section': 'Розділ документа',
   'review.source.kind.structured_record': 'Витягнутий запис',
   'review.source.unresolved': 'Не вдалося ідентифікувати джерело',
   'review.source.archive':
@@ -4921,6 +4941,7 @@ export const uk: UiCatalog<'uk'> = {
   'review.item.aria': 'Пункт перевірки {n}',
   'review.item.noMarker': 'У цьому тексті немає прямого посилання на джерело',
   'review.item.wholeDocDerived': 'Отримано з аналізу всього документа',
+  'review.item.sectionsDerived': 'Отримано з розділів документів',
   'review.item.noteLabel': 'Нотатка',
   'review.item.notePlaceholder': 'Додайте нотатку (необовʼязково)',
   'review.item.viewEvidence': 'Переглянути обґрунтування',

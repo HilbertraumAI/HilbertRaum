@@ -8,7 +8,7 @@ import { join } from 'node:path'
 // server address follows the RUNNING port, and every handler refuses while a lock is under way
 // (the AUD-02 latch; the plainly locked vault is ipc-lock-coverage.test.ts's generic row).
 
-const clipboardState = vi.hoisted(() => ({ text: '', cleared: 0 }))
+const clipboardState = vi.hoisted(() => ({ text: '', cleared: 0, writeFails: false }))
 const ipcState = vi.hoisted(() => ({ handlers: new Map<string, unknown>() }))
 vi.mock('electron', () => ({
   ipcMain: {
@@ -16,11 +16,13 @@ vi.mock('electron', () => ({
     removeHandler: (channel: string) => ipcState.handlers.delete(channel)
   },
   app: { getVersion: () => '0.0.0-test' },
+  // As Electron 44 and later answer: a promise for every read and write, `clear` alone at once.
   clipboard: {
-    writeText: (t: string) => {
+    writeText: async (t: string) => {
+      if (clipboardState.writeFails) throw new Error('clipboard unavailable')
       clipboardState.text = t
     },
-    readText: () => clipboardState.text,
+    readText: async () => clipboardState.text,
     clear: () => {
       clipboardState.cleared++
       clipboardState.text = ''
@@ -91,6 +93,7 @@ beforeEach(() => {
   ipcState.handlers.clear()
   clipboardState.text = ''
   clipboardState.cleared = 0
+  clipboardState.writeFails = false
   vi.useRealTimers()
 })
 
@@ -160,6 +163,13 @@ describe('local API — copy + rotate', () => {
     await vi.advanceTimersByTimeAsync(60_000)
     expect(clipboardState.cleared).toBe(0)
     expect(clipboardState.text).toBe('something the user copied afterwards')
+  })
+
+  it('answers false when the key could not be written to the clipboard', async () => {
+    const { ctx } = makeHarness()
+    registerLocalApiIpc(ctx)
+    clipboardState.writeFails = true
+    expect((await invoke(handlers, IPC.localApiCopyKey)).result).toBe(false)
   })
 
   it('rotation replaces the key AND aborts the streams the old key let in (SEC-F6)', async () => {

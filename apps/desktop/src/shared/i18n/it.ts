@@ -519,6 +519,10 @@ export const it: UiCatalog<'it'> = {
   'chat.sources.wholeDoc.many': 'Dal documento: {count} di sezioni',
   'chat.sources.wholeDoc.other': 'Dal documento: {count} sezioni',
   'chat.sources.wholeDocCaption': 'Sezioni usate',
+  'chat.sources.sections.one': '{count} sezione di documento',
+  'chat.sources.sections.many': '{count} di sezioni di documenti',
+  'chat.sources.sections.other': '{count} sezioni di documenti',
+  'chat.sources.sectionsCaption': 'Sezioni di documenti',
   'chat.sources.more.one': 'e {count} sezione in più',
   'chat.sources.more.many': 'e {count} di sezioni in più',
   'chat.sources.more.other': 'e {count} sezioni in più',
@@ -824,6 +828,7 @@ export const it: UiCatalog<'it'> = {
   'docs.previewModal.truncated':
     'Questo documento è lungo: il riassunto ne copre l’inizio. Puoi comunque cercare nel resto ' +
     'del testo e fare domande sul suo contenuto in chat.',
+  'docs.previewModal.beginningNote': 'Nota: questo riassunto copre solo l’inizio del documento.',
   'docs.previewModal.regenerate': 'Rigenera',
   'docs.previewModal.copy': 'Copia',
   'docs.previewModal.save': 'Salva',
@@ -1349,6 +1354,8 @@ export const it: UiCatalog<'it'> = {
   'models.engineProblem.blocked':
     'La sicurezza di Windows ha bloccato il motore (Controllo intelligente delle app o il tuo ' +
     'antivirus). La guida alla risoluzione dei problemi spiega cosa puoi fare.',
+  'models.engineProblem.processorUnsupported':
+    'Il motore richiede un processore con AVX2. Il processore di questo computer non lo supporta.',
   'models.engineProblem.demoNote':
     'Fino ad allora i modelli rispondono in modalità demo: le risposte sono simulate.',
   'models.engineProblem.check': 'Controlla di nuovo',
@@ -2152,6 +2159,7 @@ export const it: UiCatalog<'it'> = {
     'file del motore segnalati come danneggiati subito dopo una nuova installazione',
   'diag.engine.reason.vcRuntimeMissing': 'manca il Visual C++ Redistributable',
   'diag.engine.reason.blocked': 'bloccato dalla sicurezza di Windows',
+  'diag.engine.reason.processorUnsupported': 'il processore non ha AVX2',
   'diag.accel.cpu': 'CPU',
   'diag.accel.gpuAvailable': '{name} (GPU disponibile)',
   'diag.app.title': 'App e motore',
@@ -4185,6 +4193,8 @@ export const it: UiCatalog<'it'> = {
     'Scaricalo di nuovo nella schermata Modello IA.',
   'main.models.startMissing':
     'Il modello «{name}» non può essere avviato: il suo file non è ancora installato.',
+  'main.models.fileHeld':
+    'In questo momento non è stato possibile leggere il file del modello IA. Forse un altro programma lo sta usando (ad esempio una scansione antivirus o un backup). Riprova tra un minuto.',
   'main.models.startNeedsRam':
     'Il modello «{name}» richiede almeno {min}\u00A0GB di RAM (questo computer ha circa ' +
     '{ram}\u00A0GB). Scegli un modello più piccolo: la qualità resta ottima.',
@@ -4946,6 +4956,14 @@ export const it: UiCatalog<'it'> = {
   'review.evidence.captionWholeDoc':
     'Questa risposta è stata ricavata da un’analisi dell’intero documento. Le sezioni mostrate ' +
     'ne indicano la provenienza: nessun riferimento alle fonti per singola frase.',
+  'review.evidence.captionBeginning':
+    'Questa risposta copre solo l’inizio del documento. Le sezioni mostrate indicano la ' +
+    'provenienza della risposta: nessun riferimento alle fonti per singola frase. Tra queste ' +
+    'possono esserci sezioni che la risposta non copre.',
+  'review.evidence.captionBeginningSeveral':
+    'Questa risposta non copre per intero tutti i documenti. Le sezioni mostrate indicano la ' +
+    'provenienza della risposta: nessun riferimento alle fonti per singola frase. Tra queste ' +
+    'possono esserci sezioni che la risposta non copre.',
   'review.evidence.captionStructured':
     'Per questa risposta sono stati usati dati estratti in locale. Qui sotto sono mostrati i ' +
     'brani delle fonti da cui sono stati estratti.',
@@ -4966,6 +4984,7 @@ export const it: UiCatalog<'it'> = {
   'review.evidence.linkingItem': 'Collegamento dei riscontri al punto di verifica {n}',
   'review.source.kind.direct_excerpt': 'Estratto diretto',
   'review.source.kind.whole_document_provenance': 'Provenienza da un’analisi dell’intero documento',
+  'review.source.kind.document_section': 'Sezione del documento',
   'review.source.kind.structured_record': 'Dati estratti',
   'review.source.unresolved': 'Non è stato possibile determinare l’identità della fonte',
   'review.source.archive':
@@ -5016,6 +5035,7 @@ export const it: UiCatalog<'it'> = {
   'review.item.aria': 'Punto di verifica {n}',
   'review.item.noMarker': 'Nessun riferimento diretto alla fonte in questo testo',
   'review.item.wholeDocDerived': 'Ricavato da un’analisi dell’intero documento',
+  'review.item.sectionsDerived': 'Ricavato da sezioni di documenti',
   'review.item.noteLabel': 'Nota',
   'review.item.notePlaceholder': 'Aggiungi una nota (opzionale)',
   'review.item.viewEvidence': 'Mostra i riscontri',

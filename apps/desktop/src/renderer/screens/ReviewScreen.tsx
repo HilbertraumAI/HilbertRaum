@@ -30,7 +30,7 @@ import {
   type ReviewHandoffTarget
 } from '../lib/reviewSession'
 import { DecisionControl } from '../review/DecisionControl'
-import { EvidencePane, evidencePaneMode } from '../review/EvidencePane'
+import { EvidencePane, evidencePaneMode, type EvidencePaneMode } from '../review/EvidencePane'
 import { ReviewSummaryView } from '../review/ReviewSummaryView'
 import { SourceContextModal } from '../review/SourceContextModal'
 import { useT, type I18n } from '../i18n'
@@ -767,7 +767,7 @@ const ReviewItemRow = memo(function ReviewItemRow({
   item: EvidenceReviewItem
   index: number
   sources: EvidenceReviewDetail['sources']
-  paneMode: 'relevance' | 'whole_doc' | 'structured'
+  paneMode: EvidencePaneMode
   selected: boolean
   onSelect: (itemId: string) => void
   narrow: boolean
@@ -786,7 +786,8 @@ const ReviewItemRow = memo(function ReviewItemRow({
     [isSelection, t, item.textSnapshot]
   )
   const isHeading = !isSelection && item.blockKind === 'heading'
-  // Honesty note (spec §10.3/§13.2/§13.3): whole-document items say DERIVED, never cited;
+  // Honesty note (spec §10.3/§13.2/§13.3): whole-document items say DERIVED, never cited, and one
+  // whose answer covers only the beginning says derived from sections (#1154);
   // an unmarked item in a citation-bearing answer says "no direct source marker" — which
   // must never be presented as "false". Headings stay quiet (they default Not applicable).
   // SELECTION items stay quiet too (P5): the "Reviewer text selection" tag frames them, and
@@ -797,9 +798,11 @@ const ReviewItemRow = memo(function ReviewItemRow({
       ? null
       : paneMode === 'whole_doc'
         ? t('review.item.wholeDocDerived')
-        : item.links.some((l) => l.origin === 'answer_marker')
-          ? null
-          : t('review.item.noMarker')
+        : paneMode === 'beginning'
+          ? t('review.item.sectionsDerived')
+          : item.links.some((l) => l.origin === 'answer_marker')
+            ? null
+            : t('review.item.noMarker')
   return (
     <li
       className={selected ? 'review-item selected' : 'review-item'}

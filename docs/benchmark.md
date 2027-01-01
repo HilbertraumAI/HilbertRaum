@@ -1324,6 +1324,8 @@ reference desktop, packaged medians (n = 5, warm profile) moved from 1,165 to 1,
 `window_ready_to_show` and from 1,193 to 1,278 ms for `gate_visible`; the unpackaged dev app moved
 from 491 to 926 ms. A comparison across that Electron boundary shows this shift without any app
 change. Re-measure it at each Electron bump (`architecture.md` "Electron 43.4.0 → 43.7.7" §3).
+Electron 45.8.3 moved it again, the other way: `window_ready_to_show` 623 → 583 ms and
+`gate_visible` 612 → 560 ms against 43.10.1 (packaged, n = 7, DesktopDiT; "Electron 45" §3).
 
 ### `discover_manifests` / `performance_get` — the #333 pair
 

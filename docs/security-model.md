@@ -80,7 +80,9 @@ the intersection of both**. All four policy strings live in `main/window-securit
    above, and **for the first time at runtime in the OCR window**: attached during a live OCR
    task, its meta was byte-exact to `buildMetaCsp(false, 'ocr')`, a `blob:` image the meta
    allows was blocked with the header's `originalPolicy`, and rasterization completed under
-   that intersection (`architecture.md` "Electron 43.4.0 → 43.7.7" §4).
+   that intersection (`architecture.md` "Electron 43.4.0 → 43.7.7" §4). **Re-confirmed for both
+   windows on the Electron 45.8.3 / Chromium 156.0.8078.159 packaged build (2026-12-31, DEP-11):** header
+   and meta byte-exact, and the OCR window's `blob:` image blocked by the header while its OCR run passed.
    **Since #560 the pages load from `hilbertraum://app/`, and the header arrives twice.** The
    scheme's handler sets `buildCsp(false)` on every response it returns, refusals included
    (`main/app-protocol.ts`), and the session hook still fires for the scheme — measured on
@@ -385,7 +387,7 @@ devDependency in npm terms but the runtime of every packaged build. Dependabot f
 against the window posture: one custom scheme (`hilbertraum://app/`, `standard` + `secure` only,
 served from an allowlist, #560), no `<webview>`, every window denies
 `window.open`, every window sandboxed (preloads only in the main and OCR windows). Patch even
-when nothing is reachable, because each 43.x patch release also carries Chromium security
+when nothing is reachable, because each Electron patch release also carries Chromium security
 backports that never raise an alert. The 2026-09-29 batch is triaged in `architecture.md`
 "Electron 43.4.0 → 43.7.7" §1.
 

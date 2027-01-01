@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { closeSync, createWriteStream, existsSync, fsyncSync, openSync, readdirSync, readFileSync, statSync, writeFileSync, type Dirent } from 'node:fs'
+import { createWriteStream, existsSync, readdirSync, readFileSync, statSync, writeFileSync, type Dirent } from 'node:fs'
 import { mkdir, open } from 'node:fs/promises'
 import { dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path'
 import { Readable } from 'node:stream'
@@ -880,6 +880,12 @@ export interface DownloadDeps {
   /** Called once with the response metadata before any body bytes stream. */
   onResponse?: (info: { status: number; contentLength: number | null }) => void
   /**
+   * Called once when the whole body is written, before its flush to the device (#1016): no network is
+   * used from here on, so a job moves to its local phase now, and switching internet access off during
+   * the flush does not stop it (#782). Not called when `signal` has aborted by then: that job is over.
+   */
+  onBodyWritten?: () => void
+  /**
    * D3 (vuln-scan-2026-06-21) — hard ceiling on the COMPLETE file size (bytes). Pass the
    * manifest's planned size so a redirected/hostile endpoint can't stream past it and fill the
    * drive. The effective per-response cap is the smallest of {this, the response Content-Length}
@@ -1157,7 +1163,8 @@ export async function downloadToFile(
   // F-34 / CODE-10: the write stream flushed to the OS on 'finish', but neither 'finish' nor the
   // auto-close fsyncs to the DEVICE. Flush BEFORE returning: the caller renames only after this
   // resolves.
-  flushToDevice(dest)
+  if (!deps.signal?.aborted) deps.onBodyWritten?.()
+  await flushToDeviceAsync(dest)
   return { status: res.status, received, contentLength }
 }
 
@@ -1170,26 +1177,10 @@ export async function downloadToFile(
  * fsync-before-rename standard. Open r+ (write-capable so Windows FlushFileBuffers succeeds; a read
  * handle's would ERROR_ACCESS_DENIED); best-effort — a flush fault must never fail an
  * otherwise-complete, verified download.
- */
-export function flushToDevice(path: string): void {
-  try {
-    const fd = openSync(path, 'r+')
-    try {
-      fsyncSync(fd)
-    } finally {
-      closeSync(fd)
-    }
-  } catch {
-    /* durability best-effort — the SHA verify still guards correctness on this run */
-  }
-}
-
-/**
- * {@link flushToDevice} off the main thread (#1000): `FileHandle.sync()` runs on the thread pool, so the
- * event loop keeps serving IPC and a chat stream meanwhile. The engine stage flushes a whole engine copy
- * (52 files, 94.5 MB at b12110) while the models keep running: synchronously that blocked the event loop
- * for 64–105 ms on NVMe and, by estimate, seconds on a stick with dirty data. Same rules: open r+ (a read
- * handle's FlushFileBuffers fails on Windows), best-effort, never throws.
+ *
+ * Off the main thread (#1000, #1016): `FileHandle.sync()` runs on the thread pool, so the event loop
+ * keeps serving IPC and a chat stream meanwhile. Synchronously, the engine stage's copy (52 files,
+ * 94.5 MB at b12110) blocked it for 64–105 ms and a 2 GB weight for 430 ms, both on NVMe.
  */
 export async function flushToDeviceAsync(path: string): Promise<void> {
   try {
@@ -1200,7 +1191,7 @@ export async function flushToDeviceAsync(path: string): Promise<void> {
       await handle.close()
     }
   } catch {
-    /* durability best-effort, as flushToDevice */
+    /* durability best-effort — the SHA verify still guards correctness on this run */
   }
 }
 

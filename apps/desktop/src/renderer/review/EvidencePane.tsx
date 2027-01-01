@@ -6,6 +6,7 @@ import type {
   EvidenceSourceFreshnessState,
   EvidenceSourceSnapshot
 } from '@shared/types'
+import type { MessageKey } from '@shared/i18n'
 import { formatCitationLabel } from '../lib/displayMap'
 import { foldCase } from '@shared/text-fold'
 import { PROVENANCE_CARD_CAP } from '../chat/SourcesDisclosure'
@@ -27,15 +28,23 @@ import type { I18n } from '../i18n'
 // The honesty-mode mapping MOVED to shared/evidence-review.ts in Phase 3 (plan §8.1) so the
 // main-side pack model reuses the exact same function; imported + re-exported here so
 // Phase-2 imports (ReviewScreen + tests) stay valid. Semantics unchanged: relevance/absent
-// → relevance; extract → structured; tree/capped/unknown → whole-document (weaker claim).
-import { evidencePaneMode } from '@shared/evidence-review'
+// → relevance; extract → structured; tree/capped/unknown → whole-document (weaker claim), or
+// "beginning" when the answer covers only that (#1154).
+import {
+  evidencePaneMode,
+  evidenceSourceClaim,
+  namesSeveralDocuments,
+  type EvidencePaneMode,
+  type EvidenceSourceClaim
+} from '@shared/evidence-review'
 export { evidencePaneMode, type EvidencePaneMode } from '@shared/evidence-review'
 
-const CAPTION_KEY = {
+const CAPTION_KEY: Record<EvidencePaneMode, MessageKey> = {
   relevance: 'review.evidence.captionRelevance',
   whole_doc: 'review.evidence.captionWholeDoc',
+  beginning: 'review.evidence.captionBeginning',
   structured: 'review.evidence.captionStructured'
-} as const
+}
 
 const RELATIONS = ['supports', 'qualifies', 'contradicts', 'context'] as const
 type Relation = (typeof RELATIONS)[number]
@@ -117,6 +126,10 @@ export function EvidencePane({
   const shown = filtered.length > revealed ? filtered.slice(0, revealed) : filtered
   const remaining = filtered.length - shown.length
   const paneMode = evidencePaneMode(coverage)
+  const captionKey =
+    paneMode === 'beginning' && namesSeveralDocuments(sources)
+      ? 'review.evidence.captionBeginningSeveral'
+      : CAPTION_KEY[paneMode]
   const headId = useId()
   const linkingId = useId()
   const showLinkingLine = sources.length > 0 && selectedItem != null && selectedItemNumber != null
@@ -137,7 +150,7 @@ export function EvidencePane({
       <h2 id={headId} className="review-evidence-title">
         {t('review.evidence.title')}
       </h2>
-      <p className="hint review-evidence-caption">{t(CAPTION_KEY[paneMode])}</p>
+      <p className="hint review-evidence-caption">{t(captionKey)}</p>
       {/* The spec §24.3 review disclaimer — ambient, next to the evidence it qualifies. */}
       <p className="hint review-disclaimer">{t('review.disclaimer')}</p>
       {sources.length === 0 && <p className="hint">{t('review.evidence.none')}</p>}
@@ -192,6 +205,7 @@ export function EvidencePane({
         <EvidenceCard
           key={s.key}
           source={s}
+          claim={evidenceSourceClaim(s.kind, coverage)}
           currentState={freshness ? (stateByKey.get(s.key) ?? null) : null}
           selectedItem={selectedItem}
           readOnly={readOnly === true}
@@ -229,6 +243,7 @@ export function EvidencePane({
 
 function EvidenceCard({
   source,
+  claim,
   currentState,
   selectedItem,
   readOnly,
@@ -240,6 +255,8 @@ function EvidenceCard({
   t
 }: {
   source: EvidenceSourceSnapshot
+  /** What the card calls the source (#1154): its kind, or a plain section of the document. */
+  claim: EvidenceSourceClaim
   /** P4: the source's at-open freshness state; null = no verdict landed. */
   currentState: EvidenceSourceFreshnessState | null
   selectedItem: EvidenceReviewItem | null
@@ -312,7 +329,7 @@ function EvidenceCard({
       </div>
       {source.snippet && <div className="source-card-snippet">{source.snippet}</div>}
       <div className="review-source-meta">
-        <span className="review-source-kind">{t(`review.source.kind.${source.kind}`)}</span>
+        <span className="review-source-kind">{t(`review.source.kind.${claim}`)}</span>
         {/* Honest identity/availability states (spec §13.5/§25.2): the CREATION-TIME facts
             the snapshot recorded; the P4 freshness badge below adds the CURRENT state. */}
         {/* M11: an archive card gets its OWN badge — distinct wording from the legacy

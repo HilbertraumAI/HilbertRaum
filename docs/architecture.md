@@ -90,8 +90,8 @@ a future move to Tauri/Rust is a localized swap.
   sidecar — design record" below.
 
 ## Storage
-`node:sqlite` — built into the Node bundled by **Electron ^43.10.1** (Node 24.x; measured 24.24.0 /
-SQLite 3.54.1 on the Electron 43.10.1 binary, wave DEP-9). It is loaded via
+`node:sqlite` — built into the Node bundled by **Electron ^45.8.3** (Node 24.x; measured 24.24.0 /
+SQLite 3.54.1 on the Electron 45.8.3 binary, wave DEP-11). It is loaded via
 `createRequire` in `services/db.ts` because the experimental module is absent from
 `module.builtinModules`, which otherwise makes bundlers try to resolve a non-existent `sqlite`
 package. One SQLite DB per workspace (`workspace/hilbertraum.sqlite`) holds the original spec §8 tables
@@ -431,7 +431,7 @@ never fabricate a platform property the renderer could read directly).
   red, verified). jsdom can't exercise `webUtils`, so the unit tests prove the **wiring**; the
   real-Electron leg (bridge exposes the resolver in the actual renderer; `webUtils.getPathForFile` is
   callable in the sandboxed preload on 37.10.3 (API unchanged in Electron 39 — not in the 38/39
-  breaking-changes; unchanged again in Electron 43 — absent from every 40–43 breaking-change list,
+  breaking-changes; unchanged again in Electron 43 and 45 — absent from every 40–45 breaking-change list,
   and the packaged E43 preload still exposes the `getDroppedFilePath` seam, wave DEP-4; typechecks
   against 43.4.0's `electron.d.ts`) — a renderer-built File resolves
   to `''` without throwing) was confirmed by launching the built preload under the app's exact
@@ -2916,7 +2916,8 @@ deu+eng `best_int`, tesseract.js 7.0.0, DesktopDiT i7-8700):
   10 windows, and the reduce belt cuts the joined partials' tail and flags the summary
   `truncated`, #682 — it was stored as complete until then). Hard
   ceiling: **12 map calls** (≈ a ~50-page document at the default context); beyond it the
-  summary covers the beginning and is flagged `truncated` (the UI says so honestly).
+  summary covers the beginning and is flagged `truncated` (the UI says so honestly, and since
+  #1139 a copied or saved summary starts with a line that says it: `shared/summary-export.ts`).
 - **Persistence (D25):** additive nullable `documents.summary_json`
   (`{ text, modelId, createdAt, truncated }`, `ensureColumn` migration). Cleared FIRST by
   `reindexDocument` (content may have changed — even a failed re-parse clears it); gone
@@ -5161,6 +5162,7 @@ Hardware legs still open: two processes on NVIDIA/Windows, AMD/Windows, a Mac.
 | Rungs 1–2 both fail (binary-level breakage) | rung 3 pure-CPU build |
 | The OS refuses the program (a missing system library like `libgomp.so.1`, a system too old, the Visual C++ runtime missing, Smart App Control) | `EngineCannotRunError` on every rung it hits → **neither verdict**: nothing persisted, nothing latched, the probe answers *unknown*; the session verdict drives the AI Model banner and `main.runtime.engineCannotRun`; Check again or a restart heals it (#530, "Engine load failures — design record") |
 | Another program holds a file of the engine as it starts (an antivirus scan, a backup) | `EngineFilesUnreadableError` on every rung it hits → nothing persisted, nothing latched, neither the GPU nor the model named; the files-unreadable notice, and the next start checks the files again (#1102, "Engine load failures" §15) |
+| Another program holds the model's own file at that moment | `ModelFileHeldError`: the walk ends → nothing persisted, nothing latched, no demo runtime; "could not be read just now" on the card or in the notice bar, and the same button starts it later (#1102, "Engine load failures" §17) |
 | Stale flag after a driver upgrade | "Try GPU again" (re-probes, clears flags) |
 
 **Release acceptance:** the manual 9-machine hardware matrix lives in **BUILD_STATE §5**
@@ -5259,6 +5261,7 @@ caller's old handling byte for byte.
 | exit 0xC0E90002 | `blocked` (code integrity / Smart App Control) |
 | exit 0xC0000022 (#1102, §15) | `blocked` (the loader was denied a library: security software, a file permission) |
 | exit 0xC0000043, Windows spawn error EBUSY (#1102, §15) | none, null: another program holds the file; `noteEngineFileHeld` answers it as `unreadable` |
+| the voice engine on Linux ends with SIGILL and `/proc/cpuinfo` lists no `avx2` (`classifyMissingAvx2`, #1079, §18) | `processor-unsupported` (no refusal at the start: the program runs until its first AVX2 instruction) |
 | Windows spawn error EPERM / `UNKNOWN` / EACCES (`classifySpawnError` — policy, security software, quarantine); only an error of the spawn (`syscall` `spawn…`), never a failed `kill()` the child's `'error'` event also reports (#658 review) | `blocked` |
 
 `classifyLoadFailureMessage` applies the same classifier to a stored message (the `exited before
@@ -6088,6 +6091,101 @@ cause. Since #1012 (§13) the check before the start reports `files-damaged` too
   `runtime-ladder-exit-wiring.test.ts` "#1026" (a library taken after the check: the same start and "Check again" say so;
   an engine that starts is not hashed again).
 
+### §17 #1102, the model's own file — a start that meets a held model file blames nothing (2026-12-31)
+
+§15 repaired the engine's files. The model's file had the same fault. When another program (an antivirus
+scan, a backup) held it at the moment of a start, every rung failed alike, so the ladder blamed the model and
+refused it for the session. When the hold ended between two rungs, the processor rung started and the graphics
+card was switched off for the workspace. When the file had no checksum on record yet, the check before the
+start met the hold and its raw error, with the full path, was the text on the card; the card itself then
+vanished from the list, which leaves out a model whose check fails to read.
+
+**Measured** (Windows 11, Node 24.23, llama.cpp b11146 with `--device none`, the first 12 MB of a 4B model
+on NVMe; the engine ends with exit code 1 each time):
+
+| The model file | Opening it and reading one byte in Node | The engine's first error line |
+|---|---|---|
+| open in another program with no sharing | EBUSY at the open | `failed to open GGUF file '…' (Permission denied)` |
+| its first MiB locked | EBUSY at the read | `failed to read magic` |
+| open for writing by a program that shares reading | works | none: it loads |
+| permission to read denied | EPERM | `failed to open GGUF file '…' (Permission denied)` |
+| a folder in its place | EISDIR | `failed to open GGUF file '…' (Permission denied)` |
+| deleted, or deleted while another program has it open | ENOENT | `… (No such file or directory)` |
+| other bytes; shortened to 4 KB | works | `invalid magic characters`; `failed to read key-value pairs` |
+
+- **Only EBUSY is "held"** (`runtime/model-file-hold.ts`). The engine's line cannot tell a hold from a
+  denied permission, so the app reads one byte of each of the model's files itself. EBUSY ends when the other
+  program lets go. EPERM, EISDIR, EIO and ENOENT do not end by waiting, so they never read as "try again in a
+  minute"; they keep the verdict of a broken file.
+- **The ladder ends the walk at the first rung that meets a hold** and throws `ModelFileHeldError`. All rungs
+  read the same file, so a lower one could only fail too, or start on the processor when the hold ends in
+  between and hide a working graphics card. As in §13 nothing is persisted or latched, and an MTP latch of the
+  same walk is taken back. There is no demo runtime: the start simply fails, the sentence is on the card, and
+  the button beside it is the next step.
+- **A hold that ends while the engine is on its way out** leaves only the engine's line. On Windows a walk
+  whose engine was refused a file the app can read gives that rung one more attempt, once per walk. It starts
+  when the hold is over. When only the engine is refused, for good, it fails again and that counts as it always
+  did. macOS and Linux have no sharing violation, so there a "Permission denied" is a denial at once.
+- **Before the ladder.** The check before a start and "Verify checksum" answer a held file with the same
+  sentence and any other read error with `main.models.startDamaged` (the log gets the code, no text gets the
+  path). A model checked earlier is not read by that check, so its files are looked at once more before the
+  running model is stopped: choosing a held model leaves the running one running. The model list takes a model
+  its check could not read from a pass without that check: a held file reads as present, and after any other
+  read error the card is in the state that offers the download again.
+- **Who is told.** A pressed button gets the sentence as its error. A start nobody waits for (after unlock,
+  after an engine install or "Check again", after a crash) sends it to the notice bar, with the button to the AI
+  Model screen.
+- **Not covered.**
+  - The other models (search, reranking, translation, images, voice). Their start check treats a read error as
+    "not proven damaged" and starts the engine, which then fails as for a broken file. Search, reranking and
+    translation latch that and stay off until "Check all model files" or a restart; images try again after their
+    short pause, voice at the next recording.
+  - A hold by a byte lock that ends before the app looks. The engine's line is then the one of a damaged file.
+- **Tests:** `model-file-held.test.ts` (each state of the table through the ladder and the runtime manager, the
+  extra attempt, the IPC handlers, the list, the start after unlock and the crash restarts).
+
+### §18 #1079 — a Linux processor without AVX2 is named (2026-12-31)
+
+The Linux voice engine this project builds keeps ggml's non-native x64 baseline (AVX2, FMA, F16C;
+`scripts/build-voice-engine.sh`), in one program with no variant for older processors. On a processor without
+AVX2 it dies at every run. The app said "Could not transcribe that — try again." each time and recorded
+nothing.
+
+**Measured** with the published Linux archive, 2026-12-31. No computer without AVX2 was at hand. So a small
+virtual machine (KVM on an i7-8700, WSL's own kernel) ran it on a processor whose AVX state the kernel can
+never switch on: there the processor itself refuses every AVX and AVX2 instruction, and the kernel lists
+neither. A processor that has AVX and lacks AVX2 cannot be made that way. For it a tracer put a breakpoint on
+each of the program's instructions such a processor lacks and ended it with SIGILL at the first one reached.
+
+| The published `whisper-cli` | The list names `avx2` | `--help` | A transcription |
+|---|---|---|---|
+| virtual machine, the processor as it is | yes | exit 0 | works |
+| virtual machine, no AVX and no AVX2 | no | exit 0 | SIGILL at once, before the model file is read; the app's transcriber answers with this verdict |
+| virtual machine, AVX2 only left out of the list | no | exit 0 | works; no verdict |
+| tracer, AVX without AVX2 (7,395 places) | not asked | exit 0 | SIGILL at the same point |
+
+- **Two facts together, after a run that failed.** `classifyMissingAvx2` answers yes only when the program
+  ended with SIGILL and the kernel's list of what the processor has (`flags` in `/proc/cpuinfo`) names no
+  `avx2`. A broken program can end with SIGILL on any computer, and the list says nothing about the program on
+  the drive, which may be one compiled without AVX2 (`drive-layout.md`). No list, no `flags` line (ARM),
+  another signal, another system: the old message stays.
+- **Not asked before the first run**, so the first recording still fails before the app can say why. The
+  verdict lasts for the session, as every other one, because the drive can be in another computer tomorrow.
+- **It joins the verdict store** as the reason `processor-unsupported`. So the dictation, the import, the
+  speech-model card and Diagnostics speak without a change of their own.
+- **No "Check again".** The check starts the program with `--help`, which works on such a processor, so it
+  would say "The voice engine runs again." The card has no button for this reason
+  (`engineProblemCanBeRechecked`), and `recheckFamily` leaves the verdict alone when the chat engine's button
+  checks every engine. A transcription that works clears it, and so does a voice engine installed anew.
+- **Not measured:** a real computer of that age, with its own kernel and its own desktop.
+- **Not covered.** The Windows voice engine (upstream's build) needs AVX2 as well and has no variant either (977
+  such instructions in its one `ggml-cpu.dll`; read from the program, not run on such a processor). It would
+  end with an exit code that nothing here classifies, and Windows gives the app no list to read. The Mac's is built for Apple Silicon. The
+  AI engine (chat, search, reranking, translation, images) picks one of several processor variants it carries
+  and needs no AVX2.
+- **Tests:** `transcriber.test.ts` "a processor without AVX2 (#1079)" (the verdict and each case without one),
+  `engine-recheck.test.ts`, `EngineProblem.test.tsx`.
+
 ## In-app engine updates — design record (#516, 2026-10-05)
 
 _A drive set up before a pin bump keeps its engines: after #514 (llama.cpp b9849 → b11146) every
@@ -6641,7 +6739,8 @@ every key of the copy's own marker before the first spawn of a session; "Engine 
 **Residuals.** A file a scanner takes days after the install is not shown in the status (b3, a
 follow-up: it needs copy in ten catalogs and an answer to "stop the model first" for a repair while a
 model runs on the processor). The pre-spawn re-hash covers the program only (`security-model.md`, a
-follow-up). The model downloader still flushes its weights synchronously (a follow-up). The job's own
+follow-up). The model downloader still flushed its weights synchronously (*fixed by #1016: "In-app model
+downloader", Mechanics*). The job's own
 recovery, before its download, renames without the gate (it needs leftovers to act; a non-goal). An
 archive whose list cannot be read installs without the member check. A marker written before this
 change gains nothing until a reinstall, an update or a `fetch-runtime` run rewrites it. A plain install
@@ -7724,7 +7823,17 @@ engine and OCR managers (#752), so a start in the moment after a cancel is refus
 put a second writer on the `.part`; stopping the hash is what keeps that moment short, since a
 latch alone would have refused every restart for the rest of the hash. A complete `.part` that
 settles in place (F-13) is fsynced before its rename, like a fresh download (F-34, #752): the
-hash reads the page cache, so it says nothing about the device. One download at a time; jobs are
+hash reads the page cache, so it says nothing about the device. Both flushes run on the thread pool
+(`flushToDeviceAsync`, #1016), so the app keeps answering while the device takes the bytes; the
+synchronous flush of a 2 GB file held the main thread for 0.4 to 0.9 s on an NVMe disk, under Node and in
+Electron 43's main process alike (on a removable exFAT stick under Windows nothing was left to flush: 1 ms).
+A job reads `verifying` from the last written byte on (`downloadToFile`'s `onBodyWritten`, in the engine and
+OCR managers too), so the flush belongs to the check: a cancel there keeps the `.part` and renames nothing. The flush
+itself cannot be stopped, so a start right after that cancel is refused until it ends. A quit does not stop it either: the
+process ends only when the flush has (measured in Electron 43 on Windows and Linux), the complete `.part` stays,
+and the next start of that download checks and settles it. An app update handed off in that moment counts the flush
+against the time its script waits for the app to end (30 s on macOS and Linux, at least that on Windows): a longer
+flush ends that try with `timeout`, and nothing has moved. One download at a time; jobs are
 in-memory, polled over `downloads:start/get/cancel` (the Phase-4 import precedent — no new
 event channels; since #314 `downloads:list`/`downloads:dismiss` let a reloaded renderer re-attach). On a VERIFIED success the checksum cache is **primed** with the hash just
 computed (`models.ts` `primeChecksum`, keyed by the file's size+mtime) so the Models screen's
@@ -7747,7 +7856,8 @@ a REAL flip (read before the write, the local-API discipline) and reports it to 
 installers), each isolated so one fault neither skips the other nor fails the save. Each manager's
 `networkSwitched(on, onStopped)`, over one shared `NetworkSwitch` (downloads.ts): off cancels a job `queued` or
 `downloading` at once (the model's `.part` kept, as for a cancel); a job in a local phase (the model's or OCR's
-check, the engine's archive check or extraction) runs on and stops at its next network request, so a model whose
+check, the engine's archive check or extraction; the flush before each check included, #1016) runs on and
+stops at its next network request, so a model whose
 bytes are all on the drive still installs, and Resume — refused while the network is off — is never needed just
 to check a file already there. On before that request withdraws the stop. A start whose planning straddled a
 switch-off (the planner can hash a present file for minutes) is refused when its plan is done, unless the switch
@@ -15124,8 +15234,8 @@ action row).
 
 Entry points (spec §9): the message action row gains **Review evidence / Continue review**
 (+ Draft/Ready chip, joined additively by ⚠ Outdated) gated by the shared
-`isReviewEligible` predicate (an answer with citations or coverage, or, since #976, one that already
-has a review; before #976 a documents conversation made every answer eligible) + a renderer streaming gate; `SourcesDisclosure` carries a
+`isReviewEligible` predicate (an answer with citations or coverage, a list answer's aside since #1152, or, since
+#976, one that already has a review; before #976 a documents conversation made every answer eligible) + a renderer streaming gate; `SourcesDisclosure` carries a
 quiet footer action. `ScreenId 'review'` has NO nav-rail entry and is reachable only
 through App's handoff slot (`openReview({reviewId}|{messageId})`, the `chatScope` idiom);
 `resolveNavTarget('review')` deliberately falls to home. The workspace is two-pane (spec
@@ -16071,7 +16181,7 @@ libstdc++, OpenSSL 3, which means Ubuntu 22.04, Debian 12 or Fedora 36 and newer
 needs the Visual C++ runtime. See "Engine load failures — design record".)* ⚠️ **Electron 44 is a
 different story and is a roadmap item, not a bump:** it removes macOS 12 support and drops 32-bit
 Windows (ia32) and Linux armv7l. E43 is the **last series shipping prebuilt 32-bit binaries**, EOL
-**January 2027**.
+**January 2027**. **⟶ Decided and taken on 2026-12-31: "Electron 45 — design record (wave DEP-11)".**
 
 ### §2 Decisions (the ones that outlive the wave)
 
@@ -16111,9 +16221,10 @@ under the `electron`-mocking suite:
   `localhost`, no `ws://` and no `unsafe-eval`. This supersedes the DEP-1 Electron-39 measurement
   of the same mechanism; the annotation lives in `security-model.md`'s CSP section.
 - **`node:sqlite` / FTS5.** Node **24.18.1**, SQLite **3.53.1**; `bm25()`, `snippet()` and
-  `highlight()` all correct in the packaged main process. The SQLite version is **not** a function
-  of the Node version (E39/Node 22.22.1 bundled 3.51.2; host Node 24.13.0 bundles 3.50.4), so it
-  cannot be inferred and must be read off the binary each time.
+  `highlight()` all correct in the packaged main process. The SQLite version is the one in
+  that Node version's own source, not Chromium's (E39/Node 22.22.1 bundled 3.51.2; host Node 24.13.0
+  bundles 3.50.4; corrected by wave DEP-11 §3: this record first said it was no function of the Node
+  version). Reading it off the binary each time stays the check.
 - **Evidence-Pack `printToPDF`.** The full D-1 option set is still accepted on Chromium 150;
   output is a valid `%PDF-1.4 … %%EOF`. `generateTaggedPDF` remains **Experimental** upstream but
   now demonstrably emits `StructTreeRoot` and `MarkInfo` structures — still best-effort
@@ -16253,6 +16364,7 @@ under the `electron`-mocking suite:
 4. **Electron 44 is a customer-facing decision, not a routine bump** (§1): it drops macOS 12 and
    32-bit Windows/armv7l. E43 is the last series with prebuilt 32-bit binaries and is supported
    until **January 2027**. Decide deliberately, with the drive product's OS matrix in hand.
+   **⟶ Taken in wave DEP-11 (Electron 45).**
 5. **electron-builder air-gapped builds** — upstream #10039: eb fails in air-gapped environments
    even with a seeded cache, because `@electron/get` always fetches `SHASUMS256.txt`. Fixed on
    master only, not in any 26.15.x. Relevant to this project's offline-first posture, but it
@@ -16430,6 +16542,8 @@ window loading a static page; first-contentful-paint in ms after the window is c
   first start of the fresh unsigned package was found with every thread of its process tree
   suspended (an outside suspension, most likely the antivirus's first look at a new exe); a second
   start ran normally, and the suspension did not come back.
+- **45.8.3 (wave DEP-11, 2026-12-31), same desktop.** The packaged first paint comes earlier: 810 → 666 ms from the start
+  of the process, 7 interleaved starts each. Table and method: "Electron 45 — design record (wave DEP-11)" §3.
 
 ### §4 Re-verification ledger (2026-10-01, the desktop above)
 
@@ -17752,6 +17866,93 @@ asks for `^7.5.7`. glob #166 was withdrawn, so its text is not needed. #175 need
   the fuse wire and the notices beside the asar were checked only before. The packaged app was not started.
 - Not run here: macOS, Linux, the full suite (CI on the PR), the vault suites under Electron's Node.
 
+## Electron 45 — design record (wave DEP-11)
+
+_Wave DEP-11 (2026-12-31, `deps/electron-45`, on DEP-10) moves the app from Electron **43.10.1 to 45.8.3** before
+release 1. Owner decision of 2026-12-31. 45.8.3 is a security release of 2026-12-29, taken although it is younger
+than the seven-day cooldown. This closes the question that DEP-4 §1 and §5 item 4 left open._
+
+### §1 Why 45, and until when
+
+- Electron 43's upstream support ends on 2027-01-05, before the first Kit is sold. 45's ends on **2027-04-27**
+  (tentative on Electron's schedule). The rule "at least 4 months of support left" (`app-updates.md` §11.5) stays; release
+  1 is the owner's exception to it. The first update after release 1 has to bring a newer major before that day.
+- 45 runs the same Node as 43.10.1. 46 brings Node 26 with undici 8, which the first update then carries.
+- **What a user loses: macOS 12.** Electron 44 and later need macOS 13 (Ventura). Windows 10 and up stay. Electron's
+  README names no Linux versions any more; the app file is not expected to need more than the AI engine already does (glibc
+  2.34; read from Chromium's build image, not from the Linux binary). The 32-bit builds that 44 drops were never built here.
+
+### §2 What changed in the app
+
+- **The clipboard answers with promises from 44 on.** Two places needed `await`. `log-copy.ts` would have said "copied"
+  before the write, also when it failed. In `registerLocalApiIpc.ts` the clear of a copied access key after 60 seconds
+  would never have run, because it compared a promise with a text. Four tests with a stand-in that answers with promises
+  fail on the old code. The new code also runs on 43.
+- **The voice engine keeps its deployment target 12.0** (`scripts/build-voice-engine.sh`): `hr1` is published with it and
+  runs on 13. Its test now asks for "not above the app's floor".
+- No other entry of the breaking-changes pages of 44 and 45 reaches the app: no preload uses the removed shims
+  (`events`, `timers`, `url`, `Buffer`, `setImmediate`), nothing opens an asar file outside `fs`, every window is
+  sandboxed and denies `window.open`, and `safeStorage`, `crashReporter` and `contentTracing` are not used.
+- **Package content:** `libEGL.dll` and `libGLESv2.dll` are gone (ANGLE is inside the exe) and `electron_wer.dll` is new
+  (425 KB, unsigned, no version details). electron-builder 26.18.0 keeps its name. Only `crashReporter.start()` uses it.
+
+### §3 Measured (Windows 11, DesktopDiT, 2026-12-31)
+
+| | 43.10.1 | 45.8.3 |
+|---|---|---|
+| Chromium / V8 | 150.0.7871.250 / 15.0.245.31 | 156.0.8078.159 / 15.6.75.113 |
+| Node / SQLite / undici | 24.24.0 / 3.54.1 / 7.30.4 | the same |
+| FTS5 `bm25`, `snippet`, `highlight`, 32 queries over 950 rows | | byte-identical |
+| Fuse wire of a `--win dir` package | `000011001` | `000011001` |
+| Unpacked package | 510.4 MB, 267 files | 506.3 MB, 265 files |
+| Portable exe | 116.6 MB | 124.1 MB |
+| Start to first contentful paint, median of 7 (range) | 810 ms (735–923) | **666 ms (650–714)** |
+| `window_ready_to_show` / `gate_visible`, median of 7 | 623 / 612 ms | 583 / 560 ms |
+
+First paint: both packages built from the same `out/`, each on its own new encrypted workspace, interleaved, two
+warm-up starts each thrown away, occlusion tracking off. The fuse wire of 43.10.1 is DEP-9's reading. DEP-5 §3 tells
+the history of that figure.
+
+- **SQLite is Node's own copy, not Chromium's.** Node's source carries 3.51.2 at 22.22.1, 3.50.4 at 24.13.0, 3.53.1 at
+  24.18.1, 3.53.4 at 24.21.0 and 3.54.1 at 24.24.0: each equals what was read off a binary with that Node, while
+  Chromium 156 carries 3.53.4. DEP-4 §3 said otherwise and is corrected.
+- **The packaged app** (`packaged-app-probe.mjs` and a driver over DevTools, on a scratch root): 11 probe checks passed,
+  none failed, among them a new encrypted workspace, its lock and unlock, and OCR of a scan with the worker from
+  `app.asar.unpacked`. PDF, DOCX and CSV imports; a PDF export through the real save dialog, still tagged; the CSP of the
+  main and the OCR window, header and meta byte-exact to `buildCsp` and `buildMetaCsp`; `eval` refused; the preload's 192
+  functions unchanged. A workspace made on 43 opens on 45, and back on 43.
+- **Permissions:** on the request path only the app's own audio is granted. A refused screen capture is logged as
+  `display-capture`. On the check path all 18 other names answer "denied".
+- **Menu:** Ctrl+=, Ctrl+Shift+=, Ctrl+-, Ctrl+0, F11 and Ctrl+W work; Ctrl+R, F5 and Ctrl+Shift+I do nothing (keys sent
+  over DevTools, not from a keyboard).
+- **The real clipboard:** a copied access key is there after 55 s and gone after 62 s; a text copied in between stays.
+- **Fuses by behaviour:** `ELECTRON_RUN_AS_NODE`, `NODE_OPTIONS` and `--inspect` have no effect; one changed byte in
+  `app.asar` ends the app.
+- **Suites under Electron 45.8.3's Node** (vault, `node:sqlite`, crypto and the update verifier): 160 files, 8,144
+  passed, 72 skipped, 2 failed. One was `sqlite-schema-floor.test.ts` W2 (a): at that run the frozen `floor.json` still
+  named 43.10.1; it names 45.8.3 since. The other is a release tool that opens a key format BoringSSL does not know
+  (`release-tooling-signer.test.ts`, the same on 43.10.1's Node; the tool runs on plain Node). The update verifier's
+  vectors all pass. Five more suites of release tools were left out, since the tools run on plain Node; one of them
+  opened Electron as a program and hung.
+- The real-Electron tests (menu, close guard, evidence-pack PDF, file removal): 47 passed, 2 skipped.
+- Norton held each new exe for about 50 seconds at its first start.
+- **The checksum of a model's file no longer freezes the window on Windows.** `sha256File` reads a file as a stream of
+  64 KB pieces. Measured in Electron's main process (the stock binaries, a new 1 GB file on an internal NVMe disk, two
+  passes each): 43.10.1 read 71 and 81 MB/s and stood still for up to 2,039 and 1,665 ms at a time; 45.8.3 read 278 and
+  269 MB/s, its longest standstill 13 ms. The same on both as plain Node (`ELECTRON_RUN_AS_NODE`). On 43 one reused buffer was fast, so
+  the cost was the new buffer for each piece; why is not known. Measure it again at every Electron bump. Not measured:
+  macOS, and a file of a real model's size. Linux did not stand still on 43 either.
+
+### §4 Not measured, and open
+
+- macOS and Linux: nothing ran there. On macOS 12 the Finder should refuse the app, since Electron's `Info.plist` names
+  the minimum version and electron-builder leaves it alone. `Start HilbertRaum.command` starts the program directly, so
+  that message is not expected there (read from the source).
+- **A key copied less than 60 seconds before the app quits stays on the Windows clipboard**, on 43.10.1 and 45.8.3 alike.
+  The comment in `registerLocalApiIpc.ts` says otherwise. Older than this wave.
+- Owed to people: a drag and drop of a file, a start by double-click from a drive, the shortcuts on a keyboard, and the
+  rows that `app-updates.md` measured on 43 and its §10.6 repeats after a new major.
+
 ## File removal under Electron's Node — design record (#1112)
 
 _2026-12-20, branch `fix/1112-unlink-held-files`. Code that ships removes files and folders with
@@ -17862,10 +18063,13 @@ _2026-12-20, branch `fix/1112-unlink-held-files`. Code that ships removes files 
   holds EPERM (rimraf.js), so the sticky-bit case above is open there. Another program can still swap a folder for a link
   between two steps of a removal. A link that a network server follows by itself arrives as a plain folder, and no
   program on this side can tell. A junction that `lstat` cannot see is still passed by where it is the path itself
-  (`removeSync` and `rm` answer "nothing there"), which is what blocks an engine install at a temporary name; and `rm`
-  still leaves a folder that holds one, with ENOTEMPTY. An EPERM from deep inside a folder makes every folder above it
-  walk its content a second time, as before #1141: a refused link is tried 2 to the power of its depth times
-  (measured: 256 times in 0.2 s at 8 folders down, 4,096 in 3.3 s at 12).
+  (`removeSync` and `rm` answer "nothing there"). At the engine installer's `<os>.new` and `<os>.old` it made every
+  install fail (the stage's `mkdir`: ENOENT; the swap's first rename: EPERM), so the installer now gives a name it calls
+  free one plain `rmdir` there (`freeName`); at the names of the engine folders themselves (`<os>`, its `cpu`,
+  `<os>@<P>`) and at `<os>@<P>.download` nothing does. And `rm` still leaves a folder that holds one, with ENOTEMPTY.
+  An EPERM from deep inside a folder makes every folder above it walk its content a second time, as before #1141: a
+  refused link is tried 2 to the power of its depth times (measured: 256 times in 0.2 s at 8 folders down, 4,096 in
+  3.3 s at 12).
 
 ## App scheme `hilbertraum://app/` — design record (#560)
 

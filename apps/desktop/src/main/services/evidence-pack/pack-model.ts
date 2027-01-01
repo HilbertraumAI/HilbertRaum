@@ -15,9 +15,13 @@ import type {
 } from '../../../shared/types'
 import {
   EVIDENCE_PACK_OPTION_DEFAULTS,
+  coversOnlyBeginning,
   evidencePaneMode,
+  evidenceSourceClaim,
   isPackLanguage,
-  type EvidencePaneMode
+  namesSeveralDocuments,
+  type EvidencePaneMode,
+  type EvidenceSourceClaim
 } from '../../../shared/evidence-review'
 
 // Evidence-pack model (EP-1 plan §8.1, pure): normalize ONE stored review read-model into
@@ -111,6 +115,8 @@ export interface EvidencePackSource {
   key: string
   machineLabel: string | null
   kind: EvidenceSourceSnapshot['kind']
+  /** What the register calls the source (#1140): its kind, or a plain section of the document. */
+  claim: EvidenceSourceClaim
   identity: 'resolved' | 'unresolved'
   documentTitle: string
   /**
@@ -271,6 +277,7 @@ export function buildEvidencePackModel(
       key: s.key,
       machineLabel: textOrNull(s.machineLabel ?? null),
       kind: s.kind,
+      claim: evidenceSourceClaim(s.kind, detail.coverageSnapshot),
       identity: s.identity,
       documentTitle: s.documentTitle,
       sourceKind: s.sourceKind === 'archive' ? 'archive' : 'document',
@@ -359,9 +366,8 @@ export function buildEvidencePackModel(
       typeof detail.coverageSnapshot?.chunksTotal === 'number'
         ? detail.coverageSnapshot.chunksTotal
         : null,
-    beginningOnly: detail.coverageSnapshot?.truncated === true,
-    // By id: two versions of a document often share their title. An old source without an id counts by its title.
-    severalDocuments: new Set(detail.sources.map((source) => source.documentId ?? source.documentTitle)).size > 1,
+    beginningOnly: coversOnlyBeginning(detail.coverageSnapshot),
+    severalDocuments: namesSeveralDocuments(detail.sources),
     // Positive record only (the P1 generation-snapshot rule): true when honestly recorded
     // as cut off, null otherwise — absence of a record is never rendered as "complete".
     answerTruncated: gen?.answerTruncated === true ? true : null,

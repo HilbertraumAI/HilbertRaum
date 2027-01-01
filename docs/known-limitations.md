@@ -1345,8 +1345,9 @@ password recovery — are documented in
   - on every system, another program can swap a folder for a link between two steps of a delete;
   - a link that a network server follows by itself arrives as a plain folder, and its content is deleted as such;
   - a Windows junction whose target is named by its volume and is gone looks like "nothing there" to the app: an engine
-    folder that holds one is not removed by the asynchronous `rm`, and at exactly one of the engine installer's
-    temporary names it makes every engine install fail (by reading, not seen in a run) until it is removed by hand with
+    folder that holds one is not removed by the asynchronous `rm`. At the installer's temporary names `<os>.new` and
+    `<os>.old` it no longer stops an engine install. At the name of an engine folder itself (`<os>`, its `cpu`, or
+    `<os>@<version>` and its `.download`) it still does (by reading, not seen in a run), until it is removed by hand with
     `rmdir`.
 - Sidecar port selection has a small TOCTOU window between `findFreePort()` and the spawn.
   `LlamaServer.start` retries a bind-class immediate exit ONCE on a fresh port (REL-1), and a
@@ -1662,8 +1663,11 @@ _The **`audit §N.M`** citations in the skills/extraction residuals below refer 
 - **Very long documents get a beginning-only summary (the map-call ceiling).** The
   budgeted map-reduce caps at **12 map calls** (≈ a ~50-page document at the default
   4096-token context) — Deep map-reduce over a 1000-chunk corpus on a CPU laptop is not a
-  v1 promise (D25). The summary is flagged `truncated` and the UI says so honestly; the
-  whole document remains searchable/answerable in RAG. A smaller `contextTokens` setting
+  v1 promise (D25). The summary is flagged `truncated` and the UI says so honestly; a copied or
+  saved summary starts with a line that says the same (#1139); the whole document remains
+  searchable/answerable in RAG. "Copy" under a chat answer needs no such line: an answer from the
+  beginning of a long document starts with one of its own (#996); a comparison with a shortened list of
+  changes has none. A smaller `contextTokens` setting
   shrinks the per-call budget and hits the ceiling sooner.
 - **Summary input is the stored chunks, not a re-parse (D25).** Adjacent chunks overlap by
   ~80 tokens, so stitched windows repeat a little text (harmless for summarization).
@@ -1717,7 +1721,9 @@ _The **`audit §N.M`** citations in the skills/extraction residuals below refer 
   pass grammar-constrains the reply (D55 `responseSchema`), so unparsed sections should be RARE on
   the real runtime — the remaining causes are a thinking model burning the token budget on
   reasoning and a reply cut off at the cap, and an explicit "Build deep index" re-run retries them. The "whole document" wording is
-  shown only when every in-scope document is fully indexed (`fully_chunked`). An **unmapped/ad-hoc
+  shown only for one document that is fully indexed (`fully_chunked`) with every section scanned; several
+  documents show the number of sections (#1152). The label under the answer says the same; a list from an
+  older version has no label, only its first line. An **unmapped/ad-hoc
   "{X}"** (no precomputed type: "list all the abbreviations", "how many pages") is **not** answered
   as a list — it gets an answer from the most relevant passages, led by a short heads-up ("…so it may
   miss items") when those passages left part of the documents out (true since #641, 2026-10-11; before
@@ -3120,11 +3126,13 @@ _The **`audit §N.M`** citations in the skills/extraction residuals below refer 
   re-encrypted; only an older (v1) vault's one-time move to the current format, at its first
   password change, re-encrypts them with every other stored file.
 - **The voice engine exists for three computers only.** The pin lists upstream's Windows x64
-  build and, since app-update T5.14, the project's macOS arm64 build (macOS 12 or later) and
-  Linux x64 build (glibc 2.34 or later, and a processor with AVX2: one without it cannot run
-  it, and the app then reports only its generic transcription failure, since a program killed
-  by an illegal instruction is not classified as "cannot run"; app-update T5.14's smoke). On
-  any other computer (an Intel Mac, Linux arm64) audio import fails friendly unless a
+  build and, since app-update T5.14, the project's macOS arm64 build (built for macOS 12 or
+  later; the app itself needs macOS 13 since Electron 45) and Linux x64 build (glibc 2.34 or
+  later, and a processor with AVX2: one without it cannot run it. The first recording fails, and
+  from then on the app says why, #1079, `architecture.md` "Engine load failures" §18). The
+  Windows build needs AVX2 too, and there the app reports only its generic transcription failure,
+  each time (read from the program and the code, not run). On any other computer (an Intel Mac,
+  Linux arm64) audio import fails friendly unless a
   DIY drive carries a copy compiled from the pinned tag (see `drive-layout.md`). Since #527
   the app says this rather than blaming the speech model. The import failure reads "not
   available on this operating system yet" (its English is stored with the document, F-26), the
@@ -5553,8 +5561,8 @@ Still to come:
   program went through the steps of both visits on GitHub's macOS 15 and Ubuntu 24.04 computers
   (2026-12-26), and in the last runs all of them passed. What it could not do: pull a real stick, finish on
   the Mac an update that Windows began, click in the Dock or in the Files app, restart the computer or let it
-  sleep, meet a second question of macOS' Gatekeeper, and use a desktop with GNOME Shell and Wayland. macOS 12
-  to 14 were not measured anywhere. Both visits are done before release 1 is tagged
+  sleep, meet a second question of macOS' Gatekeeper, and use a desktop with GNOME Shell and Wayland. macOS 13
+  and 14 were not measured anywhere. Both visits are done before release 1 is tagged
   (owner 2026-12-26).
 - **A really used drive has not been pulled out in the middle of an update yet** (stage B of the test-drive
   acceptance). The project's used test drive, with ten documents and chats of its own, took an update, the newer
@@ -5658,8 +5666,10 @@ The AI engine:
   takes hold of only after its check keeps the packs off until the pack set changes or the app restarts. And
   when an earlier version switched the graphics card off because the engine's program file itself was held, "Try
   GPU again" is still needed once; after a held library of the engine the card is switched on again by itself.
-- **A model file that another program holds still blames the model** (#1102, open): that fix covers the engine's
-  own files only.
+- **A held file of a model other than the chat model is not recognised** (#1102; the chat model's start is
+  fixed). While another program holds the file of the search, reranking, translation, image or voice model at the
+  moment that model starts, the app says that it could not start, as for a broken file. For search, reranking and
+  translation that stays so until "Check all model files" or a restart (read from the code, not run).
 - **On a PC whose engine has no separate CPU copy, four cases were not walked**: an interruption while
   that copy is carried over, a reinstall refused by the running model, the server a killed app leaves
   behind, and a held marker of that copy alone. The engine's own tests cover the states (the review of

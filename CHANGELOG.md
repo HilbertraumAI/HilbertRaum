@@ -246,8 +246,8 @@ does work in 0.1.67 is told in its own section below. The ten entries about it s
   **Settings → Privacy & data** now name the right place. If you started the app from a stick, the lock screen also says
   that your workspace is not on that stick. **Settings → Privacy & data** now says in words where your data is. On a
   prepared drive, one line is new: if the computer also holds a HilbertRaum workspace of its own, the lock screen tells
-  you, and how to open that one (not on a Mac). Some other texts, for example about documents and models, still say
-  "drive". The troubleshooting guide says how to bring your data from the computer to a stick (#1146).
+  you, and how to open that one (not on a Mac). The troubleshooting guide says how to bring your data from the computer to a
+  stick (#1146).
 - **The warning on Home is now completely in your language.** When the check at the start found a problem, for example a
   drive that is nearly full, the last sentence of the yellow box was in English, whichever of the other nine languages
   you had chosen.
@@ -263,6 +263,37 @@ does work in 0.1.67 is told in its own section below. The ten entries about it s
   only below the whole list of models, so after **Start download** or **Use this model** nothing seemed to happen, for
   example when the drive did not have enough free space or the model's file was damaged. It now stands on the model's
   card, right below its buttons.
+- **An AI model's file that another program is using no longer counts as a broken model.** When an antivirus scan or a backup
+  had the file open at the moment you started the model, the app said that the model could not be loaded and refused it until
+  a restart, or switched the graphics card off for good, or showed a raw error. It now says that another program may be using
+  the file, and once that program is done, the next try starts the model (#1102).
+- **On Linux, the app says why voice doesn't work on a processor without AVX2.** The voice engine can't run there. After the
+  first recording that fails, the app now names the reason instead of asking you to try again every time (#1079).
+- **The app now says on screen when an answer covers only the beginning of a document.** For such an answer, the review and
+  the chat's list of sources spoke of the whole document. The evidence pack is put right too (its own entry is above).
+  Answers you already have show the new texts as well (#1154).
+- **A copied or saved summary says when it covers only the beginning of the document.** Before, only the preview said so
+  (#1139).
+- **A list answer, for example to "List all invoices", now shows how much was read,** as other answers from documents do. It
+  says "the whole document" only for one document that was read in full (#1152).
+- **Writing a finished download to the disk no longer holds up the app.** With a 2 GB model on a computer's internal disk the
+  whole app stood still for about half a second, and longer with a larger model. You can also cancel during this step (#1016).
+- **On Windows, a dead folder link at one of the engine installer's temporary names no longer makes every engine install
+  fail** (#1141).
+- **When text recognition (OCR) can't start, the app no longer blames its own version.** A damaged language file can be the
+  cause as well, so the messages now only say that it could not start. Two messages about exporting an original file that is
+  missing or has changed no longer promise an export that may not work either (#1137, #1146).
+- **Texts about models, the AI engine and other files no longer say "on this drive" when your data is on the computer.** On the AI Model screen, the tab "On this drive" is now called "Installed". The list of other computers on the
+  Performance screen shows only when your data is on a drive (#1146).
+- **On Windows, the window no longer freezes while the app checks a model's file,** for example after a download or with
+  **Check all model files**. It stood still for up to two seconds at a time. The check is also faster: about three times in
+  our measurement.
+
+### Security
+
+- **Electron 43.10.1 → 45.8.3**, the browser engine the app runs on, with the security fixes released since; Chromium moves
+  from 150 to 156. **On a Mac, HilbertRaum now needs macOS 13 (Ventura) or newer.** On macOS 12, keep the version you have.
+  Windows and Linux need what they needed before, and workspaces open exactly as before.
 
 ## [0.1.67] — 2026-12-30
 

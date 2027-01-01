@@ -222,6 +222,36 @@ describe('Transcript — a grounded answer is labelled relevance-based', () => {
     renderTranscript({ messages: [makeMessage({ content: 'Hello there.' })] })
     expect(screen.queryByText(t('en', 'coverage.relevance'))).not.toBeInTheDocument()
   })
+
+  // #1152: a list answer names no sources, and its label went with them. It has nothing to check, so no review.
+  it.each([
+    { lang: 'en', label: 'Sections scanned: 3, could not be read: 1' },
+    { lang: 'de', label: 'Durchsuchte Abschnitte: 3, nicht lesbar: 1' }
+  ] as const)('labels a list answer with how much was read, without sources or a review ($lang)', ({ lang, label }) => {
+    renderTranscript(
+      {
+        messages: [
+          makeMessage({
+            coverage: { mode: 'extract', chunksCovered: 3, chunksTotal: 5, unparsedChunks: 1, fullyChunked: false }
+          })
+        ],
+        onOpenReview: () => {}
+      },
+      lang
+    )
+    expect(screen.getByText(label)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: t(lang, 'review.action.start') })).toBeNull()
+    expect(screen.queryByText(t(lang, 'coverage.relevance'))).toBeNull()
+  })
+
+  // A skill that could not read a document says so, cites nothing, and stores the coverage of its attempt: a label
+  // "Read across the whole document" would contradict it.
+  it('puts no label under an answer without sources that is not a list', () => {
+    renderTranscript({
+      messages: [makeMessage({ coverage: { mode: 'extract', chunksCovered: 3, chunksTotal: 3, fullyChunked: true } })]
+    })
+    expect(screen.queryByText(t('en', 'coverage.extract.whole', { scanned: 3 }))).toBeNull()
+  })
 })
 
 describe('DocumentsScreen — Build deep index + C4 gate', () => {

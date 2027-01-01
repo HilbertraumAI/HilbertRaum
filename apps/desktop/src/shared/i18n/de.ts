@@ -520,6 +520,9 @@ export const de: Record<keyof typeof en, string> = {
   'chat.sources.wholeDoc.one': 'Aus dem Dokument entnommen — {count} Abschnitt',
   'chat.sources.wholeDoc.other': 'Aus dem Dokument entnommen — {count} Abschnitte',
   'chat.sources.wholeDocCaption': 'Abgedeckte Abschnitte',
+  'chat.sources.sections.one': '{count} Dokumentabschnitt',
+  'chat.sources.sections.other': '{count} Dokumentabschnitte',
+  'chat.sources.sectionsCaption': 'Dokumentabschnitte',
   'chat.sources.more.one': 'und {count} weiterer Abschnitt',
   'chat.sources.more.other': 'und {count} weitere Abschnitte',
 
@@ -821,6 +824,8 @@ export const de: Record<keyof typeof en, string> = {
   'docs.previewModal.truncated':
     'Dieses Dokument ist lang — die Zusammenfassung deckt den Anfang ab. Der Rest bleibt ' +
     'durchsuchbar und im Chat befragbar.',
+  'docs.previewModal.beginningNote':
+    'Hinweis: Diese Zusammenfassung deckt nur den Anfang des Dokuments ab.',
   'docs.previewModal.regenerate': 'Neu erstellen',
   'docs.previewModal.copy': 'Kopieren',
   'docs.previewModal.save': 'Speichern',
@@ -1417,6 +1422,7 @@ export const de: Record<keyof typeof en, string> = {
   'models.engineUpdate.voiceDone': 'Die Sprach-Engine wurde aktualisiert.',
   'models.engineUpdate.bothDone': 'Die KI-Engine und die Sprach-Engine wurden aktualisiert.',
   'models.engineProblem.blocked': 'Die Windows-Sicherheit hat sie blockiert (intelligente App-Steuerung oder dein Virenschutz). In der Anleitung zur Fehlerbehebung steht, was du tun kannst.',
+  'models.engineProblem.processorUnsupported': 'Sie braucht einen Prozessor mit AVX2. Der Prozessor dieses Computers unterstützt das nicht.',
   'models.engineProblem.demoNote': 'Bis dahin antworten Modelle im Demo-Modus — die Antworten sind simuliert.',
   'models.engineProblem.check': 'Erneut prüfen',
   'models.engineProblem.checking': 'Wird geprüft…',
@@ -2154,6 +2160,7 @@ export const de: Record<keyof typeof en, string> = {
   'diag.engine.reason.filesDamagedAfterInstall': 'Engine-Dateien direkt nach einer frischen Installation als beschädigt gemeldet',
   'diag.engine.reason.vcRuntimeMissing': 'Visual-C++-Laufzeit fehlt',
   'diag.engine.reason.blocked': 'von der Windows-Sicherheit blockiert',
+  'diag.engine.reason.processorUnsupported': 'der Prozessor hat kein AVX2',
   'diag.accel.cpu': 'CPU',
   'diag.accel.gpuAvailable': '{name} (GPU verfügbar)',
   'diag.app.title': 'App & Laufzeit',
@@ -4231,6 +4238,10 @@ export const de: Record<keyof typeof en, string> = {
   'main.models.startMissing':
     'Das Modell „{name}“ kann nicht gestartet werden: Die Modelldatei ist noch nicht ' +
     'installiert.',
+  'main.models.fileHeld':
+    'Die Datei des KI-Modells konnte gerade nicht gelesen werden. Vielleicht verwendet ein anderes ' +
+    'Programm die Datei (zum Beispiel ein Virenscanner oder eine Datensicherung). Versuch es in einer ' +
+    'Minute noch einmal.',
   'main.models.startNeedsRam':
     'Das Modell „{name}“ braucht mindestens {min} GB RAM; dieser Computer hat etwa {ram} GB. Wähle ' +
     'ein kleineres Modell — die Qualität bleibt top.',
@@ -4982,6 +4993,14 @@ export const de: Record<keyof typeof en, string> = {
     'Die angezeigten Quellen sind die Auszüge, die dem lokalen KI-Modell für diese Antwort vorlagen.',
   'review.evidence.captionWholeDoc':
     'Diese Antwort entstand durch eine Gesamtdokument-Analyse. Die angezeigten Abschnitte sind Herkunftsangaben, keine satzgenauen Quellenverweise.',
+  'review.evidence.captionBeginning':
+    'Diese Antwort deckt nur den Anfang des Dokuments ab. Die angezeigten Abschnitte sind ' +
+    'Herkunftsangaben, keine satzgenauen Quellenverweise. Darunter können auch Abschnitte sein, ' +
+    'die diese Antwort nicht abdeckt.',
+  'review.evidence.captionBeginningSeveral':
+    'Diese Antwort deckt nicht alle Dokumente vollständig ab. Die angezeigten Abschnitte sind ' +
+    'Herkunftsangaben, keine satzgenauen Quellenverweise. Darunter können auch Abschnitte sein, ' +
+    'die diese Antwort nicht abdeckt.',
   'review.evidence.captionStructured':
     'Diese Antwort beruht auf lokal extrahierten Daten. Die zugrunde liegenden Quellstellen findest du unten.',
   'review.evidence.none':
@@ -5003,6 +5022,7 @@ export const de: Record<keyof typeof en, string> = {
   'review.evidence.linkingItem': 'Nachweise für Prüfpunkt {n} verknüpfen',
   'review.source.kind.direct_excerpt': 'Direkter Auszug',
   'review.source.kind.whole_document_provenance': 'Herkunft: Gesamtdokument-Analyse',
+  'review.source.kind.document_section': 'Abschnitt des Dokuments',
   'review.source.kind.structured_record': 'Extrahierter Datensatz',
   'review.source.unresolved': 'Quelle konnte nicht eindeutig zugeordnet werden',
   // ZIM-Welle (#294 review M11): abweichend von der obigen Dokument-Aussage — ein
@@ -5048,6 +5068,7 @@ export const de: Record<keyof typeof en, string> = {
   'review.item.aria': 'Prüfpunkt {n}',
   'review.item.noMarker': 'Kein direkter Quellenverweis in diesem Text',
   'review.item.wholeDocDerived': 'Aus einer Gesamtdokument-Analyse abgeleitet',
+  'review.item.sectionsDerived': 'Aus Dokumentabschnitten abgeleitet',
   'review.item.noteLabel': 'Notiz',
   'review.item.notePlaceholder': 'Notiz hinzufügen (optional)',
   'review.item.viewEvidence': 'Nachweise anzeigen',

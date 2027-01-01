@@ -150,6 +150,9 @@ line. A manual start of such a model keeps `main.models.unknown`. Settings gaine
 `gpuAutoDisabledEngine` (under "Settings storage").
 The engine-downloader additions are listed under the downloader below. No new channel, no schema
 change.
+#1079 (`architecture.md` "Engine load failures" §18): `EngineProblem.reason` gained `'processor-unsupported'`
+(`family` `'whisper_cpp'`, `os` `'linux'`, no `name`, `exit` `'signal SIGILL'`): the processor has no AVX2, which
+the voice engine needs. Not dropped by `recheckEngine()`; a transcription that works drops it.
 #1012 (`security-model.md` "Re-hash sidecar binaries before spawn"): a `'files-damaged'` verdict can
 also come from the pre-spawn check — a file the engine copy's install marker records is missing, or
 (code review round 6) changed, and the program was never started. Its `exit` is then `'not started'` and it carries no `name`. Same shape,
@@ -2958,7 +2961,8 @@ picks one for this way. The workspace's lock drops `files` and `ignored` from ma
   binaryPath, sha256, ...}` (escape-guarded) · `runtimeBinaryName(os)`.
 - `verifyDownloadedFile(path, expected, label?, signal?) → {ok, actual, reason}` (placeholder/missing/
   mismatch are NOT a pass; an aborted `signal` rejects, #752) · `downloadToFile(url, dest, {fetchImpl?,
-  onProgress?})` (injected fetch) · `flushToDevice(path)` (best-effort fsync before a rename) ·
+  onProgress?, onBodyWritten?})` (injected fetch; `onBodyWritten` after the last byte, before the flush,
+  #1016) · `flushToDeviceAsync(path)` (best-effort fsync before a rename, off the main thread) ·
   `isDiskError(err)` · `failureReason(err)` (a content-free label for a failed download, never its
   message) · `formatAssetPlan(modelTasks, runtimePlan)`.
 ✅ **`scripts/`** (self-contained, dual `.ps1`/`.sh`, OS-native downloader; `.ps1` pure ASCII):
@@ -3420,8 +3424,9 @@ AS-BUILT shapes; P5 was renderer/i18n-only — no shared-shape changes.
 ✅ **Eligibility rule (`shared/evidence-review.ts`):** pure `isReviewEligible(message)` (spec §9.1):
   assistant ∧ (citations non-empty ∨ coverage present). **#976 (follow-ups wave 6, G-7):** the spec's third
   leg, "or the conversation is a documents conversation", is gone: a small-talk reply, the fixed no-context
-  reply, a routing answer, a refusal, a "use the button" pointer and the deterministic coverage-extract
-  listing carry neither field and have nothing to review. The predicate no longer takes a conversation. A
+  reply, a routing answer, a refusal and a "use the button" pointer carry neither field and have nothing to
+  review. Nor has the deterministic coverage-extract listing: it stores a coverage since #1152, for its label,
+  and `isListingCoverage` (mode `extract` with a stored `unparsedChunks`, 0 included) leaves it out. The predicate no longer takes a conversation. A
   message that already has a review keeps its entry whatever it carries: the renderer shows the action
   on `isReviewEligible(m) || reviewSummary != null`, and `ChatScreen` stores every summary the one batch
   read (`evidence:summariesForConversation`) returns, and runs that read once for a documents conversation
@@ -3519,7 +3524,10 @@ AS-BUILT shapes; P5 was renderer/i18n-only — no shared-shape changes.
   `evidencePaneMode(coverage)` MOVED from `renderer/review/EvidencePane.tsx` to
   `shared/evidence-review.ts` (re-exported from the old site; semantics unchanged) so the
   pack's coverage-honesty section reuses the ONE mapping (unknown-PRESENT modes stay
-  whole-doc/WEAK).
+  whole-doc/WEAK). Since #1154 it has a fourth class, `beginning`: a whole-document answer whose stored
+  coverage is `truncated`. The same module holds `coversOnlyBeginning`, `namesSeveralDocuments` and
+  `evidenceSourceClaim` (a source's stored kind, or `document_section` for such an answer); the pack, the
+  review screen and the chat's source list read these, and nothing about them is stored.
 ✅ **Pack model (`main/services/evidence-pack/pack-model.ts`, pure):**
   `resolveEvidencePackOptions(raw)` (untrusted-boundary resolver — literal booleans only,
   unknown keys dropped, language kept only when `isPackLanguage` ('en'/'de'), else 'en') and
@@ -3530,7 +3538,8 @@ AS-BUILT shapes; P5 was renderer/i18n-only — no shared-shape changes.
   filters honest — hidden unreviewed items are COUNTED, their register relations kept),
   evidence + source registers, coverage/limitations (creation-time facts, with two derived
   flags since #1140: `honesty.beginningOnly`, the stored coverage's `truncated`, and
-  `honesty.severalDocuments`, more than one document in the evidence register; + an explicit
+  `honesty.severalDocuments`, more than one document in the evidence register, and each source's
+  `claim` (#1154); + an explicit
   not-re-verified statement — the freshness engine is P4), generation (absent → null →
   "Unavailable"), integrity. `EVIDENCE_PACK_SCHEMA_VERSION = 1` stamps the pack AND the
   `evidence_exports.schema_version` column.
@@ -4265,7 +4274,8 @@ one's behaviour stays owned by the design record named beside it.
   | null>` (`analysis:coverage`) and `listAllExtractions(req: ExtractionListingRequest):
   Promise<ExtractionListing | null>` (`analysis:listAll`), the read-only "list every X" aggregation
   over precomputed structured extractions. Zero model calls; `null` for an invalid type
-  (rag-design §14.4/§14.5).
+  (rag-design §14.4/§14.5). Since #1152 `ExtractionListing` also carries `documents` (in scope, any state), and
+  its `fullyChunked` counts a document that is not indexed as not whole.
 - **Image-analysis history** — `listImageSessions(): Promise<ImageSessionSummary[]>`
   (`images:listSessions`, newest first, no image bytes), `getImageSession(id):
   Promise<ImageSessionDetail | null>` (`images:getSession`, metadata + DECRYPTED bytes + all

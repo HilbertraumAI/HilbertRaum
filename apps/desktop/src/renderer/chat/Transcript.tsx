@@ -9,7 +9,7 @@ import type {
 } from '@shared/types'
 import type { AnswerSpeed } from '@shared/ipc'
 import type { UiLanguage } from '@shared/i18n'
-import { isReviewEligible } from '@shared/evidence-review'
+import { isListingCoverage, isReviewEligible } from '@shared/evidence-review'
 import { formatAnswerSpeed } from './answerSpeed'
 import { MessageActions } from './MessageActions'
 import { SourcesDisclosure } from './SourcesDisclosure'
@@ -102,7 +102,7 @@ interface TranscriptProps {
   onExportTable?: (messageId: string) => void
   /**
    * Open (or continue) the evidence review for one answer (EP-1 plan §7.2, spec §9.1). Rendered
-   * only on `isReviewEligible` assistant turns — assistant ∧ (citations ∨ coverage) — and on
+   * only on `isReviewEligible` assistant turns — assistant ∧ (citations ∨ coverage, a list answer's aside) — and on
    * any assistant turn that already has a review in `reviewSummaries` (#976). Absent ⇒ the affordance never renders. The
    * STREAMING gate is the row's shared `actionsDisabled` (a live bubble has no action row at
    * all — only persisted turns reach MessageActions).
@@ -465,14 +465,13 @@ const MessageBlock = memo(function MessageBlock({
         )}
         {m.citations && m.citations.length > 0 && (
           <>
-            {/* The coverage mode tells the disclosure whether these are 1:1 inline-grounded
+            {/* The coverage tells the disclosure whether these are 1:1 inline-grounded
                 excerpts (relevance, or a #643 labelled whole read) or whole-document LEAF
                 PROVENANCE (tree/capped/extract) — FE-B / F11 renderer half. A NULL-coverage
-                relevance turn passes undefined and renders byte-identically to before. */}
+                relevance turn passes undefined and keeps the relevance framing. */}
             <SourcesDisclosure
               citations={m.citations}
-              mode={m.coverage?.mode}
-              labelled={m.coverage?.labelledExcerpts}
+              coverage={m.coverage}
               onReview={openReview}
               reviewDisabled={actionsDisabled}
               onOpenArticle={onOpenArticle}
@@ -488,6 +487,10 @@ const MessageBlock = memo(function MessageBlock({
             />
           </>
         )}
+        {/* #1152: a list answer names the source of each item in its text and has no citations, so its
+            label stands alone. Only that answer: a skill that could not read a document has no citations
+            either and stores the coverage of its attempt, and a label would contradict its text. */}
+        {!m.citations?.length && isListingCoverage(m.coverage) && <CoverageMeter coverage={m.coverage} />}
         {/* Knowledge packs (#301 P4, findings M6/M7): what happened to each pack this ask
             selected. OUTSIDE the citations block on purpose — the turns that need it most are
             the ones with zero citation cards (a no-context answer whose every pack failed), and

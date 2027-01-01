@@ -815,7 +815,7 @@ capital «İ» dropped, so «İstanbul» is the token `istanbul` and no longer `
 indexes (`chunks_fts` and conversation search's `messages_fts`) use FTS5's default `unicode61`
 tokenizer, which (measured
 on SQLite 3.50.4, the tests' Node 24, on 3.53.4, Electron 43.8.6's, and on 3.54.1, Electron
-43.10.1's) stores I, İ and
+43.10.1's and 45.8.3's) stores I, İ and
 i + U+0307 as `i`, keeps the dotless «ı», drops a Latin letter's accent whether it is stored
 composed or as a separate mark, keeps a composed Cyrillic «й», «ё» or «ї», and stores «и» + a
 separate breve as a bare `и`; it also drops a mark that has no one-character form, such as the
@@ -1691,7 +1691,10 @@ and from the PreviewModal via `cov.coverage.mode`). Any **whole-document mode** 
   the audit's literal "Drawn from the whole document" example, deliberate:** dropping "whole" keeps the
   label honest across every non-relevance mode and non-duplicative with the meter.
 - each card drops the `[Sn]` `cite-label` (which reads as a 1:1 inline citation) and the list carries a
-  quiet "Sections covered" caption (`chat.sources.wholeDocCaption`).
+  quiet "Sections covered" caption (`chat.sources.wholeDocCaption`). Under an answer that covers only the
+  beginning (`coverage.truncated`) the toggle is "N document sections" (`chat.sources.sections`) and the
+  caption "Document sections" (`chat.sources.sectionsCaption`, #1154): the list can hold every section, also
+  those after the part the answer covers. The disclosure takes the whole `coverage` since then and asks `evidencePaneMode` (§16.3).
 - the rendered cards are **capped at 24** (`PROVENANCE_CARD_CAP`); the held-back tail is reached via an
   "and N more sections" reveal (`chat.sources.more`) so a ~1000-leaf answer neither misleads ("the model
   cited 1000 passages") nor janks.
@@ -1805,7 +1808,8 @@ aggregation answered at **zero query-time model calls** — exhaustive **over in
   surprise CPU spend at import).
 - **Aggregate:** `aggregateExtractions` GROUPs BY `normalized_value` through the shared
   `buildScopeFilter(scope, 'document_id')` (M3 — membership/id UNION + archived exclusion), **0** model calls;
-  returns items+counts+source-chunk provenance + scanned/total/unparsed + `fullyChunked`.
+  returns items+counts+source-chunk provenance + scanned/total/unparsed + the number of documents in scope +
+  `fullyChunked` (every one of them indexed and fully chunked).
 - **Router** ([`router.ts`](../apps/desktop/src/main/services/analysis/router.ts), pure): EN+DE
   classification (list/every/each/how many/count + jede/alle/wie viele/sämtliche/liste/zähl — since #641
   only over a typed {X} and without an explain intent, since #644 a quantifier only at the head of
@@ -2236,14 +2240,24 @@ aggregation answered at **zero query-time model calls** — exhaustive **over in
   fence-only offer (a skill with no analysis handler) is then dropped, since accepting it re-runs the same
   top-k search and the same fixed reply; an offer of a skill with an analysis engine stays (architecture.md
   §5.2 "as built", the #733 / #779 notes).
-- **"Whole document" wording gate (RAG-1, backend audit 2026-06-27):** `buildListingAnswer` says
-  *"Searched the whole document"* only when **`fullyChunked && scannedChunks >= totalChunks`** — i.e. the
-  chunking invariant holds AND every in-scope chunk actually carries a `__scan__` marker. `fullyChunked`
-  alone proves "stored chunks are complete," NOT "we scanned every in-scope document": in a multi-document
-  scope where extraction ran on only some docs, `fullyChunked` is true but `scannedChunks < totalChunks`,
-  so the wording honestly falls back to *"Search result — … found: N; sections scanned: N"* (the
-  over-claim H7 forbids). A single fully-extracted document still satisfies both conditions, so its
-  wording is unchanged.
+- **"Whole document" wording gate (RAG-1, backend audit 2026-06-27; one rule for the answer and its label since
+  #1152):** `buildListingAnswer` says *"Searched the whole document"* only when `readsWholeDocument` holds:
+  **one document in scope, `fullyChunked`, `scannedChunks >= totalChunks`, and at least one section that could be
+  read**. `fullyChunked` alone proves "stored chunks are complete," NOT "we scanned every in-scope document":
+  with extraction run on only some docs of a scope, or cancelled part-way, `scannedChunks < totalChunks`, and
+  the wording honestly falls back to *"Search result — … found: N; sections scanned: N"* (the over-claim H7
+  forbids). Until #1152 several fully scanned documents were called "the whole document", and so was one whose
+  last re-index failed at the section limit: its old sections and their extract rows stay, but they are no longer
+  the document, and the query looked at indexed documents only.
+- **The list answer stores how much was read (#1152).** Until then nothing was stored and no label stood under
+  the answer. `listingCoverage` writes `{ mode: 'extract', chunksCovered: scanned, chunksTotal, unparsedChunks,
+  fullyChunked }`, where `fullyChunked` is `readsWholeDocument`: the label reads that field alone, so it and the
+  first line go by one rule. The answer still has no citations (each item names its sections in the text), so
+  the transcript shows the label by itself, and only for this answer: `isListingCoverage` knows it by the stored
+  `unparsedChunks`, which no other answer has. A skill that could not read a document also stores `extract`
+  coverage without citations and gets no label. The answer offers no review (`isReviewEligible`), and a saved
+  conversation has no "Note:" line for it: that line stands with the sources (`exportTranscript`), and the
+  answer's first line carries the numbers. An answer stored before #1152 has no coverage: no label, no review.
 
 ### 14.6 Symmetric compare + lazy node vectors (Phase 4, plan §4.3/§3.1, H4/H5/H8/L6)
 
@@ -3361,7 +3375,18 @@ source without one by its title: two versions often share a title). The whole-do
 sentence that the sections shown may include some the answer does not cover, and their cards say "Section of
 the document". The section counts are printed only where they are those of the answer: such an answer can carry
 the counts of the whole document (`tree`, or as many sections covered as there are), and then its count line
-and the technical "Coverage counters" row are left out. All other generation fields (model id/display name, skill, app version)
+and the technical "Coverage counters" row are left out. The review screen says the same since #1154: its caption
+opens with that warning (`review.evidence.captionBeginning`, `…BeginningSeveral` for more than one document) and
+adds what the sections are, each part of the answer is "Derived from document sections", each source card a
+"Section of the document". One rule in `shared/evidence-review.ts` decides for the pack, the review screen and the
+chat's source list: `evidencePaneMode` returns `beginning` for a whole-document answer with `truncated`, and
+`evidenceSourceClaim` and `namesSeveralDocuments` name the card and the documents. It reads the coverage stored
+with the review, so a review from before the change shows the new texts too. An answer written from labelled excerpts
+(two documents compared by reading both, or the first sections of one document when both map-reduce rescues decline)
+keeps the excerpt wording on both surfaces; only the pack adds the warning. A known gap on both: a shortened change
+list whose changes are all additions cites the second document alone, so it gets the sentence for one document.
+An answer stored before the app recorded `truncated` for its path still reads as whole-document analysis: nothing in
+its record tells it apart. All other generation fields (model id/display name, skill, app version)
 are synthesized from the conversation row + live catalog + injected app version at CREATION
 time; absent facts stay null and render "Unavailable" — never invented (spec §20.2/§25.5).
 
@@ -6725,9 +6750,9 @@ and the other acceptance words read the documents with the conversation. A quest
 keeps the reply with its question mark. The reply sees no earlier turn. **Review (#976, owner call G-7):**
 "Review evidence" is not offered under it: the action shows only under an answer with citations or a
 coverage line, or one that already has a review. The same holds for the fixed no-context reply, a routing
-answer, a refusal and a "use the button" pointer. The deterministic "list every …" answer carries neither
-field and loses the action too (its review had no sources to link); an existing review under any of these
-keeps "Continue review".
+answer, a refusal and a "use the button" pointer. The deterministic "list every …" answer has no sources to
+link and loses the action too; since #1152 it stores a coverage for its label, and `isReviewEligible` leaves that
+one out. An existing review under any of these keeps "Continue review".
 
 **Not taken.** (a1) a plain chat turn (`generateAssistantMessage`): its prompt tells the model to answer
 from its own knowledge, so "ok" after an offer could continue from the history without the documents, and

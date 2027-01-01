@@ -242,15 +242,14 @@ Apple Silicon and for Linux on x64. HilbertRaum builds the Mac and Linux version
 same whisper.cpp source as the Windows one. On a Kit it is already on the drive; on another drive
 the AI Model screen offers **Install voice engine** ("Add voice dictation"). What it needs:
 
-- **Mac:** Apple Silicon and macOS 12 or newer.
+- **Mac:** Apple Silicon and macOS 13 or newer.
 - **Linux:** glibc 2.34 or newer, as for the AI engine (Ubuntu 22.04, Debian 12 or Fedora 36, or
   newer), and a processor with AVX2. It needs no other system library.
 
-On an older Linux or a processor without AVX2 the voice engine cannot run. On an older Linux the
-app says so. On a processor without AVX2 it only says, each time, that the recording could not be
-transcribed ("Could not transcribe that — try again." for a dictation), and the AI Model screen
-shows no problem (a known limitation). On an Intel
-Mac or a Linux computer with an ARM processor there is no voice engine to install: the dictation
+On an older Linux or a processor without AVX2 the voice engine cannot run, and the app says so once
+the first recording has failed. The AI Model screen then says what is missing. A processor without
+AVX2 cannot be helped: nothing you install changes it, so the app offers no **Check again** there. On
+an Intel Mac or a Linux computer with an ARM processor there is no voice engine to install: the dictation
 hint says that voice dictation is not available on this computer yet, the speech-model card that
 the app cannot install the voice engine on this computer, and an audio import fails with "not
 available on this operating system yet". Everything else works.
@@ -740,11 +739,11 @@ versions never stand side by side. If you replace the app by hand instead, quit 
 delete its app file from the drive, and only then start the new one (see "Two app versions on the
 drive" below). If the app says **"This workspace was last used with a newer version
 of HilbertRaum, so this version can’t open it. Your workspace is unchanged. …"**, you started an
-older copy on a workspace a newer copy has already opened: nothing was changed. Install the newer
-version as the message says: choose **Install update from a file…** and pick its update file, then
-choose **Restart and update**. Once HilbertRaum has opened again with the newer version, unlock as
-usual and the workspace opens normally. Or start the newer copy (put its app back on the drive in
-place of this one). Copies up to 0.1.59 cannot give that message; they open the workspace anyway. The
+older copy on a workspace a newer copy has already opened: nothing was changed. If the message
+names **Install update from a file…**, choose it, pick the newer version's update file, then choose
+**Restart and update**. Once HilbertRaum has opened again with the newer version, unlock as usual
+and the workspace opens normally. If it doesn't name that button, this copy can't install an update
+here: start the newer copy instead (put its app back on the drive in place of this one). Copies up to 0.1.59 cannot give that message; they open the workspace anyway. The
 same message also covers the encrypted workspace's own files (issue #845): its
 `config/workspace.json` or its encrypted data in a format a newer copy wrote. The unlock screen
 shows it whatever password you type, because the older copy cannot check a password in a format
@@ -777,11 +776,11 @@ key file are as they were.
 What to do:
 
 - **A newer version was used on this drive** (another computer's copy, or a newer version this drive
-  ran before): open the workspace with that newer version. Install it as the message says: choose
-  **Install update from a file…**, pick the newer version's update file, then choose **Restart and
-  update**; HilbertRaum opens again with the newer version, which opens the workspace normally. Or
-  put that version's app back on the drive in place of this one (never both side by side, see "Two
-  app versions on the drive" below).
+  ran before): open the workspace with that newer version. If the message names **Install update from a
+  file…**, choose it, pick the newer version's update file, then choose **Restart and update**;
+  HilbertRaum opens again with the newer version, which opens the workspace normally. If it doesn't
+  name that button, put that version's app back on the drive in place of this one (never both side
+  by side, see "Two app versions on the drive" below).
 - **No newer version was ever used on this drive:** the workspace's database may be damaged instead.
   Do not create a new workspace and do not delete anything: **keep the files as they are**. Quit the
   app, copy the whole `workspace/` and `config/` folders somewhere safe, then restore the workspace

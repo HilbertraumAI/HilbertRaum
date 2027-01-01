@@ -549,6 +549,11 @@ export const pl: UiCatalog<'pl'> = {
   'chat.sources.wholeDoc.many': 'Zaczerpnięto z dokumentu – {count} sekcji',
   'chat.sources.wholeDoc.other': 'Zaczerpnięto z dokumentu – {count} sekcji',
   'chat.sources.wholeDocCaption': 'Objęte sekcje',
+  'chat.sources.sections.one': '{count} sekcja dokumentu',
+  'chat.sources.sections.few': '{count} sekcje dokumentów',
+  'chat.sources.sections.many': '{count} sekcji dokumentów',
+  'chat.sources.sections.other': '{count} sekcji dokumentów',
+  'chat.sources.sectionsCaption': 'Sekcje dokumentów',
   'chat.sources.more.one': 'i jeszcze {count} sekcja',
   'chat.sources.more.few': 'i jeszcze {count} sekcje',
   'chat.sources.more.many': 'i jeszcze {count} sekcji',
@@ -856,6 +861,7 @@ export const pl: UiCatalog<'pl'> = {
   'docs.previewModal.truncated':
     'Ten dokument jest długi – streszczenie obejmuje jego początek. Pozostałą część nadal można ' +
     'przeszukiwać i pytać o nią w czacie.',
+  'docs.previewModal.beginningNote': 'Uwaga: to streszczenie obejmuje tylko początek dokumentu.',
   'docs.previewModal.regenerate': 'Wygeneruj ponownie',
   'docs.previewModal.copy': 'Kopiuj',
   'docs.previewModal.save': 'Zapisz',
@@ -1368,6 +1374,8 @@ export const pl: UiCatalog<'pl'> = {
   'models.engineProblem.blocked':
     'Zabezpieczenia Windows zablokowały go (Inteligentna kontrola aplikacji lub program ' +
     'antywirusowy). Instrukcja rozwiązywania problemów wyjaśnia, co możesz zrobić.',
+  'models.engineProblem.processorUnsupported':
+    'Wymaga procesora z obsługą AVX2. Procesor tego komputera nie obsługuje AVX2.',
   'models.engineProblem.demoNote':
     'Do tego czasu modele odpowiadają w trybie demo – odpowiedzi są symulowane.',
   'models.engineProblem.check': 'Sprawdź ponownie',
@@ -2156,6 +2164,7 @@ export const pl: UiCatalog<'pl'> = {
     'sprawdzenie zaraz po nowej instalacji wykazało uszkodzone pliki silnika',
   'diag.engine.reason.vcRuntimeMissing': 'brak bibliotek uruchomieniowych Visual C++',
   'diag.engine.reason.blocked': 'zablokowany przez Zabezpieczenia Windows',
+  'diag.engine.reason.processorUnsupported': 'procesor nie ma AVX2',
   'diag.accel.cpu': 'CPU',
   'diag.accel.gpuAvailable': '{name} (można użyć GPU)',
   'diag.app.title': 'Aplikacja i silnik',
@@ -4142,6 +4151,8 @@ export const pl: UiCatalog<'pl'> = {
     'ponownie na ekranie Model AI.',
   'main.models.startMissing':
     'Nie można uruchomić modelu „{name}” – jego plik nie jest jeszcze zainstalowany.',
+  'main.models.fileHeld':
+    'Nie udało się teraz odczytać pliku modelu AI. Być może używa go inny program (na przykład skanowanie antywirusowe lub tworzenie kopii zapasowej). Spróbuj ponownie za minutę.',
   'main.models.startNeedsRam':
     'Model „{name}” wymaga co najmniej {min}\u00A0GB pamięci RAM – ten komputer ma około ' +
     '{ram}\u00A0GB. Wybierz mniejszy model – jakość pozostanie bardzo dobra.',
@@ -4900,6 +4911,14 @@ export const pl: UiCatalog<'pl'> = {
   'review.evidence.captionWholeDoc':
     'Ta odpowiedź pochodzi z analizy całego dokumentu. Pokazane sekcje wskazują to pochodzenie – ' +
     'bez odwołań do źródeł dla poszczególnych zdań.',
+  'review.evidence.captionBeginning':
+    'Ta odpowiedź obejmuje tylko początek dokumentu. Pokazane sekcje wskazują pochodzenie ' +
+    'odpowiedzi – bez odwołań do źródeł dla poszczególnych zdań. Mogą być wśród nich sekcje, ' +
+    'których ta odpowiedź nie obejmuje.',
+  'review.evidence.captionBeginningSeveral':
+    'Ta odpowiedź nie obejmuje w całości wszystkich dokumentów. Pokazane sekcje wskazują ' +
+    'pochodzenie odpowiedzi – bez odwołań do źródeł dla poszczególnych zdań. Mogą być wśród nich ' +
+    'sekcje, których ta odpowiedź nie obejmuje.',
   'review.evidence.captionStructured':
     'Ta odpowiedź opiera się na danych wyodrębnionych lokalnie. Poniżej widać fragmenty źródeł, ' +
     'z których je wyodrębniono.',
@@ -4921,6 +4940,7 @@ export const pl: UiCatalog<'pl'> = {
   'review.evidence.linkingItem': 'Powiązywanie potwierdzeń z punktem weryfikacji {n}',
   'review.source.kind.direct_excerpt': 'Bezpośredni fragment',
   'review.source.kind.whole_document_provenance': 'Pochodzenie z analizy całego dokumentu',
+  'review.source.kind.document_section': 'Sekcja dokumentu',
   'review.source.kind.structured_record': 'Wyodrębniony rekord',
   'review.source.unresolved': 'Nie udało się ustalić tożsamości źródła',
   'review.source.archive':
@@ -4967,6 +4987,7 @@ export const pl: UiCatalog<'pl'> = {
   'review.item.aria': 'Punkt weryfikacji {n}',
   'review.item.noMarker': 'Brak bezpośredniego odwołania do źródła w tym tekście',
   'review.item.wholeDocDerived': 'Pochodzi z analizy całego dokumentu',
+  'review.item.sectionsDerived': 'Pochodzi z sekcji dokumentów',
   'review.item.noteLabel': 'Notatka',
   'review.item.notePlaceholder': 'Dodaj notatkę (opcjonalnie)',
   'review.item.viewEvidence': 'Pokaż potwierdzenia',

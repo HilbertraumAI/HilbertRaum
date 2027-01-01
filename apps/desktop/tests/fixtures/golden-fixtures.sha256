@@ -154,8 +154,8 @@ e40781d153af2204b57e5debb664e48db33f6a8cb2c1f43a62a560490e057e73  readers/f8-pol
 83277d8ac5dcb886c0a646ff020c523971ad99cb2eb0f2dc94d1be750e4a7135  readers/v0.1.66/open-database.provenance.json
 fd154571ff52cfbdbaa4c0e23c96b8865b30280c21acdbcf1a9fa863ab2429db  readers/v0.1.66/runtime-sources.cjs
 72e06b09361a9912624b8e94f063520d823c02dd56c85e8565b8572f929f0e03  readers/v0.1.66/runtime-sources.provenance.json
-3789bd627fc4b9bf3487596afe89363d13ce719d6afc5eef9e8eddfd197a0406  readers/w68-sqlite-floor/PROVENANCE.md
-8a8d69cd768c8b8fdbaadbac895146513e52b0b4258e40128ec648cae22933fa  readers/w68-sqlite-floor/floor.json
+be29bbb20a4c618e1efe575fb0ad0977dcda80c81c40749667c9e5682ffbbfe8  readers/w68-sqlite-floor/PROVENANCE.md
+d52b51f4b3fc4f991d1f84e82cc6d3551a09c1eaf3556e15771e7769b3386436  readers/w68-sqlite-floor/floor.json
 e45a1530a655e2ee859428175a13ba24210fbd0ac46193b790692e0ffe433e3b  release-tooling/check-draft/PROVENANCE.md
 09ef6b5da740cdfe4799f0561ba0f7c45fe7e1da732c797ad1e93ffb07469fd3  release-tooling/check-draft/authenticode/node-24.13.0-certificate-table.der
 db0e5aeb96fe4eda6c6a34bb79446f95006976a49b28d6d0fdb13b4fcb88ca65  release-tooling/check-draft/gh-answers/commit-v0.1.66.json

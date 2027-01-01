@@ -314,6 +314,19 @@ describe('recheckEngines — the voice engine (#530)', () => {
     expect(engineProblemFor('whisper_cpp')).toEqual(WHISPER_PROBLEM)
   })
 
+  // #1079, measured with the published Linux engine as on a processor without AVX2: `--help` ends with exit code 0
+  // and every transcription still dies. "Check again" of the chat engine checks every engine with a verdict.
+  it('a processor without AVX2 keeps its verdict without a run: --help would say the engine is fine', async () => {
+    const noAvx2: EngineProblem = { family: 'whisper_cpp', reason: 'processor-unsupported', os: 'linux', exit: 'signal SIGILL' }
+    reportEngineProblem(LLAMA_PROBLEM, REFUSED_LLAMA)
+    reportEngineProblem(noAvx2, REFUSED_WHISPER)
+    const f = makeCtx(driveRoot({ whisper: true }), () => undefined)
+    const spawn = vi.fn(closingSpawn(0))
+    const result = await recheckEngines(f.ctx, { restartChat: f.restartChat, spawn, verify: verified, platform: 'linux' })
+    expect(spawn.mock.calls.map(([bin]) => bin.endsWith(llamaServerBinaryName()))).toEqual([true])
+    expect(result.problems).toEqual([noAvx2])
+  })
+
   it('an absent voice binary clears the verdict', async () => {
     reportEngineProblem(WHISPER_PROBLEM, REFUSED_WHISPER)
     const f = makeCtx(driveRoot(), () => undefined)

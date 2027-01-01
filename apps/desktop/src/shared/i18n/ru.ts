@@ -524,6 +524,11 @@ export const ru: UiCatalog<'ru'> = {
   'chat.sources.wholeDoc.many': 'Взято из документа — {count} разделов',
   'chat.sources.wholeDoc.other': 'Взято из документа — {count} раздела',
   'chat.sources.wholeDocCaption': 'Охваченные разделы',
+  'chat.sources.sections.one': '{count} раздел документа',
+  'chat.sources.sections.few': '{count} раздела документов',
+  'chat.sources.sections.many': '{count} разделов документов',
+  'chat.sources.sections.other': '{count} раздела документов',
+  'chat.sources.sectionsCaption': 'Разделы документов',
   'chat.sources.more.one': 'и еще {count} раздел',
   'chat.sources.more.few': 'и еще {count} раздела',
   'chat.sources.more.many': 'и еще {count} разделов',
@@ -834,6 +839,8 @@ export const ru: UiCatalog<'ru'> = {
   'docs.previewModal.truncated':
     'Документ длинный — краткое содержание охватывает его начало. Остальной текст по-прежнему ' +
     'доступен для поиска и вопросов в чате.',
+  'docs.previewModal.beginningNote':
+    'Примечание: это краткое содержание охватывает только начало документа.',
   'docs.previewModal.regenerate': 'Создать заново',
   'docs.previewModal.copy': 'Копировать',
   'docs.previewModal.save': 'Сохранить',
@@ -1343,6 +1350,8 @@ export const ru: UiCatalog<'ru'> = {
   'models.engineProblem.blocked':
     'Защита Windows запретила запуск движка (функция «Интеллектуальное управление приложениями» ' +
     'или ваш антивирус). Что можно сделать, описано в руководстве по устранению неполадок.',
+  'models.engineProblem.processorUnsupported':
+    'Движку нужен процессор с поддержкой AVX2. Процессор этого компьютера не поддерживает AVX2.',
   'models.engineProblem.demoNote': 'До тех пор модели отвечают в демо-режиме — ответы имитируются.',
   'models.engineProblem.check': 'Проверить снова',
   'models.engineProblem.checking': 'Проверка…',
@@ -2137,6 +2146,7 @@ export const ru: UiCatalog<'ru'> = {
     'файлы движка отмечены как поврежденные сразу после новой установки',
   'diag.engine.reason.vcRuntimeMissing': 'нет пакета Microsoft Visual C++ Redistributable',
   'diag.engine.reason.blocked': 'запуск заблокирован защитой Windows',
+  'diag.engine.reason.processorUnsupported': 'процессор не поддерживает AVX2',
   'diag.accel.cpu': 'Процессор',
   'diag.accel.gpuAvailable': 'Доступна видеокарта — {name}',
   'diag.app.title': 'Приложение и движок',
@@ -4102,6 +4112,8 @@ export const ru: UiCatalog<'ru'> = {
     'Модель «{name}» не прошла проверку файлов, поэтому она не запущена. Скачайте ее заново на ' +
     'экране «ИИ-модель».',
   'main.models.startMissing': 'Модель «{name}» нельзя запустить: ее файл пока не установлен.',
+  'main.models.fileHeld':
+    'Файл ИИ-модели сейчас не удалось прочитать. Возможно, его использует другая программа (например, антивирусная проверка или резервное копирование). Попробуйте еще раз через минуту.',
   'main.models.startNeedsRam':
     'Модели «{name}» нужно не менее {min}\u00A0GB оперативной памяти — на этом компьютере около ' +
     '{ram}\u00A0GB. Выберите модель поменьше — качество останется отличным.',
@@ -4867,6 +4879,14 @@ export const ru: UiCatalog<'ru'> = {
   'review.evidence.captionWholeDoc':
     'Этот ответ сформирован на основе анализа документа целиком. Показанные разделы указывают на ' +
     'происхождение ответа — без ссылок на отдельные предложения.',
+  'review.evidence.captionBeginning':
+    'Этот ответ охватывает только начало документа. Показанные разделы указывают на происхождение ' +
+    'ответа — без ссылок на отдельные предложения. Среди них могут быть разделы, которые этот ' +
+    'ответ не охватывает.',
+  'review.evidence.captionBeginningSeveral':
+    'Этот ответ охватывает не все документы целиком. Показанные разделы указывают на ' +
+    'происхождение ответа — без ссылок на отдельные предложения. Среди них могут быть разделы, ' +
+    'которые этот ответ не охватывает.',
   'review.evidence.captionStructured':
     'Этот ответ основан на данных, извлеченных локально. Ниже показаны фрагменты источников, из ' +
     'которых извлечены эти данные.',
@@ -4888,6 +4908,7 @@ export const ru: UiCatalog<'ru'> = {
   'review.evidence.linkingItem': 'Связывание подтверждений с пунктом проверки {n}',
   'review.source.kind.direct_excerpt': 'Прямая выдержка',
   'review.source.kind.whole_document_provenance': 'Происхождение из анализа документа целиком',
+  'review.source.kind.document_section': 'Раздел документа',
   'review.source.kind.structured_record': 'Извлеченная запись',
   'review.source.unresolved': 'Не удалось однозначно определить источник',
   'review.source.archive':
@@ -4934,6 +4955,7 @@ export const ru: UiCatalog<'ru'> = {
   'review.item.aria': 'Пункт проверки {n}',
   'review.item.noMarker': 'В этом тексте нет прямой ссылки на источник',
   'review.item.wholeDocDerived': 'Сформировано на основе анализа документа целиком',
+  'review.item.sectionsDerived': 'Сформировано на основе разделов документов',
   'review.item.noteLabel': 'Примечание',
   'review.item.notePlaceholder': 'Добавьте примечание (необязательно)',
   'review.item.viewEvidence': 'Показать подтверждения',

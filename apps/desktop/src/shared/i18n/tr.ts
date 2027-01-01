@@ -471,6 +471,9 @@ export const tr: UiCatalog<'tr'> = {
   'chat.sources.wholeDoc.one': 'Belgenin {count} bölümünden yararlanıldı',
   'chat.sources.wholeDoc.other': 'Belgenin {count} bölümünden yararlanıldı',
   'chat.sources.wholeDocCaption': 'Kapsanan bölümler',
+  'chat.sources.sections.one': '{count} belge bölümü',
+  'chat.sources.sections.other': '{count} belge bölümü',
+  'chat.sources.sectionsCaption': 'Belge bölümleri',
   'chat.sources.more.one': 've {count} bölüm daha',
   'chat.sources.more.other': 've {count} bölüm daha',
   // ---- Chat: dictation (DictationButton.tsx) ----
@@ -737,6 +740,7 @@ export const tr: UiCatalog<'tr'> = {
   'docs.previewModal.truncated':
     'Bu belge uzun; özet belgenin başlangıcını kapsar. Geri kalanında yine arama yapılabilir ve ' +
     'sohbette soru sorulabilir.',
+  'docs.previewModal.beginningNote': 'Not: bu özet yalnızca belgenin başını kapsıyor.',
   'docs.previewModal.regenerate': 'Yeniden oluştur',
   'docs.previewModal.copy': 'Kopyala',
   'docs.previewModal.save': 'Kaydet',
@@ -1237,6 +1241,8 @@ export const tr: UiCatalog<'tr'> = {
   'models.engineProblem.blocked':
     'Windows Güvenliği motoru engelledi (Akıllı Uygulama Denetimi veya virüsten koruma ' +
     'programınız). Neler yapabileceğinizi sorun giderme kılavuzu açıklar.',
+  'models.engineProblem.processorUnsupported':
+    'AVX2 destekli bir işlemci gerekiyor. Bu bilgisayarın işlemcisi AVX2’yi desteklemiyor.',
   'models.engineProblem.demoNote':
     'O zamana kadar modeller demo modunda yanıt verir; yanıtlar simüle ediliyor.',
   'models.engineProblem.check': 'Yeniden kontrol et',
@@ -1989,6 +1995,7 @@ export const tr: UiCatalog<'tr'> = {
     'motor dosyaları, yeni bir kurulumun hemen ardından hasarlı olarak bildirildi',
   'diag.engine.reason.vcRuntimeMissing': 'Visual C++ Redistributable paketi eksik',
   'diag.engine.reason.blocked': 'Windows Güvenliği tarafından engellendi',
+  'diag.engine.reason.processorUnsupported': 'işlemcide AVX2 yok',
   'diag.accel.cpu': 'CPU',
   'diag.accel.gpuAvailable': '{name} (GPU kullanılabilir)',
   'diag.app.title': 'Uygulama ve motor',
@@ -3901,6 +3908,8 @@ export const tr: UiCatalog<'tr'> = {
     '“{name}” modeli dosya denetiminden geçemediği için başlatılmadı. Yapay zekâ modeli ekranından ' +
     'yeniden indirin.',
   'main.models.startMissing': '“{name}” modeli başlatılamıyor: model dosyası henüz kurulu değil.',
+  'main.models.fileHeld':
+    'Yapay zekâ modelinin dosyası şu anda okunamadı. Başka bir program onu kullanıyor olabilir (örneğin bir virüs taraması veya yedekleme). Bir dakika sonra yeniden deneyin.',
   'main.models.startNeedsRam':
     '“{name}” modeli için en az {min}\u00A0GB RAM gerekir (bu bilgisayarda yaklaşık {ram}\u00A0GB ' +
     'var). Daha küçük bir model seçin: kalite yine çok iyi olur.',
@@ -4596,6 +4605,12 @@ export const tr: UiCatalog<'tr'> = {
   'review.evidence.captionWholeDoc':
     'Bu yanıt, belgenin tamamının analiziyle elde edildi. Gösterilen bölümler köken bilgisidir; ' +
     'cümle düzeyinde kaynak atfı yok.',
+  'review.evidence.captionBeginning':
+    'Bu yanıt yalnızca belgenin başını kapsıyor. Gösterilen bölümler köken bilgisidir; cümle ' +
+    'düzeyinde kaynak atfı yok. Aralarında bu yanıtın kapsamadığı bölümler de olabilir.',
+  'review.evidence.captionBeginningSeveral':
+    'Bu yanıt belgelerin tümünü tam olarak kapsamıyor. Gösterilen bölümler köken bilgisidir; ' +
+    'cümle düzeyinde kaynak atfı yok. Aralarında bu yanıtın kapsamadığı bölümler de olabilir.',
   'review.evidence.captionStructured':
     'Bu yanıt, yerel olarak çıkarılan verileri kullandı. Verilerin çıkarıldığı kaynak metin ' +
     'bölümleri aşağıda gösteriliyor.',
@@ -4615,6 +4630,7 @@ export const tr: UiCatalog<'tr'> = {
   'review.evidence.linkingItem': 'İnceleme maddesi {n} için dayanaklar bağlanıyor',
   'review.source.kind.direct_excerpt': 'Doğrudan alıntı',
   'review.source.kind.whole_document_provenance': 'Belgenin tamamının analizine dayanan köken',
+  'review.source.kind.document_section': 'Belge bölümü',
   'review.source.kind.structured_record': 'Çıkarılan kayıt',
   'review.source.unresolved': 'Kaynağın kimliği belirlenemedi',
   'review.source.archive':
@@ -4659,6 +4675,7 @@ export const tr: UiCatalog<'tr'> = {
   'review.item.aria': 'İnceleme maddesi {n}',
   'review.item.noMarker': 'Bu metinde doğrudan kaynak atfı yok',
   'review.item.wholeDocDerived': 'Belgenin tamamının analiziyle elde edildi',
+  'review.item.sectionsDerived': 'Belge bölümlerinden elde edildi',
   'review.item.noteLabel': 'Not',
   'review.item.notePlaceholder': 'Not ekleyin (isteğe bağlı)',
   'review.item.viewEvidence': 'Dayanakları göster',

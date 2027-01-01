@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import type { Citation, CoverageMode, PackArticleSaveResult } from '@shared/types'
-import { hasLabelledExcerpts } from '@shared/evidence-review'
+import type { Citation, CoverageInfo, PackArticleSaveResult } from '@shared/types'
+import { evidencePaneMode } from '@shared/evidence-review'
 import { Spinner } from '../components'
 import { useT, type I18n } from '../i18n'
 import { friendlyIpcError } from '../lib/errors'
@@ -22,8 +22,10 @@ import { formatCitationLabel } from '../lib/displayMap'
 //     provenance answer relabels to "Drawn from the document — N sections", drops the [Sn]
 //     excerpt framing, marks the cards "Sections covered", and caps the render (~24 + an "and N
 //     more sections" reveal). The CoverageMeter beside it owns the breadth claim (whole /
-//     beginning / partial), so this label stays breadth-neutral and never restates it.
-//   - LABELLED WHOLE READ (#643: mode `capped` + `labelled`): the whole document went to the
+//     beginning / partial), so this label stays breadth-neutral and never restates it. The list
+//     of an answer that covers only the beginning can hold later sections too, so the label is
+//     "N document sections" and the caption "Document sections" instead (#1154).
+//   - LABELLED WHOLE READ (#643: mode `capped` + `labelledExcerpts`): the whole document went to the
 //     model in ONE turn, every section under its [Sn] label, so the cards are excerpts the
 //     answer cites inline — relevance framing, [Sn] on every card. The card cap still applies:
 //     a large context window can read a few dozen sections whole.
@@ -131,19 +133,16 @@ function ArchiveSaveAction({
 
 export function SourcesDisclosure({
   citations,
-  mode,
-  labelled,
+  coverage,
   onReview,
   reviewDisabled,
   onOpenArticle,
   onSaveArticle
 }: {
   citations: Citation[]
-  /** The answer's coverage mode; any whole-document mode (≠ relevance) renders as provenance. */
-  mode?: CoverageMode
-  /** #643: the answer's `coverage.labelledExcerpts` — the model saw these as [Sn] excerpts, so a
-   *  `capped` answer keeps the relevance framing. Ignored for every other mode. */
-  labelled?: boolean
+  /** The answer's stored coverage; any whole-document mode (≠ relevance) renders as provenance, but
+   *  a labelled whole read (#643). Absent on a pre-migration answer: the relevance framing. */
+  coverage?: CoverageInfo
   /** EP-1 plan §7.2 (spec §9.2): the quiet "Review answer and sources" footer action at the
    *  bottom of the expanded region. Absent ⇒ never rendered (optional-callback gating). */
   onReview?: () => void
@@ -178,8 +177,9 @@ export function SourcesDisclosure({
   // relevance answer (explicit, or undefined ⇒ pre-migration NULL coverage) keeps the literal
   // "Sources (N)" framing — so this path is byte-identical to before for every relevance turn.
   // #643: so does a labelled whole read, whose cards are capped like provenance (it can be long).
-  const wholeDocMode = mode != null && mode !== 'relevance'
-  const isProvenance = wholeDocMode && !hasLabelledExcerpts({ mode, labelledExcerpts: labelled })
+  const wholeDocMode = coverage != null && coverage.mode !== 'relevance'
+  const paneMode = evidencePaneMode(coverage)
+  const isProvenance = paneMode !== 'relevance'
   const overCap = wholeDocMode && !showAll && citations.length > PROVENANCE_CARD_CAP
   const shown = overCap ? citations.slice(0, PROVENANCE_CARD_CAP) : citations
   return (
@@ -194,7 +194,7 @@ export function SourcesDisclosure({
       >
         <span aria-hidden="true">{open ? '▾' : '▸'}</span>{' '}
         {isProvenance
-          ? tCount('chat.sources.wholeDoc', citations.length)
+          ? tCount(paneMode === 'beginning' ? 'chat.sources.sections' : 'chat.sources.wholeDoc', citations.length)
           : t('chat.sources.toggle', { count: citations.length })}
       </button>
       {open && (
@@ -205,7 +205,9 @@ export function SourcesDisclosure({
           aria-labelledby={baseId}
         >
           {isProvenance && (
-            <div className="sources-caption hint">{t('chat.sources.wholeDocCaption')}</div>
+            <div className="sources-caption hint">
+              {t(paneMode === 'beginning' ? 'chat.sources.sectionsCaption' : 'chat.sources.wholeDocCaption')}
+            </div>
           )}
           {shown.map((c) => (
             <div key={c.label} className="source-card">

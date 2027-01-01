@@ -260,14 +260,16 @@ describe('build-voice-engine.sh: the options and the checks (T5.14 D2–D4, D6, 
     expect(script()).toContain('for flag in -msse4.2 -mavx -mavx2 -mbmi2 -mfma -mf16c; do')
   })
 
-  // The deployment target is the packaged app's own floor: Electron's README of the lockfile's electron names it.
-  it("macOS: arm64, the packaged app's minimum macOS as the deployment target (Electron's), stripped at link time", () => {
+  // hr1 is published with 12.0, the packaged app's floor while it ran on Electron 43. The app's own floor (Electron's
+  // README of the lockfile's electron names it) may rise above that, never fall below it.
+  it("macOS: arm64, a deployment target no newer than the packaged app's minimum macOS (Electron's), stripped at link time", () => {
     const electron = JSON.parse(repoText('node_modules', 'electron', 'package.json')) as { version: string }
-    expect(electron.version).toMatch(/^43\./)
+    expect(electron.version).toMatch(/^45\./)
     const floor = /^\* macOS \((\w+) and up\)/m.exec(repoText('node_modules', 'electron', 'README.md'))?.[1]
     const MACOS = { Monterey: '12.0', Ventura: '13.0', Sonoma: '14.0', Sequoia: '15.0' } as Record<string, string>
     expect(floor, "Electron's README names its macOS floor").toBeDefined()
-    expect(script()).toContain(`MACOS_DEPLOYMENT_TARGET=${MACOS[floor!]}`)
+    expect(script()).toContain('MACOS_DEPLOYMENT_TARGET=12.0')
+    expect(Number(MACOS[floor!])).toBeGreaterThanOrEqual(12)
     expect(script()).toContain('-DCMAKE_OSX_ARCHITECTURES=arm64')
     expect(script()).toContain('-DCMAKE_OSX_DEPLOYMENT_TARGET=$MACOS_DEPLOYMENT_TARGET')
     expect(script()).toContain('"-DCMAKE_EXE_LINKER_FLAGS=-Wl,-S -Wl,-x"')
