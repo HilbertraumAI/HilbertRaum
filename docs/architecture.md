@@ -6210,11 +6210,19 @@ each of the program's instructions such a processor lacks and ended it with SIGI
   (`engineProblemCanBeRechecked`), and `recheckFamily` leaves the verdict alone when the chat engine's button
   checks every engine. A transcription that works clears it, and so does a voice engine installed anew.
 - **Not measured:** a real computer of that age, with its own kernel and its own desktop.
-- **Not covered.** The Windows voice engine (upstream's build) needs AVX2 as well and has no variant either (977
-  such instructions in its one `ggml-cpu.dll`; read from the program, not run on such a processor). It would
-  end with an exit code that nothing here classifies, and Windows gives the app no list to read. The Mac's is built for Apple Silicon. The
-  AI engine (chat, search, reranking, translation, images) picks one of several processor variants it carries
-  and needs no AVX2.
+- **Not covered: the Windows voice engine** (upstream's build). It needs AVX2 as well and has no variant either (977
+  such instructions in its one `ggml-cpu.dll`), and there the app still says "try again".
+  - **How it ends** (measured on Windows 11, 2027-01-01, with a stand-in, not on such a processor): in a copy of that
+    file the invalid-opcode instruction took the place of every instruction that needs AVX2, FMA or BMI.
+    `whisper-cli` then ends with exit code 0xC000001D within about 0.1 s and prints nothing, at a transcription and
+    with `--help` too.
+  - **Why it is left.** The code says only that the processor refused an instruction, and a broken program can end
+    that way on any computer. The second fact of the rule above is missing: neither Node nor Electron lists what the
+    processor has, and to ask Windows the app would have to start another program. The engine's own line
+    `AVX2 = 1` names what it was built with. So "This computer's processor doesn't support it" would say what the
+    app has not read, and a sentence about a refused instruction alone would tell nobody what to do.
+- **No AVX2 needed.** The Mac's voice engine is built for Apple Silicon. The AI engine (chat, search, reranking,
+  translation, images) picks one of several processor variants it carries.
 - **Tests:** `transcriber.test.ts` "a processor without AVX2 (#1079)" (the verdict and each case without one),
   `engine-recheck.test.ts`, `EngineProblem.test.tsx`.
 

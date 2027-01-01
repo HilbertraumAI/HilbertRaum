@@ -3131,7 +3131,7 @@ _The **`audit §N.M`** citations in the skills/extraction residuals below refer 
   later, and a processor with AVX2: one without it cannot run it. The first recording fails, and
   from then on the app says why, #1079, `architecture.md` "Engine load failures" §18). The
   Windows build needs AVX2 too, and there the app reports only its generic transcription failure,
-  each time (read from the program and the code, not run). On any other computer (an Intel Mac,
+  each time (measured with a stand-in for such a processor, not on one; why it is left: the same §18). On any other computer (an Intel Mac,
   Linux arm64) audio import fails friendly unless a
   DIY drive carries a copy compiled from the pinned tag (see `drive-layout.md`). Since #527
   the app says this rather than blaming the speech model. The import failure reads "not
