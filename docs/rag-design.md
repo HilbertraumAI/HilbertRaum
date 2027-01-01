@@ -1727,7 +1727,9 @@ counted from the citations (`citesSeveralDocuments`, the rule of §16.3), so old
 would not be right for both forms of a comparison: with both documents read side by side, one of them can be there in
 full; with a shortened list of changes both were compared in full, and the changes after the last listed one (at most
 200, fewer in a small window) are missing. The saved conversation says it with the same words (`coverageNote`,
-`services/chat.ts`).
+`services/chat.ts`). The heading of the source list above the label follows the same count: under a complete list of
+changes it is "N document sections" (`chat.sources.sections`), not "Drawn from the document — N sections"; the caption
+stays "Sections covered".
 
 **Coverage fraction on the relevance path — AS BUILT (beta-feedback-2026-07 Phase 5, #24, D72).** A beta
 user couldn't tell, after an ordinary "ask my documents" answer, how much of the document it drew on — the
