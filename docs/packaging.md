@@ -1823,7 +1823,8 @@ part 1's rows 60, part 3's 20, part 8's 45, the image rows 50; `ubuntu-24-04` pa
 55, part 3's 20, part 8's 45, the image rows 45 (_Was:_ the job limits 225, 165, 270 and 270 minutes and
 the rows 23, 5, 6 and 5, before P11b's engine rows). Part 3 as a whole (a real exFAT stick), parts 4 to 7
 (sticks, a model, the AI engine, the owner) and part 8's `EP`, `MS`, `MS-K`, `TC-E` and `TB-E` (a stick, a
-model, an app of each system on one drive) run on the project's own Windows PC, not here.
+model, an app of each system on one drive) run on the project's own Windows PC, not here. When parts 4 to 7 run
+again: [`app-updates.md`](app-updates.md) §10.4, "When parts 4 to 7 run again".
 
 **Every job, in this order.** Checkout without a token; Node `24.24.0`, `release.yml`'s exact version (#1077),
 with no npm cache; a check of Node's architecture; the runner-facts step (one `runner fact:` line per fact, the

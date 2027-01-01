@@ -7837,7 +7837,8 @@ not".
   uploads again: its own table is in "As built in P11b" (T11.5b).
 
   Part 3 as a whole needs the stick. Parts 4 to 7 need the sticks, a model, the engine and (part 7) the
-  owner. They stay on the walk's own computer. After a job's walk steps, `scripts/release/walk-row-check.mjs`
+  owner. They stay on the walk's own computer; when they run again: "When parts 4 to 7 run again" below. After a
+  job's walk steps, `scripts/release/walk-row-check.mjs`
   reads the run marker and fails the job unless every row named for that job has the result `passed`. The
   run artifact is for the owner's legs on real hardware (§10.5): a test drive of vA (the start files, the vA
   app, `config/drive.json`, the model manifests; no `updates/`) and U-B's update file, with their SHA-256
@@ -7859,6 +7860,15 @@ not".
   cases that cover its states. In part 7 the owner pulls and re-plugs a stick when a window of the walk says
   so; the walk clicks nothing while it waits, and a moment whose every pull was missed ends the row
   `stopped`, never passed.
+- **When parts 4 to 7 run again** (#1104). Parts 4 to 7 run again when the update code, the
+  update script, a start file or the engine's installer changed since their last run, or the Electron major
+  changed since their last run. No hosted job runs them, so this is looked up before each release: compare the
+  release's tree with the commit of each part's last run in the result tables. "The update code" is
+  `apps/desktop/src/main/services/updates/` and what calls it, "the update script" and "a start file" are
+  `launchers/`, and "the engine's installer" is `apps/desktop/src/main/services/runtime-download.ts`. A part that
+  is not run again stays in the table as "not run again", with the commit it last passed at. Every run so far was
+  on Electron 43, and release 1 has Electron 45, so they are due before it. For the first update after release 1
+  they run in any case ([`packaging.md`](packaging.md) "The first update's checklist").
 
 **The result table** (the owner signs it together with P11b's, "The owner's signature" below; T11.5b, _Was:_
 "at PR-11a"). "Passed" means every check of the row held in the run named. "Not run" names the reason, and the
