@@ -6084,9 +6084,16 @@ cause. Since #1012 (§13) the check before the start reports `files-damaged` too
   try corrects it. The price is one hash of the copy per such refusal. A healthy start, a held file (§15) and a `blocked`
   program do not come here, and the check's own verdict (`'not started'`) stays kept as before.
 - **Not covered: a library whose loss ends nothing.** The engine loads `ggml-vulkan.dll` by itself while it runs. When that
-  file goes after the check, the model runs on the processor, for that session without a notice and without this sentence
-  (read from the code and §15's measurement, not run with a model). The next session's first check finds it gone and offers
-  the install with the ordinary "Install it again to replace them".
+  file goes after the check, the model runs on the processor, for that session without a notice and without this sentence,
+  and the app's status goes on naming the graphics card. Measured with the pin (b12110, Windows 11, a 2B model,
+  2027-01-01): without the file `llama-server` starts and becomes healthy as with it, and `--list-devices` answers
+  "(none)" with exit code 0. So no start fails and no exit code tells. The next session's first check finds it gone and
+  offers the install with the ordinary "Install it again to replace them".
+  - **Why this notice is not shown beside the running engine.** It means "the engine cannot run", so every start that
+    comes up drops it, the next one of the search model too. Kept up by dropping the session's `ok`, it would refuse every later
+    start of the session: search, reranking, translation and images would stop where today they run, slower.
+    And the label is the probe's answer, which the engine's log never takes back (#653, owner call 2). A word about the missing
+    file beside a running engine would be a new, separate notice.
 - **Tests:** `EngineProblem.test.tsx` (the offer and the sentence; the policy row); `engine-consent-ipc.test.ts`
   "#1026" (installed, a file changed, refused by the real check, installed again through the real handler);
   `runtime-ladder-exit-wiring.test.ts` "#1026" (a library taken after the check: the same start and "Check again" say so;
