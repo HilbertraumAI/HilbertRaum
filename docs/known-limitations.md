@@ -5155,7 +5155,9 @@ accepted as built, each limit also stated in the record:
   program holds its probe file (up to about 36 s; in one test walk a call answered 10 s after the press,
   with the probe file held for 9 s), and a drive
   read the system never returns keeps it waiting for as long. Until it answers, the copy, import and
-  "Don't install this update" buttons stay disabled, and no "Copied" is shown on another screen
+  "Don't install this update" buttons stay disabled. Its "Copied" (or "Could not copy") shows only beside the same
+  button: also when you left and are back before it answers, but not on another screen, and not when you come back
+  later, so press the button again if you are not sure
   ([`app-updates.md`](app-updates.md) §3.5, the `updates:supportDetails` row).
 - **The copied support details can still hold parts of a path or a name.** The lines copied from the
   drive's logs pass the log redaction as a best effort: the rest of a path, a file name, this

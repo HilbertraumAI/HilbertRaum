@@ -66,6 +66,12 @@ function stubCopy(
   return { details, copyToClipboard }
 }
 
+/** Past the two animation frames a result waits before its line shows it. */
+const nextFrames = (): Promise<void> =>
+  act(async () => {
+    for (let i = 0; i < 4; i++) await new Promise((done) => requestAnimationFrame(done))
+  })
+
 describe('SupportCopy — the copy steps (sheet R7; record §3.5 `updates:supportDetails`, "The clipboard")', () => {
   // Only `{ kind: 'details', text: <string> }` whose write answers true is a copy; a rejection, a null, any other answer
   // and a write that answers false (or rejects) all say the copy failed, and only a block is ever written.
@@ -324,8 +330,51 @@ describe('SupportCopy — the pending call of this window (record §3.5 `busy` r
     held.resolve(DETAILS)
     await waitFor(() => expect(later).toBeEnabled())
     await waitFor(() => expect(copyToClipboard).toHaveBeenCalledWith(BLOCK))
-    // The answer's line belongs to the press, whose screen is gone: the new button's line stays empty.
+    // The answer's line belongs to the place of the press, which is gone; this button is another place's (#1093).
     expect(screen.getByRole('status')).toBeEmptyDOMElement()
+  })
+
+  // #1093 item 3: a call goes on when its screen leaves, and the clipboard is written all the same. Someone who is back at
+  // the same button by then sees it come free, so its line says what happened; the clipboard's own answer comes late too
+  // (Electron answers it with a promise since 44). A result nobody was there for is never said later: by then the
+  // clipboard can hold something else.
+  it.each([
+    ['the copy lands', true, COPIED],
+    ['the clipboard refuses it', false, COPY_FAILED]
+  ])('back at the same button before the answer: its line says it (%s)', async (_title, lands, said) => {
+    const user = userEvent.setup()
+    const held = deferred<SupportDetailsAnswer>()
+    const written = deferred<boolean>()
+    const { copyToClipboard } = stubCopy(() => held.promise, () => written.promise)
+    const { unmount } = render(<SupportCopy reference={null} kit={false} />)
+    await user.click(screen.getByRole('button', { name: COPY }))
+    unmount()
+
+    render(<SupportCopy reference={null} kit={false} />)
+    held.resolve(DETAILS)
+    await waitFor(() => expect(copyToClipboard).toHaveBeenCalledTimes(1))
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+    written.resolve(lands)
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(said))
+  })
+
+  it('back at the same button after the answer: nothing is said, and a new press is', async () => {
+    const user = userEvent.setup()
+    const held = deferred<SupportDetailsAnswer>()
+    const written = deferred<boolean>()
+    const { copyToClipboard } = stubCopy(() => held.promise, () => written.promise)
+    const { unmount } = render(<SupportCopy reference={null} kit={false} />)
+    await user.click(screen.getByRole('button', { name: COPY }))
+    unmount()
+    held.resolve(DETAILS)
+    await waitFor(() => expect(copyToClipboard).toHaveBeenCalledTimes(1))
+    await act(async () => written.resolve(true))
+
+    render(<SupportCopy reference={null} kit={false} />)
+    await nextFrames()
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+    await user.click(screen.getByRole('button', { name: COPY }))
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(COPIED))
   })
 
   // Q7's two moves: Home → Settings (a lock or the nav unmounts Home), and the gate → Home (the unlock unmounts the gate).

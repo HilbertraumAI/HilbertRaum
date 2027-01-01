@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Button } from '../../components'
 import { useT } from '../../i18n'
 import { SUPPORT_CONTACT } from '@shared/update-address'
@@ -36,6 +36,13 @@ function subscribe(listener: () => void): () => void {
 }
 
 const isPending = (): boolean => pending
+
+/** The copy buttons in the page, each with its place (its `reference`) and what shows a result in its line (#1093). */
+interface CopyPlace {
+  readonly reference: SupportReferenceCode | null
+  say: (copied: boolean) => void
+}
+const inPage = new Set<CopyPlace>()
 
 /** True while a `updates:supportDetails` call of this window has not answered (record §3.5, §3.7). */
 export function useSupportCopyPending(): boolean {
@@ -99,6 +106,23 @@ export function SupportCopy({ reference, kit, children }: SupportCopyProps): JSX
 
   // #1024 CR-5: each press empties the line first and sets its text two animation frames later, so the empty region is
   // painted in between and the same text said again is heard again.
+  function say(copied: boolean): void {
+    const said = t(copied ? 'diag.copied' : 'diag.copyFailed')
+    requestAnimationFrame(() => requestAnimationFrame(() => setLine(said)))
+  }
+
+  // #1093 item 3: a call goes on when its screen leaves. Its result shows where the press was made: on this button, or on
+  // the same place's button when the user is back before the answer. With none of them in the page it is dropped: a line
+  // that waited would say "Copied" when the clipboard may long hold something else, and a new press costs nothing.
+  const [here] = useState<CopyPlace>(() => ({ reference, say }))
+  here.say = say
+  useEffect(() => {
+    inPage.add(here)
+    return () => {
+      inPage.delete(here)
+    }
+  }, [here])
+
   async function copy(): Promise<void> {
     setPressed(true)
     setLine(null)
@@ -109,8 +133,8 @@ export function SupportCopy({ reference, kit, children }: SupportCopyProps): JSX
     } catch {
       copied = false
     }
-    const said = t(copied ? 'diag.copied' : 'diag.copyFailed')
-    requestAnimationFrame(() => requestAnimationFrame(() => setLine(said)))
+    const place = inPage.has(here) ? here : [...inPage].find((other) => other.reference === reference)
+    place?.say(copied)
   }
 
   // While a call goes, the pressed button is marked disabled and keeps the focus; every other copy button is disabled.
