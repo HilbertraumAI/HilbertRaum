@@ -90,8 +90,8 @@ a future move to Tauri/Rust is a localized swap.
   sidecar — design record" below.
 
 ## Storage
-`node:sqlite` — built into the Node bundled by **Electron ^43.10.1** (Node 24.x; measured 24.24.0 /
-SQLite 3.54.1 on the Electron 43.10.1 binary, wave DEP-9). It is loaded via
+`node:sqlite` — built into the Node bundled by **Electron ^45.8.3** (Node 24.x; measured 24.24.0 /
+SQLite 3.54.1 on the Electron 45.8.3 binary, wave DEP-11). It is loaded via
 `createRequire` in `services/db.ts` because the experimental module is absent from
 `module.builtinModules`, which otherwise makes bundlers try to resolve a non-existent `sqlite`
 package. One SQLite DB per workspace (`workspace/hilbertraum.sqlite`) holds the original spec §8 tables
@@ -431,7 +431,7 @@ never fabricate a platform property the renderer could read directly).
   red, verified). jsdom can't exercise `webUtils`, so the unit tests prove the **wiring**; the
   real-Electron leg (bridge exposes the resolver in the actual renderer; `webUtils.getPathForFile` is
   callable in the sandboxed preload on 37.10.3 (API unchanged in Electron 39 — not in the 38/39
-  breaking-changes; unchanged again in Electron 43 — absent from every 40–43 breaking-change list,
+  breaking-changes; unchanged again in Electron 43 and 45 — absent from every 40–45 breaking-change list,
   and the packaged E43 preload still exposes the `getDroppedFilePath` seam, wave DEP-4; typechecks
   against 43.4.0's `electron.d.ts`) — a renderer-built File resolves
   to `''` without throwing) was confirmed by launching the built preload under the app's exact
@@ -16069,7 +16069,7 @@ libstdc++, OpenSSL 3, which means Ubuntu 22.04, Debian 12 or Fedora 36 and newer
 needs the Visual C++ runtime. See "Engine load failures — design record".)* ⚠️ **Electron 44 is a
 different story and is a roadmap item, not a bump:** it removes macOS 12 support and drops 32-bit
 Windows (ia32) and Linux armv7l. E43 is the **last series shipping prebuilt 32-bit binaries**, EOL
-**January 2027**.
+**January 2027**. **⟶ Decided and taken on 2026-12-31: "Electron 45 — design record (wave DEP-11)".**
 
 ### §2 Decisions (the ones that outlive the wave)
 
@@ -16109,9 +16109,10 @@ under the `electron`-mocking suite:
   `localhost`, no `ws://` and no `unsafe-eval`. This supersedes the DEP-1 Electron-39 measurement
   of the same mechanism; the annotation lives in `security-model.md`'s CSP section.
 - **`node:sqlite` / FTS5.** Node **24.18.1**, SQLite **3.53.1**; `bm25()`, `snippet()` and
-  `highlight()` all correct in the packaged main process. The SQLite version is **not** a function
-  of the Node version (E39/Node 22.22.1 bundled 3.51.2; host Node 24.13.0 bundles 3.50.4), so it
-  cannot be inferred and must be read off the binary each time.
+  `highlight()` all correct in the packaged main process. The SQLite version is the one in
+  that Node version's own source, not Chromium's (E39/Node 22.22.1 bundled 3.51.2; host Node 24.13.0
+  bundles 3.50.4; corrected by wave DEP-11 §3: this record first said it was no function of the Node
+  version). Reading it off the binary each time stays the check.
 - **Evidence-Pack `printToPDF`.** The full D-1 option set is still accepted on Chromium 150;
   output is a valid `%PDF-1.4 … %%EOF`. `generateTaggedPDF` remains **Experimental** upstream but
   now demonstrably emits `StructTreeRoot` and `MarkInfo` structures — still best-effort
@@ -16251,6 +16252,7 @@ under the `electron`-mocking suite:
 4. **Electron 44 is a customer-facing decision, not a routine bump** (§1): it drops macOS 12 and
    32-bit Windows/armv7l. E43 is the last series with prebuilt 32-bit binaries and is supported
    until **January 2027**. Decide deliberately, with the drive product's OS matrix in hand.
+   **⟶ Taken in wave DEP-11 (Electron 45).**
 5. **electron-builder air-gapped builds** — upstream #10039: eb fails in air-gapped environments
    even with a seeded cache, because `@electron/get` always fetches `SHASUMS256.txt`. Fixed on
    master only, not in any 26.15.x. Relevant to this project's offline-first posture, but it
@@ -16428,6 +16430,8 @@ window loading a static page; first-contentful-paint in ms after the window is c
   first start of the fresh unsigned package was found with every thread of its process tree
   suspended (an outside suspension, most likely the antivirus's first look at a new exe); a second
   start ran normally, and the suspension did not come back.
+- **45.8.3 (wave DEP-11, 2026-12-31), same desktop.** The packaged first paint comes earlier: 810 → 666 ms from the start
+  of the process, 7 interleaved starts each. Table and method: "Electron 45 — design record (wave DEP-11)" §3.
 
 ### §4 Re-verification ledger (2026-10-01, the desktop above)
 
@@ -17749,6 +17753,93 @@ asks for `^7.5.7`. glob #166 was withdrawn, so its text is not needed. #175 need
   versions, unpack closure), but the package could not be finished on that PC (`electron.exe` could not be written), so
   the fuse wire and the notices beside the asar were checked only before. The packaged app was not started.
 - Not run here: macOS, Linux, the full suite (CI on the PR), the vault suites under Electron's Node.
+
+## Electron 45 — design record (wave DEP-11)
+
+_Wave DEP-11 (2026-12-31, `deps/electron-45`, on DEP-10) moves the app from Electron **43.10.1 to 45.8.3** before
+release 1. Owner decision of 2026-12-31. 45.8.3 is a security release of 2026-12-29, taken although it is younger
+than the seven-day cooldown. This closes the question that DEP-4 §1 and §5 item 4 left open._
+
+### §1 Why 45, and until when
+
+- Electron 43's upstream support ends on 2027-01-05, before the first Kit is sold. 45's ends on **2027-04-27**
+  (tentative on Electron's schedule). The rule "at least 4 months of support left" (`app-updates.md` §11.5) stays; release
+  1 is the owner's exception to it. The first update after release 1 has to bring a newer major before that day.
+- 45 runs the same Node as 43.10.1. 46 brings Node 26 with undici 8, which the first update then carries.
+- **What a user loses: macOS 12.** Electron 44 and later need macOS 13 (Ventura). Windows 10 and up stay. Electron's
+  README names no Linux versions any more; the app file is not expected to need more than the AI engine already does (glibc
+  2.34; read from Chromium's build image, not from the Linux binary). The 32-bit builds that 44 drops were never built here.
+
+### §2 What changed in the app
+
+- **The clipboard answers with promises from 44 on.** Two places needed `await`. `log-copy.ts` would have said "copied"
+  before the write, also when it failed. In `registerLocalApiIpc.ts` the clear of a copied access key after 60 seconds
+  would never have run, because it compared a promise with a text. Four tests with a stand-in that answers with promises
+  fail on the old code. The new code also runs on 43.
+- **The voice engine keeps its deployment target 12.0** (`scripts/build-voice-engine.sh`): `hr1` is published with it and
+  runs on 13. Its test now asks for "not above the app's floor".
+- No other entry of the breaking-changes pages of 44 and 45 reaches the app: no preload uses the removed shims
+  (`events`, `timers`, `url`, `Buffer`, `setImmediate`), nothing opens an asar file outside `fs`, every window is
+  sandboxed and denies `window.open`, and `safeStorage`, `crashReporter` and `contentTracing` are not used.
+- **Package content:** `libEGL.dll` and `libGLESv2.dll` are gone (ANGLE is inside the exe) and `electron_wer.dll` is new
+  (425 KB, unsigned, no version details). electron-builder 26.18.0 keeps its name. Only `crashReporter.start()` uses it.
+
+### §3 Measured (Windows 11, DesktopDiT, 2026-12-31)
+
+| | 43.10.1 | 45.8.3 |
+|---|---|---|
+| Chromium / V8 | 150.0.7871.250 / 15.0.245.31 | 156.0.8078.159 / 15.6.75.113 |
+| Node / SQLite / undici | 24.24.0 / 3.54.1 / 7.30.4 | the same |
+| FTS5 `bm25`, `snippet`, `highlight`, 32 queries over 950 rows | | byte-identical |
+| Fuse wire of a `--win dir` package | `000011001` | `000011001` |
+| Unpacked package | 510.4 MB, 267 files | 506.3 MB, 265 files |
+| Portable exe | 116.6 MB | 124.1 MB |
+| Start to first contentful paint, median of 7 (range) | 810 ms (735–923) | **666 ms (650–714)** |
+| `window_ready_to_show` / `gate_visible`, median of 7 | 623 / 612 ms | 583 / 560 ms |
+
+First paint: both packages built from the same `out/`, each on its own new encrypted workspace, interleaved, two
+warm-up starts each thrown away, occlusion tracking off. The fuse wire of 43.10.1 is DEP-9's reading. DEP-5 §3 tells
+the history of that figure.
+
+- **SQLite is Node's own copy, not Chromium's.** Node's source carries 3.51.2 at 22.22.1, 3.50.4 at 24.13.0, 3.53.1 at
+  24.18.1, 3.53.4 at 24.21.0 and 3.54.1 at 24.24.0: each equals what was read off a binary with that Node, while
+  Chromium 156 carries 3.53.4. DEP-4 §3 said otherwise and is corrected.
+- **The packaged app** (`packaged-app-probe.mjs` and a driver over DevTools, on a scratch root): 11 probe checks passed,
+  none failed, among them a new encrypted workspace, its lock and unlock, and OCR of a scan with the worker from
+  `app.asar.unpacked`. PDF, DOCX and CSV imports; a PDF export through the real save dialog, still tagged; the CSP of the
+  main and the OCR window, header and meta byte-exact to `buildCsp` and `buildMetaCsp`; `eval` refused; the preload's 192
+  functions unchanged. A workspace made on 43 opens on 45, and back on 43.
+- **Permissions:** on the request path only the app's own audio is granted. A refused screen capture is logged as
+  `display-capture`. On the check path all 18 other names answer "denied".
+- **Menu:** Ctrl+=, Ctrl+Shift+=, Ctrl+-, Ctrl+0, F11 and Ctrl+W work; Ctrl+R, F5 and Ctrl+Shift+I do nothing (keys sent
+  over DevTools, not from a keyboard).
+- **The real clipboard:** a copied access key is there after 55 s and gone after 62 s; a text copied in between stays.
+- **Fuses by behaviour:** `ELECTRON_RUN_AS_NODE`, `NODE_OPTIONS` and `--inspect` have no effect; one changed byte in
+  `app.asar` ends the app.
+- **Suites under Electron 45.8.3's Node** (vault, `node:sqlite`, crypto and the update verifier): 160 files, 8,144
+  passed, 72 skipped, 2 failed. One was `sqlite-schema-floor.test.ts` W2 (a): at that run the frozen `floor.json` still
+  named 43.10.1; it names 45.8.3 since. The other is a release tool that opens a key format BoringSSL does not know
+  (`release-tooling-signer.test.ts`, the same on 43.10.1's Node; the tool runs on plain Node). The update verifier's
+  vectors all pass. Five more suites of release tools were left out, since the tools run on plain Node; one of them
+  opened Electron as a program and hung.
+- The real-Electron tests (menu, close guard, evidence-pack PDF, file removal): 47 passed, 2 skipped.
+- Norton held each new exe for about 50 seconds at its first start.
+- **The checksum of a model's file no longer freezes the window on Windows.** `sha256File` reads a file as a stream of
+  64 KB pieces. Measured in Electron's main process (the stock binaries, a new 1 GB file on an internal NVMe disk, two
+  passes each): 43.10.1 read 71 and 81 MB/s and stood still for up to 2,039 and 1,665 ms at a time; 45.8.3 read 278 and
+  269 MB/s, its longest standstill 13 ms. The same on both as plain Node (`ELECTRON_RUN_AS_NODE`). On 43 one reused buffer was fast, so
+  the cost was the new buffer for each piece; why is not known. Measure it again at every Electron bump. Not measured:
+  macOS, and a file of a real model's size. Linux did not stand still on 43 either.
+
+### §4 Not measured, and open
+
+- macOS and Linux: nothing ran there. On macOS 12 the Finder should refuse the app, since Electron's `Info.plist` names
+  the minimum version and electron-builder leaves it alone. `Start HilbertRaum.command` starts the program directly, so
+  that message is not expected there (read from the source).
+- **A key copied less than 60 seconds before the app quits stays on the Windows clipboard**, on 43.10.1 and 45.8.3 alike.
+  The comment in `registerLocalApiIpc.ts` says otherwise. Older than this wave.
+- Owed to people: a drag and drop of a file, a start by double-click from a drive, the shortcuts on a keyboard, and the
+  rows that `app-updates.md` measured on 43 and its §10.6 repeats after a new major.
 
 ## File removal under Electron's Node — design record (#1112)
 

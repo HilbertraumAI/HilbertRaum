@@ -3119,10 +3119,11 @@ _The **`audit §N.M`** citations in the skills/extraction residuals below refer 
   re-encrypted; only an older (v1) vault's one-time move to the current format, at its first
   password change, re-encrypts them with every other stored file.
 - **The voice engine exists for three computers only.** The pin lists upstream's Windows x64
-  build and, since app-update T5.14, the project's macOS arm64 build (macOS 12 or later) and
-  Linux x64 build (glibc 2.34 or later, and a processor with AVX2: one without it cannot run
-  it, and the app then reports only its generic transcription failure, since a program killed
-  by an illegal instruction is not classified as "cannot run"; app-update T5.14's smoke). On
+  build and, since app-update T5.14, the project's macOS arm64 build (built for macOS 12 or
+  later; the app itself needs macOS 13 since Electron 45) and Linux x64 build (glibc 2.34 or
+  later, and a processor with AVX2: one without it cannot run it, and the app then reports only
+  its generic transcription failure, since a program killed by an illegal instruction is not
+  classified as "cannot run"; app-update T5.14's smoke). On
   any other computer (an Intel Mac, Linux arm64) audio import fails friendly unless a
   DIY drive carries a copy compiled from the pinned tag (see `drive-layout.md`). Since #527
   the app says this rather than blaming the speech model. The import failure reads "not
@@ -5552,8 +5553,8 @@ Still to come:
   program went through the steps of both visits on GitHub's macOS 15 and Ubuntu 24.04 computers
   (2026-12-26), and in the last runs all of them passed. What it could not do: pull a real stick, finish on
   the Mac an update that Windows began, click in the Dock or in the Files app, restart the computer or let it
-  sleep, meet a second question of macOS' Gatekeeper, and use a desktop with GNOME Shell and Wayland. macOS 12
-  to 14 were not measured anywhere. Both visits are done before release 1 is tagged
+  sleep, meet a second question of macOS' Gatekeeper, and use a desktop with GNOME Shell and Wayland. macOS 13
+  and 14 were not measured anywhere. Both visits are done before release 1 is tagged
   (owner 2026-12-26).
 - **A really used drive has not been pulled out in the middle of an update yet** (stage B of the test-drive
   acceptance). The project's used test drive, with ten documents and chats of its own, took an update, the newer

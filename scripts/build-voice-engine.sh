@@ -31,9 +31,10 @@
 #   GGML_NATIVE_DEFAULT is on, which a set SOURCE_DATE_EPOCH turns off): GGML_SSE42, GGML_AVX, GGML_AVX2, GGML_BMI2,
 #   GGML_FMA, GGML_F16C ON; GGML_AVX_VNNI, GGML_AVX512 and its extensions, GGML_AMX_* OFF. So a processor without AVX2,
 #   FMA or F16C cannot run it. The enabled set is printed, and AVX-512 or a native flag fails the run;
-# - macOS: CMAKE_OSX_ARCHITECTURES=arm64; CMAKE_OSX_DEPLOYMENT_TARGET=12.0, the packaged app's own macOS minimum:
-#   Electron 43's ("macOS (Monterey and up)", node_modules/electron/README.md "Platform support" of the lockfile's
-#   electron 43.8.10; docs/architecture.md, the Electron 43 record: "macOS 12 Monterey+");
+# - macOS: CMAKE_OSX_ARCHITECTURES=arm64; CMAKE_OSX_DEPLOYMENT_TARGET=12.0, the packaged app's own macOS minimum
+#   when hr1 was built (Electron 43: "macOS (Monterey and up)", node_modules/electron/README.md "Platform support"). The
+#   app needs macOS 13 since Electron 45 (docs/architecture.md, wave DEP-11). A program built for 12.0 runs there too, so
+#   the value stays: a new one is a new build of the engine;
 # - -ffile-prefix-map for the source and the build folder (no path of this machine in the program); stripped at link
 #   time (Linux `-s`; macOS `-Wl,-S -Wl,-x`, so the linker's own ad-hoc signature stays valid: no `strip` afterwards);
 # - Linux: -static-libstdc++ -static-libgcc, so the program needs glibc's own libraries alone.

@@ -17,8 +17,17 @@ import { getSettings } from '../services/settings'
 
 /** Best-effort clipboard clear (PRIV-M5): a synced/history-backed clipboard can carry the
  *  key off the device, so a copy does not sit there forever. Only clears if the clipboard
- *  STILL holds the same key — never stomps on whatever the user copied since. */
+ *  STILL holds the same key — never stomps on whatever the user copied since. Reads and writes
+ *  answer with promises from Electron 44 on; `clear` does not. */
 const CLIPBOARD_CLEAR_MS = 60_000
+
+async function clearClipboardIfStill(token: string): Promise<void> {
+  try {
+    if ((await clipboard.readText()) === token) clipboard.clear()
+  } catch {
+    // A clipboard owned by another app / an unavailable one is not an error here.
+  }
+}
 
 export function registerLocalApiIpc(ctx: AppContext): void {
   const ipcHandle = guardedHandleFor(ctx)
@@ -48,19 +57,14 @@ export function registerLocalApiIpc(ctx: AppContext): void {
     }
   })
 
-  ipcHandle(IPC.localApiCopyKey, (): boolean => {
+  ipcHandle(IPC.localApiCopyKey, async (): Promise<boolean> => {
     requireUnlocked()
     try {
       const token = getOrCreateToken(ctx.db)
-      clipboard.writeText(token)
-      const timer = setTimeout(() => {
-        try {
-          if (clipboard.readText() === token) clipboard.clear()
-        } catch {
-          // A clipboard owned by another app / an unavailable one is not an error here.
-        }
-      }, CLIPBOARD_CLEAR_MS)
-      // Never hold quit open for the clear — an exiting app takes its clipboard copy with it.
+      await clipboard.writeText(token)
+      const timer = setTimeout(() => void clearClipboardIfStill(token), CLIPBOARD_CLEAR_MS)
+      // Never hold quit open for the clear. A key copied less than a minute before the app quits then stays on the
+      // Windows clipboard (architecture.md DEP-11 §4).
       timer.unref?.()
       return true
     } catch {

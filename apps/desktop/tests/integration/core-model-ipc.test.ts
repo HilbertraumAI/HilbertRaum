@@ -31,8 +31,10 @@ vi.mock('electron', () => ({
   },
   BrowserWindow: { getFocusedWindow: () => null },
   dialog: { showSaveDialog: saveDialog.showSaveDialog },
+  // As Electron 44 and later write: a promise, settled only some turns after the call.
   clipboard: {
-    writeText: (text: string) => {
+    writeText: async (text: string) => {
+      await new Promise((resolve) => setImmediate(resolve))
       if (ipcState.clipboardThrows) throw new Error('clipboard unavailable')
       ipcState.clipboardText = text
     }
@@ -338,7 +340,7 @@ describe('registerCoreIpc', () => {
     expect(((await invoke(handlers, IPC.getAppStatus)).result as AppStatus).activeModelUnavailable).toBe(false)
   })
 
-  it('writeClipboard writes text via the MAIN clipboard module and reports success', async () => {
+  it('writeClipboard writes text via the MAIN clipboard module and reports success once it is written', async () => {
     const ctx = {
       trustedSenders: ANY_SENDER,
       paths: {},
