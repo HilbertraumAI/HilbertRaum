@@ -27,7 +27,7 @@ import type { AppContext } from '../../src/main/services/context'
 import type { Db } from '../../src/main/services/db'
 import type { ExternalRetrievalArm } from '../../src/main/services/rag'
 import type { RuntimeChatOptions } from '../../src/main/services/runtime'
-import { createConversation } from '../../src/main/services/chat'
+import { createConversation, listMessages } from '../../src/main/services/chat'
 import { updateSettings } from '../../src/main/services/settings'
 import { GPU_RERANK_SCOPE } from '../../src/main/services/rag/rerank-profile'
 import { resolveScope } from '../../src/main/services/collections'
@@ -159,6 +159,23 @@ beforeEach(async () => {
 })
 
 describe('askDocuments — the listing needs extract data IN scope (`extractionsExistInScope`, #714)', () => {
+  // #1152: the answer said how much was read in its first line only; nothing was stored, so no label stood under it.
+  // Two documents of one section each, and only `notes` was extracted.
+  it('a list answer is stored with how much of the documents was read', async () => {
+    const { msg } = await ask({ collectionIds: [], documentIds: [h.notes, h.small] }, LIST_ASK)
+    expect(h.modelCalls()).toBe(0)
+    const stored = listMessages(h.db, msg.conversationId).at(-1)
+    expect(stored?.id).toBe(msg.id)
+    expect(stored?.coverage).toEqual({
+      mode: 'extract',
+      chunksCovered: 1,
+      chunksTotal: 2,
+      unparsedChunks: 0,
+      fullyChunked: false
+    })
+    expect(stored?.citations ?? []).toEqual([])
+  })
+
   it('documents off, one pack: a list ask searches the pack and cites it', async () => {
     const { msg, armCalls, noDocuments } = await ask(PACK_ONLY, LIST_ASK)
     expect(noDocuments).toBe(true)

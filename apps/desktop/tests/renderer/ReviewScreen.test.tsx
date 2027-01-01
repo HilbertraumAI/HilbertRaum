@@ -6,6 +6,7 @@ import { ReviewScreen } from '../../src/renderer/screens/ReviewScreen'
 import { REVIEW_SAVE_DEBOUNCE_MS, flushReviewSession, purgeReviewSession } from '../../src/renderer/lib/reviewSession'
 import { t, type MessageKey } from '../../src/shared/i18n'
 import type {
+  CoverageInfo,
   EvidenceLinkInput,
   EvidenceReviewFreshness,
   EvidenceReviewItemPatch,
@@ -289,6 +290,40 @@ describe('ReviewScreen — whole-document honesty wording (spec §11.4/§13.3, e
     await waitFor(() =>
       expect(setEvidenceLink).toHaveBeenLastCalledWith('i1', 'p1', { origin: 'reviewer', relation: 'contradicts' })
     )
+  })
+
+  // #1154: the answer to a document that was too long covers only its beginning, and the review stores that. Each row is
+  // the coverage and the sources the app stores for such an answer.
+  const WHOLE_DOC_CLAIMS = [
+    'review.evidence.captionWholeDoc',
+    'review.item.wholeDocDerived',
+    'review.source.kind.whole_document_provenance'
+  ] as const
+  it.each<[string, CoverageInfo, string[], MessageKey]>([
+    ['one long document, read in parts', { mode: 'capped', chunksCovered: 40, chunksTotal: 40, truncated: true }, ['d1', 'd1'], 'review.evidence.captionBeginning'],
+    ['one long document, from its deep index', { mode: 'tree', treeStatus: 'ready', chunksCovered: 40, chunksTotal: 40, truncated: true }, ['d1', 'd1'], 'review.evidence.captionBeginning'],
+    ['two versions, a shortened list of changes', { mode: 'capped', chunksCovered: 80, chunksTotal: 80, truncated: true }, ['d1', 'd2'], 'review.evidence.captionBeginningSeveral']
+  ])('an answer that covers only the beginning says so and claims no whole-document analysis: %s (#1154)', async (_what, coverageSnapshot, documentIds, caption) => {
+    const [source] = wholeDocDetail().sources
+    await renderReview({
+      detail: makeDetail({ coverageSnapshot, sources: documentIds.map((documentId, i) => ({ ...source!, key: `p${i}`, documentId })) })
+    })
+    await screen.findByText('Beta')
+    for (const key of WHOLE_DOC_CLAIMS) expect(screen.queryAllByText(t('en', key)), key).toHaveLength(0)
+    expect(screen.getByText(t('en', caption))).toBeInTheDocument()
+    expect(screen.getAllByText(t('en', 'review.item.sectionsDerived'))).toHaveLength(2)
+    expect(screen.getAllByText(t('en', 'review.source.kind.document_section'))).toHaveLength(2)
+  })
+
+  // Two documents compared by reading both: the sources are the excerpts the model got, so what the pane says of them stays true.
+  it('a cut answer written from labelled excerpts keeps the excerpt wording (#1154)', async () => {
+    await renderReview({
+      detail: makeDetail({ coverageSnapshot: { mode: 'capped', chunksCovered: 3, chunksTotal: 9, truncated: true, labelledExcerpts: true } })
+    })
+    await screen.findByText('Beta')
+    expect(screen.getByText(t('en', 'review.evidence.captionRelevance'))).toBeInTheDocument()
+    expect(screen.getByText(t('en', 'review.source.kind.direct_excerpt'))).toBeInTheDocument()
+    expect(screen.queryByText(t('en', 'review.item.sectionsDerived'))).toBeNull()
   })
 
   // #839 U1i: an extract answer's evidence is structured records; the pane must not caption it as a whole-document read.

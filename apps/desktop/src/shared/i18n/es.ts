@@ -505,6 +505,10 @@ export const es: UiCatalog<'es'> = {
   'chat.sources.wholeDoc.many': 'A partir del documento: {count} de secciones',
   'chat.sources.wholeDoc.other': 'A partir del documento: {count} secciones',
   'chat.sources.wholeDocCaption': 'Secciones abarcadas',
+  'chat.sources.sections.one': '{count} sección de documento',
+  'chat.sources.sections.many': '{count} de secciones de documentos',
+  'chat.sources.sections.other': '{count} secciones de documentos',
+  'chat.sources.sectionsCaption': 'Secciones de documentos',
   'chat.sources.more.one': 'y {count} sección más',
   'chat.sources.more.many': 'y {count} de secciones más',
   'chat.sources.more.other': 'y {count} secciones más',
@@ -809,6 +813,7 @@ export const es: UiCatalog<'es'> = {
   'docs.previewModal.truncated':
     'Este documento es largo: el resumen abarca su comienzo. En el resto puedes seguir buscando ' +
     'y haciendo preguntas en el chat.',
+  'docs.previewModal.beginningNote': 'Nota: este resumen solo abarca el principio del documento.',
   'docs.previewModal.regenerate': 'Volver a generar',
   'docs.previewModal.copy': 'Copiar',
   'docs.previewModal.save': 'Guardar',
@@ -4899,6 +4904,14 @@ export const es: UiCatalog<'es'> = {
   'review.evidence.captionWholeDoc':
     'Esta respuesta se obtuvo mediante un análisis del documento completo. Las secciones que se ' +
     'muestran son su procedencia y no son referencias a frases concretas.',
+  'review.evidence.captionBeginning':
+    'Esta respuesta solo abarca el principio del documento. Las secciones que se muestran son su ' +
+    'procedencia y no son referencias a frases concretas. Entre ellas puede haber secciones que ' +
+    'esta respuesta no abarca.',
+  'review.evidence.captionBeginningSeveral':
+    'Esta respuesta no abarca por completo todos los documentos. Las secciones que se muestran ' +
+    'son su procedencia y no son referencias a frases concretas. Entre ellas puede haber ' +
+    'secciones que esta respuesta no abarca.',
   'review.evidence.captionStructured':
     'Esta respuesta usó datos extraídos de forma local. Abajo se muestran los pasajes de las ' +
     'fuentes de los que se extrajeron.',
@@ -4920,6 +4933,7 @@ export const es: UiCatalog<'es'> = {
   'review.source.kind.direct_excerpt': 'Extracto directo',
   'review.source.kind.whole_document_provenance':
     'Procedencia de un análisis del documento completo',
+  'review.source.kind.document_section': 'Sección del documento',
   'review.source.kind.structured_record': 'Datos extraídos',
   'review.source.unresolved': 'No se pudo determinar la identidad de la fuente',
   'review.source.archive':
@@ -4967,6 +4981,7 @@ export const es: UiCatalog<'es'> = {
   'review.item.aria': 'Punto de revisión {n}',
   'review.item.noMarker': 'Este texto no tiene ningún marcador de fuente directo',
   'review.item.wholeDocDerived': 'Obtenido mediante un análisis del documento completo',
+  'review.item.sectionsDerived': 'Obtenido a partir de secciones de documentos',
   'review.item.noteLabel': 'Nota',
   'review.item.notePlaceholder': 'Agregar una nota (opcional)',
   'review.item.viewEvidence': 'Ver evidencia',

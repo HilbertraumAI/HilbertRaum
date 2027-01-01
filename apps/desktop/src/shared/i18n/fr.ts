@@ -538,6 +538,10 @@ export const fr: UiCatalog<'fr'> = {
   'chat.sources.wholeDoc.many': 'D’après le document\u00A0: {count} sections',
   'chat.sources.wholeDoc.other': 'D’après le document\u00A0: {count} sections',
   'chat.sources.wholeDocCaption': 'Sections couvertes',
+  'chat.sources.sections.one': '{count} section de document',
+  'chat.sources.sections.many': '{count} sections de documents',
+  'chat.sources.sections.other': '{count} sections de documents',
+  'chat.sources.sectionsCaption': 'Sections de documents',
   'chat.sources.more.one': 'et {count} section de plus',
   'chat.sources.more.many': 'et {count} sections de plus',
   'chat.sources.more.other': 'et {count} sections de plus',
@@ -855,6 +859,7 @@ export const fr: UiCatalog<'fr'> = {
   'docs.previewModal.truncated':
     'Ce document est long\u00A0: le résumé en couvre le début. La suite du document reste ' +
     'accessible à la recherche et aux questions dans le Chat.',
+  'docs.previewModal.beginningNote': 'À noter\u00A0: ce résumé ne couvre que le début du document.',
   'docs.previewModal.regenerate': 'Régénérer',
   'docs.previewModal.copy': 'Copier',
   'docs.previewModal.save': 'Enregistrer',
@@ -5163,6 +5168,14 @@ export const fr: UiCatalog<'fr'> = {
   'review.evidence.captionWholeDoc':
     'Cette réponse a été obtenue par une analyse du document entier. Les sections affichées en ' +
     'indiquent la provenance\u00A0: ce ne sont pas des références phrase par phrase.',
+  'review.evidence.captionBeginning':
+    'Cette réponse ne couvre que le début du document. Les sections affichées indiquent la ' +
+    'provenance de la réponse\u00A0: ce ne sont pas des références phrase par phrase. Certaines ' +
+    'peuvent ne pas être couvertes par cette réponse.',
+  'review.evidence.captionBeginningSeveral':
+    'Cette réponse ne couvre pas entièrement tous les documents. Les sections affichées indiquent ' +
+    'la provenance de la réponse\u00A0: ce ne sont pas des références phrase par phrase. ' +
+    'Certaines peuvent ne pas être couvertes par cette réponse.',
   'review.evidence.captionStructured':
     'Cette réponse s’appuie sur des données extraites localement. Les extraits des sources dont ' +
     'proviennent ces données sont affichés ci-dessous.',
@@ -5183,6 +5196,7 @@ export const fr: UiCatalog<'fr'> = {
   'review.evidence.linkingItem': 'Justificatifs à lier au point de vérification {n}',
   'review.source.kind.direct_excerpt': 'Extrait direct',
   'review.source.kind.whole_document_provenance': 'Provenance\u00A0: document entier',
+  'review.source.kind.document_section': 'Section du document',
   'review.source.kind.structured_record': 'Données extraites',
   'review.source.unresolved': 'L’identité de la source n’a pas pu être déterminée',
   'review.source.archive':
@@ -5231,6 +5245,7 @@ export const fr: UiCatalog<'fr'> = {
   'review.item.aria': 'Point de vérification {n}',
   'review.item.noMarker': 'Aucune référence directe à une source dans ce texte',
   'review.item.wholeDocDerived': 'Provenance\u00A0: analyse du document entier',
+  'review.item.sectionsDerived': 'Provenance\u00A0: sections de documents',
   'review.item.noteLabel': 'Note',
   'review.item.notePlaceholder': 'Ajouter une note (facultatif)',
   'review.item.viewEvidence': 'Afficher les justificatifs',

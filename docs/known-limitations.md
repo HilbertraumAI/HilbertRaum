@@ -1662,8 +1662,11 @@ _The **`audit §N.M`** citations in the skills/extraction residuals below refer 
 - **Very long documents get a beginning-only summary (the map-call ceiling).** The
   budgeted map-reduce caps at **12 map calls** (≈ a ~50-page document at the default
   4096-token context) — Deep map-reduce over a 1000-chunk corpus on a CPU laptop is not a
-  v1 promise (D25). The summary is flagged `truncated` and the UI says so honestly; the
-  whole document remains searchable/answerable in RAG. A smaller `contextTokens` setting
+  v1 promise (D25). The summary is flagged `truncated` and the UI says so honestly; a copied or
+  saved summary starts with a line that says the same (#1139); the whole document remains
+  searchable/answerable in RAG. "Copy" under a chat answer needs no such line: an answer from the
+  beginning of a long document starts with one of its own (#996); a comparison with a shortened list of
+  changes has none. A smaller `contextTokens` setting
   shrinks the per-call budget and hits the ceiling sooner.
 - **Summary input is the stored chunks, not a re-parse (D25).** Adjacent chunks overlap by
   ~80 tokens, so stitched windows repeat a little text (harmless for summarization).
@@ -1717,7 +1720,9 @@ _The **`audit §N.M`** citations in the skills/extraction residuals below refer 
   pass grammar-constrains the reply (D55 `responseSchema`), so unparsed sections should be RARE on
   the real runtime — the remaining causes are a thinking model burning the token budget on
   reasoning and a reply cut off at the cap, and an explicit "Build deep index" re-run retries them. The "whole document" wording is
-  shown only when every in-scope document is fully indexed (`fully_chunked`). An **unmapped/ad-hoc
+  shown only for one document that is fully indexed (`fully_chunked`) with every section scanned; several
+  documents show the number of sections (#1152). The label under the answer says the same; a list from an
+  older version has no label, only its first line. An **unmapped/ad-hoc
   "{X}"** (no precomputed type: "list all the abbreviations", "how many pages") is **not** answered
   as a list — it gets an answer from the most relevant passages, led by a short heads-up ("…so it may
   miss items") when those passages left part of the documents out (true since #641, 2026-10-11; before

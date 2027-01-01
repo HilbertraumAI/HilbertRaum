@@ -1,14 +1,14 @@
 import type { Db } from '../db'
 import type { MessageKey, MessageParams } from '../../../shared/i18n'
-import type { ExtractionListing, ExtractRecordType } from '../../../shared/types'
+import type { CoverageInfo, ExtractionListing, ExtractRecordType } from '../../../shared/types'
 
 // Render a precomputed "list every X" aggregation into the deterministic chat answer
 // (whole-document-analysis plan §4.2 step 2/3, Phase 3). ZERO model calls — the text is built
 // from `aggregateExtractions` output. Honesty (H7): the answer leads with the coverage line
 // ("across N sections scanned (k unparsed)"), labels itself exhaustive-over-sections — NOT
-// complete, and gates the "whole document" wording on the `fully_chunked` invariant AND actual
-// scan coverage (`scannedChunks >= totalChunks`, RAG-1): a legacy truncated doc, OR a multi-doc
-// scope where extraction ran on only some docs, says "sections scanned", never "whole document".
+// complete, and gates the "whole document" wording (`readsWholeDocument`, RAG-1/#1152): a legacy truncated doc, a
+// scan that did not reach every section, OR several documents say "sections scanned", never "whole document".
+// `listingCoverage` is what the answer stores for its label, by the same rule.
 // Per-item provenance is the source sections each item came from. The values are CONTENT and live
 // only in the persisted message (never logged/audited).
 
@@ -71,6 +71,33 @@ export interface ListingAnswerOptions {
   aggregationAsk?: boolean
 }
 
+/**
+ * May this listing say that it read the whole document? RAG-1 (backend audit 2026-06-27) asked for the chunking
+ * invariant (`fullyChunked`) AND actual scan coverage (every in-scope section carries a `__scan__` marker): with
+ * extraction run on only some documents of a scope, or cancelled part-way, the first alone would over-claim (H7).
+ * #1152 added the rest: one document, because the sentence names one, and at least one section that could be read.
+ */
+function readsWholeDocument(listing: ExtractionListing): boolean {
+  return (
+    listing.documents === 1 &&
+    listing.fullyChunked &&
+    listing.scannedChunks >= listing.totalChunks &&
+    listing.unparsedChunks < listing.scannedChunks
+  )
+}
+
+/** What the answer stores about how much was read (#1152). The coverage label under it reads this and nothing else, so
+ *  the label and the first line go by one rule. */
+export function listingCoverage(listing: ExtractionListing): CoverageInfo {
+  return {
+    mode: 'extract',
+    chunksCovered: listing.scannedChunks,
+    chunksTotal: listing.totalChunks,
+    unparsedChunks: listing.unparsedChunks,
+    fullyChunked: readsWholeDocument(listing)
+  }
+}
+
 /** Build the full deterministic listing answer (Markdown). Scope is already applied by
  *  `aggregateExtractions`, so this only formats the result + resolves provenance labels. */
 export function buildListingAnswer(
@@ -104,15 +131,7 @@ export function buildListingAnswer(
     return answer
   }
 
-  // RAG-1 (backend audit 2026-06-27): the "across the whole document" wording requires BOTH the
-  // chunking invariant (every in-scope indexed doc is `fully_chunked`) AND actual scan coverage —
-  // every in-scope chunk carries a `__scan__` marker (`scannedChunks >= totalChunks`). In a
-  // MULTI-document scope where extraction ran on only some docs, `fullyChunked` is true but
-  // `scannedChunks < totalChunks`, so we honestly fall back to the "sections scanned" wording
-  // rather than over-claiming whole-document coverage (H7). The single-document fully-extracted
-  // case still satisfies both conditions, so its wording is unchanged.
-  const coverageWhole = listing.fullyChunked && listing.scannedChunks >= listing.totalChunks
-  const headKey: MessageKey = coverageWhole
+  const headKey: MessageKey = readsWholeDocument(listing)
     ? 'analysis.listing.coverageWhole'
     : 'analysis.listing.coverageSections'
   const lines: string[] = []

@@ -2916,7 +2916,8 @@ deu+eng `best_int`, tesseract.js 7.0.0, DesktopDiT i7-8700):
   10 windows, and the reduce belt cuts the joined partials' tail and flags the summary
   `truncated`, #682 — it was stored as complete until then). Hard
   ceiling: **12 map calls** (≈ a ~50-page document at the default context); beyond it the
-  summary covers the beginning and is flagged `truncated` (the UI says so honestly).
+  summary covers the beginning and is flagged `truncated` (the UI says so honestly, and since
+  #1139 a copied or saved summary starts with a line that says it: `shared/summary-export.ts`).
 - **Persistence (D25):** additive nullable `documents.summary_json`
   (`{ text, modelId, createdAt, truncated }`, `ensureColumn` migration). Cleared FIRST by
   `reindexDocument` (content may have changed — even a failed re-parse clears it); gone
@@ -15231,8 +15232,8 @@ action row).
 
 Entry points (spec §9): the message action row gains **Review evidence / Continue review**
 (+ Draft/Ready chip, joined additively by ⚠ Outdated) gated by the shared
-`isReviewEligible` predicate (an answer with citations or coverage, or, since #976, one that already
-has a review; before #976 a documents conversation made every answer eligible) + a renderer streaming gate; `SourcesDisclosure` carries a
+`isReviewEligible` predicate (an answer with citations or coverage, a list answer's aside since #1152, or, since
+#976, one that already has a review; before #976 a documents conversation made every answer eligible) + a renderer streaming gate; `SourcesDisclosure` carries a
 quiet footer action. `ScreenId 'review'` has NO nav-rail entry and is reachable only
 through App's handoff slot (`openReview({reviewId}|{messageId})`, the `chatScope` idiom);
 `resolveNavTarget('review')` deliberately falls to home. The workspace is two-pane (spec

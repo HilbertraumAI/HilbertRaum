@@ -550,6 +550,11 @@ export const pl: UiCatalog<'pl'> = {
   'chat.sources.wholeDoc.many': 'Zaczerpnięto z dokumentu – {count} sekcji',
   'chat.sources.wholeDoc.other': 'Zaczerpnięto z dokumentu – {count} sekcji',
   'chat.sources.wholeDocCaption': 'Objęte sekcje',
+  'chat.sources.sections.one': '{count} sekcja dokumentu',
+  'chat.sources.sections.few': '{count} sekcje dokumentów',
+  'chat.sources.sections.many': '{count} sekcji dokumentów',
+  'chat.sources.sections.other': '{count} sekcji dokumentów',
+  'chat.sources.sectionsCaption': 'Sekcje dokumentów',
   'chat.sources.more.one': 'i jeszcze {count} sekcja',
   'chat.sources.more.few': 'i jeszcze {count} sekcje',
   'chat.sources.more.many': 'i jeszcze {count} sekcji',
@@ -860,6 +865,7 @@ export const pl: UiCatalog<'pl'> = {
   'docs.previewModal.truncated':
     'Ten dokument jest długi – streszczenie obejmuje jego początek. Pozostałą część nadal można ' +
     'przeszukiwać i pytać o nią w czacie.',
+  'docs.previewModal.beginningNote': 'Uwaga: to streszczenie obejmuje tylko początek dokumentu.',
   'docs.previewModal.regenerate': 'Wygeneruj ponownie',
   'docs.previewModal.copy': 'Kopiuj',
   'docs.previewModal.save': 'Zapisz',
@@ -4886,6 +4892,14 @@ export const pl: UiCatalog<'pl'> = {
   'review.evidence.captionWholeDoc':
     'Ta odpowiedź pochodzi z analizy całego dokumentu. Pokazane sekcje wskazują to pochodzenie – ' +
     'bez odwołań do źródeł dla poszczególnych zdań.',
+  'review.evidence.captionBeginning':
+    'Ta odpowiedź obejmuje tylko początek dokumentu. Pokazane sekcje wskazują pochodzenie ' +
+    'odpowiedzi – bez odwołań do źródeł dla poszczególnych zdań. Mogą być wśród nich sekcje, ' +
+    'których ta odpowiedź nie obejmuje.',
+  'review.evidence.captionBeginningSeveral':
+    'Ta odpowiedź nie obejmuje w całości wszystkich dokumentów. Pokazane sekcje wskazują ' +
+    'pochodzenie odpowiedzi – bez odwołań do źródeł dla poszczególnych zdań. Mogą być wśród nich ' +
+    'sekcje, których ta odpowiedź nie obejmuje.',
   'review.evidence.captionStructured':
     'Ta odpowiedź opiera się na danych wyodrębnionych lokalnie. Poniżej widać fragmenty źródeł, ' +
     'z których je wyodrębniono.',
@@ -4907,6 +4921,7 @@ export const pl: UiCatalog<'pl'> = {
   'review.evidence.linkingItem': 'Powiązywanie potwierdzeń z punktem weryfikacji {n}',
   'review.source.kind.direct_excerpt': 'Bezpośredni fragment',
   'review.source.kind.whole_document_provenance': 'Pochodzenie z analizy całego dokumentu',
+  'review.source.kind.document_section': 'Sekcja dokumentu',
   'review.source.kind.structured_record': 'Wyodrębniony rekord',
   'review.source.unresolved': 'Nie udało się ustalić tożsamości źródła',
   'review.source.archive':
@@ -4953,6 +4968,7 @@ export const pl: UiCatalog<'pl'> = {
   'review.item.aria': 'Punkt weryfikacji {n}',
   'review.item.noMarker': 'Brak bezpośredniego odwołania do źródła w tym tekście',
   'review.item.wholeDocDerived': 'Pochodzi z analizy całego dokumentu',
+  'review.item.sectionsDerived': 'Pochodzi z sekcji dokumentów',
   'review.item.noteLabel': 'Notatka',
   'review.item.notePlaceholder': 'Dodaj notatkę (opcjonalnie)',
   'review.item.viewEvidence': 'Pokaż potwierdzenia',
