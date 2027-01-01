@@ -6175,9 +6175,14 @@ on NVMe; the engine ends with exit code 1 each time):
   text is one of a fixed set (`shared/persisted-messages.ts`). Reranking has no message: the answer comes without it.
 - **Not covered.**
   - A hold by a byte lock that ends before the app looks. The engine's line is then the one of a damaged file.
-  - Two short holds in a row during one start of a search, reranking, translation or image model. The second failure
-    counts as it did before: search is off until the check, reranking and translation run on the processor until
-    the app restarts, and images wait for their short pause.
+  - Two short holds in a row during one start of a search, reranking, translation or image model, and one "access
+    denied" there, also a short one (that gets no extra attempt). The failure counts as it did before: search is off until
+    the check or a lock, reranking and translation run on the processor until the app restarts (translation also until a
+    clean check of its file), and images wait for their short pause.
+  - The chat model's rung with speculative decoding (#182). After the same two cases that mode stays off for the session,
+    so the model answers more slowly; nothing says so. Only a hold that is found takes that back.
+  - A chat start that lands on the processor because the card's rung was refused the file by "access denied" gives no
+    reason in the log.
 - **Tests:** `model-file-held.test.ts` (each state of the table through the ladder and the runtime manager, the
   extra attempt, the IPC handlers, the list, the start after unlock and the crash restarts; the helper models and
   the voice model over their real classes); `translate-ipc.test.ts`, `doctasks-translation.test.ts`,

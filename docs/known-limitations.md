@@ -5701,8 +5701,8 @@ The AI engine:
   that file at the moment the model starts, the app says that the search model ran into a problem, and "Try again". An
   audio import whose voice model is held says that the AI engine could not read one of its files. Reranking says
   nothing; the answer comes without it. Each works again at the next try. When two short holds
-  meet one start of such a model, search stays off until "Check all model files" or a lock, and reranking and
-  translation run on the processor until the app restarts.
+  meet one start of such a model, or a security program answers "access denied" once, search stays off until "Check all
+  model files" or a lock, and reranking and translation run on the processor until the app restarts.
 - **On a PC whose engine has no separate CPU copy, four cases were not walked**: an interruption while
   that copy is carried over, a reinstall refused by the running model, the server a killed app leaves
   behind, and a held marker of that copy alone. The engine's own tests cover the states (the review of
