@@ -1659,8 +1659,8 @@ describe('the commit tests <v>/ again before it writes, leaves what it cannot pr
     expect(isAbsent(drive.at('updates/staging/1.1.0/staged.json'))).toBe(true)
   })
 
-  // Record §4.5 "The commit": .incoming-<v>/ goes last, and "one that stays after its retries is left for the next
-  // start's sweep: the update is staged".
+  // .incoming-<v>/ goes last (record §4.5 "The commit", which says nothing of a removal that fails). The rule for that is
+  // staging.ts commitStaged's: one that stays after its retries is left for the next start's sweep, the update is staged.
   it('an .incoming-<v>/ that cannot be removed after the markers (EIO) is left and reported: the update is committed all the same', async () => {
     const drive = freshDrive()
     const incoming = 'updates/staging/.incoming-1.1.0'

@@ -1488,8 +1488,8 @@ describe('the hooks handed to the reader never throw, and the checked file is st
       }
     ],
     // `err` and `syscall` stand in the line for each code an I/O error gives, not for UPD-CANT-WRITE-DRIVE and
-    // UPD-CANT-READ-FILE alone (record §4.5's events). updates-staging.test.ts runs these three cases too, but formats
-    // their lines itself.
+    // UPD-CANT-READ-FILE alone (record §4.5's events). updates-staging.test.ts (the two probe cases) and
+    // updates-bundle.test.ts (data-efbig) run these cases too, but compare the refusal's facts, not the line written here.
     [
       'refused before the dialog, the probe\u{2019}s open EROFS: the error logged (pre-probe-erofs)',
       { options: () => ({ stagingRules: [{ call: 'open', when: isProbe, error: injected('EROFS', 'open') }] }), ...endOf('pre-probe-erofs'), stage: 0, checked: false }
