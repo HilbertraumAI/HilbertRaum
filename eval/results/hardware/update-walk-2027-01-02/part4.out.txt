@@ -1,0 +1,135 @@
+# P11b T11.6 round 5 walk part 4, 2027-01-02T01:08:29.2158408+01:00, 64-bit True
+# slot: FREE 2027-01-02T01:08:29.8774048+01:00 (0 grep filters left out)
+# other test runs: FREE (no other vitest or WSL process) 2027-01-02T01:08:30.1546537+01:00
+# env: HILBERTRAUM_UPDATE_WALK=1 HILBERTRAUM_UPDATE_WALK_AV_EXCEPTION=in HILBERTRAUM_UPDATE_WALK_LAST=8 HILBERTRAUM_UPDATE_WALK_PART=4 HILBERTRAUM_UPDATE_WALK_RUN=6edf5cb47dde HILBERTRAUM_UPDATE_WALK_TIMING_E=E:\HR-P11a\T11.8
+# cwd <repo>\apps\desktop; HEAD b543a388; status:
+# before: 52143325184 bytes free on E: (48,56 GB)
+# vitest output: <papers>\part4.txt.vitest.txt
+# after: 52143063040 bytes free on E: (48,56 GB)
+# exit 0 after 781 s, 2027-01-02T01:21:31.2765490+01:00
+# part 4 G0: passed at 2027-01-02T00:08:41.693Z
+# part 4 PO: passed at 2027-01-02T00:09:49.020Z
+# part 4 TK-S: passed at 2027-01-02T00:11:51.499Z
+# part 4 TK-O: passed at 2027-01-02T00:13:54.021Z
+# part 4 KA: passed at 2027-01-02T00:15:21.635Z
+# part 4 KD: passed at 2027-01-02T00:16:03.384Z
+# part 4 KJ5: passed at 2027-01-02T00:16:40.704Z
+# part 4 KJ6: passed at 2027-01-02T00:17:18.265Z
+# part 4 KFL: passed at 2027-01-02T00:17:55.089Z
+# part 4 KF: passed at 2027-01-02T00:19:47.676Z
+# part 4 UNC: passed at 2027-01-02T00:21:30.597Z
+
+ RUN  v4.1.12 <repo>/apps/desktop
+2027-01-02 00:08:35.547Z F8: the builds' commit b543a388ab7c9208dd329b8ce22329d26c548ed5, HEAD b543a388ab7c9208dd329b8ce22329d26c548ed5; changed since in apps/desktop/src, launchers, scripts/release, apps/desktop/electron-builder.yml, apps/desktop/package.json, package-lock.json: nothing; elsewhere: nothing
+2027-01-02 00:08:35.826Z row G0 begins
+2027-01-02 00:08:39.709Z HF: part 4: HKLM:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2027-01-02 00:08:39.717Z HF: part 4: HKLM:\Software\WOW6432Node\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2027-01-02 00:08:39.743Z HF: part 4: HKCU:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: absent (no key)
+2027-01-02 00:08:39.768Z HF: part 4: cmd.exe file version: 10.0.26100.9818 (product 10.0.26100.9818)
+2027-01-02 00:08:39.778Z HF: part 4: OS: Windows 10 Pro, 26H2, build 26300.10253, AMD64
+2027-01-02 00:08:40.054Z HF: part 4: the walk process 18852 in a job: yes
+2027-01-02 00:08:40.060Z HF: part 4: the PowerShell server 41596's job (a child shares its parent's unless it broke away): in a job, limit flags 0x3c00 (kill on job close) (breakaway allowed) (silent breakaway)
+2027-01-02 00:08:41.691Z row G0 CLEAN: clean
+2027-01-02 00:08:41.692Z time - row G0: 5868 ms
+2027-01-02 00:08:41.696Z row PO begins
+2027-01-02 00:09:08.896Z time - BX HilbertRaum-0.1.67-e2e-portable.exe quit: 1284 ms
+2027-01-02 00:09:25.396Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1264 ms
+2027-01-02 00:09:47.072Z time - BX HilbertRaum-0.1.67-e2e-portable.exe quit: 1238 ms
+2027-01-02 00:09:48.659Z HF: part 4 row PO root A: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2027-01-02 00:09:48.660Z HF: part 4 row PO root A: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2027-01-02 00:09:49.019Z row PO CLEAN: clean
+2027-01-02 00:09:49.020Z time - row PO: 67324 ms
+2027-01-02 00:09:49.022Z row TK-S begins
+2027-01-02 00:10:13.828Z time TE import U-B (copy and hash): 5690 ms
+2027-01-02 00:10:14.959Z time TE "Restart and update" button after the window: 11915 ms
+2027-01-02 00:10:16.121Z time TE press to the app gone: 1166 ms
+2027-01-02 00:10:16.122Z time TE the old app at the hand-off: main’s exit to its stub’s exit: 682 ms
+2027-01-02 00:10:16.124Z time TE handoff-started ms=: 123 ms
+2027-01-02 00:11:47.148Z TK-S: K2 after the fallback: the root apps HilbertRaum-0.1.66-e2e-portable.exe; last result fallback 0.1.67-e2e 29139165284382
+2027-01-02 00:11:48.762Z time - SF HilbertRaum-0.1.67-e2e-portable.exe quit: 1333 ms
+2027-01-02 00:11:50.406Z HF: part 4 row TK-S root TE: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2027-01-02 00:11:50.407Z HF: part 4 row TK-S root A: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2027-01-02 00:11:51.497Z row TK-S CLEAN: clean
+2027-01-02 00:11:51.498Z time - row TK-S: 122477 ms
+2027-01-02 00:11:51.503Z row TK-O begins
+2027-01-02 00:12:17.004Z time TE import U-B (copy and hash): 4716 ms
+2027-01-02 00:12:18.243Z time TE "Restart and update" button after the window: 10930 ms
+2027-01-02 00:12:19.233Z time TE press to the app gone: 993 ms
+2027-01-02 00:12:19.234Z time TE the old app at the hand-off: main’s exit to its stub’s exit: 650 ms
+2027-01-02 00:12:19.236Z time TE handoff-started ms=: 114 ms
+2027-01-02 00:13:50.098Z TK-O: K2 after the fallback: the root apps HilbertRaum-0.1.66-e2e-portable.exe; last result fallback 0.1.67-e2e 295371711321123
+2027-01-02 00:13:51.664Z time - SF HilbertRaum-0.1.66-e2e-portable.exe quit: 1274 ms
+2027-01-02 00:13:53.283Z HF: part 4 row TK-O root TE: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2027-01-02 00:13:53.285Z HF: part 4 row TK-O root A: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2027-01-02 00:13:54.020Z row TK-O CLEAN: clean
+2027-01-02 00:13:54.020Z time - row TK-O: 122519 ms
+2027-01-02 00:13:54.023Z row KA begins
+2027-01-02 00:14:19.307Z KA: KA at updates\applying, try 1: killed (16992 spins); applying\ [handoff.txt.tmp]; 0 handoff-spawned: REACHED
+2027-01-02 00:14:32.547Z KA: KA at updates\applying, try 1: the next start: ["r1-app win32 applying-removed version=unknown reason=no-script t=2027-01-02T00:14:30Z"]; the offer {"kind":"ready","version":"0.1.67-e2e"}; applying\ absent
+2027-01-02 00:14:34.451Z KA: KA at updates\applying\handoff.txt.tmp, try 1: killed (13145 spins); applying\ [handoff.txt.tmp]; 0 handoff-spawned: REACHED
+2027-01-02 00:14:47.620Z KA: KA at updates\applying\handoff.txt.tmp, try 1: the next start: ["r1-app win32 applying-removed version=unknown reason=no-script t=2027-01-02T00:14:45Z"]; the offer {"kind":"ready","version":"0.1.67-e2e"}; applying\ absent
+2027-01-02 00:14:49.597Z KA: KA at updates\applying\apply.cmd.tmp, try 1: killed (15930 spins); applying\ [apply.cmd.tmp, handoff.txt]; 0 handoff-spawned: REACHED
+2027-01-02 00:15:03.926Z time A handoff-started ms=: 115 ms
+2027-01-02 00:15:19.766Z time - AP HilbertRaum-0.1.67-e2e-portable.exe quit: 1285 ms
+2027-01-02 00:15:21.339Z HF: part 4 row KA root A: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2027-01-02 00:15:21.633Z row KA CLEAN: clean
+2027-01-02 00:15:21.634Z time - row KA: 87612 ms
+2027-01-02 00:15:21.637Z row KD begins
+2027-01-02 00:15:45.508Z time A handoff-started ms=: 111 ms
+2027-01-02 00:16:00.189Z KD: KD try 1: the start file cmd 35824 ended 0; first seen (ms after apply.cmd, pass): apply.cmd +0 (3774), launch-1 +96 (4950), started +106 (5059), finish-1 +6 (3800); started by=start-file 1; ["apply-0.1.67-e2e win32 lock-busy marker=none d=\"02.01.2027  1:15:45,26\""]: REACHED
+2027-01-02 00:16:01.486Z time - AP HilbertRaum-0.1.67-e2e-portable.exe quit: 1295 ms
+2027-01-02 00:16:03.104Z HF: part 4 row KD root A: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2027-01-02 00:16:03.383Z row KD CLEAN: clean
+2027-01-02 00:16:03.384Z time - row KD: 41747 ms
+2027-01-02 00:16:03.386Z row KJ5 begins
+2027-01-02 00:16:21.362Z time A handoff-started ms=: 119 ms
+2027-01-02 00:16:38.835Z time - AP HilbertRaum-0.1.67-e2e-portable.exe quit: 1248 ms
+2027-01-02 00:16:40.409Z HF: part 4 row KJ5 root A: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2027-01-02 00:16:40.702Z row KJ5 CLEAN: clean
+2027-01-02 00:16:40.703Z time - row KJ5: 37318 ms
+2027-01-02 00:16:40.706Z row KJ6 begins
+2027-01-02 00:16:58.731Z time A handoff-started ms=: 127 ms
+2027-01-02 00:17:16.404Z time - AP HilbertRaum-0.1.67-e2e-portable.exe quit: 1251 ms
+2027-01-02 00:17:17.969Z HF: part 4 row KJ6 root A: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2027-01-02 00:17:18.264Z row KJ6 CLEAN: clean
+2027-01-02 00:17:18.265Z time - row KJ6: 37560 ms
+2027-01-02 00:17:18.267Z row KFL begins
+2027-01-02 00:17:36.198Z time A handoff-started ms=: 115 ms
+2027-01-02 00:17:53.217Z time - SF HilbertRaum-0.1.67-e2e-portable.exe quit: 1257 ms
+2027-01-02 00:17:54.797Z HF: part 4 row KFL root A: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2027-01-02 00:17:55.087Z row KFL CLEAN: clean
+2027-01-02 00:17:55.088Z time - row KFL: 36822 ms
+2027-01-02 00:17:55.091Z row KF begins
+2027-01-02 00:18:18.116Z time A handoff-started ms=: 117 ms
+2027-01-02 00:18:56.090Z time A handoff-started ms=: 115 ms
+2027-01-02 00:19:30.835Z time - BX HilbertRaum-0.1.67-e2e-portable.exe quit: 1323 ms
+2027-01-02 00:19:45.681Z time - SF HilbertRaum-0.1.67-e2e-portable.exe quit: 1284 ms
+2027-01-02 00:19:47.265Z HF: part 4 row KF root A: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2027-01-02 00:19:47.266Z HF: part 4 row KF root A: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2027-01-02 00:19:47.674Z row KF CLEAN: clean
+2027-01-02 00:19:47.675Z time - row KF: 112585 ms
+2027-01-02 00:19:47.678Z row UNC begins
+2027-01-02 00:20:20.010Z time U UNC press to handoff-no-ack: 10221 ms
+2027-01-02 00:20:45.321Z time U UNC press to handoff-no-ack: 10239 ms
+2027-01-02 00:21:11.471Z time U UNC press to handoff-no-ack: 10278 ms
+2027-01-02 00:21:27.027Z UNC: start 4: ["r1-app win32 applying-removed version=0.1.67-e2e reason=stuck t=2027-01-02T00:21:25Z"]
+2027-01-02 00:21:28.269Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1241 ms
+2027-01-02 00:21:30.372Z HF: part 4 row UNC root U: 3 handoff-spawned, 0 handoff-started; handoff-no-ack: r1-app win32 handoff-no-ack version=0.1.67-e2e code=UPD-HELPER-BLOCKED t=2027-01-02T00:20:19Z / r1-app win32 handoff-no-ack version=0.1.67-e2e code=UPD-HELPER-BLOCKED t=2027-01-02T00:20:45Z / r1-app win32 handoff-no-ack  […]
+2027-01-02 00:21:30.595Z row UNC CLEAN: clean
+2027-01-02 00:21:30.596Z time - row UNC: 102919 ms
+ ✓ tests/manual/update-walk.test.ts (117 tests | 106 skipped) 776037ms
+     ✓ G0: the guards and the host facts  5871ms
+     ✓ PO: an older version on the browser profile a newer one wrote  67325ms
+     ✓ TK-S: a second Kit on this computer, the same version  122481ms
+     ✓ TK-O: a second Kit on this computer, another version  122522ms
+     ✓ KA: the app killed while step 7 writes applying\ (§10.4 (a))  87615ms
+     ✓ KD: a start file between apply.cmd’s rename and the spawn, one joint run (§10.4 (d))  41749ms
+     ✓ KJ5: a live kill in J5, resumed by the start file (§10.4 (e))  37325ms
+     ✓ KJ6: a live kill in J6, resumed by the start file (§10.4 (e))  37561ms
+     ✓ KFL: a live kill in the final line, the finished applying\ removed at the next start (§10.4 (e))  36819ms
+     ✓ KF: a kill between the confirmation’s marker and the delete of unconfirmed.txt (§10.4 (f))  112589ms
+     ✓ UNC: the hand-off from a loopback network path  102923ms
+ Test Files  1 passed (1)
+      Tests  11 passed | 106 skipped (117)
+   Start at  01:08:32
+   Duration  778.64s (transform 1.66s, setup 141ms, import 2.05s, tests 776.04s, environment 0ms)

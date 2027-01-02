@@ -1,0 +1,22 @@
+# P11b T11.6 round 5 walk part 0, 2027-01-02T00:56:57.6406238+01:00, 64-bit True
+# slot: FREE 2027-01-02T00:56:58.4234882+01:00 (0 grep filters left out)
+# other test runs: FREE (no other vitest or WSL process) 2027-01-02T00:56:58.6904567+01:00
+# env: HILBERTRAUM_UPDATE_WALK=1 HILBERTRAUM_UPDATE_WALK_AV_EXCEPTION=in HILBERTRAUM_UPDATE_WALK_PART=0 HILBERTRAUM_UPDATE_WALK_RUN=6edf5cb47dde
+# cwd <repo>\apps\desktop; HEAD b543a388; status:
+# before: 52143325184 bytes free on E: (48,56 GB)
+# vitest output: <papers>\part0.txt.vitest.txt
+# after: 52143325184 bytes free on E: (48,56 GB)
+# exit 0 after 690 s, 2027-01-02T01:08:28.7743349+01:00
+# the new run:
+
+ RUN  v4.1.12 <repo>/apps/desktop
+2027-01-01 23:57:26.711Z time - make-build: 20645 ms
+2027-01-02 00:08:11.261Z time - build vA, vB, vAp and the stub: 644549 ms
+2027-01-02 00:08:20.627Z time - the seven update files: 7769 ms
+2027-01-02 00:08:28.622Z time - copy removal: 7994 ms
+ ✓ tests/manual/update-walk.test.ts (117 tests | 116 skipped) 682720ms
+     ✓ builds vA, vB and the stub, signs the seven update files (macOS and Linux: two, U-B and U-S) and keeps them  682652ms
+ Test Files  1 passed (1)
+      Tests  1 passed | 116 skipped (117)
+   Start at  00:57:03
+   Duration  685.57s (transform 1.80s, setup 210ms, import 2.17s, tests 682.72s, environment 0ms)

@@ -1,0 +1,111 @@
+# P11b T11.6 round 5 walk part 5, 2027-01-02T02:55:46.3922936+01:00, 64-bit True
+# slot: FREE 2027-01-02T02:55:47.0821655+01:00 (0 grep filters left out)
+# other test runs: FREE (no other vitest or WSL process) 2027-01-02T02:55:47.3622392+01:00
+# env: HILBERTRAUM_UPDATE_WALK=1 HILBERTRAUM_UPDATE_WALK_AV_EXCEPTION=in HILBERTRAUM_UPDATE_WALK_LAST=8 HILBERTRAUM_UPDATE_WALK_MODEL=<test-drive>\models\chat\qwen3-4b-instruct-q4.gguf HILBERTRAUM_UPDATE_WALK_PART=5 HILBERTRAUM_UPDATE_WALK_RUN=6edf5cb47dde HILBERTRAUM_UPDATE_WALK_TIMING_E=E:\HR-P11a\T11.8
+# cwd <repo>\apps\desktop; HEAD b543a388; status:
+# filter: -t "(G0|TM-E):"
+# before: 52143063040 bytes free on E: (48,56 GB)
+# vitest output: <papers>\part5.txt.vitest.txt
+# after: 52143063040 bytes free on E: (48,56 GB)
+# exit 0 after 899 s, 2027-01-02T03:10:46.2495061+01:00
+# part 5 G0: passed at 2027-01-02T01:55:59.521Z
+# part 5 TM-E: passed at 2027-01-02T02:10:45.623Z
+
+ RUN  v4.1.12 <repo>/apps/desktop
+2027-01-02 01:55:53.147Z F8: the builds' commit b543a388ab7c9208dd329b8ce22329d26c548ed5, HEAD b543a388ab7c9208dd329b8ce22329d26c548ed5; changed since in apps/desktop/src, launchers, scripts/release, apps/desktop/electron-builder.yml, apps/desktop/package.json, package-lock.json: nothing; elsewhere: nothing
+2027-01-02 01:55:53.425Z row G0 begins
+2027-01-02 01:55:57.685Z HF: part 5: HKLM:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2027-01-02 01:55:57.693Z HF: part 5: HKLM:\Software\WOW6432Node\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2027-01-02 01:55:57.726Z HF: part 5: HKCU:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: absent (no key)
+2027-01-02 01:55:57.750Z HF: part 5: cmd.exe file version: 10.0.26100.9818 (product 10.0.26100.9818)
+2027-01-02 01:55:57.764Z HF: part 5: OS: Windows 10 Pro, 26H2, build 26300.10253, AMD64
+2027-01-02 01:55:57.959Z HF: part 5: the walk process 39364 in a job: yes
+2027-01-02 01:55:57.965Z HF: part 5: the PowerShell server 31628's job (a child shares its parent's unless it broke away): in a job, limit flags 0x3c00 (kill on job close) (breakaway allowed) (silent breakaway)
+2027-01-02 01:55:59.519Z row G0 CLEAN: clean
+2027-01-02 01:55:59.520Z time - row G0: 6097 ms
+2027-01-02 01:55:59.525Z row TM-E begins
+2027-01-02 01:56:03.633Z time - the large workspace’s texts written: 4106 ms
+2027-01-02 01:59:05.876Z time - the large workspace’s import (to no document task left): 162996 ms
+2027-01-02 01:59:06.715Z TM-E: the large workspace: 160 documents (160 indexed); the working copy 1013325496 bytes
+2027-01-02 01:59:10.490Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 3773 ms
+2027-01-02 01:59:11.105Z time - the reset copy made: 614 ms
+2027-01-02 01:59:41.238Z time - the engine installed by the app (on a root in the run folder): 7096 ms
+2027-01-02 01:59:42.517Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1277 ms
+2027-01-02 01:59:42.652Z time - the engine copy made: 134 ms
+2027-01-02 02:00:26.445Z time TE the engine copied onto the root: 2937 ms
+2027-01-02 02:00:45.508Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1483 ms
+2027-01-02 02:01:15.942Z time TE reset (design §2.4): 30431 ms
+2027-01-02 02:01:49.543Z time TE the large workspace unlocked (BX vA): 21362 ms
+2027-01-02 02:02:07.213Z time TE the model running (useModel to healthy): 17668 ms
+2027-01-02 02:02:08.227Z time TE one answer: 1013 ms
+2027-01-02 02:02:15.745Z time TE import U-B (copy and hash): 6298 ms
+2027-01-02 02:02:17.829Z time TE "Restart and update" button after the window: 49270 ms
+2027-01-02 02:02:50.318Z HF: part 5 row TM-E: the apply cmd.exe 41880 in a job: no
+2027-01-02 02:02:50.712Z time TE press to the app gone: 32883 ms
+2027-01-02 02:02:50.713Z time TE the old app at the hand-off: main’s exit to its stub’s exit: 684 ms
+2027-01-02 02:02:52.544Z time TE press to the apply’s start line: 34715 ms
+2027-01-02 02:03:05.915Z time TE handoff-started ms=: 120 ms
+2027-01-02 02:04:07.730Z time - AP HilbertRaum-0.1.67-e2e-portable.exe quit: 36979 ms
+2027-01-02 02:04:07.803Z time TE the press to vA window gone: 31 ms
+2027-01-02 02:04:07.804Z time TE the press to working copy gone: 31972 ms
+2027-01-02 02:04:07.805Z time TE the press to vA main exit: 32198 ms
+2027-01-02 02:04:07.806Z time TE the press to vA stub exit: 32882 ms
+2027-01-02 02:04:07.807Z time TE the press to applying\started: 32097 ms
+2027-01-02 02:04:07.807Z time TE the press to vB stub: 34517 ms
+2027-01-02 02:04:07.808Z time TE the press to vB window: 46932 ms
+2027-01-02 02:04:07.809Z time TE the press to Unlock your workspace: 47858 ms
+2027-01-02 02:04:07.810Z TM-E: run 1: stated 47858 ms (to "Unlock your workspace"); {"vA window gone":31,"working copy gone":31972,"vA main exit":32198,"vA stub exit":32882,"applying\\started":32097,"vB stub":34517,"vB window":46932,"Unlock your workspace":47858}; C8 read
+2027-01-02 02:04:42.187Z time TE reset (design §2.4): 34369 ms
+2027-01-02 02:05:16.251Z time TE the large workspace unlocked (BX vA): 21953 ms
+2027-01-02 02:05:28.013Z time TE the model running (useModel to healthy): 11761 ms
+2027-01-02 02:05:29.041Z time TE one answer: 1026 ms
+2027-01-02 02:05:36.241Z time TE import U-B (copy and hash): 5966 ms
+2027-01-02 02:05:38.327Z time TE "Restart and update" button after the window: 43638 ms
+2027-01-02 02:06:11.215Z HF: part 5 row TM-E: the apply cmd.exe 40984 in a job: no
+2027-01-02 02:06:11.589Z time TE press to the app gone: 33262 ms
+2027-01-02 02:06:11.590Z time TE the old app at the hand-off: main’s exit to its stub’s exit: 667 ms
+2027-01-02 02:06:13.400Z time TE press to the apply’s start line: 35073 ms
+2027-01-02 02:06:26.129Z time TE handoff-started ms=: 123 ms
+2027-01-02 02:07:18.357Z time - AP HilbertRaum-0.1.67-e2e-portable.exe quit: 30588 ms
+2027-01-02 02:07:18.430Z time TE the press to vA window gone: 30 ms
+2027-01-02 02:07:18.431Z time TE the press to working copy gone: 32309 ms
+2027-01-02 02:07:18.432Z time TE the press to vA main exit: 32595 ms
+2027-01-02 02:07:18.432Z time TE the press to vA stub exit: 33262 ms
+2027-01-02 02:07:18.433Z time TE the press to applying\started: 32499 ms
+2027-01-02 02:07:18.434Z time TE the press to vB stub: 35042 ms
+2027-01-02 02:07:18.435Z time TE the press to vB window: 46999 ms
+2027-01-02 02:07:18.435Z time TE the press to Unlock your workspace: 47609 ms
+2027-01-02 02:07:18.436Z TM-E: run 2: stated 47609 ms (to "Unlock your workspace"); {"vA window gone":30,"working copy gone":32309,"vA main exit":32595,"vA stub exit":33262,"applying\\started":32499,"vB stub":35042,"vB window":46999,"Unlock your workspace":47609}; C8 read
+2027-01-02 02:07:55.236Z time TE reset (design §2.4): 36792 ms
+2027-01-02 02:08:31.607Z time TE the large workspace unlocked (BX vA): 24380 ms
+2027-01-02 02:08:43.558Z time TE the model running (useModel to healthy): 11950 ms
+2027-01-02 02:08:44.581Z time TE one answer: 1022 ms
+2027-01-02 02:08:51.138Z time TE import U-B (copy and hash): 5341 ms
+2027-01-02 02:08:53.270Z time TE "Restart and update" button after the window: 45664 ms
+2027-01-02 02:09:26.655Z HF: part 5 row TM-E: the apply cmd.exe 15508 in a job: no
+2027-01-02 02:09:27.020Z time TE press to the app gone: 33753 ms
+2027-01-02 02:09:27.021Z time TE the old app at the hand-off: main’s exit to its stub’s exit: 660 ms
+2027-01-02 02:09:28.639Z time TE press to the apply’s start line: 35372 ms
+2027-01-02 02:09:41.629Z time TE handoff-started ms=: 116 ms
+2027-01-02 02:10:41.244Z time - AP HilbertRaum-0.1.67-e2e-portable.exe quit: 37641 ms
+2027-01-02 02:10:41.316Z time TE the press to vA window gone: 32 ms
+2027-01-02 02:10:41.317Z time TE the press to working copy gone: 32865 ms
+2027-01-02 02:10:41.318Z time TE the press to vA main exit: 33093 ms
+2027-01-02 02:10:41.319Z time TE the press to vA stub exit: 33753 ms
+2027-01-02 02:10:41.319Z time TE the press to applying\started: 33007 ms
+2027-01-02 02:10:41.320Z time TE the press to vB stub: 35376 ms
+2027-01-02 02:10:41.321Z time TE the press to vB window: 47584 ms
+2027-01-02 02:10:41.322Z time TE the press to Unlock your workspace: 48188 ms
+2027-01-02 02:10:41.322Z TM-E: run 3: stated 48188 ms (to "Unlock your workspace"); {"vA window gone":32,"working copy gone":32865,"vA main exit":33093,"vA stub exit":33753,"applying\\started":33007,"vB stub":35376,"vB window":47584,"Unlock your workspace":48188}; C8 read
+2027-01-02 02:10:42.851Z HF: part 5 row TM-E root A: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2027-01-02 02:10:42.853Z HF: part 5 row TM-E root A: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2027-01-02 02:10:42.854Z HF: part 5 row TM-E root TE: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2027-01-02 02:10:45.621Z row TM-E CLEAN: clean
+2027-01-02 02:10:45.622Z time - row TM-E: 886099 ms
+ ✓ tests/manual/update-walk.test.ts (117 tests | 115 skipped) 893401ms
+     ✓ G0: the guards and the host facts  6100ms
+     ✓ TM-E: the restart’s timing on the USB 3 stick, three runs  886109ms
+ Test Files  1 passed (1)
+      Tests  2 passed | 115 skipped (117)
+   Start at  02:55:50
+   Duration  896.00s (transform 1.55s, setup 206ms, import 1.95s, tests 893.40s, environment 0ms)

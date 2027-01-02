@@ -7867,9 +7867,10 @@ not".
   release's tree with the commit of each part's last run in the result tables. "The update code" is
   `apps/desktop/src/main/services/updates/` and what calls it, "the update script" and "a start file" are
   `launchers/`, and "the engine's installer" is `apps/desktop/src/main/services/runtime-download.ts`. A part that
-  is not run again stays in the table as "not run again", with the commit it last passed at. Every run so far was
-  on Electron 43, and release 1 has Electron 45, so they are due before it. For the first update after release 1
-  they run in any case ([`packaging.md`](packaging.md) "The first update's checklist").
+  is not run again stays in the table as "not run again", with the commit it last passed at. Their last run is
+  that of 2027-01-02 at `b543a388`, on Electron 45.8.3, release 1's major (group 15 of "As built in P11b"); part 7's
+  rows with the owner at the stick last ran on Electron 43 (group 9). For the first update after release 1 they run
+  in any case ([`packaging.md`](packaging.md) "The first update's checklist").
 
 **The result table** (the owner signs it together with P11b's, "The owner's signature" below; T11.5b, _Was:_
 "at PR-11a"). "Passed" means every check of the row held in the run named. "Not run" names the reason, and the
@@ -8375,6 +8376,20 @@ at `e2054ecf` (PR-11b), 51900278746 at `b92dc8c8` (the Mac start file's checks, 
 which joins the two, 51920768371 at `2f0683f8` (the same code with this record's documents; the Mac job at its
 second start, the first had found no free machine). On the box the whole suite ran at `06e6e2fe` on 2026-12-26
 in eight parts, all green (the summary stays in the working papers).
+
+**15. Parts 4 to 7 again on Electron 45** (after the merge; the rule "When parts 4 to 7 run again" above). Since the
+closing run the engine's installer, `apply.sh` (#1156) and the Electron major had changed (43.10.1 to 45.8.3).
+Run `6edf5cb47dde`, builds and walk at `b543a388`, 2027-01-02, 00:56 to 03:14 local, nobody at the PC, the run's
+folder excluded from Norton's scans. Evidence:
+[`eval/results/hardware/update-walk-2027-01-02/`](../eval/results/hardware/update-walk-2027-01-02/00-protocol.md).
+
+| Part | Result |
+|---|---|
+| 4: an older version on a newer one's settings, two Kits on one computer, kills, a network path | passed, 11 of 11; every kill moment reached (`part4.out.txt`) |
+| 6: the AI engine's update and reinstall, killed, held, short of space (the USB 3 stick) | passed, 29 of 29; every moment reached. Not walked, as in every run before: the cases with a separate CPU copy (R4, RM-1d, D61-4), and PF-NEW's second tool family (`part6.out.txt`) |
+| 5: TM-E, the press to "Unlock your workspace" with a working copy of 1,013,325,496 bytes | passed: 47.9, 47.6 and 48.2 s, the working copy gone after 32.0, 32.3 and 32.9 s (`part5.out.txt`) |
+| 7: G0 and R8, the pull stick | passed, 2 of 2 (`part7.out.txt`) |
+| 7: the pulls, re-plugs and admin prompts with the owner | not run again; they last passed on Electron 43 (group 9) |
 
 **The owner's signature.** One signature for P11a's table and this one, given once their open lines are filled:
 
