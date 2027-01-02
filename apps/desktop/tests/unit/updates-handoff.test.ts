@@ -25,7 +25,7 @@ import { dirname, join, relative, sep } from 'node:path'
 import { log } from '../../src/main/services/logging'
 import { readUpdatePolicy, type UpdatePolicy } from '../../src/main/services/policy'
 import { readDriveRelease, rootApps, type RootApp } from '../../src/main/services/updates/drive-release'
-import { createStep1, handoffRequestOf, isDriveApp, NODE_APPLYING_IO, NODE_APPLYING_SYNC_IO, type ApplyingIo, type ApplyingSyncIo } from '../../src/main/services/updates/handoff'
+import { createStep1, handoffRequestOf, isDriveApp, NODE_APPLYING_IO, NODE_APPLYING_SYNC_IO, REHASH_SLICE_BYTES, type ApplyingIo, type ApplyingSyncIo } from '../../src/main/services/updates/handoff'
 import type { AfterLockParts, HandoffControl, LockOutcome, SpawnedChild } from '../../src/main/services/updates/handoff-spawn'
 import { readKitSupport } from '../../src/main/services/updates/kit-support'
 import { failedHandoffCount, readLastResultForCount } from '../../src/main/services/updates/last-result'
@@ -709,6 +709,13 @@ function winOnly(s: Staged): void {
   s.payload.files = s.payload.files.filter((f) => f.name !== 'apply.sh')
   resign(s)
 }
+/** The payload's list made again from the members as they are now (so staged.json and staged.txt too). */
+function relist(s: Staged): void {
+  s.payload.files = [...s.members].map(([name, bytes]) => {
+    const group = groupOf(name)
+    return { name, size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'), ...(group === undefined ? {} : { group }) }
+  })
+}
 /** One byte of a member changed after the lists were made (its size stays). */
 function flip(s: Staged, which: (name: string) => boolean): void {
   for (const [name, bytes] of s.members)
@@ -1049,6 +1056,9 @@ describe('the argument (order.json `arguments`): own data properties only, never
     getterCalls.n = 0
     const args = 'arg' in v ? [v.arg] : 'argument' in v ? [v.argument] : BUILT[id]!()
     expect(await h.service.handoff(...(args as [unknown?])), id).toEqual({ kind: 'none' })
+    // The form itself refuses it. The service answers `none` to a `restart` of a version it has not staged too, so its
+    // answer alone does not show that a `version` that is no string was refused for its form.
+    expect(handoffRequestOf(args[0]), `${id}: none of the four forms`).toBeNull()
     expect(getterCalls.n, 'the getter is never called').toBe(0)
     await expectEnd(h, b, { log: [], lastResult: [], shutdown: 'none', after: { rest: 'unchanged' } }, id)
     expect((await h.service.status()).handoff, 'no call goes on').toBeNull()
@@ -1172,7 +1182,86 @@ describe('the staged update verified again (recheck.json)', () => {
       expect(Object.keys(answer.refusal.params).sort()).toEqual([...(c.params ?? [])].sort())
     }
   )
-  for (const section of ['notAsked', 'readFails', 'reHash', 'passes']) rowsOf(RECHECK[section]!.cases, (c) => runCase({ ...c, action: 'restart' }, {}, (RECHECK[section]!.expect ?? (section === 'reHash' ? k1.expect : {})) as Expect))
+  // The golden gives these two lines' `err` and `syscall` as fields that may follow (`then`); the fault this file causes
+  // (WORDS: the open answers ENOENT) gives both, so here the line is held to them.
+  const UNCONFIRMED_ENOENT = ['rcr-enoent-not-confirmed-drive-gone', 'rcr-member-enoent-not-confirmed']
+  const withCause = (c: Case): Case => (UNCONFIRMED_ENOENT.includes(c.id) ? { ...c, expect: { ...c.expect, log: [`${CANT_READ} err=ENOENT syscall=open`] } } : c)
+  for (const section of ['notAsked', 'readFails', 'reHash', 'passes'])
+    rowsOf(RECHECK[section]!.cases, (c) => runCase({ ...withCause(c), action: 'restart' }, {}, (RECHECK[section]!.expect ?? (section === 'reHash' ? k1.expect : {})) as Expect))
+
+  // The two cases above fail at the open. An entry gone before its lstat is the other way to ENOENT, with a confirmation
+  // of its own in each step: a drive that drops out there must not cost the staged update.
+  it.each([
+    ['the kept envelope', 'updates/staging/1.1.0/hilbertraum-release.dsse.json'],
+    ['a listed member', `updates/staging/1.1.0/files/${BASES.members[2]}`]
+  ])('%s: its lstat answers ENOENT and the real-folder test proves nothing (EIO): refused, cant-read, nothing removed', async (label, path) => {
+    const on = armed()
+    let gone = false
+    const h = await setUp({ id: 'rcr-lstat-enoent-not-confirmed', drive: { base: 'staged' } } as Case, {
+      fail: (call, rel) => {
+        if (!on.on || call !== 'lstat') return null
+        if (rel === path) {
+          gone = true
+          return failure('ENOENT', 'lstat')
+        }
+        return gone && rel === 'updates/staging/1.1.0' ? failure('EIO', 'lstat') : null
+      }
+    })
+    on.on = true
+    const b = before(h)
+    const answer = await callChannel(h, 'updates:handoff', { action: 'restart', version: '1.1.0' })
+    expect(gone, `${label}: its lstat was reached`).toBe(true)
+    expectAnswer(answer, { answer: 'refused', code: 'UPD-CANT-WRITE-DRIVE', recheck: false }, label)
+    await expectEnd(h, b, { log: [`${CANT_READ} err=ENOENT syscall=lstat`], lastResult: [], shutdown: 'none', after: { rest: 'unchanged' } }, label)
+  })
+
+  // staged.json is no signed file: whoever can change a member can change its entry too, and then the re-hash agrees with
+  // both. Only the comparison with the signed payload finds it ("every staged.json entry equals the payload's entry of
+  // that name"). The golden's own two cases (rc1-staged-json-size-differs, -sha256-differs) change staged.json alone, and
+  // the re-hash would refuse those as well.
+  it.each([
+    ['of the same length', (bytes: Buffer): Buffer => Buffer.from(bytes.map((byte) => byte ^ 1))],
+    ['of another length', (bytes: Buffer): Buffer => Buffer.concat([bytes, Buffer.from('echo more\r\n')])]
+  ])('this system\u{2019}s apply script replaced by one %s, staged.json and staged.txt following it, the signed envelope not: kind 1', async (label, other) => {
+    const swap: StagedChange = (s) => {
+      const script = other(s.members.get(SCRIPT[OS])!)
+      s.members.set(SCRIPT[OS], script)
+      s.stagedJson = {
+        format: 1,
+        version: s.version,
+        files: s.payload.files.map((f) => (f.name === SCRIPT[OS] ? { ...f, size: script.length, sha256: createHash('sha256').update(script).digest('hex') } : f))
+      }
+    }
+    const h = await setUp({ id: 'rc1-script-and-staged-json-swapped', drive: { base: 'staged' } } as Case, {}, swap)
+    const b = before(h)
+    const answer = await callChannel(h, 'updates:handoff', { action: 'restart', version: '1.1.0' })
+    expectAnswer(answer, k1.expect as Expect, label)
+    await expectEnd(h, b, k1.expect as Expect, label)
+  })
+
+  // Every golden member is far below one slice, and the real app is some hundred slices: the second slice is read from
+  // where the first ended, and it is hashed.
+  it('a member longer than one slice (1 MiB and 300 bytes): whole, confirm; one byte of its second slice changed, kind 1', async () => {
+    const big = BASES.artifact[OS].replace('<v>', '1.1.0')
+    const long: StagedChange = (s) => {
+      s.members.set(big, Buffer.concat([Buffer.alloc(REHASH_SLICE_BYTES, 0x41), Buffer.alloc(300, 0x42)]))
+      relist(s)
+    }
+    const restart = async (change: StagedChange): Promise<{ h: Harness; b: Before; answer: Json }> => {
+      const h = await setUp({ id: 'rh-second-slice', drive: { base: 'staged' } } as Case, {}, change)
+      const b = before(h)
+      return { h, b, answer: await callChannel(h, 'updates:handoff', { action: 'restart', version: '1.1.0' }) }
+    }
+    expectAnswer((await restart(long)).answer, { answer: 'confirm', version: '1.1.0' }, 'whole')
+    const { h, b, answer } = await restart((s) => {
+      long(s)
+      const copy = Buffer.from(s.members.get(big)!)
+      copy[REHASH_SLICE_BYTES + 299] = 0x43
+      s.members.set(big, copy)
+    })
+    expectAnswer(answer, k1.expect as Expect, 'changed')
+    await expectEnd(h, b, k1.expect as Expect, 'changed')
+  })
 
   // N4's other outcome (readFails' why: "an ENOENT that would make kind 1 is first confirmed by one more real-folder
   // test ...; so is a listed member's ENOENT at the re-hash"): the member's open answers ENOENT and the test finds a
@@ -1681,10 +1770,7 @@ describe('busy, the progress field and cancel while a hand-off call checks (toke
     const want = new Map(TOKEN.progress.states.map((s) => [s.id, s.handoff]))
     const sized = (s: Staged): void => {
       ;[...s.members.keys()].forEach((name, i) => s.members.set(name, Buffer.alloc(i === 0 ? 500 : 62 + (i <= 4 ? 1 : 0), 0x41 + i)))
-      s.payload.files = [...s.members].map(([name, bytes]) => {
-        const group = groupOf(name)
-        return { name, size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'), ...(group === undefined ? {} : { group }) }
-      })
+      relist(s)
     }
     const at = async (action: 'restart' | 'continue', when: (call: string, rel: string) => boolean): Promise<unknown> => {
       const g = gate()
@@ -1752,13 +1838,18 @@ describe('busy, the progress field and cancel while a hand-off call checks (toke
         expect((await call).kind, 'the question stays: go on still confirms').toBe('confirm')
         return
       }
-      const { h, g, call } = await held(c, c.id === 'can-while-continue-checks' ? 'continue' : 'restart')
+      const record: string[] = []
+      const { h, g, call } = await held(c, c.id === 'can-while-continue-checks' ? 'continue' : 'restart', { record })
       const b = before(h)
       expect((await h.service.cancel()).kind).toBe(c.expect!.answer)
       g.release()
       const then = c.expect!.then as Expect & { handoffAnswer?: string }
       expect((await call).kind).toBe(then.handoffAnswer)
       await expectEnd(h, b, then, c.id)
+      // "The call stops at its next check point (... after each 1 MiB slice of the re-hash)": in the re-hash itself, at
+      // the member it was reading, not once every member has been read (minutes on a slow stick).
+      if (c.id === 'can-while-checking')
+        expect(record.filter((x) => x.startsWith('open updates/staging/1.1.0/files/')), 'no further member is opened').toEqual([`open updates/staging/1.1.0/files/${BASES.members[0]}`])
     })
 })
 
@@ -1977,6 +2068,25 @@ describe('fix round 1: continue\u{2019}s pre-check keeps the failed call (A-5; r
   })
 })
 
+describe('continue\u{2019}s pre-check asks for the import\u{2019}s 64 MiB (record §5.4 "Pre-check")', () => {
+  // The golden holds the margin for `restart` alone (ord-restart-full-below-the-margin), which takes another function:
+  // staging's check before the dialog refuses where updates/applying/ stands, so `continue` has a pre-check of its own.
+  it('one byte below: refused UPD-DRIVE-FULL with both numbers, updates/applying/ kept; exactly 64 MiB: confirm', async () => {
+    const c = (free: number): Case => ({ id: 'continue-margin', action: 'continue', drive: { base: 'applying' }, host: { free } }) as Case
+    await runCase(c(67_108_863), {}, {
+      answer: 'refused',
+      code: 'UPD-DRIVE-FULL',
+      params: { requiredBytes: 67_108_864, freeBytes: 67_108_863 },
+      recheck: false,
+      log: ['r1-app {os} handoff-refused version=1.1.0 reason=full code=UPD-DRIVE-FULL'],
+      lastResult: [],
+      shutdown: 'none',
+      after: { rest: 'unchanged' }
+    })
+    await runCase(c(67_108_864), {}, { answer: 'confirm', version: '1.1.0', log: [], lastResult: [], shutdown: 'none', after: { rest: 'unchanged' } })
+  })
+})
+
 describe('fix round 1: more than 64 entries in updates/applying/ decide nothing for continue (A-6; record "Step (1)\u{2019}s place")', () => {
   it('64 more names after the start: continue answers none, removes and writes nothing, and app.log says why', async () => {
     const warn = vi.spyOn(log, 'warn').mockImplementation(() => undefined)
@@ -2085,7 +2195,8 @@ describe('fix round 1: the call\u{2019}s own failures and versions (m1, m5, m6, 
 
 describe('the precondition (spawn.json `driveApp`)', () => {
   it.each(SPAWN.driveApp.vectors.map((v) => [v.id, v] as const))('%s', (_id, v) => {
-    const env = (v.env ?? Object.fromEntries(Object.entries(v).filter(([k, x]) => /^[A-Z_]+$/.test(k) && typeof x === 'string'))) as Record<string, string>
+    // A vector names its variables beside its other fields, and the override under `env`: the app has both at once.
+    const env = { ...Object.fromEntries(Object.entries(v).filter(([k, x]) => /^[A-Z_]+$/.test(k) && typeof x === 'string')), ...(v.env as Json | undefined) } as Record<string, string>
     const bundle = typeof v.bundle === 'string' ? v.bundle : null
     expect(isDriveApp({ platform: v.os as NodeJS.Platform, root: v.root as string, env, bundle })).toBe(v.driveApp)
   })

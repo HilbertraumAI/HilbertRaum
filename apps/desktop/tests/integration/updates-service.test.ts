@@ -1119,6 +1119,25 @@ describe('the payload check\u{2019}s input: the host, the policy\u{2019}s cap an
     // key set), and the payload check takes that listing.
     expect(h.reads.filter((r) => r !== 'kitSupport')).toEqual(['rootApps', 'policy', 'driveRelease'])
   })
+
+  // The root could not be listed: without that evidence the drive's floor stays (record §2.5; version.ts
+  // checkVersionRule), never the "stale" of the row above, whose root was listed and holds no app of that version.
+  it('the drive\u{2019}s app_version ahead on a root that cannot be listed (EIO): UPD-SAME-OR-OLDER with the drive\u{2019}s version, nothing staged', async () => {
+    const h = goldenHarness(
+      { ...WIN32, driveAppVersion: '1.3.0' },
+      {
+        reads: (base) => ({
+          ...base,
+          rootApps: () => {
+            throw injected('EIO', 'scandir')
+          }
+        })
+      }
+    )
+    expect(await h.service.importFile()).toEqual({ kind: 'refused', refusal: { code: 'UPD-SAME-OR-OLDER', params: { version: '1.2.0', runningVersion: '1.0.0', driveVersion: '1.3.0' } } })
+    expect(h.lines()).toEqual([onThisSystem('r1-app win32 import-refused code=UPD-SAME-OR-OLDER version=1.2.0 stale_drive_version=no t=2026-11-27T10:00:00Z')])
+    expect(stagedVersions(h.drive)).toEqual([])
+  })
 })
 
 // ---- the order of an import (contract item 4; record §4.5 "Order of an import", §3.6)
@@ -1347,6 +1366,12 @@ describe('the hooks handed to the reader never throw, and the checked file is st
     checked: boolean
   }
   const CANT_WRITE = { kind: 'refused', refusal: { code: 'UPD-CANT-WRITE-DRIVE', params: {} } }
+  /** The answer and the line a golden case gives. */
+  const endOf = (id: string): Pick<End, 'answer' | 'line'> => {
+    const { code, params, log } = caseOf(id).expect as Expect
+    return { answer: { kind: 'refused', refusal: { code, params } }, line: log!.line }
+  }
+  const isProbe = (rel: string): boolean => rel === 'updates/.write-probe'
   const ends: Array<[string, End]> = [
     ['staged', { answer: { kind: 'staged' }, line: vector('i56'), stage: 1, checked: true }],
     [
@@ -1462,6 +1487,40 @@ describe('the hooks handed to the reader never throw, and the checked file is st
         checked: false
       }
     ],
+    // `err` and `syscall` stand in the line for each code an I/O error gives, not for UPD-CANT-WRITE-DRIVE and
+    // UPD-CANT-READ-FILE alone (record §4.5's events). updates-staging.test.ts runs these three cases too, but formats
+    // their lines itself.
+    [
+      'refused before the dialog, the probe\u{2019}s open EROFS: the error logged (pre-probe-erofs)',
+      { options: () => ({ stagingRules: [{ call: 'open', when: isProbe, error: injected('EROFS', 'open') }] }), ...endOf('pre-probe-erofs'), stage: 0, checked: false }
+    ],
+    [
+      'refused before the dialog, the probe\u{2019}s write ENOSPC: the error logged (pre-probe-enospc)',
+      { options: () => ({ stagingRules: [{ call: 'write', when: isProbe, error: injected('ENOSPC', 'write') }] }), ...endOf('pre-probe-enospc'), stage: 0, checked: false }
+    ],
+    [
+      'refused in the data pass, a member\u{2019}s write EFBIG: the error logged (data-efbig)',
+      {
+        options: () => ({ bundleRules: [{ call: 'write', when: (rel) => rel.startsWith('updates/staging/.incoming-'), error: injected('EFBIG', 'write'), times: 1 }] }),
+        ...endOf('data-efbig'),
+        stage: 1,
+        checked: true
+      }
+    ],
+    [
+      'refused at the data pass\u{2019}s start (the mkdir of .incoming-<v>/ fails EIO): nothing staged, the error logged',
+      {
+        options: () => ({ stagingRules: [{ call: 'mkdir', when: (rel) => rel === 'updates/staging/.incoming-1.1.0', error: injected('EIO', 'mkdir') }] }),
+        answer: CANT_WRITE,
+        line: 'r1-app win32 import-refused code=UPD-CANT-WRITE-DRIVE version=1.1.0 stale_drive_version=no err=EIO syscall=mkdir t=2026-11-27T10:00:00Z',
+        stage: 0,
+        checked: true
+      }
+    ],
+    [
+      'refused by the reader once the payload is accepted: the version logged (helper-missing-on-win32)',
+      { build: () => caseOf('helper-missing-on-win32').build!, ...endOf('helper-missing-on-win32'), stage: 0, checked: false }
+    ],
     [
       'refused by the reader (signed by a key the build does not embed)',
       {
@@ -1496,6 +1555,25 @@ describe('the hooks handed to the reader never throw, and the checked file is st
         stage: 0,
         checked: false
       }
+    ],
+    [
+      'cancelled while the reader runs, once the payload is known: the version logged',
+      {
+        // The reader's reads in order: the first header, member 0 (the payload is checked right after it), then the walk.
+        options: () => {
+          let reads = 0
+          return { bundleRules: [{ call: 'read', when: (rel) => rel.endsWith('update.hrupdate') && ++reads === 3, hold: held }] }
+        },
+        during: async (h) => {
+          await held.reached
+          expect(await h.service.cancel()).toEqual({ kind: 'stopping' })
+          held.release()
+        },
+        answer: { kind: 'cancelled' },
+        line: vector('i68'),
+        stage: 0,
+        checked: false
+      }
     ]
   ]
   let held2: Gate = gate()
@@ -1519,6 +1597,20 @@ describe('the hooks handed to the reader never throw, and the checked file is st
       expect(isAbsent(h.drive.at('updates/staging/.incoming-1.1.0')), '.incoming-<v>/ is not left').toBe(true)
     }
     expectWritesUnderUpdates(h)
+  })
+
+  // link-version-is-a-file, its drive planted after the start step as the case's note says (the sweep takes the file off).
+  it('refused by the folder checks after the dialog (a plain file at <v>/): the link logged, the file left as it is (link-version-is-a-file)', async () => {
+    const c = caseOf('link-version-is-a-file')
+    const h = harness(WIN32, [], { build: c.build, dialog: ['file'] })
+    await h.service.status()
+    plant(h.drive, c.drive!)
+    const tree = snapshot(h.drive.at('updates/staging'))
+    const end = endOf(c.id)
+    expect(await h.service.importFile()).toEqual(end.answer)
+    expect(h.lines()).toEqual([onThisSystem(end.line!)])
+    expect(snapshot(h.drive.at('updates/staging'))).toEqual(tree)
+    expect({ stage: seams.files[0]!.stage, close: seams.files[0]!.close }).toEqual({ stage: 0, close: 1 })
   })
 })
 
@@ -1710,11 +1802,14 @@ describe('staged is null from the moment a run or a discard may have removed it 
     expect(await stagedOf(h)).toBeNull()
   })
 
-  it('a discard of the staged version answered not-staged (its folder went meanwhile): staged null; one that names another version leaves it', async () => {
+  it('a discard of the staged version answered not-staged (its folder went meanwhile): staged null; one that names another version, or none, leaves it', async () => {
     const h = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }])
     expect(await stagedOf(h)).toEqual({ version: '1.1.0' })
-    expect(await h.service.discardStaged({ version: '1.0.9' })).toEqual({ kind: 'not-staged' })
-    expect(await stagedOf(h)).toEqual({ version: '1.1.0' })
+    for (const request of [{ version: '1.0.9' }, undefined, {}, { version: 7 }]) {
+      expect(await h.service.discardStaged(request), JSON.stringify(request)).toEqual({ kind: 'not-staged' })
+      expect(await stagedOf(h), JSON.stringify(request)).toEqual({ version: '1.1.0' })
+      expect(stagedVersions(h.drive), JSON.stringify(request)).toEqual(['1.1.0'])
+    }
     renameSync(h.drive.at('updates/staging/1.1.0'), h.drive.at('<outside>/gone'))
     expect(await h.service.discardStaged({ version: '1.1.0' })).toEqual({ kind: 'not-staged' })
     expect(await stagedOf(h)).toBeNull()
@@ -2053,12 +2148,14 @@ describe('a cancel after the data pass, and the reads after a run (record §3.5 
 
 describe('while a run or a discard goes, status reads nothing of the drive (record §3.5 updates:status; T6.2p)', () => {
   // T6.2p measured one status read holding the main process 97.5 ms on a USB 2 stick, behind the data pass's own writes.
-  // The drive reads of status (§3.5, "the drive part"): the calls of the start file system and the policy and support-end
-  // hooks. The run or the discard takes them once when it starts, and every answer while it goes carries those.
-  const driveReads = (h: Harness): { start: number; policy: number; kitSupport: number } => ({
+  // The drive reads of status (§3.5, "the drive part"): the calls of the start file system, the policy and support-end
+  // hooks, and the root's listing (older than the drive, T7.9 part B). The run or the discard takes them once when it
+  // starts, and every answer while it goes carries those.
+  const driveReads = (h: Harness): { start: number; policy: number; kitSupport: number; rootApps: number } => ({
     start: h.start.calls.length,
     policy: h.reads.filter((read) => read === 'policy').length,
-    kitSupport: h.reads.filter((read) => read === 'kitSupport').length
+    kitSupport: h.reads.filter((read) => read === 'kitSupport').length,
+    rootApps: h.reads.filter((read) => read === 'rootApps').length
   })
   const supportEndOf = (status: UpdatesStatus): unknown => (status.drive.kind === 'prepared' ? status.drive.supportEnd : 'none')
 
@@ -2589,6 +2686,7 @@ describe('updates:supportDetails: the Reference, and one block at a time, the dr
       policy: kind === 'run' ? 'max 9.9.9' : 'unreadable',
       supportEnd: 'absent'
     })
+    expect(await policyOf(h), 'status shows the same policy').toEqual({ install: 'allowed', maxVersion: kind === 'run' ? '9.9.9' : null, file: kind === 'run' ? 'read' : 'unreadable' })
     if (kind === 'run') h.dialog.release(null)
     else held.release()
     expect(await task).toMatchObject(kind === 'run' ? { kind: 'closed' } : { kind: 'discarded', version: '1.1.0' })
@@ -3259,6 +3357,24 @@ describe('older than the drive: a yes kept while an import or a discard goes (T7
       staging: snapshot(h.drive.at('updates/staging')),
       staged: stagedVersions(h.drive)
     }).toEqual({ lines: [], removals: [], staging: tree, staged: ['1.1.0'] })
+  })
+
+  // The other side of r4: the kept "yes" is asked at the first removal call alone. staged.json is gone by then, so a stop
+  // at a later call would leave half a staged update behind and say that nothing was removed.
+  it('a yes that comes once the removal has begun (its second unlink held): the discard goes through to its end', async () => {
+    held = gate()
+    let unlinks = 0
+    const at = { armed: false }
+    const h = harness(WIN32, [{ staged: '1.1.0', bundle: 'std' }], { stagingRules: [{ call: 'unlink', when: () => at.armed && ++unlinks === 2, hold: held }] })
+    await h.service.status()
+    at.armed = true
+    const run = tracked(h.service.discardStaged({ version: '1.1.0' }))
+    await held.reached
+    expect(isAbsent(h.drive.at('updates/staging/1.1.0/staged.json')), 'the removal has begun').toBe(true)
+    yes(h)
+    held.release()
+    expect(await run.promise).toEqual({ kind: 'discarded', version: '1.1.0' })
+    expect({ lines: h.lines().map((line) => line.replace(/ t=\S+$/, '')), staging: staging(h) }).toEqual({ lines: [`r1-app ${process.platform} staging-discarded version=1.1.0`], staging: [] })
   })
 
   // The control for r4: the same hold with no "yes" discards as in any run.
