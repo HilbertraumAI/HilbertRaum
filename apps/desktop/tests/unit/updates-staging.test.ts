@@ -55,6 +55,7 @@ import { basename, dirname, join, relative, sep } from 'node:path'
 import { renameWithRetry } from '../../src/main/services/fs-retry'
 import { readUpdateFile, type BundleFileSystem, type CheckedUpdateFile } from '../../src/main/services/updates/bundle'
 import type { UpdateKey } from '../../src/main/services/updates/envelope'
+import { NODE_BUNDLE_FS } from '../../src/main/services/updates/service'
 import { formatRegisteredLine } from '../../src/main/services/updates/update-log'
 import {
   NODE_STAGING_FS,
@@ -929,10 +930,16 @@ describe('Windows retries a held name; macOS and Linux do not (record §4.2, §4
     expect(seams.waits.length).toBeGreaterThan(5)
   })
 
-  it.each(['win32', 'linux'] as const)('a discard whose unlink is held twice (EPERM), on %s: removeRetry\u{2019}s waits on Windows only', async (platform) => {
+  // The three codes removeRetry names (fs-retry.ts: EBUSY, EPERM, ENOTEMPTY), each at the removal call it comes from.
+  it.each([
+    ['win32', 'unlink', 'files/notes.txt', 'EPERM'],
+    ['win32', 'unlink', 'files/notes.txt', 'EBUSY'],
+    ['win32', 'rmdir', 'files', 'ENOTEMPTY'],
+    ['linux', 'unlink', 'files/notes.txt', 'EPERM']
+  ] as const)('a discard held twice, on %s at the %s of %s (%s): removeRetry\u{2019}s waits on Windows only', async (platform, call, name, code) => {
     const drive = freshDrive()
     plantStaged(drive, '1.1.0', 'std')
-    const rec = recorded(drive, [{ call: 'unlink', when: (rel) => rel === 'updates/staging/1.1.0/files/notes.txt', error: injected('EPERM', 'unlink'), times: 2 }])
+    const rec = recorded(drive, [{ call, when: (rel) => rel === `updates/staging/1.1.0/${name}`, error: injected(code, call), times: 2 }])
     const end = await discardStaged(contextOf(drive, rec, platform), { version: '1.1.0' }, { version: '1.1.0' })
     if (platform === 'win32') {
       expect(end).toEqual({ kind: 'discarded', version: '1.1.0' })
@@ -1001,6 +1008,30 @@ describe('Windows retries a held name; macOS and Linux do not (record §4.2, §4
     expect(await carryOutSweep(ctx, plan)).toEqual([{ reason: 'incoming', cause: { code: 'EBUSY', syscall: 'unlink' } }])
     expect(seams.waits).toEqual([])
     expect(isAbsent(drive.at('updates/staging/.incoming-1.1.0/a.exe'))).toBe(false)
+  })
+
+  // The rows above hand staging a wrapper of these calls with a platform of their own; these are the two objects main
+  // hands in, and their rename is the one call that reads the running system itself. A plain rename in either place
+  // would be seen only on a real Windows drive while a scanner holds the file.
+  it.each([
+    ['staging', NODE_STAGING_FS],
+    ['the reader', NODE_BUNDLE_FS]
+  ] as const)('the rename main hands %s is fs-retry.ts\u{2019}s: a move held once (EBUSY) is tried again on Windows, final elsewhere', async (_label, fs) => {
+    const drive = freshDrive()
+    const from = drive.at('from')
+    const to = drive.at('to')
+    writeFileSync(from, 'moved')
+    seams.renameRefusals = ['EBUSY']
+    if (isWindows) {
+      await fs.rename(from, to)
+      expect(seams.waits).toEqual([50])
+      expect(isAbsent(from)).toBe(true)
+      expect(readFileSync(to, 'utf8')).toBe('moved')
+    } else {
+      await expect(fs.rename(from, to)).rejects.toMatchObject({ code: 'EBUSY' })
+      expect(seams.waits).toEqual([])
+      expect(isAbsent(to)).toBe(true)
+    }
   })
 
   // PR-6a exit (code review L-2): fs-retry.ts exports renameWithRetry's budget but not its waits (50 ms doubling to 1 s),
@@ -1092,6 +1123,23 @@ describe('the sweep\u{2019}s readings the table holds no case for (record §4.5 
     expect(await carryOutSweep(ctx, plan)).toEqual([])
     expect(snapshot(drive.at('updates/staging'))).toEqual(tree)
     expect(rec.calls.some((call) => call.startsWith('readdir updates/staging'))).toBe(false)
+  })
+
+  // Two valid staged updates: "the highest in F-4's order should a later writer have left two" (record §3.5 `staged`),
+  // so 1.10.0 over 1.9.0 (as text it is the lower one), in whichever order the drive lists them.
+  it.each([
+    ['1.9.0 first', ['1.9.0', '1.10.0']],
+    ['1.10.0 first', ['1.10.0', '1.9.0']]
+  ] as const)('two valid staged updates, listed %s: the staged update is 1.10.0, and neither is removed', async (_label, listed) => {
+    const drive = freshDrive()
+    for (const version of listed) plantStaged(drive, version, 'std')
+    const rec = recorded(drive)
+    const fs: StagingFileSystem = { ...rec.fs, readdir: async (path) => (drive.rel(path) === 'updates/staging' ? [...listed] : rec.fs.readdir(path)) }
+    const ctx = contextOf(drive, { ...rec, fs })
+    const plan = await planSweep(ctx, drive.at('updates'))
+    expect({ staged: plan.staged, notice: plan.notice, counts: plan.counts, proven: plan.stagedProven }).toEqual({ staged: { version: '1.10.0' }, notice: null, counts: NO_COUNTS, proven: true })
+    expect(await carryOutSweep(ctx, plan)).toEqual([])
+    expect(readdirSync(drive.at('updates/staging')).sort()).toEqual(['1.10.0', '1.9.0'])
   })
 
   // Which entry a name is (§4.5 "Links under updates/"): the one fold-equal entry, and that one only when an lstat of the
@@ -1597,6 +1645,40 @@ describe('the commit tests <v>/ again before it writes, leaves what it cannot pr
     }
   })
 
+  // A marker whose bytes are not known to be on the drive is no marker (record §4.5 "The commit": each fsynced, then
+  // renamed): staged.json must not appear after its fsync failed.
+  it('a marker\u{2019}s fsync that fails EIO refuses the commit: UPD-CANT-WRITE-DRIVE with that cause, staged.json never made', async () => {
+    const drive = freshDrive()
+    const rec = recorded(drive, [{ call: 'sync', when: (rel) => rel === 'updates/staging/1.1.0/staged.json.tmp', error: injected('EIO', 'fsync') }])
+    const { ctx, folders, file, files } = await untilCommit(drive, rec)
+    try {
+      expect(await commitStaged(ctx, folders, { envelope: file.envelope, files })).toEqual({ kind: 'refused', refusal: CANT_WRITE, cause: { code: 'EIO', syscall: 'fsync' }, link: null })
+    } finally {
+      await file.close()
+    }
+    expect(isAbsent(drive.at('updates/staging/1.1.0/staged.json'))).toBe(true)
+  })
+
+  // .incoming-<v>/ goes last (record §4.5 "The commit", which says nothing of a removal that fails). The rule for that is
+  // staging.ts commitStaged's: one that stays after its retries is left for the next start's sweep, the update is staged.
+  it('an .incoming-<v>/ that cannot be removed after the markers (EIO) is left and reported: the update is committed all the same', async () => {
+    const drive = freshDrive()
+    const incoming = 'updates/staging/.incoming-1.1.0'
+    const rec = recorded(drive, [{ call: 'rmdir', when: (rel) => rel === incoming, error: injected('EIO', 'rmdir') }])
+    const { ctx, folders, file, files } = await untilCommit(drive, rec)
+    try {
+      expect(await commitStaged(ctx, folders, { envelope: file.envelope, files })).toEqual({
+        kind: 'committed',
+        cleared: false,
+        incomingLeft: { link: false, unproven: false, cause: { code: 'EIO', syscall: 'rmdir' } }
+      })
+    } finally {
+      await file.close()
+    }
+    expect(readFileSync(drive.at('updates/staging/1.1.0/staged.json'), 'latin1')).toBe(ACCEPT_STD().after!.stagedJson)
+    expect(isAbsent(drive.at(incoming))).toBe(false)
+  })
+
   it('the commit\u{2019}s own listing of updates/staging/ that fails EIO refuses it with that cause, before anything is removed (review A A42)', async () => {
     let armed = false
     const drive = freshDrive()
@@ -1938,6 +2020,18 @@ describe('the discard\u{2019}s answers on a drive that is not as staging left it
     plantStaged(drive, '1.1.0', 'std')
     const rec = recorded(drive, [{ call: 'readdir', when: (rel) => rel === 'updates/staging', error: injected('EIO', 'scandir') }])
     expect(await discard(drive, rec)).toEqual({ kind: 'refused', refusal: CANT_WRITE, cause: { code: 'EIO', syscall: 'scandir' } })
+    expect(rec.writes).toEqual([])
+  })
+
+  // "Present" is an lstat that does not answer ENOENT, here and before the dialog, as in the sweep: an update that may be
+  // in progress is never pulled from under its helper because one stat failed.
+  it('a stat of updates/applying/ that fails EIO counts as present: UPD-IN-PROGRESS, nothing removed; the check before the dialog answers the same, without a probe', async () => {
+    const inProgress = { code: 'UPD-IN-PROGRESS', params: {} }
+    const drive = freshDrive()
+    plantStaged(drive, '1.1.0', 'std')
+    const rec = recorded(drive, [{ call: 'lstat', when: (rel) => rel === 'updates/applying', error: injected('EIO', 'lstat') }])
+    expect(await discard(drive, rec)).toEqual({ kind: 'refused', refusal: inProgress, cause: null })
+    expect(await checkDriveBeforeDialog(contextOf(drive, rec))).toEqual({ kind: 'refused', refusal: inProgress, cause: null, link: null })
     expect(rec.writes).toEqual([])
   })
 

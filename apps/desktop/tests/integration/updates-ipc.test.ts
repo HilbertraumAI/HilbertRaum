@@ -175,6 +175,7 @@ describe('registerUpdatesIpc: the channels F-14 lists, on the narrow context (T6
     expect(await call(IPC.updatesCancel)).toEqual(ANSWERS.cancel)
     expect(await call(IPC.updatesDiscardStaged, makeEvent(), { version: GOLDEN_VERSION })).toEqual(ANSWERS.discardStaged)
     expect(await call(IPC.updatesSupportDetails, makeEvent(), { reference: 'UPD-DRIVE-FULL' })).toEqual(ANSWERS.supportDetails)
+    expect(await call(IPC.updatesHandoff, makeEvent(), { action: 'restart', version: GOLDEN_VERSION })).toEqual(ANSWERS.handoff)
     expect(await call(IPC.updatesNotice, makeEvent(), { event: 'shown', code: 'UPD-AGE-REMINDER' })).toEqual(ANSWERS.notice)
     expect([...read].filter((key) => !NARROW.has(key))).toEqual([])
   })

@@ -1,0 +1,48 @@
+# P11b T11.6 round 5 walk part 7, 2027-01-02T03:10:46.7445280+01:00, 64-bit True
+# slot: FREE 2027-01-02T03:10:47.3762195+01:00 (0 grep filters left out)
+# other test runs: FREE (no other vitest or WSL process) 2027-01-02T03:10:47.6292932+01:00
+# env: HILBERTRAUM_UPDATE_WALK=1 HILBERTRAUM_UPDATE_WALK_AV_EXCEPTION=in HILBERTRAUM_UPDATE_WALK_FAT_PROBE=<papers>\p11b\T11.0b\kit\pc-d\fat-lock-probe.cmd HILBERTRAUM_UPDATE_WALK_LAST=8 HILBERTRAUM_UPDATE_WALK_MODEL=<test-drive>\models\chat\qwen3-4b-instruct-q4.gguf HILBERTRAUM_UPDATE_WALK_OLD_ENGINE=<test-drive>\runtime\llama.cpp\win HILBERTRAUM_UPDATE_WALK_PART=7 HILBERTRAUM_UPDATE_WALK_PULL=G:\HR-P11a\T11.8 HILBERTRAUM_UPDATE_WALK_RUN=6edf5cb47dde HILBERTRAUM_UPDATE_WALK_SPEECH=E:\HR-P11a\T11.8\sources HILBERTRAUM_UPDATE_WALK_TIMING_E=E:\HR-P11a\T11.8 HILBERTRAUM_UPDATE_WALK_USB_PORT=17 HILBERTRAUM_UPDATE_WALK_USB_SCRIPT=<papers>\p0\usb-port-speed.ps1 HILBERTRAUM_UPDATE_WALK_VHD=V:\HR-P11a\T11.8 HILBERTRAUM_UPDATE_WALK_ZIM=E:\HR-P11a\T11.8\sources\wikipedia_en_physics_mini_2026-07.zim
+# cwd <repo>\apps\desktop; HEAD b543a388; status:
+# filter: -t "(G0|R8):"
+# before: 52143063040 bytes free on E: (48,56 GB)
+# vitest output: <papers>\part7.txt.vitest.txt
+# after: 52143063040 bytes free on E: (48,56 GB)
+# exit 0 after 202 s, 2027-01-02T03:14:10.2845340+01:00
+# part 7 G0: passed at 2027-01-02T02:11:03.615Z
+# part 7 R8: passed at 2027-01-02T02:14:09.609Z
+
+ RUN  v4.1.12 <repo>/apps/desktop
+2027-01-02 02:10:53.059Z F8: the builds' commit b543a388ab7c9208dd329b8ce22329d26c548ed5, HEAD b543a388ab7c9208dd329b8ce22329d26c548ed5; changed since in apps/desktop/src, launchers, scripts/release, apps/desktop/electron-builder.yml, apps/desktop/package.json, package-lock.json: nothing; elsewhere: nothing
+2027-01-02 02:10:53.348Z row G0 begins
+2027-01-02 02:10:58.239Z HF: part 7 G0: the pull stick’s removal policy: disk 1 VendorC ProductCode USB Device: UserRemovalPolicy not set (the default)
+2027-01-02 02:11:01.705Z HF: part 7: HKLM:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2027-01-02 02:11:01.714Z HF: part 7: HKLM:\Software\WOW6432Node\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2027-01-02 02:11:01.739Z HF: part 7: HKCU:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: absent (no key)
+2027-01-02 02:11:01.805Z HF: part 7: cmd.exe file version: 10.0.26100.9818 (product 10.0.26100.9818)
+2027-01-02 02:11:01.815Z HF: part 7: OS: Windows 10 Pro, 26H2, build 26300.10253, AMD64
+2027-01-02 02:11:02.051Z HF: part 7: the walk process 40788 in a job: yes
+2027-01-02 02:11:02.056Z HF: part 7: the PowerShell server 40096's job (a child shares its parent's unless it broke away): in a job, limit flags 0x3c00 (kill on job close) (breakaway allowed) (silent breakaway)
+2027-01-02 02:11:03.613Z row G0 CLEAN: clean
+2027-01-02 02:11:03.614Z time - row G0: 10267 ms
+2027-01-02 02:11:03.618Z row R8 begins
+2027-01-02 02:12:34.307Z R8: the engine job 06db5fbb-6c04-4334-a15d-cd3bede4d91a: done
+2027-01-02 02:12:34.314Z R8: the network window closes (the engine install) after 10733 ms; the drive’s policy closed; the app’s switch off
+2027-01-02 02:12:34.337Z R8: runtime\llama.cpp after the setup: win\ (53 files, marker b12110)
+2027-01-02 02:12:35.819Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1481 ms
+2027-01-02 02:12:50.335Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1981 ms
+2027-01-02 02:13:03.533Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1311 ms
+2027-01-02 02:13:26.980Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1301 ms
+2027-01-02 02:13:44.625Z R8: runtime\llama.cpp after the start r8-next: win\ (53 files, marker b12110)
+2027-01-02 02:13:44.639Z R8: runtime\llama.cpp at the row’s end: win\ (53 files, marker b12110)
+2027-01-02 02:14:04.485Z R8: a model start (the row’s end): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":62507,"healthy":true,"message":"llama-server ready on 127.0.0.1:62507","startRequested":true,"backend":"; running, healthy on gpu after 19835 ms (llama-server ready on 127.0.0.1:62507)
+2027-01-02 02:14:07.232Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1730 ms
+2027-01-02 02:14:08.754Z HF: part 7 row R8 root P: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2027-01-02 02:14:09.607Z row R8 CLEAN: clean
+2027-01-02 02:14:09.608Z time - row R8: 185991 ms
+ ✓ tests/manual/update-walk.test.ts (117 tests | 115 skipped) 197467ms
+     ✓ G0: the guards, the pull stick and the host facts  10271ms
+     ✓ R8: two whole leftovers beside an incomplete install folder on the stick  185995ms
+ Test Files  1 passed (1)
+      Tests  2 passed | 115 skipped (117)
+   Start at  03:10:50
+   Duration  199.94s (transform 1.51s, setup 166ms, import 1.90s, tests 197.47s, environment 0ms)

@@ -698,6 +698,20 @@ describe('the write order of updates/applying/ (after-lock.json `writeOrder`)', 
     expect(q.calls.filter((c) => c.includes('updates/staging/'))).toEqual([])
   })
 
+  // A failed "Restart and update" takes off the folder it made, and only that one: an updates/applying/ that came to
+  // stand there meanwhile (this drive in another computer, a second app) is another update in progress.
+  it.each(OSES)('restart where updates/applying/ stands already (%s): its mkdir answers EEXIST, write-failed, no spawn, the folder as it was', async (os) => {
+    const drive = makeDrive()
+    buildDrive(drive, os, 'applying')
+    const before = filesOf(drive.at('updates/applying'))
+    const q = await quitWith(drive, { os, plan: RESTART() })
+    expect(q.spawns).toEqual([])
+    expect(q.lines).toEqual([WRITE_FAILED_LINE(os)])
+    expect(q.causes).toEqual([{ code: 'EEXIST', syscall: 'mkdir' }])
+    expect(filesOf(drive.at('updates/applying')), 'nothing written into it, nothing removed').toEqual(before)
+    expect(q.exits).toEqual([0])
+  })
+
   // §5.4 "`applying/` write order": a script over 1 MiB is read again from files/ and hashed while it is written.
   it.each<[string, boolean]>([
     ['its hash is its verified entry\u{2019}s: written', true],

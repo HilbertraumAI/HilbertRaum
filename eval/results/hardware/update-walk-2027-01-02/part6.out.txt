@@ -1,0 +1,615 @@
+# P11b T11.6 round 5 walk part 6, 2027-01-02T01:21:31.7767063+01:00, 64-bit True
+# slot: FREE 2027-01-02T01:21:32.4153917+01:00 (0 grep filters left out)
+# other test runs: FREE (no other vitest or WSL process) 2027-01-02T01:21:32.6709681+01:00
+# env: HILBERTRAUM_UPDATE_WALK=1 HILBERTRAUM_UPDATE_WALK_AV_EXCEPTION=in HILBERTRAUM_UPDATE_WALK_LAST=8 HILBERTRAUM_UPDATE_WALK_MODEL=<test-drive>\models\chat\qwen3-4b-instruct-q4.gguf HILBERTRAUM_UPDATE_WALK_OLD_ENGINE=<test-drive>\runtime\llama.cpp\win HILBERTRAUM_UPDATE_WALK_PART=6 HILBERTRAUM_UPDATE_WALK_RUN=6edf5cb47dde HILBERTRAUM_UPDATE_WALK_SPEECH=E:\HR-P11a\T11.8\sources HILBERTRAUM_UPDATE_WALK_TIMING_E=E:\HR-P11a\T11.8 HILBERTRAUM_UPDATE_WALK_ZIM=E:\HR-P11a\T11.8\sources\wikipedia_en_physics_mini_2026-07.zim
+# cwd <repo>\apps\desktop; HEAD b543a388; status:
+# before: 52143063040 bytes free on E: (48,56 GB)
+# vitest output: <papers>\part6.txt.vitest.txt
+# after: 52143063040 bytes free on E: (48,56 GB)
+# exit 0 after 5653 s, 2027-01-02T02:55:45.8133548+01:00
+# part 6 G0: passed at 2027-01-02T00:21:43.894Z
+# part 6 RM-1a: passed at 2027-01-02T00:23:49.926Z
+# part 6 RM-1b: passed at 2027-01-02T00:26:15.284Z
+# part 6 RM-1c: passed at 2027-01-02T00:28:45.403Z
+# part 6 RM-1d: passed at 2027-01-02T00:31:12.450Z
+# part 6 R1: passed at 2027-01-02T00:33:39.557Z
+# part 6 D-1: passed at 2027-01-02T00:36:02.561Z
+# part 6 R6: passed at 2027-01-02T00:49:32.591Z
+# part 6 RM-2a: passed at 2027-01-02T00:51:38.679Z
+# part 6 RM-2b: passed at 2027-01-02T00:54:01.088Z
+# part 6 RM-2c: passed at 2027-01-02T00:56:57.547Z
+# part 6 RM-2d: passed at 2027-01-02T00:59:19.769Z
+# part 6 RM-2e: passed at 2027-01-02T01:01:19.781Z
+# part 6 RM-3a: passed at 2027-01-02T01:03:55.513Z
+# part 6 RM-3b: passed at 2027-01-02T01:06:21.410Z
+# part 6 R4: passed at 2027-01-02T01:08:10.956Z
+# part 6 D61-1: passed at 2027-01-02T01:09:48.557Z
+# part 6 D61-2: passed at 2027-01-02T01:13:44.688Z
+# part 6 D61-3: passed at 2027-01-02T01:15:33.362Z
+# part 6 D61-4: passed at 2027-01-02T01:17:35.909Z
+# part 6 D61-16: passed at 2027-01-02T01:20:09.196Z
+# part 6 D61-9: passed at 2027-01-02T01:22:31.445Z
+# part 6 PF-HOLD: passed at 2027-01-02T01:28:49.896Z
+# part 6 PF-NEW: passed at 2027-01-02T01:33:45.297Z
+# part 6 PF-NOTICE: passed at 2027-01-02T01:38:04.456Z
+# part 6 PF-KILL: passed at 2027-01-02T01:42:57.992Z
+# part 6 PF-AV: passed at 2027-01-02T01:52:00.250Z
+# part 6 PF-CASE: passed at 2027-01-02T01:55:43.127Z
+# part 6 R3: passed at 2027-01-02T01:55:45.094Z
+
+ RUN  v4.1.12 <repo>/apps/desktop
+2027-01-02 00:21:37.881Z F8: the builds' commit b543a388ab7c9208dd329b8ce22329d26c548ed5, HEAD b543a388ab7c9208dd329b8ce22329d26c548ed5; changed since in apps/desktop/src, launchers, scripts/release, apps/desktop/electron-builder.yml, apps/desktop/package.json, package-lock.json: nothing; elsewhere: nothing
+2027-01-02 00:21:38.174Z row G0 begins
+2027-01-02 00:21:41.996Z HF: part 6: HKLM:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2027-01-02 00:21:42.004Z HF: part 6: HKLM:\Software\WOW6432Node\Microsoft\Command Processor LockBatchFilesWhenInUse: 0
+2027-01-02 00:21:42.028Z HF: part 6: HKCU:\Software\Microsoft\Command Processor LockBatchFilesWhenInUse: absent (no key)
+2027-01-02 00:21:42.053Z HF: part 6: cmd.exe file version: 10.0.26100.9818 (product 10.0.26100.9818)
+2027-01-02 00:21:42.063Z HF: part 6: OS: Windows 10 Pro, 26H2, build 26300.10253, AMD64
+2027-01-02 00:21:42.312Z HF: part 6: the walk process 17812 in a job: yes
+2027-01-02 00:21:42.318Z HF: part 6: the PowerShell server 43736's job (a child shares its parent's unless it broke away): in a job, limit flags 0x3c00 (kill on job close) (breakaway allowed) (silent breakaway)
+2027-01-02 00:21:43.892Z row G0 CLEAN: clean
+2027-01-02 00:21:43.893Z time - row G0: 5721 ms
+2027-01-02 00:21:43.897Z row RM-1a begins
+2027-01-02 00:22:57.890Z RM-1a: runtime\llama.cpp after the setup: win\ (53 files, marker b9849)
+2027-01-02 00:23:13.453Z RM-1a: the network window closes (1a try 1) after 8737 ms; the drive’s policy closed; the app’s switch not read as off (null; the app ended)
+2027-01-02 00:23:13.466Z RM-1a: runtime\llama.cpp after the moment 1a (1a-try1): win\ (53 files, marker b9849); win.new\ (13 files, no marker); win@b99999\ (53 files, marker b9849); win@b99999.new\ (18 files, no marker)
+2027-01-02 00:23:13.467Z RM-1a: 1a (1a-try1): the layout win whole b9849, win.new unmarked, win.old absent: the moment is reached
+2027-01-02 00:23:28.677Z RM-1a: 1a (1a-try1): after the next start win whole b9849, win.new absent, win.old absent (expected b9849)
+2027-01-02 00:23:29.078Z RM-1a: runtime\llama.cpp at the row’s end: win\ (53 files, marker b9849); win@b99999\ (53 files, marker b9849); win@b99999.new\ (18 files, no marker)
+2027-01-02 00:23:45.362Z RM-1a: a model start (the older engine at the row’s end (to health only)): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":60841,"healthy":true,"message":"llama-server ready on 127.0.0.1:60841","startRequested":true,"backend":"; running, healthy on gpu after 16281 ms (llama-server ready on 12 […]
+2027-01-02 00:23:47.133Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1758 ms
+2027-01-02 00:23:48.731Z HF: part 6 row RM-1a root TE: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2027-01-02 00:23:49.924Z row RM-1a CLEAN: clean
+2027-01-02 00:23:49.925Z time - row RM-1a: 126029 ms
+2027-01-02 00:23:49.929Z row RM-1b begins
+2027-01-02 00:25:00.525Z RM-1b: the engine job b158da20-4d83-4b3f-afab-59fe340aaec6: done
+2027-01-02 00:25:00.580Z RM-1b: the network window closes (the engine install) after 10762 ms; the drive’s policy closed; the app’s switch off
+2027-01-02 00:25:00.599Z RM-1b: runtime\llama.cpp after the setup: win\ (53 files, marker b12110)
+2027-01-02 00:25:02.158Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1558 ms
+2027-01-02 00:25:31.711Z RM-1b: a model start (the stand-in’s verdict): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":null,"healthy":true,"message":"Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096)","startRequested":; running, healthy on mock after 12606 ms (Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096))
+2027-01-02 00:25:42.255Z RM-1b: the network window closes (1b try 1) after 9780 ms; the drive’s policy closed; the app’s switch not read as off (null; the app ended)
+2027-01-02 00:25:42.289Z RM-1b: runtime\llama.cpp after the moment 1b (1b-try1): win\ (53 files, marker b12110); win.new\ (53 files, marker b12110); win@b99999\ (53 files, marker b12110); win@b99999.new\ (18 files, no marker)
+2027-01-02 00:25:42.289Z RM-1b: 1b (1b-try1): the layout win whole b12110, win.new whole b12110, win.old absent: the moment is reached
+2027-01-02 00:25:56.106Z RM-1b: 1b (1b-try1): after the next start win whole b12110, win.new absent, win.old absent (expected b12110)
+2027-01-02 00:25:56.510Z RM-1b: runtime\llama.cpp at the row’s end: win\ (53 files, marker b12110); win@b99999\ (53 files, marker b12110); win@b99999.new\ (18 files, no marker)
+2027-01-02 00:26:08.604Z RM-1b: a model start (the row’s end): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":63065,"healthy":true,"message":"llama-server ready on 127.0.0.1:63065","startRequested":true,"backend":"; running, healthy on gpu after 12091 ms (llama-server ready on 127.0.0.1:63065)
+2027-01-02 00:26:09.590Z time TE a model start and one answer (the row’s end): 13079 ms
+2027-01-02 00:26:11.611Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 2009 ms
+2027-01-02 00:26:13.159Z HF: part 6 row RM-1b root TE: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2027-01-02 00:26:15.282Z row RM-1b CLEAN: clean
+2027-01-02 00:26:15.283Z time - row RM-1b: 145356 ms
+2027-01-02 00:26:15.286Z row RM-1c begins
+2027-01-02 00:27:28.126Z RM-1c: the engine job 0f8f2649-53c2-48ed-9190-99ddf7bb585a: done
+2027-01-02 00:27:28.148Z RM-1c: the network window closes (the engine install) after 10262 ms; the drive’s policy closed; the app’s switch off
+2027-01-02 00:27:28.170Z RM-1c: runtime\llama.cpp after the setup: win\ (53 files, marker b12110)
+2027-01-02 00:27:29.687Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1516 ms
+2027-01-02 00:27:58.863Z RM-1c: a model start (the stand-in’s verdict): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":null,"healthy":true,"message":"Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096)","startRequested":; running, healthy on mock after 12931 ms (Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096))
+2027-01-02 00:28:11.966Z RM-1c: the network window closes (1c try 1) after 12407 ms; the drive’s policy closed; the app’s switch not read as off (null; the app ended)
+2027-01-02 00:28:12.019Z RM-1c: runtime\llama.cpp after the moment 1c (1c-try1): win.new\ (53 files, marker b12110); win.old\ (53 files, marker b12110); win@b99999\ (53 files, marker b12110); win@b99999.new\ (18 files, no marker)
+2027-01-02 00:28:12.020Z RM-1c: 1c (1c-try1): the layout win absent, win.new whole b12110, win.old whole b12110: the moment is reached
+2027-01-02 00:28:26.798Z RM-1c: 1c (1c-try1): after the next start win whole b12110, win.new absent, win.old absent (expected b12110)
+2027-01-02 00:28:27.225Z RM-1c: runtime\llama.cpp at the row’s end: win\ (53 files, marker b12110); win@b99999\ (53 files, marker b12110); win@b99999.new\ (18 files, no marker)
+2027-01-02 00:28:39.237Z RM-1c: a model start (the row’s end): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":53716,"healthy":true,"message":"llama-server ready on 127.0.0.1:53716","startRequested":true,"backend":"; running, healthy on gpu after 12009 ms (llama-server ready on 127.0.0.1:53716)
+2027-01-02 00:28:40.276Z time TE a model start and one answer (the row’s end): 13049 ms
+2027-01-02 00:28:42.304Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 2016 ms
+2027-01-02 00:28:43.867Z HF: part 6 row RM-1c root TE: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2027-01-02 00:28:45.401Z row RM-1c CLEAN: clean
+2027-01-02 00:28:45.402Z time - row RM-1c: 150117 ms
+2027-01-02 00:28:45.405Z row RM-1d begins
+2027-01-02 00:29:51.718Z RM-1d: the engine job bc22f026-641c-48e1-bc7d-c6d7e99c73ec: done
+2027-01-02 00:29:51.730Z RM-1d: the network window closes (the engine install) after 10533 ms; the drive’s policy closed; the app’s switch off
+2027-01-02 00:29:51.754Z RM-1d: runtime\llama.cpp after the setup: win\ (53 files, marker b12110)
+2027-01-02 00:29:53.496Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1740 ms
+2027-01-02 00:30:10.565Z RM-1d: 1d-carry: not on this computer’s engine plan (no cpu\ net): no carry to strike at, not walked
+2027-01-02 00:30:23.654Z RM-1d: a model start (the stand-in’s verdict): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":null,"healthy":true,"message":"Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096)","startRequested":; running, healthy on mock after 13022 ms (Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096))
+2027-01-02 00:30:38.803Z RM-1d: the network window closes (1d-old try 1) after 14335 ms; the drive’s policy closed; the app’s switch not read as off (null; the app ended)
+2027-01-02 00:30:38.850Z RM-1d: runtime\llama.cpp after the moment 1d-old (1d-old-try1): win\ (53 files, marker b12110); win.old\ (1 files, no marker); win@b99999\ (53 files, marker b12110); win@b99999.new\ (18 files, no marker)
+2027-01-02 00:30:38.850Z RM-1d: 1d-old (1d-old-try1): the layout win whole b12110, win.new absent, win.old unmarked: the moment is reached
+2027-01-02 00:30:53.668Z RM-1d: 1d-old (1d-old-try1): after the next start win whole b12110, win.new absent, win.old absent (expected b12110)
+2027-01-02 00:30:54.102Z RM-1d: runtime\llama.cpp at the row’s end: win\ (53 files, marker b12110); win@b99999\ (53 files, marker b12110); win@b99999.new\ (18 files, no marker)
+2027-01-02 00:31:06.164Z RM-1d: a model start (the row’s end): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":58616,"healthy":true,"message":"llama-server ready on 127.0.0.1:58616","startRequested":true,"backend":"; running, healthy on gpu after 12059 ms (llama-server ready on 127.0.0.1:58616)
+2027-01-02 00:31:07.200Z time TE a model start and one answer (the row’s end): 13097 ms
+2027-01-02 00:31:09.245Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 2032 ms
+2027-01-02 00:31:10.840Z HF: part 6 row RM-1d root TE: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2027-01-02 00:31:12.448Z row RM-1d CLEAN: clean
+2027-01-02 00:31:12.450Z time - row RM-1d: 147045 ms
+2027-01-02 00:31:12.453Z row R1 begins
+2027-01-02 00:32:20.488Z R1: the engine job c40118da-00d5-46c4-ab9e-ec38a3776927: done
+2027-01-02 00:32:20.509Z R1: the network window closes (the engine install) after 11644 ms; the drive’s policy closed; the app’s switch off
+2027-01-02 00:32:20.540Z R1: runtime\llama.cpp after the setup: win\ (53 files, marker b12110)
+2027-01-02 00:32:22.494Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1953 ms
+2027-01-02 00:32:43.651Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1516 ms
+2027-01-02 00:33:02.696Z R1: runtime\llama.cpp after the moment 1c (recovery-try1): win\ (53 files, marker b12110); win.old\ (1 files, no marker); win@b99999\ (53 files, marker b12110); win@b99999.new\ (18 files, no marker)
+2027-01-02 00:33:02.697Z R1: 1c (recovery-try1): the layout win whole b12110, win.new absent, win.old unmarked: the moment is reached
+2027-01-02 00:33:16.691Z R1: 1c (recovery-try1): after the next start win whole b12110, win.new absent, win.old absent (expected b12110)
+2027-01-02 00:33:17.163Z R1: runtime\llama.cpp at the row’s end: win\ (53 files, marker b12110); win@b99999\ (53 files, marker b12110); win@b99999.new\ (18 files, no marker)
+2027-01-02 00:33:33.099Z R1: a model start (the row’s end): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":50707,"healthy":true,"message":"llama-server ready on 127.0.0.1:50707","startRequested":true,"backend":"; running, healthy on gpu after 15933 ms (llama-server ready on 127.0.0.1:50707)
+2027-01-02 00:33:34.117Z time TE a model start and one answer (the row’s end): 16952 ms
+2027-01-02 00:33:36.244Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 2114 ms
+2027-01-02 00:33:37.850Z HF: part 6 row R1 root TE: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2027-01-02 00:33:39.554Z row R1 CLEAN: clean
+2027-01-02 00:33:39.556Z time - row R1: 147103 ms
+2027-01-02 00:33:39.559Z row D-1 begins
+2027-01-02 00:34:51.763Z D-1: the engine job 6148822d-ff87-44fe-ba14-20827220c49f: done
+2027-01-02 00:34:51.783Z D-1: the network window closes (the engine install) after 10609 ms; the drive’s policy closed; the app’s switch off
+2027-01-02 00:34:51.817Z D-1: runtime\llama.cpp after the setup: win\ (53 files, marker b12110)
+2027-01-02 00:34:53.621Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1803 ms
+2027-01-02 00:35:24.099Z D-1: a model start (the stand-in’s verdict): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":null,"healthy":true,"message":"Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096)","startRequested":; running, healthy on mock after 13067 ms (Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096))
+2027-01-02 00:35:29.072Z D-1: the network window closes (download try 1) after 4176 ms; the drive’s policy closed; the app’s switch not read as off (null; the app ended)
+2027-01-02 00:35:29.121Z D-1: runtime\llama.cpp after the moment download (download-try1): win\ (54 files, marker b12110); win@b99999\ (53 files, marker b12110); win@b99999.new\ (18 files, no marker)
+2027-01-02 00:35:29.122Z D-1: download (download-try1): the layout win whole b12110, win.new absent, win.old absent; in win\: llama-b12110-bin-win-vulkan-x64.zip: the moment is reached
+2027-01-02 00:35:43.562Z D-1: download (download-try1): after the next start win whole b12110, win.new absent, win.old absent (expected b12110)
+2027-01-02 00:35:44.008Z D-1: runtime\llama.cpp at the row’s end: win\ (54 files, marker b12110); win@b99999\ (53 files, marker b12110); win@b99999.new\ (18 files, no marker)
+2027-01-02 00:35:55.985Z D-1: a model start (the row’s end): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":54189,"healthy":true,"message":"llama-server ready on 127.0.0.1:54189","startRequested":true,"backend":"; running, healthy on gpu after 11973 ms (llama-server ready on 127.0.0.1:54189)
+2027-01-02 00:35:57.005Z time TE a model start and one answer (the row’s end): 12995 ms
+2027-01-02 00:35:59.279Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 2262 ms
+2027-01-02 00:36:00.866Z HF: part 6 row D-1 root TE: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2027-01-02 00:36:02.558Z row D-1 CLEAN: clean
+2027-01-02 00:36:02.559Z time - row D-1: 143001 ms
+2027-01-02 00:36:02.563Z row R6 begins
+2027-01-02 00:37:15.811Z R6: the engine job fbe2122b-74fa-4153-885b-070fc6b5ab16: done
+2027-01-02 00:37:15.825Z R6: the network window closes (the engine install) after 11398 ms; the drive’s policy closed; the app’s switch off
+2027-01-02 00:37:15.865Z R6: runtime\llama.cpp after the setup: win\ (53 files, marker b12110)
+2027-01-02 00:37:17.690Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1824 ms
+2027-01-02 00:37:44.468Z R6: a model start (the stand-in’s verdict): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":null,"healthy":true,"message":"Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096)","startRequested":; running, healthy on mock after 13023 ms (Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096))
+2027-01-02 00:49:11.185Z R6: the engine job fd1a98cb-f639-4c09-aae4-19431b94d692: failed (There is not enough free space on this drive: the engine needs 110.8 MB once unpacked, and 16.6 MB is free. Free up space on the drive, then try again.)
+2027-01-02 00:49:11.197Z R6: the network window closes (R6: room for the downloads only) after 4497 ms; the drive’s policy closed; the app’s switch off
+2027-01-02 00:49:11.199Z R6: R6: refused, the figures: failed: There is not enough free space on this drive: the engine needs 110.8 MB once unpacked, and 16.6 MB is free. Free up space on the drive, then try again.
+2027-01-02 00:49:14.043Z R6: the engine job be4bcde2-b8b1-4322-90ac-c7f0b2dbde8a: failed (There is not enough free space on this drive: the engine needs 110.8 MB once unpacked, and 106.5 MB is free. Free up space on the drive, then try again.)
+2027-01-02 00:49:14.053Z R6: the network window closes (R6: just below) after 2577 ms; the drive’s policy closed; the app’s switch off
+2027-01-02 00:49:14.054Z R6: R6: just below: refused: failed: There is not enough free space on this drive: the engine needs 110.8 MB once unpacked, and 106.5 MB is free. Free up space on the drive, then try again.
+2027-01-02 00:49:22.286Z R6: the engine job c2474a29-2036-4218-bc43-cc1f7777d918: done
+2027-01-02 00:49:22.319Z R6: the network window closes (R6: just above) after 7985 ms; the drive’s policy closed; the app’s switch off
+2027-01-02 00:49:22.680Z R6: runtime\llama.cpp at the row’s end: win\ (53 files, marker b12110); win.old (? bytes)
+2027-01-02 00:49:26.538Z R6: a model start (the row’s end): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":62858,"healthy":true,"message":"llama-server ready on 127.0.0.1:62858","startRequested":true,"backend":"; running, healthy on gpu after 3855 ms (llama-server ready on 127.0.0.1:62858)
+2027-01-02 00:49:27.552Z time TE a model start and one answer (the row’s end): 4871 ms
+2027-01-02 00:49:29.633Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 2067 ms
+2027-01-02 00:49:31.220Z HF: part 6 row R6 root TE: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2027-01-02 00:49:32.589Z row R6 CLEAN: clean
+2027-01-02 00:49:32.590Z time - row R6: 810028 ms
+2027-01-02 00:49:32.594Z row RM-2a begins
+2027-01-02 00:50:38.179Z RM-2a: the engine job 7183efed-815b-4e8c-a15f-4bf58144eb63: done
+2027-01-02 00:50:38.192Z RM-2a: the network window closes (the engine install) after 11194 ms; the drive’s policy closed; the app’s switch off
+2027-01-02 00:50:38.242Z RM-2a: runtime\llama.cpp after the setup: win\ (53 files, marker b12110)
+2027-01-02 00:50:39.825Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1581 ms
+2027-01-02 00:51:06.942Z RM-2a: a model start (the stand-in’s verdict): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":null,"healthy":true,"message":"Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096)","startRequested":; running, healthy on mock after 13061 ms (Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096))
+2027-01-02 00:51:15.243Z RM-2a: the engine job fcefc004-055c-4261-9e83-cdca87861333: failed (The AI engine downloaded but could not be unpacked. Please try again.)
+2027-01-02 00:51:15.269Z RM-2a: the network window closes (RM-2a’s job) after 7575 ms; the drive’s policy closed; the app’s switch off
+2027-01-02 00:51:17.255Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1474 ms
+2027-01-02 00:51:29.825Z RM-2a: runtime\llama.cpp at the row’s end: win\ (53 files, marker b12110)
+2027-01-02 00:51:33.275Z RM-2a: a model start (the row’s end): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":61558,"healthy":true,"message":"llama-server ready on 127.0.0.1:61558","startRequested":true,"backend":"; running, healthy on gpu after 3447 ms (llama-server ready on 127.0.0.1:61558)
+2027-01-02 00:51:34.317Z time TE a model start and one answer (the row’s end): 4491 ms
+2027-01-02 00:51:36.088Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1766 ms
+2027-01-02 00:51:37.646Z HF: part 6 row RM-2a root TE: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2027-01-02 00:51:38.677Z row RM-2a CLEAN: clean
+2027-01-02 00:51:38.678Z time - row RM-2a: 126085 ms
+2027-01-02 00:51:38.681Z row RM-2b begins
+2027-01-02 00:52:45.438Z RM-2b: the engine job 96a63166-7f5d-4278-b31a-88c3116e0402: done
+2027-01-02 00:52:45.452Z RM-2b: the network window closes (the engine install) after 10160 ms; the drive’s policy closed; the app’s switch off
+2027-01-02 00:52:45.476Z RM-2b: runtime\llama.cpp after the setup: win\ (53 files, marker b12110)
+2027-01-02 00:52:46.971Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1494 ms
+2027-01-02 00:53:13.996Z RM-2b: a model start (the stand-in’s verdict): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":null,"healthy":true,"message":"Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096)","startRequested":; running, healthy on mock after 12943 ms (Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096))
+2027-01-02 00:53:36.110Z RM-2b: the engine job 29660553-9a32-40e7-9d8b-606aab760723: failed (The engine could not be replaced because another program is using one of its files (an antivirus scan, for example). Please try again in a minute.)
+2027-01-02 00:53:36.129Z RM-2b: the network window closes (RM-2b’s job) after 20814 ms; the drive’s policy closed; the app’s switch off
+2027-01-02 00:53:36.132Z RM-2b: RM-2b: the swap refused a held file: failed: The engine could not be replaced because another program is using one of its files (an antivirus scan, for example). Please try again in a minute.
+2027-01-02 00:53:38.191Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1498 ms
+2027-01-02 00:53:51.467Z RM-2b: runtime\llama.cpp after the start rm2b-next: win\ (53 files, marker b12110)
+2027-01-02 00:53:51.492Z RM-2b: runtime\llama.cpp at the row’s end: win\ (53 files, marker b12110)
+2027-01-02 00:53:54.833Z RM-2b: a model start (the row’s end): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":55833,"healthy":true,"message":"llama-server ready on 127.0.0.1:55833","startRequested":true,"backend":"; running, healthy on gpu after 3229 ms (llama-server ready on 127.0.0.1:55833)
+2027-01-02 00:53:55.888Z time TE a model start and one answer (the row’s end): 4392 ms
+2027-01-02 00:53:57.936Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 2043 ms
+2027-01-02 00:53:59.497Z HF: part 6 row RM-2b root TE: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2027-01-02 00:54:01.086Z row RM-2b CLEAN: clean
+2027-01-02 00:54:01.088Z time - row RM-2b: 142407 ms
+2027-01-02 00:54:01.090Z row RM-2c begins
+2027-01-02 00:55:13.072Z RM-2c: the engine job 9fcaff4d-481a-4325-93c0-c114a8fa9df6: done
+2027-01-02 00:55:13.085Z RM-2c: the network window closes (the engine install) after 9184 ms; the drive’s policy closed; the app’s switch off
+2027-01-02 00:55:13.111Z RM-2c: runtime\llama.cpp after the setup: win\ (53 files, marker b12110)
+2027-01-02 00:55:14.609Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1497 ms
+2027-01-02 00:55:29.544Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1555 ms
+2027-01-02 00:55:45.861Z RM-2c: runtime\llama.cpp after the held start (win.new): win\ (53 files, marker b12110); win.new\ (53 files, marker b12110)
+2027-01-02 00:55:47.417Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1487 ms
+2027-01-02 00:56:01.064Z RM-2c: runtime\llama.cpp after the start rm2c-win.new-heal: win\ (53 files, marker b12110)
+2027-01-02 00:56:02.601Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1515 ms
+2027-01-02 00:56:19.575Z RM-2c: runtime\llama.cpp after the held start (both): win.new\ (53 files, marker b12110); win.old\ (53 files, marker b12110)
+2027-01-02 00:56:21.219Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1509 ms
+2027-01-02 00:56:35.068Z RM-2c: runtime\llama.cpp after the start rm2c-both-heal: win\ (53 files, marker b12110)
+2027-01-02 00:56:35.092Z RM-2c: runtime\llama.cpp at the row’s end: win\ (53 files, marker b12110)
+2027-01-02 00:56:51.373Z RM-2c: a model start (the row’s end): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":64994,"healthy":true,"message":"llama-server ready on 127.0.0.1:64994","startRequested":true,"backend":"; running, healthy on gpu after 16278 ms (llama-server ready on 127.0.0.1:64994)
+2027-01-02 00:56:52.383Z time TE a model start and one answer (the row’s end): 17289 ms
+2027-01-02 00:56:54.399Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 2003 ms
+2027-01-02 00:56:55.948Z HF: part 6 row RM-2c root TE: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2027-01-02 00:56:57.545Z row RM-2c CLEAN: clean
+2027-01-02 00:56:57.547Z time - row RM-2c: 176457 ms
+2027-01-02 00:56:57.549Z row RM-2d begins
+2027-01-02 00:58:10.555Z RM-2d: the engine job 5529b057-98e1-42b6-8382-cedace9bc217: done
+2027-01-02 00:58:10.569Z RM-2d: the network window closes (the engine install) after 10948 ms; the drive’s policy closed; the app’s switch off
+2027-01-02 00:58:10.602Z RM-2d: runtime\llama.cpp after the setup: win\ (53 files, marker b12110)
+2027-01-02 00:58:12.117Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1513 ms
+2027-01-02 00:58:27.364Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1518 ms
+2027-01-02 00:58:44.411Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1533 ms
+2027-01-02 00:58:58.138Z RM-2d: runtime\llama.cpp after the start rm2d-next: win\ (53 files, marker b12110)
+2027-01-02 00:58:58.175Z RM-2d: runtime\llama.cpp at the row’s end: win\ (53 files, marker b12110)
+2027-01-02 00:59:14.090Z RM-2d: a model start (the row’s end): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":58704,"healthy":true,"message":"llama-server ready on 127.0.0.1:58704","startRequested":true,"backend":"; running, healthy on gpu after 15911 ms (llama-server ready on 127.0.0.1:58704)
+2027-01-02 00:59:15.115Z time TE a model start and one answer (the row’s end): 16938 ms
+2027-01-02 00:59:17.171Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 2051 ms
+2027-01-02 00:59:18.729Z HF: part 6 row RM-2d root TE: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2027-01-02 00:59:19.767Z row RM-2d CLEAN: clean
+2027-01-02 00:59:19.768Z time - row RM-2d: 142220 ms
+2027-01-02 00:59:19.772Z row RM-2e begins
+2027-01-02 01:00:29.009Z RM-2e: the engine job a778346b-07dd-4432-9db3-cc6237936813: done
+2027-01-02 01:00:29.024Z RM-2e: the network window closes (the engine install) after 10855 ms; the drive’s policy closed; the app’s switch off
+2027-01-02 01:00:29.099Z RM-2e: runtime\llama.cpp after the setup: win\ (53 files, marker b12110)
+2027-01-02 01:00:30.914Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1814 ms
+2027-01-02 01:00:57.729Z RM-2e: a model start (RM-2e): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":null,"healthy":true,"message":"Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096)","startRequested":; running, healthy on mock after 12995 ms (Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096))
+2027-01-02 01:01:10.196Z RM-2e: the network window closes (RM-2e’s reinstall from the screen) after 11289 ms; the drive’s policy closed; the app’s switch off
+2027-01-02 01:01:10.198Z time TE the reinstall from the screen, to its notice: 11300 ms
+2027-01-02 01:01:10.223Z RM-2e: runtime\llama.cpp at the row’s end: win\ (53 files, marker b12110)
+2027-01-02 01:01:14.035Z RM-2e: a model start (the row’s end): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":59365,"healthy":true,"message":"llama-server ready on 127.0.0.1:59365","startRequested":true,"backend":"; running, healthy on gpu after 3810 ms (llama-server ready on 127.0.0.1:59365)
+2027-01-02 01:01:15.067Z time TE a model start and one answer (the row’s end): 4843 ms
+2027-01-02 01:01:17.093Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 2013 ms
+2027-01-02 01:01:18.607Z HF: part 6 row RM-2e root TE: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2027-01-02 01:01:19.778Z row RM-2e CLEAN: clean
+2027-01-02 01:01:19.780Z time - row RM-2e: 120010 ms
+2027-01-02 01:01:19.783Z row RM-3a begins
+2027-01-02 01:02:25.249Z RM-3a: the engine job 428563b2-34c2-4406-897d-4eaff1089ff3: done
+2027-01-02 01:02:25.263Z RM-3a: the network window closes (the engine install) after 8749 ms; the drive’s policy closed; the app’s switch off
+2027-01-02 01:02:25.296Z RM-3a: runtime\llama.cpp after the setup: win\ (53 files, marker b12110)
+2027-01-02 01:02:26.810Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1514 ms
+2027-01-02 01:02:53.593Z RM-3a: a model start (the stand-in’s verdict): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":null,"healthy":true,"message":"Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096)","startRequested":; running, healthy on mock after 13078 ms (Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096))
+2027-01-02 01:03:29.478Z RM-3a: the engine job 780d4555-17fe-4558-9479-3f514e4fdec1: failed (The engine could not be replaced because another program is using one of its files (an antivirus scan, for example). Please try again in a minute.)
+2027-01-02 01:03:29.498Z RM-3a: the network window closes (RM-3a’s job) after 28780 ms; the drive’s policy closed; the app’s switch off
+2027-01-02 01:03:32.308Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1772 ms
+2027-01-02 01:03:46.164Z RM-3a: runtime\llama.cpp after the start rm3a-next: win\ (53 files, marker b12110)
+2027-01-02 01:03:46.196Z RM-3a: runtime\llama.cpp at the row’s end: win\ (53 files, marker b12110)
+2027-01-02 01:03:49.702Z RM-3a: a model start (the row’s end): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":63091,"healthy":true,"message":"llama-server ready on 127.0.0.1:63091","startRequested":true,"backend":"; running, healthy on gpu after 3502 ms (llama-server ready on 127.0.0.1:63091)
+2027-01-02 01:03:50.758Z time TE a model start and one answer (the row’s end): 4560 ms
+2027-01-02 01:03:52.836Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 2072 ms
+2027-01-02 01:03:54.402Z HF: part 6 row RM-3a root TE: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2027-01-02 01:03:55.511Z row RM-3a CLEAN: clean
+2027-01-02 01:03:55.512Z time - row RM-3a: 155731 ms
+2027-01-02 01:03:55.516Z row RM-3b begins
+2027-01-02 01:05:06.524Z RM-3b: the engine job 51f2a018-a957-40b4-ba57-daa0b67afbf4: done
+2027-01-02 01:05:06.539Z RM-3b: the network window closes (the engine install) after 10536 ms; the drive’s policy closed; the app’s switch off
+2027-01-02 01:05:06.572Z RM-3b: runtime\llama.cpp after the setup: win\ (53 files, marker b12110)
+2027-01-02 01:05:08.356Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1783 ms
+2027-01-02 01:05:23.924Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1557 ms
+2027-01-02 01:05:48.270Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1754 ms
+2027-01-02 01:06:03.098Z RM-3b: runtime\llama.cpp after the start rm3b-next: win\ (53 files, marker b12110)
+2027-01-02 01:06:03.118Z RM-3b: runtime\llama.cpp at the row’s end: win\ (53 files, marker b12110)
+2027-01-02 01:06:14.864Z RM-3b: a model start (the row’s end): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":64645,"healthy":true,"message":"llama-server ready on 127.0.0.1:64645","startRequested":true,"backend":"; running, healthy on gpu after 11743 ms (llama-server ready on 127.0.0.1:64645)
+2027-01-02 01:06:15.901Z time TE a model start and one answer (the row’s end): 12781 ms
+2027-01-02 01:06:18.169Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 2256 ms
+2027-01-02 01:06:19.711Z HF: part 6 row RM-3b root TE: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2027-01-02 01:06:21.407Z row RM-3b CLEAN: clean
+2027-01-02 01:06:21.409Z time - row RM-3b: 145895 ms
+2027-01-02 01:06:21.411Z row R4 begins
+2027-01-02 01:07:33.603Z R4: the engine job 1e8051e9-e666-48d3-814c-e815bfef5178: done
+2027-01-02 01:07:33.617Z R4: the network window closes (the engine install) after 10284 ms; the drive’s policy closed; the app’s switch off
+2027-01-02 01:07:33.660Z R4: runtime\llama.cpp after the setup: win\ (53 files, marker b12110)
+2027-01-02 01:07:35.454Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1793 ms
+2027-01-02 01:07:49.182Z R4: R4 (a) and (b): not on this computer’s engine plan (no cpu\ net): the model never runs on the engine while the verdict stands
+2027-01-02 01:07:49.200Z R4: runtime\llama.cpp at the row’s end: win\ (53 files, marker b12110)
+2027-01-02 01:08:04.986Z R4: a model start (the row’s end): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":53336,"healthy":true,"message":"llama-server ready on 127.0.0.1:53336","startRequested":true,"backend":"; running, healthy on gpu after 15783 ms (llama-server ready on 127.0.0.1:53336)
+2027-01-02 01:08:06.009Z time TE a model start and one answer (the row’s end): 16807 ms
+2027-01-02 01:08:08.311Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 2289 ms
+2027-01-02 01:08:09.856Z HF: part 6 row R4 root TE: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2027-01-02 01:08:10.953Z row R4 CLEAN: clean
+2027-01-02 01:08:10.955Z time - row R4: 109545 ms
+2027-01-02 01:08:10.958Z row D61-1 begins
+2027-01-02 01:09:14.955Z D61-1: runtime\llama.cpp after the setup: empty
+2027-01-02 01:09:25.372Z D61-1: the engine job 6313c9ae-b311-4d1d-b2ac-604ea0c7907f: done
+2027-01-02 01:09:25.386Z D61-1: the network window closes (the engine install) after 10005 ms; the drive’s policy closed; the app’s switch off
+2027-01-02 01:09:25.666Z D61-1: runtime\llama.cpp after the install (try 1): win\ (53 files, marker b12110)
+2027-01-02 01:09:38.507Z D61-1: a model start (Δ61-1 held (try 1)): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":null,"healthy":true,"message":"Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096)","startRequested":; running, healthy on mock after 12839 ms (Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096))
+2027-01-02 01:09:38.598Z D61-1: runtime\llama.cpp at the row’s end: win\ (53 files, marker b12110)
+2027-01-02 01:09:42.443Z D61-1: a model start (the row’s end): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":50137,"healthy":true,"message":"llama-server ready on 127.0.0.1:50137","startRequested":true,"backend":"; running, healthy on gpu after 3841 ms (llama-server ready on 127.0.0.1:50137)
+2027-01-02 01:09:43.478Z time TE a model start and one answer (the row’s end): 4877 ms
+2027-01-02 01:09:45.817Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 2335 ms
+2027-01-02 01:09:47.405Z HF: part 6 row D61-1 root TE: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2027-01-02 01:09:48.555Z row D61-1 CLEAN: clean
+2027-01-02 01:09:48.556Z time - row D61-1: 97599 ms
+2027-01-02 01:09:48.559Z row D61-2 begins
+2027-01-02 01:10:57.336Z D61-2: the engine job ac46714d-3dd7-460c-a562-f3cfff1f89dd: done
+2027-01-02 01:10:57.350Z D61-2: the network window closes (the engine install) after 8796 ms; the drive’s policy closed; the app’s switch off
+2027-01-02 01:10:57.382Z D61-2: runtime\llama.cpp after the setup: win\ (53 files, marker b12110)
+2027-01-02 01:10:59.135Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1751 ms
+2027-01-02 01:11:14.809Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1508 ms
+2027-01-02 01:11:41.961Z D61-2: a model start (Δ61-2 start 1): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":null,"healthy":true,"message":"Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096)","startRequested":; running, healthy on mock after 13025 ms (Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096))
+2027-01-02 01:11:54.237Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1738 ms
+2027-01-02 01:12:08.464Z D61-2: a model start (Δ61-2 start 2): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":null,"healthy":true,"message":"Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096)","startRequested":; running, healthy on mock after 259 ms (Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096))
+2027-01-02 01:12:20.706Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1504 ms
+2027-01-02 01:12:38.023Z D61-2: a model start (late hold (after the session’s cached hash): product question, see the orchestrator: the first start, no hold): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":51154,"healthy":true,"message":"llama-server ready on 127.0.0.1:51154","startRequested":true,"backend":"; runni […]
+2027-01-02 01:12:39.195Z D61-2: a model start (late hold (after the session’s cached hash): product question, see the orchestrator: start 1 with the hold): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":null,"healthy":true,"message":"Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096)","startRequested":; running, […]
+2027-01-02 01:12:59.673Z D61-2: a model start (late hold (after the session’s cached hash): product question, see the orchestrator: start 2 with the hold): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":null,"healthy":true,"message":"Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096)","startRequested":; running, […]
+2027-01-02 01:13:21.232Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1484 ms
+2027-01-02 01:13:35.291Z D61-2: runtime\llama.cpp at the row’s end: win\ (53 files, marker b12110)
+2027-01-02 01:13:38.580Z D61-2: a model start (the row’s end): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":61961,"healthy":true,"message":"llama-server ready on 127.0.0.1:61961","startRequested":true,"backend":"; running, healthy on gpu after 3258 ms (llama-server ready on 127.0.0.1:61961)
+2027-01-02 01:13:39.621Z time TE a model start and one answer (the row’s end): 4329 ms
+2027-01-02 01:13:41.675Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 2049 ms
+2027-01-02 01:13:43.249Z HF: part 6 row D61-2 root TE: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2027-01-02 01:13:44.686Z row D61-2 CLEAN: clean
+2027-01-02 01:13:44.687Z time - row D61-2: 236129 ms
+2027-01-02 01:13:44.690Z row D61-3 begins
+2027-01-02 01:14:53.232Z D61-3: the engine job f306a6be-f802-4213-b082-81726ce45453: done
+2027-01-02 01:14:53.283Z D61-3: the network window closes (the engine install) after 9703 ms; the drive’s policy closed; the app’s switch off
+2027-01-02 01:14:53.313Z D61-3: runtime\llama.cpp after the setup: win\ (53 files, marker b12110)
+2027-01-02 01:14:55.080Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1766 ms
+2027-01-02 01:15:21.915Z D61-3: a model start (Δ61-3): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":null,"healthy":true,"message":"Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096)","startRequested":; running, healthy on mock after 12951 ms (Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096))
+2027-01-02 01:15:23.930Z D61-3: runtime\llama.cpp at the row’s end: win\ (53 files, marker b12110)
+2027-01-02 01:15:27.176Z D61-3: a model start (the row’s end): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":50389,"healthy":true,"message":"llama-server ready on 127.0.0.1:50389","startRequested":true,"backend":"; running, healthy on gpu after 3243 ms (llama-server ready on 127.0.0.1:50389)
+2027-01-02 01:15:28.201Z time TE a model start and one answer (the row’s end): 4269 ms
+2027-01-02 01:15:30.228Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 2014 ms
+2027-01-02 01:15:31.777Z HF: part 6 row D61-3 root TE: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2027-01-02 01:15:33.360Z row D61-3 CLEAN: clean
+2027-01-02 01:15:33.361Z time - row D61-3: 108672 ms
+2027-01-02 01:15:33.364Z row D61-4 begins
+2027-01-02 01:16:42.809Z D61-4: the engine job 057b85fb-8779-47f3-b401-524e770b82dc: done
+2027-01-02 01:16:42.862Z D61-4: the network window closes (the engine install) after 9705 ms; the drive’s policy closed; the app’s switch off
+2027-01-02 01:16:42.893Z D61-4: runtime\llama.cpp after the setup: win\ (53 files, marker b12110)
+2027-01-02 01:16:44.399Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1505 ms
+2027-01-02 01:16:59.375Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1554 ms
+2027-01-02 01:17:26.456Z D61-4: a model start (Δ61-4 (i)): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":null,"healthy":true,"message":"Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096)","startRequested":; running, healthy on mock after 12938 ms (Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096))
+2027-01-02 01:17:26.527Z D61-4: Δ61-4 (ii): not on this computer’s engine plan (no cpu\ net)
+2027-01-02 01:17:26.537Z D61-4: runtime\llama.cpp at the row’s end: win\ (53 files, marker b12110)
+2027-01-02 01:17:29.902Z D61-4: a model start (the row’s end): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":59668,"healthy":true,"message":"llama-server ready on 127.0.0.1:59668","startRequested":true,"backend":"; running, healthy on gpu after 3362 ms (llama-server ready on 127.0.0.1:59668)
+2027-01-02 01:17:30.907Z time TE a model start and one answer (the row’s end): 4368 ms
+2027-01-02 01:17:32.950Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 2038 ms
+2027-01-02 01:17:34.490Z HF: part 6 row D61-4 root TE: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2027-01-02 01:17:35.907Z row D61-4 CLEAN: clean
+2027-01-02 01:17:35.908Z time - row D61-4: 122545 ms
+2027-01-02 01:17:35.911Z row D61-16 begins
+2027-01-02 01:18:49.362Z D61-16: the engine job ccc00267-f2e9-4b48-a5fd-968260b9c619: done
+2027-01-02 01:18:49.375Z D61-16: the network window closes (the engine install) after 10612 ms; the drive’s policy closed; the app’s switch off
+2027-01-02 01:18:49.404Z D61-16: runtime\llama.cpp after the setup: win\ (53 files, marker b12110)
+2027-01-02 01:18:50.920Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1515 ms
+2027-01-02 01:19:10.662Z D61-16: the engine job ab75c54b-29e1-4116-9472-51d5acf3a75a: done
+2027-01-02 01:19:10.674Z D61-16: the network window closes (Δ61-16: kiwix_tools) after 5934 ms; the drive’s policy closed; the app’s switch off
+2027-01-02 01:19:10.677Z time TE Δ61-16: kiwix_tools installed by the app: 5966 ms
+2027-01-02 01:19:11.545Z time TE Δ61-16: the knowledge pack copied onto the root: 836 ms
+2027-01-02 01:19:14.685Z time TE Δ61-16: the pack added and served: 3139 ms
+2027-01-02 01:19:14.715Z time TE Δ61-16: the pack disabled and enabled: 29 ms
+2027-01-02 01:19:28.243Z time TE Δ61-16: the speech model copied onto the root: 13525 ms
+2027-01-02 01:19:30.059Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1814 ms
+2027-01-02 01:19:46.711Z time TE Δ61-16: a first dictation (a 3 s tone): 3400 ms
+2027-01-02 01:19:46.725Z D61-16: runtime\llama.cpp at the row’s end: win\ (53 files, marker b12110)
+2027-01-02 01:20:02.645Z D61-16: a model start (the row’s end): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":58607,"healthy":true,"message":"llama-server ready on 127.0.0.1:58607","startRequested":true,"backend":"; running, healthy on gpu after 15917 ms (llama-server ready on 127.0.0.1:58607)
+2027-01-02 01:20:03.677Z time TE a model start and one answer (the row’s end): 16951 ms
+2027-01-02 01:20:05.747Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 2058 ms
+2027-01-02 01:20:07.343Z HF: part 6 row D61-16 root TE: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2027-01-02 01:20:09.194Z row D61-16 CLEAN: clean
+2027-01-02 01:20:09.195Z time - row D61-16: 153286 ms
+2027-01-02 01:20:09.198Z row D61-9 begins
+2027-01-02 01:21:18.664Z D61-9: the engine job ce09fa61-5016-4d0d-8da7-ea147157340e: done
+2027-01-02 01:21:18.678Z D61-9: the network window closes (the engine install) after 8458 ms; the drive’s policy closed; the app’s switch off
+2027-01-02 01:21:18.705Z D61-9: runtime\llama.cpp after the setup: win\ (53 files, marker b12110)
+2027-01-02 01:21:20.210Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 1504 ms
+2027-01-02 01:21:49.826Z D61-9: a model start (Δ61-9 on E:): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":53031,"healthy":true,"message":"llama-server ready on 127.0.0.1:53031","startRequested":true,"backend":"; running, healthy on gpu after 16228 ms (llama-server ready on 127.0.0.1:53031)
+2027-01-02 01:21:50.845Z time TE a model start and one answer (Δ61-9 on E:): 17249 ms
+2027-01-02 01:21:52.870Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 2024 ms
+2027-01-02 01:22:25.821Z D61-9: a model start (Δ61-9 from the loopback root): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":63208,"healthy":true,"message":"llama-server ready on 127.0.0.1:63208","startRequested":true,"backend":"; running, healthy on gpu after 14165 ms (llama-server ready on 127.0.0.1:63208)
+2027-01-02 01:22:28.092Z time - BX HilbertRaum-0.1.66-e2e-portable.exe quit: 2257 ms
+2027-01-02 01:22:28.417Z D61-9: Δ61-9: 171 saved logs of part 6 read; name-refused lines: 0; logs whose tail was not read: none
+2027-01-02 01:22:29.951Z HF: part 6 row D61-9 root TE: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2027-01-02 01:22:29.956Z HF: part 6 row D61-9 root U: 0 handoff-spawned, 0 handoff-started; handoff-no-ack: none
+2027-01-02 01:22:31.442Z row D61-9 CLEAN: clean
+2027-01-02 01:22:31.444Z time - row D61-9: 142246 ms
+2027-01-02 01:22:31.446Z row PF-HOLD begins
+2027-01-02 01:23:40.484Z time TE import U-B (copy and hash): 5363 ms
+2027-01-02 01:23:41.127Z time TE "Restart and update" button after the window: 11390 ms
+2027-01-02 01:23:42.473Z time TE press to the app gone: 1349 ms
+2027-01-02 01:23:42.474Z time TE the old app at the hand-off: main’s exit to its stub’s exit: 878 ms
+2027-01-02 01:23:42.476Z time TE handoff-started ms=: 127 ms
+2027-01-02 01:23:44.617Z time TE press to the apply’s start line: 3493 ms
+2027-01-02 01:23:57.470Z time TE press to the vB window: 16346 ms
+2027-01-02 01:24:00.683Z time - AP HilbertRaum-0.1.67-e2e-portable.exe quit: 1546 ms
+2027-01-02 01:24:44.373Z PF-HOLD: the engine job 61cc475b-7478-48a3-b2b3-8d064cea3ab8: done
+2027-01-02 01:24:48.184Z time - BX HilbertRaum-0.1.67-e2e-portable.exe quit: 1747 ms
+2027-01-02 01:25:32.821Z PF-HOLD: the engine job 5f81a7f8-2029-4047-ba8c-b9766e6373c0: failed (The engine could not be replaced because another program is using one of its files (an antivirus scan, for example). Please try again in a minute.)
+2027-01-02 01:25:32.833Z PF-HOLD: the network window closes (PF-HOLD (server): win@b12110 installed again) after 25497 ms; the drive’s policy closed; the app’s switch off
+2027-01-02 01:25:32.852Z time TE PF-HOLD (server): the staged marker to the job’s end: 14783 ms
+2027-01-02 01:25:32.893Z PF-HOLD: runtime\llama.cpp after (c) refused (server): win\ (53 files, marker b9849); win@b12110\ (103 files, no marker; cpu\ unmarked)
+2027-01-02 01:25:45.487Z PF-HOLD: a model start (the older engine at the row’s end (to health only)): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":59002,"healthy":true,"message":"llama-server ready on 127.0.0.1:59002","startRequested":true,"backend":"; running, healthy on gpu after 11878 ms (llama-server ready on  […]
+2027-01-02 01:26:11.680Z PF-HOLD: the engine job ae14feb5-ffae-4024-b59c-2af697d05075: done
+2027-01-02 01:26:15.455Z time - BX HilbertRaum-0.1.67-e2e-portable.exe quit: 1737 ms
+2027-01-02 01:27:00.862Z PF-HOLD: the engine job 54ec2590-4307-4c85-81ee-6809e26ec894: failed (The engine could not be replaced because another program is using one of its files (an antivirus scan, for example). Please try again in a minute.)
+2027-01-02 01:27:00.878Z PF-HOLD: the network window closes (PF-HOLD (held DLL): win@b12110 installed again) after 25465 ms; the drive’s policy closed; the app’s switch off
+2027-01-02 01:27:00.909Z time TE PF-HOLD (held DLL): the staged marker to the job’s end: 15383 ms
+2027-01-02 01:27:00.924Z PF-HOLD: runtime\llama.cpp after (c) refused (held DLL): win\ (53 files, marker b9849); win@b12110\ (2 files, no marker)
+2027-01-02 01:27:04.525Z PF-HOLD: a model start (the older engine at the row’s end (to health only)): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":53879,"healthy":true,"message":"llama-server ready on 127.0.0.1:53879","startRequested":true,"backend":"; running, healthy on gpu after 3245 ms (llama-server ready on 1 […]
+2027-01-02 01:27:30.510Z PF-HOLD: the engine job 3c5e443e-152c-410e-b3e5-b3a08c2828b5: done
+2027-01-02 01:27:34.291Z time - BX HilbertRaum-0.1.67-e2e-portable.exe quit: 1733 ms
+2027-01-02 01:27:51.425Z time - BX HilbertRaum-0.1.67-e2e-portable.exe quit: 2058 ms
+2027-01-02 01:28:23.614Z time - BX HilbertRaum-0.1.67-e2e-portable.exe quit: 2063 ms
+2027-01-02 01:28:38.978Z PF-HOLD: runtime\llama.cpp at the row’s end: win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole)
+2027-01-02 01:28:42.904Z PF-HOLD: a model start (PF-HOLD: the row’s end on b12110): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":65472,"healthy":true,"message":"llama-server ready on 127.0.0.1:65472","startRequested":true,"backend":"; running, healthy on gpu after 3284 ms (llama-server ready on 127.0.0.1:65472)
+2027-01-02 01:28:44.005Z time TE a model start and one answer (PF-HOLD: the row’s end on b12110): 4610 ms
+2027-01-02 01:28:46.334Z time - BX HilbertRaum-0.1.67-e2e-portable.exe quit: 2037 ms
+2027-01-02 01:28:47.908Z HF: part 6 row PF-HOLD root TE: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2027-01-02 01:28:49.894Z row PF-HOLD CLEAN: clean
+2027-01-02 01:28:49.896Z time - row PF-HOLD: 378450 ms
+2027-01-02 01:28:49.898Z row PF-NEW begins
+2027-01-02 01:30:11.228Z time TE import U-B (copy and hash): 5641 ms
+2027-01-02 01:30:11.846Z time TE "Restart and update" button after the window: 11650 ms
+2027-01-02 01:30:13.210Z time TE press to the app gone: 1368 ms
+2027-01-02 01:30:13.211Z time TE the old app at the hand-off: main’s exit to its stub’s exit: 898 ms
+2027-01-02 01:30:13.214Z time TE handoff-started ms=: 124 ms
+2027-01-02 01:30:15.327Z time TE press to the apply’s start line: 3484 ms
+2027-01-02 01:30:28.197Z time TE press to the vB window: 16355 ms
+2027-01-02 01:30:31.600Z time - AP HilbertRaum-0.1.67-e2e-portable.exe quit: 1561 ms
+2027-01-02 01:31:09.651Z PF-NEW: the engine job d042d8b6-98af-4f50-a20f-f97922d13d4c: done
+2027-01-02 01:31:13.514Z time - BX HilbertRaum-0.1.67-e2e-portable.exe quit: 1730 ms
+2027-01-02 01:31:29.853Z time - BX HilbertRaum-0.1.67-e2e-portable.exe quit: 1483 ms
+2027-01-02 01:32:20.851Z PF-NEW: the engine job 2a9fc2bb-37fe-41df-9d3c-b7b35f7a5959: failed (The engine could not be replaced because another program is using one of its files (an antivirus scan, for example). Please try again in a minute.)
+2027-01-02 01:32:20.868Z PF-NEW: PF-NEW (kept): the rename refused after its retries: failed: The engine could not be replaced because another program is using one of its files (an antivirus scan, for example). Please try again in a minute.
+2027-01-02 01:32:22.722Z time - BX HilbertRaum-0.1.67-e2e-portable.exe quit: 1713 ms
+2027-01-02 01:33:02.268Z PF-NEW: the engine job 9832a023-13af-4fe3-8d36-d5349ad891e5: done
+2027-01-02 01:33:06.062Z time - BX HilbertRaum-0.1.67-e2e-portable.exe quit: 1721 ms
+2027-01-02 01:33:20.973Z PF-NEW: PF-NEW: r5-3’s second family NOT WALKED (a ruling is asked: vAp and vB pin the same whisper.cpp and kiwix-tools, so only llama.cpp is offered)
+2027-01-02 01:33:21.022Z PF-NEW: runtime\llama.cpp at the row’s end: win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole)
+2027-01-02 01:33:38.036Z PF-NEW: a model start (PF-NEW: the row’s end on b12110): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":59781,"healthy":true,"message":"llama-server ready on 127.0.0.1:59781","startRequested":true,"backend":"; running, healthy on gpu after 16660 ms (llama-server ready on 127.0.0.1:59781)
+2027-01-02 01:33:39.103Z time TE a model start and one answer (PF-NEW: the row’s end on b12110): 17728 ms
+2027-01-02 01:33:41.676Z time - BX HilbertRaum-0.1.67-e2e-portable.exe quit: 2282 ms
+2027-01-02 01:33:43.254Z HF: part 6 row PF-NEW root TE: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2027-01-02 01:33:45.294Z row PF-NEW CLEAN: clean
+2027-01-02 01:33:45.296Z time - row PF-NEW: 295398 ms
+2027-01-02 01:33:45.299Z row PF-NOTICE begins
+2027-01-02 01:34:52.121Z time TE import U-B (copy and hash): 4088 ms
+2027-01-02 01:34:52.770Z time TE "Restart and update" button after the window: 9737 ms
+2027-01-02 01:34:54.051Z time TE press to the app gone: 1283 ms
+2027-01-02 01:34:54.052Z time TE the old app at the hand-off: main’s exit to its stub’s exit: 928 ms
+2027-01-02 01:34:54.055Z time TE handoff-started ms=: 120 ms
+2027-01-02 01:34:55.843Z time TE press to the apply’s start line: 3075 ms
+2027-01-02 01:35:09.212Z time TE press to the vB window: 16444 ms
+2027-01-02 01:35:12.440Z time - AP HilbertRaum-0.1.67-e2e-portable.exe quit: 1541 ms
+2027-01-02 01:35:50.629Z PF-NOTICE: the engine job 7c499bf7-45b1-4177-9c23-6d58b9d4f460: done
+2027-01-02 01:36:02.399Z time TE PF-NOTICE (held): done to a second job accepted: 11768 ms
+2027-01-02 01:36:02.416Z HF: part 6 PF-NOTICE (held): the rename’s code EPERM
+2027-01-02 01:36:04.222Z time - BX HilbertRaum-0.1.67-e2e-portable.exe quit: 1744 ms
+2027-01-02 01:36:42.364Z PF-NOTICE: the engine job 6612c49e-a7b5-4648-a44b-953327a7ac37: done
+2027-01-02 01:36:42.513Z time TE PF-NOTICE (read-only): done to a second job accepted: 145 ms
+2027-01-02 01:36:42.529Z HF: part 6 PF-NOTICE (read-only): the rename’s code EEXIST
+2027-01-02 01:36:44.256Z time - BX HilbertRaum-0.1.67-e2e-portable.exe quit: 1722 ms
+2027-01-02 01:37:23.760Z PF-NOTICE: the engine job 9203cadc-466f-42f9-a4f5-493b86bf3edb: done
+2027-01-02 01:37:23.899Z time TE PF-NOTICE (free): done to a second job accepted: 136 ms
+2027-01-02 01:37:25.691Z time - BX HilbertRaum-0.1.67-e2e-portable.exe quit: 1780 ms
+2027-01-02 01:37:39.769Z PF-NOTICE: runtime\llama.cpp at the row’s end: win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole)
+2027-01-02 01:37:56.905Z PF-NOTICE: a model start (PF-NOTICE: the row’s end on b12110): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":56432,"healthy":true,"message":"llama-server ready on 127.0.0.1:56432","startRequested":true,"backend":"; running, healthy on gpu after 16502 ms (llama-server ready on 127.0.0.1:56432)
+2027-01-02 01:37:57.972Z time TE a model start and one answer (PF-NOTICE: the row’s end on b12110): 17570 ms
+2027-01-02 01:38:00.266Z time - BX HilbertRaum-0.1.67-e2e-portable.exe quit: 2024 ms
+2027-01-02 01:38:01.838Z HF: part 6 row PF-NOTICE root TE: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2027-01-02 01:38:04.453Z row PF-NOTICE CLEAN: clean
+2027-01-02 01:38:04.455Z time - row PF-NOTICE: 259156 ms
+2027-01-02 01:38:04.457Z row PF-KILL begins
+2027-01-02 01:39:15.292Z time TE import U-B (copy and hash): 4378 ms
+2027-01-02 01:39:15.928Z time TE "Restart and update" button after the window: 10005 ms
+2027-01-02 01:39:17.169Z time TE press to the app gone: 1240 ms
+2027-01-02 01:39:17.171Z time TE the old app at the hand-off: main’s exit to its stub’s exit: 864 ms
+2027-01-02 01:39:17.173Z time TE handoff-started ms=: 124 ms
+2027-01-02 01:39:18.959Z time TE press to the apply’s start line: 3030 ms
+2027-01-02 01:39:32.485Z time TE press to the vB window: 16556 ms
+2027-01-02 01:39:35.916Z time - AP HilbertRaum-0.1.67-e2e-portable.exe quit: 1596 ms
+2027-01-02 01:40:12.226Z HF: part 6 PF-KILL (i, free): at the kill {"DRIVE-NOTICES.md":"fb06204211eff79249c5259a69b47670126d440352ca28c868dc62890c5f5bbe","DRIVE-NOTICES.md.tmp":"absent","model-manifests/runtime-sources.yaml":"293e26d50aeddd2ca5c0bd58f8e200c24cd2fdbc89b4c1d08f808622c4355213","model-manifests/runtime-sources.y […]
+2027-01-02 01:40:27.582Z time - BX HilbertRaum-0.1.67-e2e-portable.exe quit: 1534 ms
+2027-01-02 01:41:07.231Z HF: part 6 PF-KILL (i, held): at the kill {"DRIVE-NOTICES.md":"c0d97e91416e8779dcc6b180c27ba4b17b016e09e369f1dc846554bdfe5635c6","DRIVE-NOTICES.md.tmp":"fb06204211eff79249c5259a69b47670126d440352ca28c868dc62890c5f5bbe","model-manifests/runtime-sources.yaml":"293e26d50aeddd2ca5c0bd58f8e200c24cd2fdbc89 […]
+2027-01-02 01:41:23.643Z time TE "Go back to version 0.1.65-e2e" button after the window: 2930 ms
+2027-01-02 01:41:24.981Z time TE press to the app gone: 1341 ms
+2027-01-02 01:41:24.982Z time TE the old app at the hand-off: main’s exit to its stub’s exit: 828 ms
+2027-01-02 01:41:40.733Z time - AP HilbertRaum-0.1.65-e2e-portable.exe quit: 1678 ms
+2027-01-02 01:42:13.793Z PF-KILL: a model start (the stand-in’s verdict): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":null,"healthy":true,"message":"Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096)","startRequested":; running, healthy on mock after 13656 ms (Mock runtime ready for qwen3-4b-instruct-q4 (ctx  […]
+2027-01-02 01:42:20.781Z PF-KILL: the network window closes (PF-KILL (ii) try 1: vAp’s own install of win@b9849) after 6242 ms; the drive’s policy closed; the app’s switch not read as off (null; the app ended)
+2027-01-02 01:42:49.189Z PF-KILL: a model start (the older engine at the row’s end (to health only)): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":57334,"healthy":true,"message":"llama-server ready on 127.0.0.1:57334","startRequested":true,"backend":"; running, healthy on gpu after 12150 ms (llama-server ready on  […]
+2027-01-02 01:42:49.882Z PF-KILL: runtime\llama.cpp at the row’s end: win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole); win@b12110.download\ (1 files, no marker); win@b12110.new\ (105 files, marker b12110; cpu\ whole)
+2027-01-02 01:42:52.010Z time - BX HilbertRaum-0.1.65-e2e-portable.exe quit: 1698 ms
+2027-01-02 01:42:53.605Z HF: part 6 row PF-KILL root TE: 2 handoff-spawned, 2 handoff-started; handoff-no-ack: none
+2027-01-02 01:42:57.990Z row PF-KILL CLEAN: clean
+2027-01-02 01:42:57.991Z time - row PF-KILL: 293534 ms
+2027-01-02 01:42:57.993Z row PF-AV begins
+2027-01-02 01:44:05.377Z time TE import U-B (copy and hash): 6269 ms
+2027-01-02 01:44:06.007Z time TE "Restart and update" button after the window: 11918 ms
+2027-01-02 01:44:07.226Z time TE press to the app gone: 1222 ms
+2027-01-02 01:44:07.227Z time TE the old app at the hand-off: main’s exit to its stub’s exit: 863 ms
+2027-01-02 01:44:07.230Z time TE handoff-started ms=: 113 ms
+2027-01-02 01:44:09.028Z time TE press to the apply’s start line: 3023 ms
+2027-01-02 01:44:21.947Z time TE press to the vB window: 15942 ms
+2027-01-02 01:44:25.255Z time - AP HilbertRaum-0.1.67-e2e-portable.exe quit: 1610 ms
+2027-01-02 01:44:52.488Z PF-AV: a model start (PF-AV (a): the model with win\ short): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":null,"healthy":true,"message":"Mock runtime ready for qwen3-4b-instruct-q4 (ctx 4096)","startRequested":; running, healthy on mock after 13324 ms (Mock runtime ready for qwen3-4b-instr […]
+2027-01-02 01:45:07.446Z PF-AV: the engine job 11d6a342-acf8-4464-bacd-b56f9c780932: done
+2027-01-02 01:45:07.458Z PF-AV: the network window closes (PF-AV (a): Install the AI engine again 1) after 14258 ms; the drive’s policy closed; the app’s switch off
+2027-01-02 01:45:12.504Z PF-AV: a model start (PF-AV (a): the model without a restart, after reinstall 1): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":61382,"healthy":true,"message":"llama-server ready on 127.0.0.1:61382","startRequested":true,"backend":"; running, healthy on gpu after 3387 ms (llama-server ready […]
+2027-01-02 01:45:13.517Z time TE a model start and one answer (PF-AV (a): the model without a restart, after reinstall 1): 4401 ms
+2027-01-02 01:45:15.913Z time - BX HilbertRaum-0.1.67-e2e-portable.exe quit: 1738 ms
+2027-01-02 01:45:33.393Z PF-AV: a model start (PF-AV (a): after the restart): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":61404,"healthy":true,"message":"llama-server ready on 127.0.0.1:61404","startRequested":true,"backend":"; running, healthy on gpu after 3259 ms (llama-server ready on 127.0.0.1:61404)
+2027-01-02 01:45:34.475Z time TE a model start and one answer (PF-AV (a): after the restart): 4441 ms
+2027-01-02 01:45:37.313Z time - BX HilbertRaum-0.1.67-e2e-portable.exe quit: 2030 ms
+2027-01-02 01:46:08.106Z PF-AV: the engine job bb3e065b-e503-4097-8270-52372d7b641e: done
+2027-01-02 01:46:08.119Z PF-AV: the network window closes (PF-AV (b): the download way) after 16097 ms; the drive’s policy closed; the app’s switch off
+2027-01-02 01:46:10.913Z time - BX HilbertRaum-0.1.67-e2e-portable.exe quit: 1766 ms
+2027-01-02 01:46:29.174Z PF-AV: a model start (the older engine at the row’s end (to health only)): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":63199,"healthy":true,"message":"llama-server ready on 127.0.0.1:63199","startRequested":true,"backend":"; running, healthy on gpu after 3501 ms (llama-server ready on 127 […]
+2027-01-02 01:47:00.274Z PF-AV: the engine job 8aae2d78-8e99-491d-ac99-82cc30f2ac54: failed (The engine could not be replaced because another program is using one of its files (an antivirus scan, for example). Please try again in a minute.)
+2027-01-02 01:47:00.287Z PF-AV: the network window closes (PF-AV (c): Install the AI engine again, the hold on) after 28543 ms; the drive’s policy closed; the app’s switch off
+2027-01-02 01:47:25.082Z PF-AV: the engine job 89115a52-29df-4273-bd27-ecbbe881946a: done
+2027-01-02 01:47:28.848Z time - BX HilbertRaum-0.1.67-e2e-portable.exe quit: 1723 ms
+2027-01-02 01:47:45.888Z time - BX HilbertRaum-0.1.67-e2e-portable.exe quit: 2054 ms
+2027-01-02 01:48:27.075Z PF-AV: the engine job 56dbd8bb-2362-431f-b2cd-10326864be88: done
+2027-01-02 01:48:31.133Z time - BX HilbertRaum-0.1.67-e2e-portable.exe quit: 2023 ms
+2027-01-02 01:48:48.025Z time - BX HilbertRaum-0.1.67-e2e-portable.exe quit: 1842 ms
+2027-01-02 01:49:06.483Z PF-AV: a model start (PF-AV (e): the marker held): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":56712,"healthy":true,"message":"llama-server ready on 127.0.0.1:56712","startRequested":true,"backend":"; running, healthy on gpu after 3511 ms (llama-server ready on 127.0.0.1:56712)
+2027-01-02 01:49:06.683Z HF: part 6 PF-AV (e): with win@b12110’s marker held chat runs from win
+2027-01-02 01:49:09.128Z time - BX HilbertRaum-0.1.67-e2e-portable.exe quit: 2309 ms
+2027-01-02 01:49:27.365Z PF-AV: a model start (PF-AV (e): without the hold): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":56733,"healthy":true,"message":"llama-server ready on 127.0.0.1:56733","startRequested":true,"backend":"; running, healthy on gpu after 3323 ms (llama-server ready on 127.0.0.1:56733)
+2027-01-02 01:49:28.521Z time TE a model start and one answer (PF-AV (e): without the hold): 4589 ms
+2027-01-02 01:49:31.066Z time - BX HilbertRaum-0.1.67-e2e-portable.exe quit: 2345 ms
+2027-01-02 01:50:01.842Z PF-AV: the engine job 6292823e-ccd3-4e7b-a844-09c6d098169d: failed
+2027-01-02 01:50:04.132Z time - BX HilbertRaum-0.1.67-e2e-portable.exe quit: 2287 ms
+2027-01-02 01:50:33.987Z PF-AV: the engine job 54e7d4e6-53e4-4193-b4ff-18d125febd76: failed
+2027-01-02 01:50:36.255Z time - BX HilbertRaum-0.1.67-e2e-portable.exe quit: 2265 ms
+2027-01-02 01:51:05.807Z PF-AV: the engine job af2ca8ec-e7d5-44dd-a1e6-4d6dbf7384d8: failed
+2027-01-02 01:51:30.371Z PF-AV: the engine job 3eafc38c-749a-48ad-be8c-08760eece108: done
+2027-01-02 01:51:34.460Z time - BX HilbertRaum-0.1.67-e2e-portable.exe quit: 2054 ms
+2027-01-02 01:51:49.374Z PF-AV: runtime\llama.cpp at the row’s end: win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole)
+2027-01-02 01:51:53.446Z PF-AV: a model start (PF-AV: the row’s end on b12110): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":63215,"healthy":true,"message":"llama-server ready on 127.0.0.1:63215","startRequested":true,"backend":"; running, healthy on gpu after 3243 ms (llama-server ready on 127.0.0.1:63215)
+2027-01-02 01:51:54.501Z time TE a model start and one answer (PF-AV: the row’s end on b12110): 4755 ms
+2027-01-02 01:51:56.894Z time - BX HilbertRaum-0.1.67-e2e-portable.exe quit: 2101 ms
+2027-01-02 01:51:58.446Z HF: part 6 row PF-AV root TE: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2027-01-02 01:52:00.248Z row PF-AV CLEAN: clean
+2027-01-02 01:52:00.249Z time - row PF-AV: 542257 ms
+2027-01-02 01:52:00.252Z row PF-CASE begins
+2027-01-02 01:53:10.824Z time TE import U-B (copy and hash): 4076 ms
+2027-01-02 01:53:11.472Z time TE "Restart and update" button after the window: 9695 ms
+2027-01-02 01:53:12.799Z time TE press to the app gone: 1331 ms
+2027-01-02 01:53:12.801Z time TE the old app at the hand-off: main’s exit to its stub’s exit: 851 ms
+2027-01-02 01:53:12.803Z time TE handoff-started ms=: 121 ms
+2027-01-02 01:53:14.771Z time TE press to the apply’s start line: 3303 ms
+2027-01-02 01:53:27.610Z time TE press to the vB window: 16141 ms
+2027-01-02 01:53:31.345Z time - AP HilbertRaum-0.1.67-e2e-portable.exe quit: 1579 ms
+2027-01-02 01:54:09.849Z PF-CASE: the engine job 4a767551-4aed-4f05-a781-c0a2bc0c11e6: done
+2027-01-02 01:54:13.615Z time - BX HilbertRaum-0.1.67-e2e-portable.exe quit: 1752 ms
+2027-01-02 01:54:30.041Z time - BX HilbertRaum-0.1.67-e2e-portable.exe quit: 1543 ms
+2027-01-02 01:55:14.983Z PF-CASE: a model start (PF-CASE: the model from Win@b12110): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":55602,"healthy":true,"message":"llama-server ready on 127.0.0.1:55602","startRequested":true,"backend":"; running, healthy on gpu after 18912 ms (llama-server ready on 127.0.0.1:55602)
+2027-01-02 01:55:15.971Z time TE a model start and one answer (PF-CASE: the model from Win@b12110): 19900 ms
+2027-01-02 01:55:18.740Z time - BX HilbertRaum-0.1.67-e2e-portable.exe quit: 1987 ms
+2027-01-02 01:55:32.640Z PF-CASE: runtime\llama.cpp at the row’s end: win\ (53 files, marker b9849); win@b12110\ (105 files, marker b12110; cpu\ whole)
+2027-01-02 01:55:36.676Z PF-CASE: a model start (PF-CASE: the row’s end on b12110): {"running":true,"modelId":"qwen3-4b-instruct-q4","port":55625,"healthy":true,"message":"llama-server ready on 127.0.0.1:55625","startRequested":true,"backend":"; running, healthy on gpu after 3240 ms (llama-server ready on 127.0.0.1:55625)
+2027-01-02 01:55:37.723Z time TE a model start and one answer (PF-CASE: the row’s end on b12110): 4449 ms
+2027-01-02 01:55:40.030Z time - BX HilbertRaum-0.1.67-e2e-portable.exe quit: 2027 ms
+2027-01-02 01:55:41.587Z HF: part 6 row PF-CASE root TE: 1 handoff-spawned, 1 handoff-started; handoff-no-ack: none
+2027-01-02 01:55:43.125Z row PF-CASE CLEAN: clean
+2027-01-02 01:55:43.126Z time - row PF-CASE: 222875 ms
+2027-01-02 01:55:43.129Z row R3 begins
+2027-01-02 01:55:45.092Z row R3 CLEAN: clean
+2027-01-02 01:55:45.093Z time - row R3: 1964 ms
+ ✓ tests/manual/update-walk.test.ts (117 tests | 88 skipped) 5648264ms
+     ✓ G0: the guards and the host facts  5723ms
+     ✓ RM-1a: a kill while tar writes win.new (the true update first, with the older engine)  126033ms
+     ✓ RM-1b: a kill after the staged marker, before the first rename  145361ms
+     ✓ RM-1c: a kill between the renames  150119ms
+     ✓ RM-1d: a kill during the cpu\ carry and during win.old’s delete  147049ms
+     ✓ R1: a kill during the next start’s recovery  147110ms
+     ✓ D-1: a kill while the archive downloads  143000ms
+     ✓ R6: the stick nearly full, below and just above the job’s figure  810037ms
+     ✓ RM-2a: a fresh file held in win.new during the stage  126087ms
+     ✓ RM-2b: a hold in win\ past the renames’ retries  142412ms
+     ✓ RM-2c: a hold at the start’s rename after RM-1c’s layout  176459ms
+     ✓ RM-2d: the marker held at a start beside a whole win.old  142225ms
+     ✓ RM-2e: a quarantined library, Install the AI engine again  120011ms
+     ✓ RM-3a: a server of an earlier session in win.old, a job  155734ms
+     ✓ RM-3b: a server of an earlier session in win.old, a start  145897ms
+     ✓ R4: the running model refuses the job; a server its killed app left  109548ms
+     ✓ D61-1: a DLL held at the first hash, then Check again  97609ms
+     ✓ D61-2: a lasting hold across two starts  236127ms
+     ✓ D61-3: a library quarantined and restored, Check again  108673ms
+     ✓ D61-4: the markers held at a model start  122552ms
+     ✓ D61-16: the kiwix-tools and whisper.cpp copies on the USB 3 stick  153293ms
+     ✓ D61-9: no name-refused fault, and an engine start from the loopback root  142244ms
+     ✓ PF-HOLD: a standing win@<P> held at the switch (a server from it, a held DLL); an older pin folder held at the prune  378452ms
+     ✓ PF-NEW: a hold on win@<P>.new at the rename, let go within its retries and kept past them  295403ms
+     ✓ PF-NOTICE: DRIVE-NOTICES.md held, read-only and free at the install’s end  259160ms
+     ✓ PF-KILL: a kill right after done; vAp’s own pin-folder install killed after Go back  293540ms
+     ✓ PF-AV: an antivirus’ stand-ins on a new pin folder (a library away, a hold, a copy removed)  542262ms
+     ✓ PF-CASE: the pin folder renamed Win@<P>  222878ms
+     ✓ R3: what the security program showed during the engine rows (observation)  1967ms
+ Test Files  1 passed (1)
+      Tests  29 passed | 88 skipped (117)
+   Start at  01:21:35
+   Duration  5650.74s (transform 1.52s, setup 140ms, import 1.90s, tests 5648.26s, environment 0ms)
